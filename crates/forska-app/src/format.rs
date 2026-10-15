@@ -27,16 +27,39 @@ pub fn group_thousands(n: u64) -> String {
     out
 }
 
-/// The short AI answer label of a list judgment: `[xN]` for arrays, the
-/// first letter of yes/no/maybe/unsure, `—` when empty.
+/// The short AI answer label of a list judgment: `[xN]` for several
+/// answers, the first letter of yes/no/maybe/unsure, `—` when empty.
+///
+/// Unlike the web table, a one-item array (the server sends `["yes"]` for a
+/// plain yes) shows its answer rather than `[x1]`.
 pub fn answer_label(original: Option<&str>, as_array: Option<&[String]>) -> String {
-    if let Some(values) = as_array.filter(|values| !values.is_empty()) {
-        return format!("[x{}]", values.len());
-    }
     let original = original.unwrap_or_default().trim();
-    if let Ok(Value::Array(values)) = serde_json::from_str::<Value>(original) {
-        return format!("[x{}]", values.len());
-    }
+    let parsed = match serde_json::from_str::<Value>(original) {
+        Ok(Value::Array(values)) => Some(
+            values
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string())
+                })
+                .collect::<Vec<_>>(),
+        ),
+        _ => None,
+    };
+    let values = as_array
+        .filter(|values| !values.is_empty())
+        .map(<[String]>::to_vec)
+        .or(parsed);
+    let single;
+    let original = match values.as_deref() {
+        Some([one]) => {
+            single = one.trim().to_string();
+            single.as_str()
+        }
+        Some(values) if !values.is_empty() => return format!("[x{}]", values.len()),
+        _ => original,
+    };
     match original.to_lowercase().as_str() {
         "" => "—".into(),
         "yes" => "Y".into(),
@@ -278,6 +301,8 @@ mod tests {
         assert_eq!(answer_label(Some("include"), None), "I");
         assert_eq!(answer_label(Some(""), None), "—");
         assert_eq!(answer_label(Some(r#"["a","b"]"#), None), "[x2]");
+        assert_eq!(answer_label(Some("yes"), Some(&["yes".into()])), "Y");
+        assert_eq!(answer_label(Some(r#"["no"]"#), None), "N");
         assert_eq!(
             answer_label(None, Some(&["a".into(), "b".into(), "c".into()])),
             "[x3]"

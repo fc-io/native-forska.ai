@@ -49,10 +49,7 @@ impl JudgmentView {
         let human_values: Vec<String> = human.iter().map(|h| h.answer.clone()).collect();
         let placeholder = judgment.is_placeholder();
         let settings = (!placeholder).then(|| {
-            let thinking = judgment
-                .model_thinking
-                .clone()
-                .unwrap_or_else(|| "default".into());
+            let thinking = judgment.thinking_level();
             let chunking = match &judgment.chunking_strategy {
                 Some(strategy) => format!("yes ({strategy})"),
                 None => "no".into(),
@@ -64,7 +61,12 @@ impl JudgmentView {
                 .prompt_heading
                 .filter(|h| !h.is_empty())
                 .map(Into::into),
-            prompt_text: prompt.original_text.into(),
+            prompt_text: prompt
+                .original_text
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .into(),
             prompt_id_short: judgment
                 .prompt_id
                 .chars()
@@ -397,8 +399,6 @@ pub struct ShownArticle {
     pub show_cross_project: bool,
     pending_reveal: Option<PendingReveal>,
     last_quote: Option<(usize, usize, usize)>,
-    /// The next quote of the selected judgment that `q` reveals.
-    quote_cursor: usize,
 }
 
 /// Owner of the panels' state; implemented by the review screen.
@@ -435,7 +435,6 @@ impl ShownArticle {
             show_cross_project: false,
             pending_reveal: None,
             last_quote: None,
-            quote_cursor: 0,
         }
     }
 
@@ -503,25 +502,36 @@ impl ShownArticle {
                 (position as isize + delta).rem_euclid(answered.len() as isize) as usize
             }
         };
-        self.quote_cursor = 0;
+        self.last_quote = None;
         self.select_judgment(Some(answered[next]), cx);
     }
 
-    /// Scrolls to the selected judgment's next quote, selecting the first
-    /// answered judgment when none is selected.
+    /// Scrolls to the next quote, going through every quote of every
+    /// judgment in order and wrapping around. Starts at the selected
+    /// judgment when no quote was revealed yet.
     pub fn reveal_next_quote(&mut self, cx: &mut App) {
-        if self.selected_judgment.is_none() {
-            self.step_judgment(1, cx);
-        }
-        let Some(judgment_ix) = self.selected_judgment else {
+        let quotes: Vec<(usize, usize)> = self
+            .data
+            .judgments
+            .iter()
+            .enumerate()
+            .filter(|(_, judgment)| !judgment.placeholder)
+            .flat_map(|(j, judgment)| (0..judgment.quotes.len()).map(move |q| (j, q)))
+            .collect();
+        if quotes.is_empty() {
             return;
+        }
+        let next = match self.last_quote {
+            Some((j, q, _)) => quotes
+                .iter()
+                .position(|&entry| entry == (j, q))
+                .map_or(0, |ix| (ix + 1) % quotes.len()),
+            None => {
+                let selected = self.selected_judgment.unwrap_or(0);
+                quotes.iter().position(|&(j, _)| j >= selected).unwrap_or(0)
+            }
         };
-        let count = self.data.judgments[judgment_ix].quotes.len();
-        if count == 0 {
-            return;
-        }
-        let quote_ix = self.quote_cursor % count;
-        self.quote_cursor += 1;
+        let (judgment_ix, quote_ix) = quotes[next];
         self.reveal_quote(judgment_ix, quote_ix, cx);
     }
 

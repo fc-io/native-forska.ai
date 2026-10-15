@@ -351,27 +351,73 @@ impl DetailJudgment {
         self.answered_original.iter().cloned().collect()
     }
 
-    /// The model label: `modelName`, else the snapshot model name.
+    /// The model label: `modelName`, else the snapshot model name, with one
+    /// `(thinking: …)` suffix. A suffix already in the name is replaced, as
+    /// the web app does.
     pub fn model_label(&self) -> Option<String> {
         let name = self
             .model_name
             .clone()
-            .filter(|name| !name.is_empty())
+            .filter(|name| !name.trim().is_empty())
             .or_else(|| self.snapshot_project_model_name.clone())?;
-        let thinking = self
-            .model_thinking
-            .clone()
-            .filter(|t| !t.is_empty())
-            .or_else(|| {
-                matches!(self.model_provider.as_deref(), Some("anthropic" | "codex"))
-                    .then(|| self.model_version.clone())
-                    .flatten()
-            });
+        let name = strip_thinking_suffix(&name);
+        let thinking = non_empty(&self.model_thinking).or_else(|| {
+            matches!(
+                self.model_provider
+                    .as_deref()
+                    .map(str::to_lowercase)
+                    .as_deref(),
+                Some("anthropic" | "codex")
+            )
+            .then(|| non_empty(&self.model_version))
+            .flatten()
+        });
         Some(match thinking {
             Some(thinking) => format!("{name} (thinking: {thinking})"),
-            None => name,
+            None => name.to_string(),
         })
     }
+
+    /// The "Thinking level" shown under a judgment.
+    pub fn thinking_level(&self) -> String {
+        let provider = self
+            .model_provider
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        let version = non_empty(&self.model_version);
+        if let Some(thinking) = non_empty(&self.model_thinking) {
+            thinking.to_string()
+        } else if let Some(version) = version {
+            version.to_string()
+        } else if provider == "codex" {
+            "auto".to_string()
+        } else if !provider.is_empty() {
+            "n/a".to_string()
+        } else {
+            "unknown".to_string()
+        }
+    }
+}
+
+fn non_empty(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+/// Removes a trailing ` (thinking: …)` from a model name.
+fn strip_thinking_suffix(name: &str) -> &str {
+    let trimmed = name.trim();
+    if trimmed.ends_with(')')
+        && let Some(open) = trimmed.rfind(" (")
+        && trimmed[open + 2..].to_lowercase().starts_with("thinking:")
+    {
+        return trimmed[..open].trim_end();
+    }
+    trimmed
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -506,6 +552,28 @@ mod tests {
         .unwrap();
         assert!(detail.judgments[0].is_placeholder());
         assert!(detail.judgments[0].quote_texts().is_empty());
+    }
+
+    #[test]
+    fn model_label_has_one_thinking_suffix() {
+        let judgment = DetailJudgment {
+            model_name: Some("GPT-6-Astra (thinking: xhigh)".into()),
+            model_thinking: Some("xhigh".into()),
+            model_provider: Some("codex".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            judgment.model_label().as_deref(),
+            Some("GPT-6-Astra (thinking: xhigh)")
+        );
+        assert_eq!(judgment.thinking_level(), "xhigh");
+        let plain = DetailJudgment {
+            model_name: Some("gpt-x".into()),
+            model_provider: Some("openai".into()),
+            ..Default::default()
+        };
+        assert_eq!(plain.model_label().as_deref(), Some("gpt-x"));
+        assert_eq!(plain.thinking_level(), "n/a");
     }
 
     #[test]
