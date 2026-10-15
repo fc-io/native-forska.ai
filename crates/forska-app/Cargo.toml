@@ -8,6 +8,15 @@ publish.workspace = true
 name = "forska"
 path = "src/main.rs"
 
+[features]
+# Scripted offscreen screenshots for development; see src/screenshot.rs.
+screenshot = ["gpui-kit/test-support", "dep:image"]
+
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 forska-api.workspace = true
 gpui-kit.workspace = true
+html-escape = "0.3.0"
+image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+libc = "0.2"
+serde_json.workspace = true
