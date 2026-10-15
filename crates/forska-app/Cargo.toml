@@ -1,0 +1,13 @@
+[package]
+name = "forska-app"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "forska"
+path = "src/main.rs"
+
+[dependencies]
+forska-api.workspace = true
+gpui-kit.workspace = true
