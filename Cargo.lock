@@ -1959,6 +1959,7 @@ dependencies = [
 name = "forska-workspace"
 version = "0.1.0"
 dependencies = [
+ "embed-resource",
  "gpui-kit",
  "image",
  "libtest-mimic",

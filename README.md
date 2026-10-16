@@ -172,18 +172,19 @@ cargo run --release -p forska-app --features screenshot
 Production bundles use the `dist` profile (`release` plus fat LTO, one codegen
 unit and stripped symbols) and are packaged with
 [cargo-packager](https://github.com/crabnebula-dev/cargo-packager). Every crate
-with a `[package.metadata.packager]` table is an app: today `forska-app`,
-shipped as "Forska Review" (`ai.forska.review`). The bundle scripts build every
-app, or only the packages you name (`script/bundle-mac forska-app`), and put
-the results in `target/packages/`.
+with a `[package.metadata.packager]` table is an app: `forska-workspace`
+ships as "Forska" (`ai.forska.app`) and `forska-app` as "Forska Review"
+(`ai.forska.review`). The bundle scripts build every app, or only the packages
+you name (`script/bundle-mac forska-workspace`), and put the results in
+`target/packages/`, named after the product and version.
 
 Install the packager once: `cargo install cargo-packager --version 0.11.8 --locked`.
 
-| OS | Command | Result in `target/packages/` |
+| OS | Command | Result in `target/packages/`, for "Forska" 0.1.0 |
 | --- | --- | --- |
-| macOS, Apple Silicon (11.0+) | `script/bundle-mac` | `Forska Review.app`, `Forska-Review-0.1.0-macos-aarch64.dmg` |
-| Linux x86_64 (glibc 2.35+) | `script/bundle-linux` | `Forska-Review-0.1.0-linux-x86_64.AppImage`, `forska-review_0.1.0_amd64.deb`, `Forska-Review-0.1.0-linux-x86_64.tar.gz` |
-| Windows x86_64 | `script/bundle-windows` (Git Bash) | `Forska-Review-0.1.0-windows-x86_64-setup.exe` (NSIS), `Forska-Review-0.1.0-windows-x86_64.msi` |
+| macOS, Apple Silicon (11.0+) | `script/bundle-mac` | `Forska.app`, `Forska-0.1.0-macos-aarch64.dmg` |
+| Linux x86_64 (glibc 2.35+) | `script/bundle-linux` | `Forska-0.1.0-linux-x86_64.AppImage`, `forska_0.1.0_amd64.deb`, `Forska-0.1.0-linux-x86_64.tar.gz` |
+| Windows x86_64 | `script/bundle-windows` (Git Bash) | `Forska-0.1.0-windows-x86_64-setup.exe` (NSIS), `Forska-0.1.0-windows-x86_64.msi` |
 
 - **macOS**: needs only Xcode's command line tools. The app is ad-hoc signed
   unless the signing variables below are set.
@@ -228,13 +229,13 @@ Builds made on your own machine run normally; downloaded ones are flagged:
 - **macOS**: Gatekeeper blocks a downloaded app ("Apple could not verify…").
   Open it once, then choose System Settings → Privacy & Security → Open
   Anyway. Or remove the quarantine flag:
-  `xattr -dr com.apple.quarantine "/Applications/Forska Review.app"`.
+  `xattr -dr com.apple.quarantine /Applications/Forska.app`.
 - **Windows**: SmartScreen shows "Windows protected your PC". Choose More
   info → Run anyway. The installer is per-user and needs no admin rights.
 - **Linux**: nothing is signed or checked. Use `chmod +x
-  Forska-Review-*.AppImage` and run it, or `sudo apt install
-  ./forska-review_0.1.0_amd64.deb`, or `tar -xzf
-  Forska-Review-*-linux-x86_64.tar.gz -C ~/.local --strip-components=1`.
+  Forska-0.1.0-linux-x86_64.AppImage` and run it, or `sudo apt install
+  ./forska_0.1.0_amd64.deb`, or `tar -xzf Forska-0.1.0-linux-x86_64.tar.gz
+  -C ~/.local --strip-components=1`.
 
 ### Signing
 
@@ -272,11 +273,10 @@ after. Linux bundles are not signed.
 ### Adding an app
 
 The scripts and both workflows pick up every crate that has a
-`[package.metadata.packager]` table. To ship another app (such as
-`forska-workspace`):
+`[package.metadata.packager]` table. To ship another app:
 
 1. Copy the `[package.metadata.packager]` tables from
-   `crates/forska-app/Cargo.toml`. Change `product-name`, `identifier` and
+   `crates/forska-workspace/Cargo.toml`. Change `product-name`, `identifier` and
    `package-name`, and add a `description`.
 2. Copy `build = "../../resources/windows/build.rs"` and the
    `[target.'cfg(windows)'.build-dependencies]` entry. They embed the icon
