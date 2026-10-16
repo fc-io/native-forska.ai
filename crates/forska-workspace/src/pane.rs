@@ -677,7 +677,11 @@ impl Pane {
             TabPosition::Middle(ix.cmp(&self.active_item_index))
         };
 
+        // Named after the tab, as a row of buttons all called "Close Tab"
+        // is ambiguous out of context, as in a screen reader's list.
         let close = close_button(("close-tab", item_id.as_u64()), true, cx)
+            .role(Role::Button)
+            .aria_label(format!("Close {label_text}"))
             .debug_selector(|| format!("tab-close-{label_text}"))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
@@ -687,6 +691,11 @@ impl Pane {
 
         let tab = Tab::new(ElementId::NamedInteger("tab".into(), item_id.as_u64()))
             .debug_selector(|| format!("tab-{label_text}"))
+            .role(Role::Tab)
+            .aria_label(label_text.clone())
+            .aria_selected(is_active)
+            .aria_position_in_set(ix + 1)
+            .aria_size_of_set(len)
             .position(position)
             .selected(is_active)
             .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
@@ -843,7 +852,10 @@ impl Pane {
             .ok();
         };
         let pane_id = cx.entity_id();
+        // Labelled with Zed's tooltips for these buttons.
         let split_button = TabBarButton::new("split", icons::SPLIT)
+            .role(Role::Button)
+            .aria_label("Split Pane")
             .debug_selector(move || format!("pane-{pane_id}-split-button"))
             .disabled(split_mode.is_none());
         div()
@@ -859,6 +871,8 @@ impl Pane {
             .border_color(colors.border)
             .child(
                 TabBarButton::new("plus", icons::PLUS)
+                    .role(Role::Button)
+                    .aria_label("New…")
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
                         menu.action_context(new_menu_focus.clone())
                             .item(action_entry("New File", Box::new(NewFile), &new_menu_focus))
@@ -929,6 +943,9 @@ impl Pane {
                     .child(
                         div()
                             .id("tabs")
+                            .role(Role::TabList)
+                            .aria_label("Tabs")
+                            .aria_orientation(Orientation::Horizontal)
                             .flex()
                             .flex_row()
                             .w_full()
@@ -1145,6 +1162,8 @@ impl Render for Pane {
                     .on_drag_move::<DraggedTab>(cx.listener(Self::handle_drag_move))
                     .map(|content| match self.active_item() {
                         Some(item) => content
+                            .role(Role::TabPanel)
+                            .aria_label(item.tab_content_text(cx))
                             .flex()
                             .flex_col()
                             .size_full()

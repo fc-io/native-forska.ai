@@ -442,6 +442,8 @@ impl Workspace {
             .when(dock.visible_panel().is_some(), |container| {
                 let size = dock.active_panel_size(window, cx).unwrap_or_default();
                 container
+                    .role(Role::Group)
+                    .aria_label("Left Dock")
                     .w(size)
                     .min_w(dock.active_panel_min_size(window, cx))
                     // Give way when the window is too narrow, keeping the

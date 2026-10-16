@@ -166,7 +166,7 @@ impl PaneGroup {
     }
 
     pub fn render(&self, cx: &App) -> AnyElement {
-        self.root.render(0, cx)
+        self.root.render(0, &mut 0, cx)
     }
 }
 
@@ -209,15 +209,26 @@ impl Member {
         }
     }
 
-    fn render(&self, basis: usize, cx: &App) -> AnyElement {
+    /// `pane_count` counts the panes rendered so far. It numbers them for
+    /// assistive technology in the order cmd-1…cmd-9 focuses them.
+    fn render(&self, basis: usize, pane_count: &mut usize, cx: &App) -> AnyElement {
         match self {
-            Member::Pane(pane) => div()
-                .relative()
-                .flex_1()
-                .size_full()
-                .child(pane.clone())
-                .into_any_element(),
-            Member::Axis(axis) => axis.render(basis + 1, cx),
+            Member::Pane(pane) => {
+                *pane_count += 1;
+                div()
+                    .id(ElementId::NamedInteger(
+                        "pane".into(),
+                        pane.entity_id().as_u64(),
+                    ))
+                    .role(Role::Group)
+                    .aria_label(format!("Pane {pane_count}"))
+                    .relative()
+                    .flex_1()
+                    .size_full()
+                    .child(pane.clone())
+                    .into_any_element()
+            }
+            Member::Axis(axis) => axis.render(basis + 1, pane_count, cx),
         }
     }
 }
@@ -343,13 +354,11 @@ impl PaneAxis {
         None
     }
 
-    fn render(&self, basis: usize, cx: &App) -> AnyElement {
-        let children = self
-            .members
-            .iter()
-            .enumerate()
-            .map(|(ix, member)| member.render((basis + ix) * 10, cx))
-            .collect();
+    fn render(&self, basis: usize, pane_count: &mut usize, cx: &App) -> AnyElement {
+        let mut children = Vec::with_capacity(self.members.len());
+        for (ix, member) in self.members.iter().enumerate() {
+            children.push(member.render((basis + ix) * 10, pane_count, cx));
+        }
         PaneAxisElement {
             axis: self.axis,
             basis,
@@ -364,7 +373,8 @@ impl PaneAxis {
 
 /// Lays out an axis's members by their flexes and draws the dividers
 /// between them, which resize the two neighbours when dragged and reset
-/// every member to an equal share on double-click.
+/// every member to an equal share on double-click. Assistive technology
+/// sees a group of the members followed by a splitter for each divider.
 struct PaneAxisElement {
     axis: Axis,
     basis: usize,
@@ -376,6 +386,8 @@ struct PaneAxisElement {
 
 struct PaneAxisLayout {
     dragged_handle: Rc<RefCell<Option<usize>>>,
+    bounds: Bounds<Pixels>,
+    scale_factor: f32,
     children: Vec<PaneAxisChildLayout>,
 }
 
@@ -440,6 +452,56 @@ impl Element for PaneAxisElement {
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
         None
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        Some(Role::Group)
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        node.set_label("Split Panes");
+        node.set_orientation(match self.axis {
+            Axis::Horizontal => Orientation::Horizontal,
+            Axis::Vertical => Orientation::Vertical,
+        });
+    }
+
+    /// A splitter per divider, over its grab area. Its value is the
+    /// divider's position along the axis, in percent.
+    fn a11y_synthetic_children(
+        &mut self,
+        layout: &mut Self::PrepaintState,
+        builder: &mut A11ySubtreeBuilder,
+    ) {
+        let scale = layout.scale_factor;
+        let start = layout.bounds.origin.along(self.axis);
+        let length = layout.bounds.size.along(self.axis);
+        for (ix, child) in layout.children.iter().enumerate() {
+            let Some((hitbox, divider)) = &child.handle else {
+                continue;
+            };
+            let mut node = accesskit::Node::new(Role::Splitter);
+            node.set_label("Pane Divider");
+            // The divider runs across the axis.
+            node.set_orientation(match self.axis {
+                Axis::Horizontal => Orientation::Vertical,
+                Axis::Vertical => Orientation::Horizontal,
+            });
+            if length > Pixels::ZERO {
+                let position = (divider.origin.along(self.axis) - start) / length;
+                node.set_numeric_value((f64::from(position) * 100.).round());
+            }
+            node.set_min_numeric_value(0.);
+            node.set_max_numeric_value(100.);
+            let device = |pixels: Pixels| f64::from(pixels * scale);
+            node.set_bounds(accesskit::Rect {
+                x0: device(hitbox.bounds.left()),
+                y0: device(hitbox.bounds.top()),
+                x1: device(hitbox.bounds.right()),
+                y1: device(hitbox.bounds.bottom()),
+            });
+            builder.push_child(builder.synthetic_node_id(ix), node);
+        }
     }
 
     fn request_layout(
@@ -530,6 +592,8 @@ impl Element for PaneAxisElement {
 
         PaneAxisLayout {
             dragged_handle,
+            bounds,
+            scale_factor: window.scale_factor(),
             children,
         }
     }

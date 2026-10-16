@@ -172,11 +172,26 @@ impl Dock {
         }
     }
 
-    fn render_resize_handle(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_resize_handle(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let position = self.position;
+        let label = match position {
+            DockPosition::Left => "Resize Left Dock",
+            DockPosition::Right => "Resize Right Dock",
+        };
+        let width = self.active_panel_size(window, cx).unwrap_or_default();
         let handle = div()
             .id("resize-handle")
             .debug_selector(|| "dock-resize-handle".into())
+            // A splitter whose value is the dock's width, in pixels.
+            .role(Role::Splitter)
+            .aria_label(label)
+            .aria_orientation(Orientation::Vertical)
+            .aria_numeric_value(f64::from(width))
+            .aria_min_numeric_value(f64::from(self.active_panel_min_size(window, cx)))
             .on_drag(DraggedDock(position), |dock, _, _, cx| {
                 cx.stop_propagation();
                 cx.new(|_| dock.clone())
@@ -205,7 +220,7 @@ impl Dock {
 }
 
 impl Render for Dock {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut key_context = KeyContext::new_with_defaults();
         key_context.add("Dock");
         let Some(panel) = self.visible_panel() else {
@@ -230,6 +245,6 @@ impl Render for Dock {
                 DockPosition::Right => dock.border_l_1(),
             })
             .child(div().size_full().child(panel.to_any()))
-            .child(self.render_resize_handle(cx))
+            .child(self.render_resize_handle(window, cx))
     }
 }
