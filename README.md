@@ -165,12 +165,14 @@ cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
 ```bash
 cargo fmt --check
 cargo clippy --workspace --all-targets
-cargo test --workspace
+cargo test -p forska-workspace
 ```
 
 CI (`.github/workflows/ci.yml`) runs these on Linux for every push and pull
-request to `main`. The macOS and Windows jobs run only when started by hand
-(`gh workflow run ci.yml`), because their minutes cost 10x and 2x.
+request to `main`. Clippy builds every crate, but only `forska-workspace` is
+tested; `cargo test --workspace` also runs `forska-app`'s tests. The macOS
+and Windows jobs run only when started by hand (`gh workflow run ci.yml`),
+because their minutes cost 10x and 2x.
 
 ## Screenshots
 
