@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Production macOS build: builds with the dist profile, bundles the .app with
+# cargo-packager, signs it, and wraps it in a .dmg. Results go to
+# target/packages: <Product>.app and <Product>-<version>-macos-aarch64.dmg.
+#
+#   script/bundle-mac [package ...]     # default: every app crate
+#
+# Without signing variables the app is ad-hoc signed, which runs locally but
+# meets Gatekeeper on other Macs (see "Production builds" in README.md).
+#
+# Signing, all optional:
+#   APPLE_SIGNING_IDENTITY      "Developer ID Application: Name (TEAMID)"
+#   APPLE_CERTIFICATE           base64 of the .p12, imported into a temporary
+#   APPLE_CERTIFICATE_PASSWORD  keychain (for CI; locally the login keychain
+#                               is used when these are unset)
+# Notarization, needs a signing identity; either an App Store Connect API key:
+#   APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH (path to the .p8)
+# or an Apple ID:
+#   APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+require_packager
+
+identity=${APPLE_SIGNING_IDENTITY:-}
+keychain=
+cleanup() {
+  if [ -n "$keychain" ]; then security delete-keychain "$keychain" || true; fi
+}
+trap cleanup EXIT
+
+if [ -n "$identity" ] && [ -n "${APPLE_CERTIFICATE:-}" ]; then
+  keychain="${RUNNER_TEMP:-$(mktemp -d)}/forska-signing.keychain-db"
+  keychain_password=$(uuidgen)
+  certificate="$(dirname "$keychain")/certificate.p12"
+  echo "$APPLE_CERTIFICATE" | base64 --decode >"$certificate"
+  security create-keychain -p "$keychain_password" "$keychain"
+  security set-keychain-settings -lut 3600 "$keychain"
+  security unlock-keychain -p "$keychain_password" "$keychain"
+  security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" \
+    -T /usr/bin/codesign
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+  security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+  rm "$certificate"
+fi
+
+notary_args=()
+if [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ] && [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+  notary_args=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+  notary_args=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+fi
+
+sign() {
+  if [ -n "$identity" ]; then
+    codesign --force --timestamp --options runtime --sign "$identity" "$@"
+  else
+    codesign --force --sign - "$@"
+  fi
+}
+
+mkdir -p "$packages_dir"
+for package in $(selected_packages "$@"); do
+  product=$(packager_field "$package" product-name)
+  stem=$(artifact_stem "$package")
+  work="$root/target/packager/$package"
+  echo "==> $product ($package)"
+
+  cargo build --profile dist --locked -p "$package"
+  rm -rf "$work"
+  cargo packager -p "$package" --profile dist --formats app --out-dir "$work"
+
+  app="$packages_dir/$product.app"
+  rm -rf "$app"
+  ditto "$work/$product.app" "$app"
+  # Readable by every user whatever the local umask, and without Finder
+  # metadata or resource forks, which break signatures (Apple QA1940).
+  chmod -R u+rwX,go+rX-w "$app"
+  xattr -cr "$app"
+  sign "$app"
+  codesign --verify --strict --verbose=2 "$app"
+
+  dmg="$packages_dir/$stem-macos-aarch64.dmg"
+  staging="$work/dmg"
+  rm -rf "$staging" "$dmg"
+  mkdir -p "$staging"
+  ditto "$app" "$staging/$product.app"
+  ln -s /Applications "$staging/Applications"
+  hdiutil create -volname "$product" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
+
+  if [ -n "$identity" ]; then
+    codesign --force --timestamp --sign "$identity" "$dmg"
+    if [ "${#notary_args[@]}" -gt 0 ]; then
+      xcrun notarytool submit "$dmg" "${notary_args[@]}" --wait
+      xcrun stapler staple "$dmg"
+    else
+      echo "warning: no notarization credentials; $dmg is signed but not notarized" >&2
+    fi
+  fi
+  echo "    $app"
+  echo "    $dmg"
+done

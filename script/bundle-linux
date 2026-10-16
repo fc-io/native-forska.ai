@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Production Linux build: builds with the dist profile, then packages an
+# AppImage, a .deb and a .tar.gz per app into target/packages.
+#
+#   script/bundle-linux [package ...]     # default: every app crate
+#
+# On Linux it builds on the host. Elsewhere (macOS) it runs itself inside an
+# Ubuntu 22.04 container with Docker, the same base the release workflow
+# uses, so the binaries need glibc 2.35 or newer. Toolchain and target dir
+# live in Docker volumes, so later runs are incremental.
+#
+#   LINUX_ARCH=amd64   the release target (default; emulated on Apple Silicon)
+#   LINUX_ARCH=arm64   native on Apple Silicon, much faster for a local check
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+
+if [ "$(uname -s)" != Linux ]; then
+  arch=${LINUX_ARCH:-amd64}
+  tty=
+  if [ -t 1 ]; then tty=-t; fi
+  exec docker run --rm $tty --platform "linux/$arch" \
+    -v "$root:/src" -w /src \
+    -v "forska-linux-$arch-cargo:/root/.cargo" \
+    -v "forska-linux-$arch-rustup:/root/.rustup" \
+    -v "forska-linux-$arch-target:/target" \
+    -e CARGO_TARGET_DIR=/target \
+    -e FORSKA_LINUX_CONTAINER=1 \
+    ubuntu:22.04 script/bundle-linux "$@"
+fi
+
+if [ "${FORSKA_LINUX_CONTAINER:-}" = 1 ]; then
+  script/install-linux-deps
+  export PATH="$HOME/.cargo/bin:$PATH"
+  if ! command -v cargo >/dev/null; then
+    curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+  fi
+  rustup update stable --no-self-update
+  if ! cargo packager --version >/dev/null 2>&1; then
+    cargo install cargo-packager --version 0.11.8 --locked
+  fi
+fi
+require_packager
+# Containers have no FUSE; let linuxdeploy and its plugins unpack themselves.
+export APPIMAGE_EXTRACT_AND_RUN=1
+
+machine=$(uname -m) # x86_64 or aarch64
+mkdir -p "$packages_dir"
+for package in $(selected_packages "$@"); do
+  product=$(packager_field "$package" product-name)
+  deb_name=$(packager_field "$package" package-name)
+  deb_name=${deb_name:-$(echo "$product" | tr "A-Z " "a-z-")}
+  version=$(package_version "$package")
+  stem=$(artifact_stem "$package")
+  work="$root/target/packager/$package"
+  echo "==> $product ($package)"
+
+  cargo build --profile dist --locked -p "$package"
+  rm -rf "$work"
+  cargo packager -p "$package" --profile dist --formats deb,appimage --out-dir "$work"
+
+  deb_arch=$(dpkg --print-architecture)
+  deb="$packages_dir/${deb_name}_${version}_${deb_arch}.deb"
+  appimage="$packages_dir/$stem-linux-$machine.AppImage"
+  tarball="$packages_dir/$stem-linux-$machine.tar.gz"
+  mv "$work"/*.deb "$deb"
+  mv "$work"/*.AppImage "$appimage"
+
+  # The tarball is the .deb payload under one directory: bin/, share/
+  # applications/ and share/icons/, ready to extract into ~/.local.
+  staging="$work/tarball"
+  dpkg-deb -x "$deb" "$staging"
+  mv "$staging/usr" "$staging/$stem-linux-$machine"
+  tar -czf "$tarball" -C "$staging" "$stem-linux-$machine"
+
+  binary=$(find "$staging/$stem-linux-$machine/bin" -type f | head -n 1)
+  echo "    ldd $(basename "$binary"):"
+  ldd "$binary" | sed 's/^/      /'
+  if ldd "$binary" | grep -q 'not found'; then
+    echo "error: unresolved shared libraries" >&2
+    exit 1
+  fi
+  echo "    $appimage"
+  echo "    $deb"
+  echo "    $tarball"
+done

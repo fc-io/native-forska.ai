@@ -42,6 +42,11 @@ const DETAIL_CACHE_SIZE: usize = 128;
 /// How long the selection must rest before its detail is requested, so
 /// holding an arrow key does not queue a request per row.
 const DETAIL_DEBOUNCE: Duration = Duration::from_millis(50);
+/// The `secondary` modifier of the key bindings, as written in hints.
+#[cfg(target_os = "macos")]
+const MOD_KEY: &str = "⌘";
+#[cfg(not(target_os = "macos"))]
+const MOD_KEY: &str = "Ctrl+";
 
 #[derive(Clone)]
 pub struct ProjectItem {
@@ -761,7 +766,7 @@ impl ReviewScreen {
                     .ghost()
                     .small()
                     .label("Reload")
-                    .tooltip("Reload the list (⌘R)")
+                    .tooltip(format!("Reload the list ({MOD_KEY}R)"))
                     .on_click(
                         cx.listener(|this, _, window, cx| this.reload(&ReloadList, window, cx)),
                     ),
@@ -841,9 +846,9 @@ impl ReviewScreen {
             .text_color(cx.theme().muted_foreground)
             .child(parts.join("  ·  "))
             .child(div().flex_1())
-            .child(
-                "j/k article · [/] judgment · q next quote · t full text · ⌘F search · ⌘R reload",
-            )
+            .child(format!(
+                "j/k article · [/] judgment · q next quote · t full text · {MOD_KEY}F search · {MOD_KEY}R reload"
+            ))
     }
 
     fn render_detail(&mut self, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
@@ -984,6 +989,7 @@ fn elapsed_ms(started: Instant) -> f64 {
 }
 
 /// Peak resident set size of this process.
+#[cfg(unix)]
 fn peak_rss_mb() -> Option<f64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
     // SAFETY: getrusage fills the struct it is given.
@@ -999,4 +1005,30 @@ fn peak_rss_mb() -> Option<f64> {
     } else {
         max_rss / 1024.0
     })
+}
+
+/// Peak working set of this process, the Windows counterpart of peak RSS.
+#[cfg(windows)]
+fn peak_rss_mb() -> Option<f64> {
+    use windows_sys::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    let mut counters = std::mem::MaybeUninit::<PROCESS_MEMORY_COUNTERS>::zeroed();
+    let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    // SAFETY: GetProcessMemoryInfo fills at most `size` bytes of the struct it
+    // is given, and the current-process pseudo handle needs no closing.
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), counters.as_mut_ptr(), size) };
+    if ok == 0 {
+        return None;
+    }
+    // SAFETY: GetProcessMemoryInfo succeeded, so the struct is initialized.
+    let peak = unsafe { counters.assume_init() }.PeakWorkingSetSize as f64;
+    Some(peak / 1024.0 / 1024.0)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn peak_rss_mb() -> Option<f64> {
+    None
 }

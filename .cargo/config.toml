@@ -1,0 +1,4 @@
+[env]
+# The oldest macOS that runs on Apple Silicon. Matches LSMinimumSystemVersion
+# in the bundle (crates/*/Cargo.toml) and applies to C code built by deps.
+MACOSX_DEPLOYMENT_TARGET = "11.0"

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Production Windows build (x86_64 MSVC): builds with the dist profile, then
+# packages an NSIS installer (.exe) and an MSI per app into target/packages.
+# Run it from Git Bash, which comes with Git for Windows.
+#
+#   script/bundle-windows [--build-only | --no-build] [package ...]
+#
+# Needs the Visual Studio Build Tools (C++ workload and a Windows SDK) and
+# cargo-packager; cargo-packager downloads NSIS and WiX itself. The two flags
+# split the run so CI can sign target/dist/*.exe between building and
+# packaging.
+#
+# Signing with a code-signing certificate, optional:
+#   WINDOWS_CERTIFICATE           base64 of the .pfx
+#   WINDOWS_CERTIFICATE_PASSWORD
+# signs the executables before packaging and the installers after.
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+
+build=1
+package=1
+case "${1:-}" in
+  --build-only) package=0; shift ;;
+  --no-build) build=0; shift ;;
+esac
+
+signtool=
+certificate=
+if [ -n "${WINDOWS_CERTIFICATE:-}" ]; then
+  signtool=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/signtool.exe | sort -V | tail -n 1)
+  certificate="$(mktemp -d)/certificate.pfx"
+  echo "$WINDOWS_CERTIFICATE" | base64 --decode >"$certificate"
+  trap 'rm -f "$certificate"' EXIT
+fi
+sign() {
+  [ -n "$certificate" ] || return 0
+  local files=() file
+  for file in "$@"; do files+=("$(cygpath -w "$file")"); done
+  # Keep Git Bash from rewriting signtool's /options as paths.
+  MSYS_NO_PATHCONV=1 "$signtool" sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com \
+    /f "$(cygpath -w "$certificate")" /p "$WINDOWS_CERTIFICATE_PASSWORD" "${files[@]}"
+}
+
+packages=$(selected_packages "$@")
+
+if [ "$build" = 1 ]; then
+  args=()
+  for p in $packages; do args+=(-p "$p"); done
+  cargo build --profile dist --locked "${args[@]}"
+  sign "$root"/target/dist/*.exe
+fi
+[ "$package" = 1 ] || exit 0
+
+require_packager
+mkdir -p "$packages_dir"
+for p in $packages; do
+  product=$(packager_field "$p" product-name)
+  stem=$(artifact_stem "$p")
+  work="$root/target/packager/$p"
+  echo "==> $product ($p)"
+
+  rm -rf "$work"
+  cargo packager -p "$p" --profile dist --formats nsis,wix --out-dir "$work"
+  setup="$packages_dir/$stem-windows-x86_64-setup.exe"
+  msi="$packages_dir/$stem-windows-x86_64.msi"
+  mv "$work"/*-setup.exe "$setup"
+  mv "$work"/*.msi "$msi"
+  sign "$setup" "$msi"
+  echo "    $setup"
+  echo "    $msi"
+done

@@ -1,3 +1,6 @@
+// Release builds on Windows are GUI apps without a console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod articles_table;
 mod detail;
 mod format;
@@ -32,9 +35,10 @@ fn main() {
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
         cx.bind_keys([
-            KeyBinding::new("cmd-q", Quit, None),
-            KeyBinding::new("cmd-f", FocusSearch, Some("ReviewScreen")),
-            KeyBinding::new("cmd-r", ReloadList, Some("ReviewScreen")),
+            // `secondary` is cmd on macOS and ctrl elsewhere.
+            KeyBinding::new("secondary-q", Quit, None),
+            KeyBinding::new("secondary-f", FocusSearch, Some("ReviewScreen")),
+            KeyBinding::new("secondary-r", ReloadList, Some("ReviewScreen")),
             // Plain letters only inside the list and detail panels, so they
             // still type into the search box.
             KeyBinding::new("j", NextArticle, Some("ArticleList")),

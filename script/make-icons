@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Generate the app icon set in resources/icons from one square PNG (1024 px
+# or larger): PNGs for Linux, icon.icns for macOS, icon.ico for Windows.
+# Uses only macOS built-ins (sips, iconutil) and python3's standard library.
+#
+#   script/make-icons path/to/logo-1024.png
+set -euo pipefail
+
+src=${1:?usage: script/make-icons <square PNG, 1024 px or larger>}
+root=$(cd "$(dirname "$0")/.." && pwd)
+out="$root/resources/icons"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$out"
+cp "$src" "$tmp/source.png"
+resize() { sips -z "$1" "$1" "$tmp/source.png" --out "$2" >/dev/null; }
+
+# Linux (deb, AppImage, tarball) picks icons by pixel size.
+for size in 32 128 256 512; do resize "$size" "$out/${size}x${size}.png"; done
+
+# macOS.
+iconset="$tmp/icon.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+  resize "$size" "$iconset/icon_${size}x${size}.png"
+  resize $((size * 2)) "$iconset/icon_${size}x${size}@2x.png"
+done
+iconutil -c icns "$iconset" -o "$out/icon.icns"
+
+# Windows: an .ico whose entries are PNGs, which Windows Vista and later read.
+ico_sizes=(16 24 32 48 64 128 256)
+for size in "${ico_sizes[@]}"; do resize "$size" "$tmp/ico-$size.png"; done
+python3 -I - "$out/icon.ico" "${ico_sizes[@]/#/$tmp/ico-}" <<'PY'
+import struct, sys
+out, *paths = sys.argv[1:]
+paths = [p + ".png" for p in paths]
+images = [open(p, "rb").read() for p in paths]
+header = struct.pack("<HHH", 0, 1, len(images))
+offset = len(header) + 16 * len(images)
+entries = b""
+for data in images:
+    width, height = struct.unpack(">II", data[16:24])
+    entries += struct.pack(
+        "<BBBBHHII", width % 256, height % 256, 0, 0, 1, 32, len(data), offset
+    )
+    offset += len(data)
+with open(out, "wb") as f:
+    f.write(header + entries + b"".join(images))
+PY
+
+echo "Wrote icons to ${out#"$root"/}:"
+ls -1 "$out"

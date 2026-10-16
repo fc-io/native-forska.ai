@@ -1,0 +1,3 @@
+# LF everywhere, including Windows checkouts: Git Bash runs the scripts in
+# script/, and script/lib.sh reads Cargo.toml lines with sed.
+* text=auto eol=lf

@@ -1,0 +1,9 @@
+libc6 (>= 2.35)
+libegl1
+libgcc-s1
+libvulkan1
+libwayland-client0
+libwayland-egl1
+libxcb1
+libxkbcommon-x11-0
+libxkbcommon0

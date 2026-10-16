@@ -6,6 +6,8 @@ Native forska.ai client in Rust on GPUI (`gpui-kit`). The web app and API server
 
 Its tests have three tiers (README, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
 
+Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see README "Production builds").
+
 ## State and retries (target architecture)
 
 This is the agreed direction. Some of it is not built yet. Build new data flow this way, and move existing code toward it when you touch it.

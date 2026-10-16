@@ -1,8 +1,11 @@
 [package]
 name = "forska-app"
+description = "Review LLM-assessed articles in a forska.ai project"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
+# Embeds the icon and version info into the Windows executable.
+build = "../../resources/windows/build.rs"
 
 [[bin]]
 name = "forska"
@@ -18,5 +21,35 @@ forska-api.workspace = true
 gpui-kit.workspace = true
 html-escape = "0.3.0"
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
-libc = "0.2"
 serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
+# Bundle settings for cargo-packager; see "Production builds" in README.md.
+# Paths are relative to this directory.
+[package.metadata.packager]
+product-name = "Forska Review"
+identifier = "ai.forska.review"
+publisher = "forska.ai"
+authors = ["forska.ai"]
+homepage = "https://forska.ai"
+category = "Productivity"
+icons = ["../../resources/icons/*.png", "../../resources/icons/icon.icns", "../../resources/icons/icon.ico"]
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+
+[package.metadata.packager.deb]
+package-name = "forska-review"
+section = "science"
+depends = "../../resources/linux/deb-depends"
