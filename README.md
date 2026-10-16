@@ -234,10 +234,10 @@ format in `resources/icons/`.
    `SHA256SUMS.txt`, into a **draft** GitHub Release named "Forska v0.1.0".
    Check it on the Releases page, then publish it.
 
-To build all three without releasing, run `gh workflow run release.yml`. The
-bundles are attached to the run as artifacts (`macos-aarch64`,
-`windows-x86_64`, `linux-x86_64`), and `gh run download <run-id>` fetches
-them.
+To build all three without releasing, run `gh workflow run release.yml`;
+`-f macos=false` (or `windows`, `linux`) skips a platform. The bundles are
+attached to the run as artifacts (`macos-aarch64`, `windows-x86_64`,
+`linux-x86_64`), and `gh run download <run-id>` fetches them.
 
 ### Running unsigned builds
 
