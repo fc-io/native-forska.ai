@@ -8,6 +8,14 @@ Its tests have three tiers (README, "Tests"): rewrite the snapshot baselines wit
 
 Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see README "Production builds").
 
+## Landing changes
+
+Every change goes through a pull request; `main` is protected and rejects direct pushes.
+
+- Work on a branch, rebase it onto `origin/main`, open a PR with `gh pr create`, and enable `gh pr merge --rebase --auto`.
+- The PR merges once the Linux CI job is green on a branch that is up to date with `main`. History stays linear: rebase merges only, no squash or merge commits.
+- GitHub deletes the branch after the merge; delete the local branch and worktree too.
+
 ## State and retries (target architecture)
 
 This is the agreed direction. Some of it is not built yet. Build new data flow this way, and move existing code toward it when you touch it.
