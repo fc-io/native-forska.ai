@@ -1,6 +1,6 @@
 //! The window's contents: the left dock beside the centre pane group.
 
-use std::{rc::Rc, sync::Arc};
+use std::{collections::HashMap, rc::Rc, sync::Arc};
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -17,7 +17,7 @@ use crate::{
 
 /// Zed's macOS title bar height: 1.75 rem, at least 34px.
 pub const TITLE_BAR_HEIGHT: Pixels = px(34.);
-/// The most recently closed items kept for `pane::ReopenClosedItem`.
+/// The most recently closed items each pane keeps for `pane::ReopenClosedItem`.
 const MAX_CLOSED_ITEMS: usize = 1024;
 
 type NewItemFn = Rc<dyn Fn(&mut Window, &mut App) -> Box<dyn ItemHandle>>;
@@ -32,8 +32,9 @@ pub struct Workspace {
     left_dock: Entity<Dock>,
     bounds: Bounds<Pixels>,
     previous_dock_drag_coordinates: Option<Point<Pixels>>,
-    /// Closed items, most recent last, for `pane::ReopenClosedItem`.
-    closed_items: Vec<Box<dyn ItemHandle>>,
+    /// Closed items per pane, most recent last, for `pane::ReopenClosedItem`.
+    /// Like Zed's per-pane closed stack, a pane's history goes with the pane.
+    closed_items: HashMap<EntityId, Vec<Box<dyn ItemHandle>>>,
     new_item: Option<NewItemFn>,
     title_bar_should_move: bool,
     pane_subscriptions: Vec<(EntityId, Subscription)>,
@@ -60,7 +61,7 @@ impl Workspace {
             left_dock,
             bounds: Bounds::default(),
             previous_dock_drag_coordinates: None,
-            closed_items: Vec::new(),
+            closed_items: HashMap::default(),
             new_item: None,
             title_bar_should_move: false,
             pane_subscriptions: Vec::new(),
@@ -168,15 +169,17 @@ impl Workspace {
             }
             pane::Event::Focus => self.handle_pane_focused(pane.clone(), cx),
             pane::Event::ItemClosed { item } => {
-                if self.closed_items.len() >= MAX_CLOSED_ITEMS {
-                    self.closed_items.remove(0);
+                let closed = self.closed_items.entry(pane.entity_id()).or_default();
+                if closed.len() >= MAX_CLOSED_ITEMS {
+                    closed.remove(0);
                 }
-                self.closed_items.push(item.clone());
+                closed.push(item.clone());
             }
             pane::Event::AddItem { item } => {
                 let item_id = item.item_id();
-                self.closed_items
-                    .retain(|closed| closed.item_id() != item_id);
+                for closed in self.closed_items.values_mut() {
+                    closed.retain(|closed| closed.item_id() != item_id);
+                }
             }
             pane::Event::RemovedItem { .. } => {}
         }
@@ -266,6 +269,7 @@ impl Workspace {
         self.panes.retain(|p| p != &pane);
         self.pane_subscriptions
             .retain(|(id, _)| *id != pane.entity_id());
+        self.closed_items.remove(&pane.entity_id());
         if let Some(focus_on) = focus_on {
             if removing_active_pane {
                 self.set_active_pane(&focus_on, cx);
@@ -355,8 +359,14 @@ impl Workspace {
         }
     }
 
+    /// Reopens the item most recently closed in the active pane, as Zed
+    /// reopens from that pane's own closed stack.
     pub fn reopen_closed_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.closed_items.pop() else {
+        let Some(item) = self
+            .closed_items
+            .get_mut(&self.active_pane.entity_id())
+            .and_then(Vec::pop)
+        else {
             return;
         };
         self.add_item_to_active_pane(item, true, window, cx);

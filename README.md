@@ -74,7 +74,7 @@ cargo run --release -p forska-workspace
 | `⌘K W` | Close all tabs |
 | `⌘K ⌘W` | Close all tabs and split panes |
 | `⌃⌥⌘W` | Close the other panes and inactive tabs |
-| `⇧⌘T` | Reopen the last closed tab |
+| `⇧⌘T` | Reopen the last tab closed in the active pane |
 | `⌘{` / `⌘}` (`⌥⌘←` / `⌥⌘→`) | Previous / next tab |
 | `⌃1`…`⌃9`, `⌃0` | Go to tab 1–9, last tab |
 | `⌃⇧PgUp` / `⌃⇧PgDn` | Move the tab left / right |

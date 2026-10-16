@@ -627,6 +627,42 @@ fn cmd_shift_t_reopens_closed_tabs_most_recent_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn each_pane_reopens_only_its_own_closed_tabs(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A", "B"]);
+    let first = h.active_pane();
+    // Split right: the new pane gets a copy of B and becomes active.
+    h.keys("cmd-k right");
+    let second = h.active_pane();
+    assert_ne!(first, second);
+
+    // Close B in the first pane.
+    h.keys("cmd-k cmd-left");
+    assert_eq!(h.active_pane(), first);
+    h.keys("cmd-w");
+    assert_eq!(h.labels(&first), strings(&["A"]));
+
+    // The second pane has closed nothing, so there is nothing to reopen.
+    h.keys("cmd-k cmd-right");
+    assert_eq!(h.active_pane(), second);
+    h.keys("cmd-shift-t");
+    assert_eq!(h.labels(&second), strings(&["B"]));
+    assert_eq!(h.labels(&first), strings(&["A"]));
+
+    // The first pane gets B back.
+    h.keys("cmd-k cmd-left");
+    h.keys("cmd-shift-t");
+    assert_eq!(h.labels(&first), strings(&["A", "B"]));
+    assert_eq!(h.labels(&second), strings(&["B"]));
+
+    // A pane's history goes with it: closing the second pane's last tab
+    // removes the pane, and its closed tab can't be reopened elsewhere.
+    h.keys("cmd-k cmd-right cmd-w");
+    assert_eq!(h.panes(), vec![first.clone()]);
+    h.keys("cmd-shift-t");
+    assert_eq!(h.labels(&first), strings(&["A", "B"]));
+}
+
+#[gpui_kit::test]
 fn double_click_on_the_dock_handle_resets_its_width(cx: &mut TestAppContext) {
     let mut h = Harness::new(cx, &["A"]);
     h.keys("cmd-b");
