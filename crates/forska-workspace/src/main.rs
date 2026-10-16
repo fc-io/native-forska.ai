@@ -1,5 +1,8 @@
 //! Opens a workspace with five placeholder tabs and a placeholder panel.
 
+// Release builds on Windows are GUI apps without a console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 #[cfg(feature = "screenshot")]
 mod screenshot;
 
@@ -18,8 +21,8 @@ fn main() {
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.set_menus(vec![Menu {
-            name: "Forska Workspace".into(),
-            items: vec![MenuItem::action("Quit Forska Workspace", Quit)],
+            name: "Forska".into(),
+            items: vec![MenuItem::action("Quit Forska", Quit)],
             disabled: false,
         }]);
         cx.on_window_closed(|cx, _| {
@@ -32,7 +35,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::centered(size(px(1280.), px(800.)), cx)),
             titlebar: Some(TitlebarOptions {
-                title: Some("Forska Workspace".into()),
+                title: Some("Forska".into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(9.), px(9.))),
             }),
