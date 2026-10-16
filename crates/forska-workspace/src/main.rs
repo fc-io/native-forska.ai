@@ -1,4 +1,7 @@
-//! Opens a workspace with five placeholder tabs and a placeholder panel.
+//! Opens a workspace with a placeholder panel, a Markdown file and an
+//! untitled buffer in editor tabs. `FORSKA_WORKSPACE_DEMO=placeholders`
+//! opens five placeholder tabs instead, the layout the shell's end-to-end
+//! tests drive.
 
 // Release builds on Windows are GUI apps without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -6,23 +9,49 @@
 #[cfg(feature = "screenshot")]
 mod screenshot;
 
+use std::path::PathBuf;
+
 use forska_workspace::{
     Workspace,
     app_actions::Quit,
+    editor::{Buffer, Editor},
     placeholder::{PlaceholderItem, PlaceholderPanel},
+    workspace_actions::{CloseWindow, NewFile, Open, Save, SaveAs},
 };
 use gpui_kit::*;
+
+/// The Markdown file the demo opens.
+const WELCOME: &str = include_str!("../assets/demo/Welcome.md");
+/// The untitled buffer's text. Zed titles an untitled buffer by its first
+/// line.
+const NOTES: &str =
+    "Notes\n\nAn untitled buffer: its tab shows its first line until you save it.\n";
 
 fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
         forska_workspace::init(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.set_menus(vec![Menu {
-            name: "Forska".into(),
-            items: vec![MenuItem::action("Quit Forska", Quit)],
-            disabled: false,
-        }]);
+        cx.on_action(|_: &Quit, cx| forska_workspace::quit(cx));
+        cx.set_menus(vec![
+            Menu {
+                name: "Forska".into(),
+                items: vec![MenuItem::action("Quit Forska", Quit)],
+                disabled: false,
+            },
+            Menu {
+                name: "File".into(),
+                items: vec![
+                    MenuItem::action("New File", NewFile),
+                    MenuItem::action("Open…", Open),
+                    MenuItem::separator(),
+                    MenuItem::action("Save", Save),
+                    MenuItem::action("Save As…", SaveAs),
+                    MenuItem::separator(),
+                    MenuItem::action("Close Window", CloseWindow),
+                ],
+                disabled: false,
+            },
+        ]);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -44,13 +73,27 @@ fn main() {
             app_id: Some(env!("CARGO_BIN_NAME").into()),
             ..Default::default()
         };
+        let placeholders = std::env::var("FORSKA_WORKSPACE_DEMO").as_deref() == Ok("placeholders");
         let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| {
                 let mut workspace = Workspace::new(window, cx);
-                workspace.set_new_item(|_, cx| Box::new(cx.new(PlaceholderItem::untitled)));
-                for _ in 0..5 {
-                    let item = cx.new(PlaceholderItem::untitled);
-                    workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
+                if placeholders {
+                    workspace.set_new_item(|_, cx| Box::new(cx.new(PlaceholderItem::untitled)));
+                    for _ in 0..5 {
+                        let item = cx.new(PlaceholderItem::untitled);
+                        workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
+                    }
+                } else {
+                    workspace.set_new_item(|window, cx| {
+                        Box::new(cx.new(|cx| Editor::untitled(window, cx)))
+                    });
+                    let (text, path) = welcome_file();
+                    let welcome = cx.new(|cx| Buffer::new(&text, Some(path), cx));
+                    let notes = cx.new(|cx| Buffer::new(NOTES, None, cx));
+                    for buffer in [welcome, notes] {
+                        let editor = cx.new(|cx| Editor::new(buffer, window, cx));
+                        workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
+                    }
                 }
                 workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
                 // Zed opens with the panel showing and the editor focused.
@@ -64,6 +107,22 @@ fn main() {
         screenshot::run_script(_window, cx);
         cx.activate(true);
     });
+}
+
+/// `Welcome.md` in a directory of its own under the temporary directory, and
+/// its text: the sample, written there the first time, and from then on
+/// whatever was saved.
+fn welcome_file() -> (String, PathBuf) {
+    let dir = std::env::temp_dir().join("forska-demo");
+    let path = dir.join("Welcome.md");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => (text, path),
+        Err(_) => {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(&path, WELCOME);
+            (WELCOME.to_string(), path)
+        }
+    }
 }
 
 /// Like Zed, ask Linux for client-side decorations: the title bar draws the
