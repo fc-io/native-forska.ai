@@ -1,23 +1,162 @@
-//! Renders the demo workspace offscreen with GPUI's Metal headless renderer
-//! and saves PNGs of the states worth looking at. No window opens.
+//! Snapshot tests. Renders the demo workspace offscreen with GPUI's Metal
+//! headless renderer and compares each state with its baseline PNG in
+//! `tests/snapshots/`. No window opens.
 //!
 //! ```sh
 //! cargo test -p forska-workspace --test screenshots
+//! UPDATE_SNAPSHOTS=1 cargo test -p forska-workspace --test screenshots
 //! ```
 //!
-//! Writes to `target/forska-workspace-screenshots/`, or to
-//! `FORSKA_SCREENSHOT_DIR`.
+//! The second form rewrites the baselines. On a mismatch, the render and a
+//! diff (differing pixels in red over a dimmed baseline) are written to
+//! `target/forska-workspace-snapshots/`.
+//!
+//! Renders are deterministic: the window is 1280×800 at the test window's
+//! fixed 2× scale, text uses the bundled IBM Plex Sans, and nothing in the
+//! shell animates or blinks once settled. GPUI's headless app must stay on
+//! the main thread, so this target has its own harness, run one test at a
+//! time. On other platforms there is no headless renderer and the tests are
+//! skipped.
+
+use libtest_mimic::Arguments;
 
 fn main() {
+    let mut args = Arguments::from_args();
+    args.test_threads = Some(1);
     #[cfg(target_os = "macos")]
-    macos::run();
+    let trials = macos::trials();
     #[cfg(not(target_os = "macos"))]
-    println!("screenshots: skipped; GPUI has no headless renderer on this platform");
+    let trials = {
+        println!("screenshots: skipped; GPUI has no headless renderer on this platform");
+        Vec::<libtest_mimic::Trial>::new()
+    };
+    libtest_mimic::run(&args, trials).exit();
+}
+
+#[cfg(target_os = "macos")]
+mod snapshot {
+    use std::path::{Path, PathBuf};
+
+    use image::{Rgba, RgbaImage};
+
+    /// The most a channel may differ before the pixel counts as changed.
+    /// Absorbs antialiasing noise between GPUs.
+    pub const CHANNEL_TOLERANCE: u8 = 4;
+    /// The share of changed pixels a render may have and still match.
+    /// 0.005% of a 2560×1600 render is 204 pixels: less than a changed
+    /// tab label, more than stray edge pixels.
+    pub const MAX_DIFF_RATIO: f64 = 0.00005;
+
+    fn baselines() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots")
+    }
+
+    fn failures() -> PathBuf {
+        let target = std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        target.join("forska-workspace-snapshots")
+    }
+
+    fn updating() -> bool {
+        std::env::var("UPDATE_SNAPSHOTS").is_ok_and(|value| !value.is_empty() && value != "0")
+    }
+
+    fn save(image: &RgbaImage, path: &Path) -> PathBuf {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        image
+            .save(path)
+            .unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
+        path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    }
+
+    /// Compares `actual` with the baseline `name`, or rewrites the baseline
+    /// under `UPDATE_SNAPSHOTS=1`.
+    pub fn check(name: &str, actual: &RgbaImage) -> Result<(), String> {
+        let baseline_path = baselines().join(format!("{name}.png"));
+        let actual_path = failures().join(format!("{name}.actual.png"));
+        let diff_path = failures().join(format!("{name}.diff.png"));
+        let _ = std::fs::remove_file(&actual_path);
+        let _ = std::fs::remove_file(&diff_path);
+
+        if updating() {
+            save(actual, &baseline_path);
+            return Ok(());
+        }
+        let baseline = match image::open(&baseline_path) {
+            Ok(baseline) => baseline.to_rgba8(),
+            Err(err) => {
+                let actual_path = save(actual, &actual_path);
+                return Err(format!(
+                    "no baseline at {} ({err}).\n  render: {}\n  \
+                     Run with UPDATE_SNAPSHOTS=1 to create it.",
+                    baseline_path.display(),
+                    actual_path.display(),
+                ));
+            }
+        };
+        if baseline.dimensions() != actual.dimensions() {
+            let actual_path = save(actual, &actual_path);
+            return Err(format!(
+                "{name}: the render is {:?}, the baseline {:?}.\n  render: {}",
+                actual.dimensions(),
+                baseline.dimensions(),
+                actual_path.display(),
+            ));
+        }
+
+        if baseline.as_raw() == actual.as_raw() {
+            return Ok(());
+        }
+        let mut diff = RgbaImage::new(actual.width(), actual.height());
+        let mut changed = 0usize;
+        let mut max_delta = 0u8;
+        for ((expected, got), out) in baseline
+            .pixels()
+            .zip(actual.pixels())
+            .zip(diff.pixels_mut())
+        {
+            let delta = expected
+                .0
+                .iter()
+                .zip(got.0)
+                .map(|(a, b)| a.abs_diff(b))
+                .max()
+                .unwrap_or(0);
+            max_delta = max_delta.max(delta);
+            *out = if delta > CHANNEL_TOLERANCE {
+                changed += 1;
+                Rgba([255, 0, 0, 255])
+            } else {
+                let [r, g, b, _] = expected.0.map(u32::from);
+                let luma = ((r * 299 + g * 587 + b * 114) / 1000 / 3) as u8;
+                Rgba([luma, luma, luma, 255])
+            };
+        }
+        let total = (actual.width() * actual.height()) as usize;
+        let ratio = changed as f64 / total as f64;
+        if ratio <= MAX_DIFF_RATIO {
+            return Ok(());
+        }
+        let actual_path = save(actual, &actual_path);
+        let diff_path = save(&diff, &diff_path);
+        Err(format!(
+            "{name}: {changed} of {total} pixels ({:.4}%) differ by more than {CHANNEL_TOLERANCE} \
+             (largest difference {max_delta}); at most {:.4}% may.\n  \
+             baseline: {}\n  render:   {}\n  diff:     {}\n  \
+             If the change is intended, rerun with UPDATE_SNAPSHOTS=1.",
+            ratio * 100.,
+            MAX_DIFF_RATIO * 100.,
+            baseline_path.display(),
+            actual_path.display(),
+            diff_path.display(),
+        ))
+    }
 }
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use std::{path::PathBuf, sync::Arc};
+    use std::sync::Arc;
 
     use forska_workspace::{
         Workspace,
@@ -28,6 +167,15 @@ mod macos {
         MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, WindowBounds,
         WindowOptions, assets::Assets, point, px, size,
     };
+    use libtest_mimic::Trial;
+
+    use crate::snapshot;
+
+    /// The window size, in logical pixels.
+    const WIDTH: f32 = 1280.;
+    const HEIGHT: f32 = 800.;
+    /// GPUI's test window renders at a fixed 2× scale.
+    const SCALE: f32 = 2.;
 
     /// Tab centres in the demo layout: the dock is 240px wide and each
     /// "Untitled N" tab about 107px.
@@ -38,7 +186,7 @@ mod macos {
     struct Shot {
         cx: HeadlessAppContext,
         window: AnyWindowHandle,
-        workspace: gpui_kit::Entity<Workspace>,
+        _workspace: gpui_kit::Entity<Workspace>,
     }
 
     impl Shot {
@@ -58,7 +206,7 @@ mod macos {
                         WindowOptions {
                             window_bounds: Some(WindowBounds::Windowed(Bounds {
                                 origin: Point::default(),
-                                size: size(px(1280.), px(800.)),
+                                size: size(px(WIDTH), px(HEIGHT)),
                             })),
                             focus: false,
                             show: false,
@@ -101,7 +249,7 @@ mod macos {
             let mut shot = Self {
                 cx,
                 window,
-                workspace,
+                _workspace: workspace,
             };
             shot.draw();
             shot
@@ -195,73 +343,70 @@ mod macos {
             self.draw();
         }
 
-        fn save(mut self, name: &str) -> PathBuf {
+        /// Renders the window and compares it with the baseline `name`.
+        fn check(mut self, name: &str) -> Result<(), libtest_mimic::Failed> {
             self.draw();
-            let dir = std::env::var_os("FORSKA_SCREENSHOT_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("../../target/forska-workspace-screenshots")
-                });
-            std::fs::create_dir_all(&dir).unwrap();
-            let path = dir.canonicalize().unwrap().join(name);
             let image = self
                 .cx
                 .capture_screenshot(self.window)
-                .expect("Metal rendering is available");
-            image.save(&path).unwrap();
-            println!("{}", path.display());
-            path
+                .map_err(|err| format!("Metal headless rendering failed: {err}"))?;
+            let expected = ((WIDTH * SCALE) as u32, (HEIGHT * SCALE) as u32);
+            if image.dimensions() != expected {
+                return Err(format!(
+                    "the render is {:?}, expected {expected:?}; did the test window's scale change?",
+                    image.dimensions()
+                )
+                .into());
+            }
+            snapshot::check(name, &image).map_err(Into::into)
         }
     }
 
-    pub fn run() {
-        Shot::new().save("01-default.png");
+    fn snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
+        Trial::test(name, move || {
+            let mut shot = Shot::new();
+            steps(&mut shot);
+            shot.check(name)
+        })
+    }
 
-        let mut shot = Shot::new();
-        shot.key("cmd-b");
-        shot.save("02-panel-hidden.png");
-
-        let mut shot = Shot::new();
-        shot.move_to(tab(2), None);
-        shot.save("03-tab-hover.png");
-
-        // Untitled 5 to the right edge, then Untitled 4 to the bottom of
-        // the left pane: a three-way split.
-        let mut shot = Shot::new();
-        shot.drag(tab(5), point(px(1270.), px(430.)));
-        shot.drag(tab(4), point(px(500.), px(790.)));
-        shot.move_to(point(px(900.), px(600.)), None);
-        shot.save("04-split.png");
-
-        let mut shot = Shot::new();
-        shot.move_to(tab(3), None);
-        shot.press(tab(3), MouseButton::Right);
-        shot.release(tab(3), MouseButton::Right);
-        shot.save("05-context-menu.png");
-
-        // Holding Untitled 2 near the content's right edge.
-        let mut shot = Shot::new();
-        shot.drag_to(tab(2), point(px(1220.), px(420.)));
-        shot.save("06-drag-split-overlay.png");
-
-        // More tabs than fit: the bar scrolls and keeps the active tab in view.
-        let mut shot = Shot::new();
-        for _ in 0..8 {
-            shot.key("cmd-n");
-        }
-        shot.save("08-tab-overflow.png");
-
-        // The split button's menu in the right pane of a split.
-        let mut shot = Shot::new();
-        shot.drag(tab(5), point(px(1270.), px(430.)));
-        shot.click(point(px(1266.), px(51.)));
-        shot.settle();
-        shot.save("09-split-menu.png");
-
-        // Holding Untitled 1 over Untitled 4's tab: the drop indicator.
-        let mut shot = Shot::new();
-        shot.drag_to(tab(1), tab(4));
-        shot.save("07-drag-reorder.png");
+    pub fn trials() -> Vec<Trial> {
+        vec![
+            snapshot("01-default", |_| {}),
+            snapshot("02-panel-hidden", |shot| shot.key("cmd-b")),
+            snapshot("03-tab-hover", |shot| shot.move_to(tab(2), None)),
+            // Untitled 5 to the right edge, then Untitled 4 to the bottom of
+            // the left pane: a three-way split.
+            snapshot("04-split", |shot| {
+                shot.drag(tab(5), point(px(1270.), px(430.)));
+                shot.drag(tab(4), point(px(500.), px(790.)));
+                shot.move_to(point(px(900.), px(600.)), None);
+            }),
+            snapshot("05-context-menu", |shot| {
+                shot.move_to(tab(3), None);
+                shot.press(tab(3), MouseButton::Right);
+                shot.release(tab(3), MouseButton::Right);
+                shot.settle();
+            }),
+            // Holding Untitled 2 near the content's right edge.
+            snapshot("06-drag-split-overlay", |shot| {
+                shot.drag_to(tab(2), point(px(1220.), px(420.)));
+            }),
+            // Holding Untitled 1 over Untitled 4's tab: the drop indicator.
+            snapshot("07-drag-reorder", |shot| shot.drag_to(tab(1), tab(4))),
+            // More tabs than fit: the bar scrolls and keeps the active tab
+            // in view.
+            snapshot("08-tab-overflow", |shot| {
+                for _ in 0..8 {
+                    shot.key("cmd-n");
+                }
+            }),
+            // The split button's menu in the right pane of a split.
+            snapshot("09-split-menu", |shot| {
+                shot.drag(tab(5), point(px(1270.), px(430.)));
+                shot.click(point(px(1266.), px(51.)));
+                shot.settle();
+            }),
+        ]
     }
 }
