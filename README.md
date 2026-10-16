@@ -55,14 +55,47 @@ patient timeline view.
 ## Workspace shell
 
 `forska-workspace` is a separate app that copies Zed's workspace shell: tabbed
-panes that split and nest, and a left dock. It has placeholder content only.
-Real content plugs in through two traits: `Item` for what a tab shows and
-`Panel` for what the dock shows. Behaviour follows Zed's source
-(`crates/workspace`) with Zed's default settings, and the look follows One Dark.
+panes that split and nest, and a left dock. Content plugs in through two
+traits: `Item` for what a tab shows and `Panel` for what the dock shows. The
+one real item so far is a text editor; the dock holds a placeholder panel.
+Behaviour follows Zed's source (`crates/workspace`, `crates/editor`) with
+Zed's default settings, and the look follows One Dark.
 
 ```bash
 cargo run --release -p forska-workspace
+FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # five placeholder tabs
 ```
+
+The demo opens a Markdown file (`Welcome.md`, written to a `forska-demo`
+directory under the temporary directory) and an untitled buffer.
+
+### The editor
+
+An editor tab (`src/editor/`) is gpui-component's code editor in Zed's
+default settings: Lilex (Zed's `.ZedMono`) at 15px with the `comfortable`
+line height, line numbers, the cursor's line highlighted, One Dark's editor
+and syntax colors, tab size 4, auto-indent and undo. Zed's soft wrap is off
+except for Markdown and plain text, which wrap at the editor's width. Find
+is gpui-component's find bar. Tree-sitter highlights Markdown, JSON, TOML
+and YAML by file extension; other files are plain text.
+
+- A `Buffer` holds the text and the file; an `Editor` shows a buffer. A
+  split (or an option-drag) opens a second editor on the same buffer, as in
+  Zed: edits show in both, and each keeps its own cursor and scroll
+  position. Opening a file that is already open reuses its buffer, and in
+  the same pane activates its tab.
+- The tab is titled by the file name. An untitled buffer is titled by its
+  first line, or "untitled" while empty, as in Zed. Tabs with the same file
+  name show their directory, and the tooltip shows the full path.
+- Unsaved changes show as Zed's dot in the tab's start slot. Saving writes
+  a temporary file and renames it over the file, after Zed's on-save
+  defaults: trailing whitespace removed (except in Markdown) and one final
+  newline. CRLF files keep their line endings.
+- Closing a tab with unsaved changes asks Zed's question ("… contains
+  unsaved edits. Do you want to save it?": Save, Don't Save, Cancel); closing
+  several, the window or the app asks once for all ("Save all", "Discard
+  all", Cancel). Closing one editor of a buffer that another still shows
+  doesn't ask.
 
 The keys are Zed's defaults for each platform (`default-macos.json`,
 `default-linux.json`, `default-windows.json`):
@@ -71,7 +104,11 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | --- | --- | --- |
 | `⌘Q` | `Ctrl+Q` | Quit |
 | `⌘B` | `Ctrl+B` | Toggle the left dock |
-| `⌘N` | `Ctrl+N` | New tab |
+| `⌘N` | `Ctrl+N` | New untitled editor |
+| `⌘O` | `Ctrl+O` | Open files |
+| `⌘S` | `Ctrl+S` | Save (an untitled buffer asks where) |
+| `⇧⌘S` | `Ctrl+Shift+S` | Save as |
+| `⇧⌘W` | `Ctrl+Shift+W`; Windows also `Alt+F4` | Close the window |
 | `⌘W` | `Ctrl+W` (`Ctrl+F4`) | Close the tab |
 | `⌥⌘T` | `Ctrl+Alt+T`; Windows `Ctrl+Alt+Shift+T` | Close the other tabs |
 | `⌘K E` / `⌘K T` | `Ctrl+K E` / `Ctrl+K T` | Close the tabs to the left / right |
@@ -91,6 +128,13 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
 keymap in use.
+
+In the editor, Zed's editing keys apply per platform where gpui-component's
+editor has the action: undo and redo (`⌘Z`, `⇧⌘Z`; `Ctrl+Z`, `Ctrl+Y` and
+`Ctrl+Shift+Z`), cut, copy, paste and select all, moving and selecting by
+word, line and document, deleting by word and line, indenting (`⌘]`,
+`⌘[`), and find (`⌘F`; `Ctrl+F`, and `Ctrl+H` to replace). macOS also has
+Zed's Emacs keys (`⌃A`, `⌃E`, `⌃F`, `⌃B`, `⌃N`, `⌃P`, `⌃D`, `⌃H`).
 
 The title bar is drawn by the app, as in Zed. On macOS it holds the traffic
 lights. On Windows it draws minimize, maximize and close buttons that the
@@ -118,13 +162,17 @@ window, like `forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
 
 The shell is tested in three tiers:
 
-1. **Behaviour** (`tests/workspace.rs`). GPUI tests drive a headless window
-   with pointer and key events and check the result against Zed's behaviour:
-   reordering, splitting on each edge, nesting, closing, history, reopening,
-   the dock and where focus goes, resizing and scrolling. They run on every
-   platform.
-2. **Snapshots** (`tests/screenshots.rs`). Nine states (default, panel hidden,
-   hover, splits, menus, drags) are rendered offscreen with GPUI's Metal
+1. **Behaviour** (`tests/workspace.rs`, `tests/editor.rs`). GPUI tests drive
+   a headless window with pointer and key events and check the result
+   against Zed's behaviour: reordering, splitting on each edge, nesting,
+   closing, history, reopening, the dock and where focus goes, resizing and
+   scrolling; and in the editor, typing, saving, the save dialogs (stubbed
+   by GPUI's test platform), each answer to the unsaved-changes prompts,
+   split views of one buffer, opening files and the Linux and Windows keys.
+   They run on every platform.
+2. **Snapshots** (`tests/screenshots.rs`). Twelve states (default, panel
+   hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
+   the unsaved-changes prompt) are rendered offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
    compared with the baselines in `crates/forska-workspace/tests/snapshots/`.
    A pixel counts as changed when a channel differs by more than 4. A render
@@ -133,7 +181,8 @@ The shell is tested in three tiers:
    they are skipped.
 3. **End to end** (`tests/e2e.rs`). These launch the release binary, drive it
    with real mouse and key events (CGEvent), and read tab titles and order,
-   panes and the dock from the macOS accessibility tree. They are ignored by
+   panes, the dock and an editor's text from the macOS accessibility tree.
+   The shell's tests run the placeholder demo. They are ignored by
    default: they take over the mouse and keyboard, need an unlocked screen,
    and need the Accessibility permission for the app that runs cargo (System
    Settings → Privacy & Security → Accessibility; Screen Recording too, for
@@ -154,9 +203,10 @@ cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
   Markdown, because GPUI Kit's text view only supports range highlights and
   scroll-to-range on Markdown.
 - `crates/forska-workspace`: the Zed-style workspace shell (library and demo
-  binary). `pane.rs` holds tabs, closing and tab drag and drop;
-  `pane_group.rs` holds the split tree and dividers; `dock.rs` holds the dock;
-  and `workspace.rs` ties them together.
+  binary). `pane.rs` holds tabs, closing (with the unsaved-changes prompts)
+  and tab drag and drop; `pane_group.rs` holds the split tree and dividers;
+  `dock.rs` holds the dock; `editor/` holds the text editor and its buffer;
+  and `workspace.rs` ties them together and opens and saves files.
 - `script/`: production bundle scripts; `resources/`: app icons, the shared
   Windows build script and the .deb dependency list.
 
