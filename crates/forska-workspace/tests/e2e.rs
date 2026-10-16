@@ -1,0 +1,975 @@
+//! End-to-end tests of the release binary with real input. Each test
+//! launches `target/release/forska-workspace`, drives it with CoreGraphics
+//! mouse and key events, and reads the result back through the macOS
+//! accessibility API: tab titles and order per pane, the pane count, and
+//! the dock's presence and width.
+//!
+//! ```sh
+//! cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
+//! ```
+//!
+//! They are ignored by default, because they take over the mouse and
+//! keyboard and need:
+//!
+//! - an unlocked screen;
+//! - the Accessibility permission (System Settings → Privacy & Security →
+//!   Accessibility) for the app that runs cargo, such as Terminal. macOS
+//!   checks the app responsible for the process, not the test binary;
+//! - for screenshots of failures, Screen Recording (Privacy & Security →
+//!   Screen Recording) for the same app.
+//!
+//! The tests build the release binary first; `FORSKA_WORKSPACE_BIN` points
+//! them at another. When a test fails, a screenshot of the window and the
+//! last accessibility tree go to `target/forska-workspace-e2e/`. The app is
+//! killed when a test ends, passing or not.
+
+#![cfg(target_os = "macos")]
+
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+    process::{Child, Command},
+    ptr::NonNull,
+    sync::{Mutex, OnceLock},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGSize,
+};
+use objc2_core_graphics::{
+    CGDisplayIsAsleep, CGMainDisplayID, CGPreflightScreenCaptureAccess,
+    CGSessionCopyCurrentDictionary, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer,
+    kCGWindowNumber, kCGWindowOwnerPID,
+};
+
+/// The demo's tabs, as it opens.
+const INITIAL_TABS: [&str; 5] = [
+    "Untitled 1",
+    "Untitled 2",
+    "Untitled 3",
+    "Untitled 4",
+    "Untitled 5",
+];
+/// The dock's width as it opens: Zed's project panel default.
+const DOCK_WIDTH: f64 = 240.;
+/// How long a step may take to show in the accessibility tree.
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// One test at a time, even without `--test-threads=1`: they share the
+/// mouse and keyboard.
+static INPUT: Mutex<()> = Mutex::new(());
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn drag_a_tab_to_reorder() {
+    let mut app = App::launch("drag_a_tab_to_reorder");
+    let ui = app.ui();
+    let from = ui.tab("Untitled 1").frame.center();
+    let to = ui.tab("Untitled 4").frame.center();
+    input::drag(from, to);
+
+    // Dragging right drops after the target, as in Zed.
+    let ui = app.wait("Untitled 1 after Untitled 4", |ui| {
+        ui.titles()
+            == [[
+                "Untitled 2",
+                "Untitled 3",
+                "Untitled 4",
+                "Untitled 1",
+                "Untitled 5",
+            ]]
+    });
+    assert_eq!(ui.panes.len(), 1);
+    assert_eq!(ui.selected(0), Some("Untitled 1"));
+}
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn drag_a_tab_onto_the_right_edge_to_split() {
+    let mut app = App::launch("drag_a_tab_onto_the_right_edge_to_split");
+    let ui = app.ui();
+    let content = ui.panes[0].content.expect("the pane shows its active tab");
+    let from = ui.tab("Untitled 2").frame.center();
+    input::drag(from, point(content.right() - 10., content.center().y));
+
+    let ui = app.wait("a second pane", |ui| ui.panes.len() == 2);
+    assert_eq!(
+        ui.titles(),
+        [
+            vec!["Untitled 1", "Untitled 3", "Untitled 4", "Untitled 5"],
+            vec!["Untitled 2"],
+        ]
+    );
+    assert!(
+        ui.panes[1].frame.x > ui.panes[0].frame.x,
+        "the new pane is on the right: {:?}",
+        ui.panes
+    );
+    assert_eq!(ui.dividers.len(), 1);
+    assert_eq!(ui.selected(1), Some("Untitled 2"));
+    assert!(ui.dock.is_some(), "the dock stays open");
+}
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn close_tabs_with_the_button_a_middle_click_and_cmd_w() {
+    let mut app = App::launch("close_tabs_with_the_button_a_middle_click_and_cmd_w");
+
+    // The close button shows while the tab is hovered.
+    let ui = app.ui();
+    let tab = ui.tab("Untitled 2");
+    input::move_to(tab.frame.center());
+    sleep(Duration::from_millis(200));
+    let close = tab.close.expect("the tab has a close button");
+    input::click(close.center());
+    let ui = app.wait("Untitled 2 closed", |ui| {
+        ui.titles() == [["Untitled 1", "Untitled 3", "Untitled 4", "Untitled 5"]]
+    });
+    assert_eq!(
+        ui.selected(0),
+        Some("Untitled 5"),
+        "closing an inactive tab keeps the active one"
+    );
+
+    input::middle_click(ui.tab("Untitled 3").frame.center());
+    app.wait("Untitled 3 closed", |ui| {
+        ui.titles() == [["Untitled 1", "Untitled 4", "Untitled 5"]]
+    });
+
+    input::key(input::KEY_W, input::COMMAND);
+    let ui = app.wait("Untitled 5 closed", |ui| {
+        ui.titles() == [["Untitled 1", "Untitled 4"]]
+    });
+    assert_eq!(
+        ui.selected(0),
+        Some("Untitled 4"),
+        "the previously active tab"
+    );
+}
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn cmd_b_twice_hides_and_shows_the_dock() {
+    let mut app = App::launch("cmd_b_twice_hides_and_shows_the_dock");
+    let ui = app.ui();
+    let dock = ui.dock.expect("the dock starts open");
+    assert_near(dock.width, DOCK_WIDTH, "dock width");
+
+    input::key(input::KEY_B, input::COMMAND);
+    let ui = app.wait("the dock closes", |ui| ui.dock.is_none());
+    assert!(ui.dock_handle.is_none());
+    assert_near(ui.panes[0].frame.x, ui.window.x, "the centre's left edge");
+
+    input::key(input::KEY_B, input::COMMAND);
+    let ui = app.wait("the dock opens", |ui| ui.dock.is_some());
+    assert_near(ui.dock.unwrap().width, DOCK_WIDTH, "dock width");
+    assert_near(
+        ui.panes[0].frame.x,
+        ui.window.x + DOCK_WIDTH,
+        "the centre's left edge",
+    );
+    assert_eq!(ui.titles(), [INITIAL_TABS]);
+}
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn drag_the_dock_edge_to_resize_it() {
+    let mut app = App::launch("drag_the_dock_edge_to_resize_it");
+    let ui = app.ui();
+    let handle = ui.dock_handle.expect("the dock has a resize handle");
+    assert_eq!(handle.value, Some(DOCK_WIDTH));
+
+    let from = handle.frame.center();
+    input::drag(from, point(from.x + 120., from.y));
+    let ui = app.wait("the dock 120px wider", |ui| {
+        ui.dock
+            .is_some_and(|dock| (dock.width - (DOCK_WIDTH + 120.)).abs() <= 1.)
+    });
+    assert_eq!(ui.dock_handle.unwrap().value, Some(DOCK_WIDTH + 120.));
+    assert_near(
+        ui.panes[0].frame.x,
+        ui.window.x + DOCK_WIDTH + 120.,
+        "the centre's left edge",
+    );
+
+    // A double-click on the handle restores the default width.
+    input::double_click(ui.dock_handle.unwrap().frame.center());
+    app.wait("the dock back to its default width", |ui| {
+        ui.dock
+            .is_some_and(|dock| (dock.width - DOCK_WIDTH).abs() <= 1.)
+    });
+}
+
+/// The parsing of the tree, on the tree the app shows with its dock open
+/// and two panes. Needs no permission, so it is not ignored.
+#[test]
+fn reads_panes_tabs_and_the_dock_from_the_tree() {
+    fn node(role: &str, subrole: &str, title: &str, x: f64, children: Vec<Node>) -> Node {
+        Node {
+            role: role.into(),
+            subrole: subrole.into(),
+            title: title.into(),
+            value: None,
+            frame: Rect {
+                x,
+                y: 0.,
+                width: 100.,
+                height: 30.,
+            },
+            children,
+        }
+    }
+    fn tab(title: &str, selected: bool, x: f64) -> Node {
+        let close = node("AXButton", "", &format!("Close {title}"), x + 80., vec![]);
+        Node {
+            value: Some(if selected { 1. } else { 0. }),
+            ..node("AXRadioButton", "AXTabButton", title, x, vec![close])
+        }
+    }
+    let splitter = |title: &str, x: f64, value: f64| Node {
+        value: Some(value),
+        ..node("AXSplitter", "", title, x, vec![])
+    };
+    let tree = node(
+        "AXWindow",
+        "AXStandardWindow",
+        "Forska Workspace",
+        0.,
+        vec![
+            node("AXButton", "AXCloseButton", "", 0., vec![]),
+            node(
+                "AXGroup",
+                "",
+                "",
+                0.,
+                vec![
+                    node("AXGroup", "AXApplicationGroup", "Left Dock", 0., vec![]),
+                    node(
+                        "AXGroup",
+                        "AXApplicationGroup",
+                        "Split Panes",
+                        240.,
+                        vec![
+                            node(
+                                "AXGroup",
+                                "AXApplicationGroup",
+                                "Pane 1",
+                                240.,
+                                vec![
+                                    node(
+                                        "AXTabGroup",
+                                        "",
+                                        "Tabs",
+                                        240.,
+                                        vec![tab("A", false, 240.), tab("B", true, 340.)],
+                                    ),
+                                    node("AXGroup", "AXTabPanel", "B", 240., vec![]),
+                                ],
+                            ),
+                            node(
+                                "AXGroup",
+                                "AXApplicationGroup",
+                                "Pane 2",
+                                760.,
+                                vec![
+                                    node(
+                                        "AXTabGroup",
+                                        "",
+                                        "Tabs",
+                                        760.,
+                                        vec![tab("C", true, 760.)],
+                                    ),
+                                    node("AXButton", "", "New…", 1200., vec![]),
+                                    node("AXButton", "", "Split Pane", 1230., vec![]),
+                                    node("AXGroup", "AXTabPanel", "C", 760., vec![]),
+                                ],
+                            ),
+                            splitter("Pane Divider", 758., 50.),
+                        ],
+                    ),
+                    splitter("Resize Left Dock", 237., 240.),
+                ],
+            ),
+        ],
+    );
+
+    let ui = Ui::new(Rect::default(), &tree);
+    assert_eq!(ui.titles(), [vec!["A", "B"], vec!["C"]]);
+    assert_eq!((ui.selected(0), ui.selected(1)), (Some("B"), Some("C")));
+    assert_eq!(ui.panes[1].frame.x, 760.);
+    assert_eq!(ui.panes[0].content.map(|content| content.x), Some(240.));
+    assert_eq!(ui.tab("A").close.map(|close| close.x), Some(320.));
+    assert_eq!(ui.dock.map(|dock| dock.x), Some(0.));
+    assert_eq!(ui.dock_handle.and_then(|handle| handle.value), Some(240.));
+    assert_eq!(ui.dividers.len(), 1);
+    assert_eq!(ui.dividers[0].value, Some(50.));
+}
+
+fn assert_near(actual: f64, expected: f64, what: &str) {
+    assert!(
+        (actual - expected).abs() <= 1.,
+        "{what}: {actual}, expected {expected}"
+    );
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+fn point(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+/// A frame in global screen coordinates: points, from the top left of the
+/// main display. The accessibility API and CGEvent share them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Rect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl Rect {
+    fn right(&self) -> f64 {
+        self.x + self.width
+    }
+
+    fn center(&self) -> Point {
+        point(self.x + self.width / 2., self.y + self.height / 2.)
+    }
+}
+
+/// The workspace as the accessibility tree shows it.
+#[derive(Debug)]
+struct Ui {
+    window: Rect,
+    /// The "Pane N" groups, in the order cmd-1…cmd-9 focuses them.
+    panes: Vec<PaneUi>,
+    /// The "Left Dock" group, while the dock is open.
+    dock: Option<Rect>,
+    dock_handle: Option<Splitter>,
+    dividers: Vec<Splitter>,
+}
+
+#[derive(Debug)]
+struct PaneUi {
+    frame: Rect,
+    tabs: Vec<TabUi>,
+    /// The tab panel showing the active tab.
+    content: Option<Rect>,
+}
+
+#[derive(Clone, Debug)]
+struct TabUi {
+    title: String,
+    selected: bool,
+    frame: Rect,
+    close: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Splitter {
+    frame: Rect,
+    value: Option<f64>,
+}
+
+impl Ui {
+    fn new(window: Rect, tree: &Node) -> Self {
+        let mut ui = Ui {
+            window,
+            panes: Vec::new(),
+            dock: None,
+            dock_handle: None,
+            dividers: Vec::new(),
+        };
+        ui.collect(tree);
+        ui
+    }
+
+    fn collect(&mut self, node: &Node) {
+        let splitter = || Splitter {
+            frame: node.frame,
+            value: node.value,
+        };
+        match (node.role.as_str(), node.title.as_str()) {
+            ("AXGroup", "Left Dock") => self.dock = Some(node.frame),
+            ("AXSplitter", "Resize Left Dock") => self.dock_handle = Some(splitter()),
+            ("AXSplitter", "Pane Divider") => self.dividers.push(splitter()),
+            ("AXGroup", title)
+                if title
+                    .strip_prefix("Pane ")
+                    .is_some_and(|n| n.parse::<usize>().is_ok()) =>
+            {
+                self.panes.push(PaneUi::new(node));
+                return;
+            }
+            _ => {}
+        }
+        for child in &node.children {
+            self.collect(child);
+        }
+    }
+
+    fn titles(&self) -> Vec<Vec<&str>> {
+        self.panes
+            .iter()
+            .map(|pane| pane.tabs.iter().map(|tab| tab.title.as_str()).collect())
+            .collect()
+    }
+
+    fn tab(&self, title: &str) -> TabUi {
+        self.panes
+            .iter()
+            .flat_map(|pane| &pane.tabs)
+            .find(|tab| tab.title == title)
+            .cloned()
+            .unwrap_or_else(|| panic!("no tab {title:?} in {:?}", self.titles()))
+    }
+
+    /// The selected tab of pane `ix`.
+    fn selected(&self, ix: usize) -> Option<&str> {
+        self.panes[ix]
+            .tabs
+            .iter()
+            .find(|tab| tab.selected)
+            .map(|tab| tab.title.as_str())
+    }
+
+    fn summary(&self) -> String {
+        format!(
+            "panes {:?}, dock {:?}",
+            self.titles(),
+            self.dock.map(|dock| dock.width)
+        )
+    }
+}
+
+impl PaneUi {
+    fn new(node: &Node) -> Self {
+        let mut pane = PaneUi {
+            frame: node.frame,
+            tabs: Vec::new(),
+            content: None,
+        };
+        node.visit(
+            &mut |node| match (node.role.as_str(), node.subrole.as_str()) {
+                ("AXRadioButton", "AXTabButton") => pane.tabs.push(TabUi {
+                    title: node.title.clone(),
+                    selected: node.value == Some(1.),
+                    frame: node.frame,
+                    close: node
+                        .children
+                        .iter()
+                        .find(|child| child.role == "AXButton" && child.title.starts_with("Close "))
+                        .map(|child| child.frame),
+                }),
+                ("AXGroup", "AXTabPanel") => pane.content = Some(node.frame),
+                _ => {}
+            },
+        );
+        pane
+    }
+}
+
+/// A copy of an accessibility element and its descendants.
+#[derive(Debug, Default)]
+struct Node {
+    role: String,
+    subrole: String,
+    title: String,
+    value: Option<f64>,
+    frame: Rect,
+    children: Vec<Node>,
+}
+
+impl Node {
+    fn read(element: &Element) -> Self {
+        Node {
+            role: element.string("AXRole").unwrap_or_default(),
+            subrole: element.string("AXSubrole").unwrap_or_default(),
+            title: element.string("AXTitle").unwrap_or_default(),
+            value: element.number("AXValue"),
+            frame: element.frame().unwrap_or_default(),
+            children: element
+                .elements("AXChildren")
+                .iter()
+                .map(Node::read)
+                .collect(),
+        }
+    }
+
+    fn visit(&self, f: &mut impl FnMut(&Node)) {
+        f(self);
+        for child in &self.children {
+            child.visit(f);
+        }
+    }
+
+    fn dump(&self, depth: usize, out: &mut String) {
+        let Rect {
+            x,
+            y,
+            width,
+            height,
+        } = self.frame;
+        let _ = writeln!(
+            out,
+            "{:indent$}{} {} {:?} value={:?} ({x}, {y}) {width}×{height}",
+            "",
+            self.role,
+            self.subrole,
+            self.title,
+            self.value,
+            indent = depth * 2,
+        );
+        for child in &self.children {
+            child.dump(depth + 1, out);
+        }
+    }
+}
+
+/// An accessibility element of another process.
+struct Element(CFRetained<AXUIElement>);
+
+impl Element {
+    fn application(pid: i32) -> Self {
+        Element(unsafe { AXUIElement::new_application(pid) })
+    }
+
+    fn attribute(&self, name: &str) -> Option<CFRetained<CFType>> {
+        let name = CFString::from_str(name);
+        let mut value: *const CFType = std::ptr::null();
+        let error = unsafe {
+            self.0
+                .copy_attribute_value(&name, NonNull::from(&mut value))
+        };
+        if error != AXError::Success {
+            return None;
+        }
+        // SAFETY: a copied attribute value is +1 retained.
+        NonNull::new(value.cast_mut()).map(|value| unsafe { CFRetained::from_raw(value) })
+    }
+
+    fn string(&self, name: &str) -> Option<String> {
+        let value = self.attribute(name)?;
+        value.downcast_ref::<CFString>().map(ToString::to_string)
+    }
+
+    fn number(&self, name: &str) -> Option<f64> {
+        let value = self.attribute(name)?;
+        if let Some(boolean) = value.downcast_ref::<CFBoolean>() {
+            return Some(if boolean.as_bool() { 1. } else { 0. });
+        }
+        value.downcast_ref::<CFNumber>()?.as_f64()
+    }
+
+    fn elements(&self, name: &str) -> Vec<Element> {
+        let Some(value) = self.attribute(name) else {
+            return Vec::new();
+        };
+        let Ok(array) = value.downcast::<CFArray>() else {
+            return Vec::new();
+        };
+        // SAFETY: element-valued attributes hold arrays of AXUIElements.
+        let array: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(array) };
+        array.iter().map(Element).collect()
+    }
+
+    fn ax_value<T: Default>(&self, name: &str, kind: AXValueType) -> Option<T> {
+        let value = self.attribute(name)?;
+        let value = value.downcast_ref::<AXValue>()?;
+        let mut out = T::default();
+        unsafe { value.value(kind, NonNull::from(&mut out).cast()) }.then_some(out)
+    }
+
+    fn frame(&self) -> Option<Rect> {
+        let origin: CGPoint = self.ax_value("AXPosition", AXValueType::CGPoint)?;
+        let size: CGSize = self.ax_value("AXSize", AXValueType::CGSize)?;
+        Some(Rect {
+            x: origin.x,
+            y: origin.y,
+            width: size.width,
+            height: size.height,
+        })
+    }
+
+    fn set_bool(&self, name: &str, value: bool) {
+        let name = CFString::from_str(name);
+        let _ = unsafe { self.0.set_attribute_value(&name, CFBoolean::new(value)) };
+    }
+
+    fn perform(&self, action: &str) {
+        let _ = unsafe { self.0.perform_action(&CFString::from_str(action)) };
+    }
+}
+
+/// The app under test. Dropping it kills the app, after saving a screenshot
+/// and the accessibility tree if the test is failing.
+struct App {
+    name: &'static str,
+    child: Child,
+    app: Element,
+    window: Option<Element>,
+    last_tree: String,
+    _input: std::sync::MutexGuard<'static, ()>,
+}
+
+impl App {
+    fn launch(name: &'static str) -> Self {
+        let input = INPUT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        preflight();
+        let binary = release_binary();
+        let child = Command::new(binary)
+            .spawn()
+            .unwrap_or_else(|err| panic!("launch {}: {err}", binary.display()));
+        let mut app = App {
+            name,
+            app: Element::application(child.id() as i32),
+            child,
+            window: None,
+            last_tree: String::new(),
+            _input: input,
+        };
+
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while app.window.is_none() {
+            assert!(
+                Instant::now() < deadline,
+                "{} opened no window",
+                binary.display()
+            );
+            sleep(Duration::from_millis(100));
+            app.window = app.app.elements("AXWindows").into_iter().next();
+        }
+        app.activate();
+        // AccessKit starts on the first query and fills the tree in on the
+        // next frame.
+        app.wait("the initial layout", |ui| {
+            ui.titles() == [INITIAL_TABS] && ui.dock.is_some() && ui.dock_handle.is_some()
+        });
+        app
+    }
+
+    fn window(&self) -> &Element {
+        self.window.as_ref().expect("the window is open")
+    }
+
+    /// Brings the app to the front, where the events go.
+    fn activate(&self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            self.app.set_bool("AXFrontmost", true);
+            self.window().set_bool("AXMain", true);
+            self.window().perform("AXRaise");
+            if self.app.number("AXFrontmost") == Some(1.) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the app did not come to the front"
+            );
+            sleep(Duration::from_millis(100));
+        }
+        sleep(Duration::from_millis(300));
+    }
+
+    fn ui(&mut self) -> Ui {
+        let window = self.window();
+        let tree = Node::read(window);
+        let frame = window.frame().unwrap_or_default();
+        self.last_tree.clear();
+        tree.dump(0, &mut self.last_tree);
+        Ui::new(frame, &tree)
+    }
+
+    /// Waits for the tree to satisfy `done`.
+    fn wait(&mut self, what: &str, done: impl Fn(&Ui) -> bool) -> Ui {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let ui = self.ui();
+            if done(&ui) {
+                return ui;
+            }
+            if Instant::now() > deadline {
+                panic!(
+                    "timed out waiting for {what}; the window shows {}",
+                    ui.summary()
+                );
+            }
+            sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn save_failure(&self) {
+        let dir = target_dir().join("forska-workspace-e2e");
+        let _ = std::fs::create_dir_all(&dir);
+        let tree = dir.join(format!("{}.ax.txt", self.name));
+        if !self.last_tree.is_empty() && std::fs::write(&tree, &self.last_tree).is_ok() {
+            eprintln!("accessibility tree: {}", tree.display());
+        }
+        let Some(window_id) = window_id(self.child.id() as i32) else {
+            eprintln!("no on-screen window to capture");
+            return;
+        };
+        let png = dir.join(format!("{}.png", self.name));
+        let captured = Command::new("screencapture")
+            .args(["-x", "-o", "-l", &window_id.to_string()])
+            .arg(&png)
+            .status()
+            .is_ok_and(|status| status.success());
+        if captured {
+            eprintln!("screenshot: {}", png.display());
+            if !CGPreflightScreenCaptureAccess() {
+                eprintln!(
+                    "  without Screen Recording permission it shows only the desktop; grant it \
+                     in System Settings → Privacy & Security → Screen Recording"
+                );
+            }
+        } else {
+            eprintln!("screencapture failed for window {window_id}");
+        }
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.save_failure();
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The app's main window number, for `screencapture -l`.
+fn window_id(pid: i32) -> Option<u32> {
+    let windows = CGWindowListCopyWindowInfo(
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
+        0,
+    )?;
+    // SAFETY: the window list is an array of dictionaries keyed by strings.
+    let windows: CFRetained<CFArray<CFDictionary<CFString, CFType>>> =
+        unsafe { CFRetained::cast_unchecked(windows) };
+    windows.iter().find_map(|info| {
+        let number = |key: &CFString| {
+            info.get(key)?
+                .downcast_ref::<CFNumber>()
+                .and_then(CFNumber::as_i64)
+        };
+        let (owner, layer, id) = unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowNumber) };
+        (number(owner) == Some(pid.into()) && number(layer) == Some(0))
+            .then(|| number(id))
+            .flatten()
+            .map(|id| id as u32)
+    })
+}
+
+/// Fails with what to do when the tests cannot drive the app.
+fn preflight() {
+    let mut problems = Vec::new();
+    if !unsafe { AXIsProcessTrusted() } {
+        problems.push(format!(
+            "Accessibility permission is missing, so the test can neither read the app's \
+             accessibility tree nor send it input. Grant it in System Settings → Privacy & \
+             Security → Accessibility to the app that runs cargo (macOS checks the \
+             responsible app, not this test binary), then rerun. Screenshots of failures \
+             also need Screen Recording, under Privacy & Security → Screen Recording. This \
+             test runs under:\n{}",
+            process_ancestry()
+        ));
+    }
+    if screen_locked() {
+        problems.push(
+            "The screen is locked or the display asleep, so the app cannot receive input. \
+             Unlock the Mac and rerun."
+                .into(),
+        );
+    }
+    if !problems.is_empty() {
+        panic!("cannot drive the app:\n\n{}", problems.join("\n"));
+    }
+}
+
+fn screen_locked() -> bool {
+    if CGDisplayIsAsleep(CGMainDisplayID()) {
+        return true;
+    }
+    let Some(session) = CGSessionCopyCurrentDictionary() else {
+        // No window server session at all, as over plain SSH.
+        return true;
+    };
+    // SAFETY: the session dictionary is keyed by strings.
+    let session: CFRetained<CFDictionary<CFString, CFType>> =
+        unsafe { CFRetained::cast_unchecked(session) };
+    session
+        .get(&CFString::from_str("CGSSessionScreenIsLocked"))
+        .and_then(|locked| locked.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool))
+        .unwrap_or(false)
+}
+
+/// This process and its ancestors, one per line, to find the app that needs
+/// the permission.
+fn process_ancestry() -> String {
+    let mut lines = String::new();
+    let mut pid = std::process::id();
+    for _ in 0..12 {
+        let Ok(output) = Command::new("ps")
+            .args(["-o", "ppid=,comm=", "-p", &pid.to_string()])
+            .output()
+        else {
+            break;
+        };
+        let line = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let Some((ppid, command)) = line.split_once(' ') else {
+            break;
+        };
+        let _ = writeln!(lines, "  {pid:>6} {}", command.trim());
+        match ppid.trim().parse() {
+            Ok(ppid) if ppid > 1 => pid = ppid,
+            _ => break,
+        }
+    }
+    lines
+}
+
+fn workspace_root() -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    root.canonicalize().unwrap_or(root)
+}
+
+fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| workspace_root().join("target"))
+}
+
+/// Builds the release binary once per run, unless `FORSKA_WORKSPACE_BIN`
+/// names one.
+fn release_binary() -> &'static Path {
+    static BINARY: OnceLock<PathBuf> = OnceLock::new();
+    BINARY.get_or_init(|| {
+        if let Some(binary) = std::env::var_os("FORSKA_WORKSPACE_BIN") {
+            return PathBuf::from(binary);
+        }
+        eprintln!("building the release binary");
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let status = Command::new(cargo)
+            .args([
+                "build",
+                "--release",
+                "--quiet",
+                "-p",
+                "forska-workspace",
+                "--bin",
+            ])
+            .arg("forska-workspace")
+            .current_dir(workspace_root())
+            .status()
+            .expect("run cargo build");
+        assert!(status.success(), "cargo build --release failed");
+        target_dir().join("release/forska-workspace")
+    })
+}
+
+/// Real input through the HID event tap, as if from the mouse and keyboard.
+mod input {
+    use std::{thread::sleep, time::Duration};
+
+    use objc2_core_foundation::CGPoint;
+    use objc2_core_graphics::{
+        CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton,
+    };
+
+    use super::{Point, point};
+
+    pub const KEY_B: u16 = 0x0b;
+    pub const KEY_W: u16 = 0x0d;
+    pub const COMMAND: CGEventFlags = CGEventFlags::MaskCommand;
+
+    fn mouse(kind: CGEventType, at: Point, button: CGMouseButton, click_state: i64) {
+        let event = CGEvent::new_mouse_event(None, kind, CGPoint { x: at.x, y: at.y }, button)
+            .expect("create a mouse event");
+        if click_state > 0 {
+            CGEvent::set_integer_value_field(
+                Some(&event),
+                CGEventField::MouseEventClickState,
+                click_state,
+            );
+        }
+        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+        sleep(Duration::from_millis(16));
+    }
+
+    pub fn move_to(at: Point) {
+        mouse(CGEventType::MouseMoved, at, CGMouseButton::Left, 0);
+    }
+
+    fn press(at: Point, click_state: i64) {
+        mouse(
+            CGEventType::LeftMouseDown,
+            at,
+            CGMouseButton::Left,
+            click_state,
+        );
+        mouse(
+            CGEventType::LeftMouseUp,
+            at,
+            CGMouseButton::Left,
+            click_state,
+        );
+    }
+
+    pub fn click(at: Point) {
+        move_to(at);
+        sleep(Duration::from_millis(50));
+        press(at, 1);
+    }
+
+    pub fn double_click(at: Point) {
+        move_to(at);
+        sleep(Duration::from_millis(50));
+        press(at, 1);
+        press(at, 2);
+    }
+
+    pub fn middle_click(at: Point) {
+        move_to(at);
+        sleep(Duration::from_millis(50));
+        mouse(CGEventType::OtherMouseDown, at, CGMouseButton::Center, 1);
+        mouse(CGEventType::OtherMouseUp, at, CGMouseButton::Center, 1);
+    }
+
+    /// Presses at `from`, moves to `to` in steps and releases there.
+    pub fn drag(from: Point, to: Point) {
+        move_to(from);
+        sleep(Duration::from_millis(80));
+        mouse(CGEventType::LeftMouseDown, from, CGMouseButton::Left, 1);
+        sleep(Duration::from_millis(80));
+        let steps = 20;
+        for step in 1..=steps {
+            let t = f64::from(step) / f64::from(steps);
+            let at = point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            mouse(CGEventType::LeftMouseDragged, at, CGMouseButton::Left, 1);
+        }
+        sleep(Duration::from_millis(150));
+        mouse(CGEventType::LeftMouseUp, to, CGMouseButton::Left, 1);
+    }
+
+    /// Presses and releases a key with `flags` held, such as cmd-w.
+    pub fn key(code: u16, flags: CGEventFlags) {
+        for down in [true, false] {
+            let event = CGEvent::new_keyboard_event(None, code, down).expect("create a key event");
+            CGEvent::set_flags(Some(&event), flags);
+            CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+            sleep(Duration::from_millis(20));
+        }
+    }
+}
