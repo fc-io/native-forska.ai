@@ -22,3 +22,12 @@ serde_json.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+# Offscreen PNGs through GPUI's Metal headless renderer. Runs on the main
+# thread, so it has its own harness and is not part of `cargo test`.
+[[test]]
+name = "screenshots"
+path = "tests/screenshots.rs"
+harness = false
+test = false
