@@ -52,6 +52,54 @@ Not ported yet: the Human / Both / Unassessed tabs, prompt-answer and date
 filters, bulk actions, Article Tools (PDF fetch, upload, convert) and the FHIR
 patient timeline view.
 
+## Workspace shell
+
+`forska-workspace` is a separate app that copies Zed's workspace shell: tabbed
+panes that split and nest, and a left dock. It has placeholder content only.
+Real content plugs in through two traits: `Item` for what a tab shows and
+`Panel` for what the dock shows. Behaviour follows Zed's source
+(`crates/workspace`) with Zed's default settings, and the look follows One Dark.
+
+```bash
+cargo run --release -p forska-workspace
+```
+
+| Key | Action |
+| --- | --- |
+| `⌘B` | Toggle the left dock |
+| `⌘N` | New tab |
+| `⌘W` | Close the tab |
+| `⌥⌘T` | Close the other tabs |
+| `⌘K E` / `⌘K T` | Close the tabs to the left / right |
+| `⌘K W` | Close all tabs |
+| `⌘K ⌘W` | Close all tabs and split panes |
+| `⌃⌥⌘W` | Close the other panes and inactive tabs |
+| `⇧⌘T` | Reopen the last closed tab |
+| `⌘{` / `⌘}` (`⌥⌘←` / `⌥⌘→`) | Previous / next tab |
+| `⌃1`…`⌃9`, `⌃0` | Go to tab 1–9, last tab |
+| `⌃⇧PgUp` / `⌃⇧PgDn` | Move the tab left / right |
+| `⌘K ←` `→` `↑` `↓` (`⌘\`) | Split left / right / up / down |
+| `⌘K ⌘←` `→` `↑` `↓` | Focus the pane in that direction |
+| `⌘K ⇧←` `→` `↑` `↓` | Swap with the pane in that direction |
+| `⌘1`…`⌘9` | Focus pane 1–9 |
+| `⌃⌥W` | Close the focused dock |
+
+With the mouse:
+
+- Drag a tab to reorder it, onto another pane's tab bar to move it there,
+  or onto an edge of a pane to split. Dropping in the middle of a pane moves
+  the tab into it, and `⌥`-dragging clones it.
+- Middle-click closes a tab, and right-click opens the close and split menu.
+- Double-click the empty part of a tab bar for a new tab.
+- Drag the dividers or the dock's edge to resize. Double-click them to reset.
+
+`cargo test -p forska-workspace --test screenshots` renders the states worth
+checking (default, panel hidden, hover, splits, menus, drags) offscreen with
+GPUI's Metal headless renderer. It writes PNGs to
+`target/forska-workspace-screenshots/` and opens no window.
+`--features screenshot` runs a script against the real window, like
+`forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
+
 ## Layout
 
 - `crates/forska-api`: serde models and a blocking HTTP client for the review
@@ -59,6 +107,10 @@ patient timeline view.
 - `crates/forska-app`: the GPUI app. `richtext.rs` converts article HTML to
   Markdown, because GPUI Kit's text view only supports range highlights and
   scroll-to-range on Markdown.
+- `crates/forska-workspace`: the Zed-style workspace shell (library and demo
+  binary). `pane.rs` holds tabs, closing and tab drag and drop;
+  `pane_group.rs` holds the split tree and dividers; `dock.rs` holds the dock;
+  and `workspace.rs` ties them together.
 
 ## Checks
 

@@ -2,6 +2,8 @@
 
 Native forska.ai client in Rust on GPUI (`gpui-kit`). The web app and API server live in `../forska.ai` (Bun, DuckDB). See `README.md` for running and testing.
 
+`crates/forska-workspace` is a Zed-style workspace shell (panes, tabs, left dock). Zed's source (`crates/workspace`, GPL-3) is its spec: check Zed's behaviour before changing it, and re-implement rather than copy code.
+
 ## State and retries (target architecture)
 
 This is the agreed direction. Some of it is not built yet. Build new data flow this way, and move existing code toward it when you touch it.
