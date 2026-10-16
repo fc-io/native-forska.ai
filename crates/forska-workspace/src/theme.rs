@@ -1,8 +1,10 @@
-//! Zed's default dark theme, One Dark (`assets/themes/one/one.json`), and its
-//! UI font, IBM Plex Sans, which Zed ships as `.ZedSans`.
+//! Zed's default dark theme, One Dark (`assets/themes/one/one.json`), its
+//! UI font, IBM Plex Sans, which Zed ships as `.ZedSans`, and its buffer font,
+//! Lilex, which Zed ships as `.ZedMono`.
 //!
-//! The shell reads [`colors`]. gpui-component (context menus, popovers) reads
-//! its own global theme, which [`init`] points at the same palette.
+//! The shell reads [`colors`]. gpui-component (context menus, popovers, the
+//! code editor) reads its own global theme, which [`init`] points at the same
+//! palette, One Dark's editor and syntax colors included.
 
 use std::{borrow::Cow, rc::Rc};
 
@@ -16,7 +18,15 @@ pub const UI_FONT_SIZE: Pixels = px(16.);
 pub const TEXT_UI_SIZE: Pixels = px(14.);
 /// Zed's `text_ui_sm` size.
 pub const TEXT_UI_SM_SIZE: Pixels = px(12.);
+/// Zed's `text_ui_xs` size, used for a tab's path description.
+pub const TEXT_UI_XS_SIZE: Pixels = px(10.);
 pub const UI_FONT_FAMILY: &str = "IBM Plex Sans";
+/// Zed's `buffer_font_family` default, `.ZedMono`, is Lilex.
+pub const BUFFER_FONT_FAMILY: &str = "Lilex";
+/// Zed's `buffer_font_size` default.
+pub const BUFFER_FONT_SIZE: Pixels = px(15.);
+/// Zed's `buffer_line_height` default, `comfortable`.
+pub const BUFFER_LINE_HEIGHT: f32 = 1.618;
 
 /// The One Dark colors the shell uses, named after Zed's theme keys.
 #[derive(Clone, Copy, Debug)]
@@ -29,6 +39,8 @@ pub struct ThemeColors {
     pub text_muted: Hsla,
     pub text_placeholder: Hsla,
     pub text_disabled: Hsla,
+    /// Zed's `Color::Accent`, the dirty tab's dot.
+    pub text_accent: Hsla,
     /// Zed's `hidden` status color, used for tab labels in an unfocused pane.
     pub hidden: Hsla,
     pub icon: Hsla,
@@ -64,6 +76,7 @@ impl ThemeColors {
             text_muted: rgba(0xa9afbcff).into(),
             text_placeholder: rgba(0x878a98ff).into(),
             text_disabled: rgba(0x878a98ff).into(),
+            text_accent: rgba(0x74ade8ff).into(),
             hidden: rgba(0x878a98ff).into(),
             icon: rgba(0xdce0e5ff).into(),
             icon_muted: rgba(0xa9afbcff).into(),
@@ -150,18 +163,73 @@ const COMPONENT_THEME: &str = r##"{
     "sidebar.foreground": "#dce0e5",
     "window.border": "#464b57",
     "overlay": "#00000040"
+  },
+  "highlight": {
+    "editor.foreground": "#acb2be",
+    "editor.background": "#282c33",
+    "editor.gutter.background": "#282c33",
+    "editor.active_line.background": "#2f343ebf",
+    "editor.line_number": "#4e5a5f",
+    "editor.active_line_number": "#d0d4da",
+    "editor.invisible": "#4e5a5f",
+    "syntax": {
+      "attribute": { "color": "#74ade8" },
+      "boolean": { "color": "#bf956a" },
+      "comment": { "color": "#5d636f" },
+      "comment.doc": { "color": "#878e98" },
+      "constant": { "color": "#dfc184" },
+      "constructor": { "color": "#73ade9" },
+      "embedded": { "color": "#dce0e5" },
+      "emphasis": { "color": "#74ade8" },
+      "emphasis.strong": { "color": "#bf956a", "font_weight": 700 },
+      "enum": { "color": "#6eb4bf" },
+      "function": { "color": "#73ade9" },
+      "hint": { "color": "#788ca6" },
+      "keyword": { "color": "#b477cf" },
+      "label": { "color": "#74ade8" },
+      "link_text": { "color": "#73ade9", "font_style": "italic" },
+      "link_uri": { "color": "#6eb4bf" },
+      "number": { "color": "#bf956a" },
+      "operator": { "color": "#6eb4bf" },
+      "predictive": { "color": "#5a6a87", "font_style": "italic" },
+      "preproc": { "color": "#b477cf" },
+      "primary": { "color": "#acb2be" },
+      "property": { "color": "#d07277" },
+      "punctuation": { "color": "#acb2be" },
+      "punctuation.bracket": { "color": "#b2b9c6" },
+      "punctuation.delimiter": { "color": "#b2b9c6" },
+      "punctuation.list_marker": { "color": "#d07277" },
+      "punctuation.special": { "color": "#b1574b" },
+      "string": { "color": "#a1c181" },
+      "string.escape": { "color": "#878e98" },
+      "string.regex": { "color": "#bf956a" },
+      "string.special": { "color": "#bf956a" },
+      "string.special.symbol": { "color": "#bf956a" },
+      "tag": { "color": "#74ade8" },
+      "text.literal": { "color": "#a1c181" },
+      "text.code.span": { "color": "#a1c181" },
+      "title": { "color": "#d07277", "font_weight": 400 },
+      "type": { "color": "#6eb4bf" },
+      "variable": { "color": "#acb2be" },
+      "variable.special": { "color": "#bf956a" },
+      "variant": { "color": "#73ade9" }
+    }
   }
 }"##;
 
-/// Loads the UI font, installs the One Dark palette and points
+/// Loads the UI and buffer fonts, installs the One Dark palette and points
 /// gpui-component's theme at it. Call after `gpui_kit::init`.
 pub fn init(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![
             Cow::Borrowed(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf").as_slice()),
             Cow::Borrowed(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../assets/fonts/Lilex-Regular.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../assets/fonts/Lilex-Bold.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../assets/fonts/Lilex-Italic.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../assets/fonts/Lilex-BoldItalic.ttf").as_slice()),
         ])
-        .expect("the bundled IBM Plex Sans fonts load");
+        .expect("the bundled IBM Plex Sans and Lilex fonts load");
     cx.set_global(ThemeColors::one_dark());
 
     let config: ThemeConfig =
