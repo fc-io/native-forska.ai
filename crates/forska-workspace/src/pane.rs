@@ -975,9 +975,20 @@ fn split_action(direction: SplitDirection, mode: SplitMode) -> Box<dyn Action> {
     }
 }
 
+/// A binding as menus show it, chords included: "⌘K E" on macOS and
+/// "Ctrl+K E" elsewhere, in gpui-component's notation for the platform.
+pub(crate) fn binding_label(binding: &KeyBinding) -> String {
+    binding
+        .keystrokes()
+        .iter()
+        .map(|keystroke| Kbd::format(keystroke.as_keystroke()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A menu row with the label and, like Zed's, the action's whole key
-/// binding on the right, chords included ("⌘K E"). gpui-component's own
-/// rows show only a binding's first keystroke.
+/// binding on the right (see [`binding_label`]). gpui-component's own rows
+/// show only a binding's first keystroke.
 fn menu_entry(
     label: &'static str,
     action: Option<Box<dyn Action>>,
@@ -989,14 +1000,7 @@ fn menu_entry(
             .and_then(|action| {
                 window.highest_precedence_binding_for_action_in(action.as_ref(), &focus)
             })
-            .map(|binding| {
-                binding
-                    .keystrokes()
-                    .iter()
-                    .map(|keystroke| Kbd::format(keystroke.as_keystroke()))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            });
+            .map(|binding| binding_label(&binding));
         div()
             .flex()
             .flex_1()

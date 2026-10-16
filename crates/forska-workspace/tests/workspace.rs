@@ -3,7 +3,7 @@
 //! behaviour.
 
 use forska_workspace::{
-    DEFAULT_PANEL_WIDTH, Member, Pane, SplitDirection, Workspace,
+    DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
     placeholder::{PlaceholderItem, PlaceholderPanel},
 };
 use gpui_kit::{
@@ -19,11 +19,16 @@ struct Harness {
 
 impl Harness {
     /// A 1200×800 window with one pane holding `labels`, the last active
-    /// and focused, and a panel in a closed left dock.
+    /// and focused, and a panel in a closed left dock. Keys are Zed's macOS
+    /// ones on every platform.
     fn new(cx: &mut TestAppContext, labels: &[&'static str]) -> Self {
+        Self::with_keymap(cx, labels, Keymap::MacOs)
+    }
+
+    fn with_keymap(cx: &mut TestAppContext, labels: &[&'static str], keymap: Keymap) -> Self {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            forska_workspace::init(cx);
+            forska_workspace::init_with_keymap(cx, keymap);
         });
         let labels = labels.to_vec();
         let (window, workspace) = cx.update(|cx| {
@@ -814,4 +819,59 @@ fn the_split_button_menu_splits_the_pane(cx: &mut TestAppContext) {
     assert_eq!(panes, vec![strings(&["A", "B"]), strings(&["B"])]);
     let active = h.active_pane();
     assert!(h.pane_focused(&active));
+}
+
+#[gpui_kit::test]
+fn linux_keymap_drives_the_same_actions(cx: &mut TestAppContext) {
+    ctrl_and_alt_drive_the_same_actions(cx, Keymap::Linux);
+}
+
+#[gpui_kit::test]
+fn windows_keymap_drives_the_same_actions(cx: &mut TestAppContext) {
+    ctrl_and_alt_drive_the_same_actions(cx, Keymap::Windows);
+}
+
+/// Zed's Linux and Windows keymaps use ctrl and alt where macOS uses cmd.
+fn ctrl_and_alt_drive_the_same_actions(cx: &mut TestAppContext, keymap: Keymap) {
+    let mut h = Harness::with_keymap(cx, &["A", "B", "C"], keymap);
+    let first = h.active_pane();
+
+    // Inside a pane, alt-N picks a tab: "Pane" is deeper than "Workspace".
+    h.keys("alt-2");
+    assert_eq!(h.active_label(&first).as_deref(), Some("B"));
+    h.keys("ctrl-pagedown");
+    assert_eq!(h.active_label(&first).as_deref(), Some("C"));
+    h.keys("ctrl-pagedown");
+    assert_eq!(h.active_label(&first).as_deref(), Some("A"), "wraps around");
+    h.keys("ctrl-pageup");
+    assert_eq!(h.active_label(&first).as_deref(), Some("C"));
+    h.keys("ctrl-tab");
+    assert_eq!(h.active_label(&first).as_deref(), Some("A"));
+    h.keys("alt-0");
+    assert_eq!(h.active_label(&first).as_deref(), Some("C"));
+
+    h.keys("ctrl-w");
+    assert_eq!(h.labels(&first), strings(&["A", "B"]));
+    // Closing C activated A, the tab active before it, and C reopens next to it.
+    h.keys("ctrl-shift-t");
+    assert_eq!(h.labels(&first), strings(&["A", "C", "B"]));
+    assert_eq!(h.active_label(&first).as_deref(), Some("C"));
+
+    h.keys("ctrl-k right");
+    assert_eq!(h.panes().len(), 2);
+    let second = h.active_pane();
+    assert_eq!(h.labels(&second), strings(&["C"]));
+    assert!(h.pane_focused(&second));
+    h.keys("ctrl-k ctrl-left");
+    assert_eq!(h.active_pane(), first);
+
+    // From the dock, alt-N picks a pane.
+    h.keys("ctrl-b");
+    assert!(h.dock_open());
+    assert!(h.panel_focused());
+    h.keys("alt-2");
+    assert_eq!(h.active_pane(), second);
+    assert!(h.pane_focused(&second));
+    h.keys("ctrl-b");
+    assert!(!h.dock_open());
 }

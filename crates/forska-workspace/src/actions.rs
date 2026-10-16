@@ -1,8 +1,21 @@
-//! Actions and the key bindings from Zed's `default-macos.json`, limited to
+//! Actions and the key bindings from Zed's default keymaps
+//! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
 //! tabs, panes and the left dock. Namespaces follow Zed (`pane::…`,
 //! `workspace::…`) so the names match its keymap.
 
 use gpui_kit::*;
+
+pub mod app {
+    use gpui_kit::*;
+
+    actions!(
+        app,
+        [
+            /// Quits the app. Zed's `zed::Quit`; the app handles it.
+            Quit,
+        ]
+    );
+}
 
 pub mod pane {
     use gpui_kit::*;
@@ -99,14 +112,60 @@ pub mod workspace {
     pub struct ActivatePane(pub usize);
 }
 
-/// Binds Zed's macOS shortcuts for the actions above.
+/// One of Zed's default keymaps. macOS binds `cmd`, which on Linux and
+/// Windows would be the Super or Windows key; the others bind `ctrl` and
+/// `alt`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keymap {
+    /// `default-macos.json`.
+    MacOs,
+    /// `default-linux.json`.
+    Linux,
+    /// `default-windows.json`: Linux's, but close-others is ctrl-shift-alt-t.
+    Windows,
+}
+
+impl Keymap {
+    /// The keymap for the platform this was built for.
+    pub fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else {
+            Self::Linux
+        }
+    }
+
+    /// The bindings in Zed's order. When an action has several, the last
+    /// one bound wins, and it is the one menus show.
+    pub fn bindings(self) -> Vec<KeyBinding> {
+        match self {
+            Self::MacOs => macos_bindings(),
+            Self::Linux => linux_windows_bindings("ctrl-alt-t"),
+            Self::Windows => linux_windows_bindings("ctrl-shift-alt-t"),
+        }
+    }
+}
+
+/// Binds the keymap for the platform this was built for.
 pub fn bind_keys(cx: &mut App) {
+    bind_keymap(cx, Keymap::current());
+}
+
+/// Binds `keymap`, whatever the platform. Tests bind [`Keymap::MacOs`].
+pub fn bind_keymap(cx: &mut App, keymap: Keymap) {
+    cx.bind_keys(keymap.bindings());
+}
+
+fn macos_bindings() -> Vec<KeyBinding> {
     use pane::*;
     use workspace::*;
 
     let pane = Some("Pane");
     let ws = Some("Workspace");
     let mut bindings = vec![
+        KeyBinding::new("cmd-q", app::Quit, None),
         KeyBinding::new("alt-cmd-left", ActivatePreviousItem, pane),
         KeyBinding::new("cmd-{", ActivatePreviousItem, pane),
         KeyBinding::new("alt-cmd-right", ActivateNextItem, pane),
@@ -154,5 +213,128 @@ pub fn bind_keys(cx: &mut App) {
             ws,
         ));
     }
-    cx.bind_keys(bindings);
+    bindings
+}
+
+/// Linux and Windows agree except for close-others, which Windows moves off
+/// ctrl-alt (AltGr on many layouts).
+fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
+    use pane::*;
+    use workspace::*;
+
+    let pane = Some("Pane");
+    let ws = Some("Workspace");
+    let mut bindings = vec![
+        KeyBinding::new("ctrl-q", app::Quit, None),
+        // Zed binds ctrl-tab to its tab switcher, which the shell lacks; the
+        // switcher's own context steps through tabs with it.
+        KeyBinding::new("ctrl-shift-tab", ActivatePreviousItem, pane),
+        KeyBinding::new("ctrl-tab", ActivateNextItem, pane),
+        KeyBinding::new("ctrl-pageup", ActivatePreviousItem, pane),
+        KeyBinding::new("ctrl-pagedown", ActivateNextItem, pane),
+        KeyBinding::new("ctrl-shift-pageup", SwapItemLeft, pane),
+        KeyBinding::new("ctrl-shift-pagedown", SwapItemRight, pane),
+        KeyBinding::new("ctrl-f4", CloseActiveItem, pane),
+        KeyBinding::new("ctrl-w", CloseActiveItem, pane),
+        KeyBinding::new(close_other_items, CloseOtherItems, pane),
+        KeyBinding::new("ctrl-alt-shift-w", CloseInactiveTabsAndPanes, pane),
+        KeyBinding::new("ctrl-k e", CloseItemsToTheLeft, pane),
+        KeyBinding::new("ctrl-k t", CloseItemsToTheRight, pane),
+        KeyBinding::new("ctrl-k w", CloseAllItems, pane),
+        KeyBinding::new("ctrl-k ctrl-w", CloseAllItemsAndPanes, pane),
+        KeyBinding::new("alt-0", ActivateLastItem, pane),
+        // As on macOS: Zed's "Editor" binding, bound first.
+        KeyBinding::new("ctrl-\\", SplitRight, pane),
+        KeyBinding::new("ctrl-k up", SplitUp, pane),
+        KeyBinding::new("ctrl-k down", SplitDown, pane),
+        KeyBinding::new("ctrl-k left", SplitLeft, pane),
+        KeyBinding::new("ctrl-k right", SplitRight, pane),
+        KeyBinding::new("ctrl-n", NewFile, ws),
+        KeyBinding::new("ctrl-b", ToggleLeftDock, ws),
+        KeyBinding::new("ctrl-shift-t", ReopenClosedItem, ws),
+        KeyBinding::new("ctrl-k ctrl-left", ActivatePaneLeft, ws),
+        KeyBinding::new("ctrl-k ctrl-right", ActivatePaneRight, ws),
+        KeyBinding::new("ctrl-k ctrl-up", ActivatePaneUp, ws),
+        KeyBinding::new("ctrl-k ctrl-down", ActivatePaneDown, ws),
+        KeyBinding::new("ctrl-k shift-left", SwapPaneLeft, ws),
+        KeyBinding::new("ctrl-k shift-right", SwapPaneRight, ws),
+        KeyBinding::new("ctrl-k shift-up", SwapPaneUp, ws),
+        KeyBinding::new("ctrl-k shift-down", SwapPaneDown, ws),
+        KeyBinding::new("ctrl-f4", CloseActiveItem, ws),
+        KeyBinding::new("ctrl-w", CloseActiveItem, ws),
+        KeyBinding::new("ctrl-alt-w", CloseActiveDock, ws),
+    ];
+    // The same keys in both contexts: inside a pane, "Pane" is the deeper
+    // context and picks a tab; elsewhere (the dock) they pick a pane.
+    for ix in 0..9 {
+        bindings.push(KeyBinding::new(
+            &format!("alt-{}", ix + 1),
+            ActivateItem(ix),
+            pane,
+        ));
+        bindings.push(KeyBinding::new(
+            &format!("alt-{}", ix + 1),
+            ActivatePane(ix),
+            ws,
+        ));
+    }
+    bindings
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Action, Keystroke};
+
+    use super::{Keymap, app, pane::*};
+    use crate::pane::binding_label;
+
+    /// The label a menu shows for `action`: its last binding, which wins.
+    fn label(keymap: Keymap, action: &dyn Action) -> Option<String> {
+        keymap
+            .bindings()
+            .iter()
+            .rev()
+            .find(|binding| binding.action().partial_eq(action))
+            .map(binding_label)
+    }
+
+    #[test]
+    fn menu_labels_come_from_the_keymap_in_the_platform_notation() {
+        if cfg!(target_os = "macos") {
+            assert_eq!(label(Keymap::MacOs, &CloseItemsToTheLeft).unwrap(), "⌘K E");
+            assert_eq!(label(Keymap::MacOs, &SplitRight).unwrap(), "⌘K →");
+            assert_eq!(label(Keymap::Linux, &CloseItemsToTheLeft).unwrap(), "⌃K E");
+        } else {
+            assert_eq!(
+                label(Keymap::Linux, &CloseItemsToTheLeft).unwrap(),
+                "Ctrl+K E"
+            );
+            assert_eq!(label(Keymap::Linux, &SplitRight).unwrap(), "Ctrl+K Right");
+            assert_eq!(label(Keymap::Linux, &CloseActiveItem).unwrap(), "Ctrl+W");
+            assert_eq!(
+                label(Keymap::Linux, &CloseOtherItems).unwrap(),
+                "Ctrl+Alt+T"
+            );
+            assert_eq!(
+                label(Keymap::Windows, &CloseOtherItems).unwrap(),
+                "Ctrl+Alt+Shift+T"
+            );
+        }
+    }
+
+    #[test]
+    fn quit_is_bound_per_platform() {
+        let quit = |keymap: Keymap| {
+            keymap
+                .bindings()
+                .iter()
+                .find(|binding| binding.action().partial_eq(&app::Quit))
+                .map(|binding| binding.keystrokes()[0].inner().clone())
+        };
+        let cmd_q = Keystroke::parse("cmd-q").unwrap();
+        let ctrl_q = Keystroke::parse("ctrl-q").unwrap();
+        assert_eq!(quit(Keymap::MacOs), Some(cmd_q));
+        assert_eq!(quit(Keymap::Linux), Some(ctrl_q.clone()));
+        assert_eq!(quit(Keymap::Windows), Some(ctrl_q));
+    }
 }

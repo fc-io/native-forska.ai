@@ -64,25 +64,33 @@ Real content plugs in through two traits: `Item` for what a tab shows and
 cargo run --release -p forska-workspace
 ```
 
-| Key | Action |
-| --- | --- |
-| `⌘B` | Toggle the left dock |
-| `⌘N` | New tab |
-| `⌘W` | Close the tab |
-| `⌥⌘T` | Close the other tabs |
-| `⌘K E` / `⌘K T` | Close the tabs to the left / right |
-| `⌘K W` | Close all tabs |
-| `⌘K ⌘W` | Close all tabs and split panes |
-| `⌃⌥⌘W` | Close the other panes and inactive tabs |
-| `⇧⌘T` | Reopen the last tab closed in the active pane |
-| `⌘{` / `⌘}` (`⌥⌘←` / `⌥⌘→`) | Previous / next tab |
-| `⌃1`…`⌃9`, `⌃0` | Go to tab 1–9, last tab |
-| `⌃⇧PgUp` / `⌃⇧PgDn` | Move the tab left / right |
-| `⌘K ←` `→` `↑` `↓` (`⌘\`) | Split left / right / up / down |
-| `⌘K ⌘←` `→` `↑` `↓` | Focus the pane in that direction |
-| `⌘K ⇧←` `→` `↑` `↓` | Swap with the pane in that direction |
-| `⌘1`…`⌘9` | Focus pane 1–9 |
-| `⌃⌥W` | Close the focused dock |
+The keys are Zed's defaults for each platform (`default-macos.json`,
+`default-linux.json`, `default-windows.json`):
+
+| macOS | Linux and Windows | Action |
+| --- | --- | --- |
+| `⌘Q` | `Ctrl+Q` | Quit |
+| `⌘B` | `Ctrl+B` | Toggle the left dock |
+| `⌘N` | `Ctrl+N` | New tab |
+| `⌘W` | `Ctrl+W` (`Ctrl+F4`) | Close the tab |
+| `⌥⌘T` | `Ctrl+Alt+T`; Windows `Ctrl+Alt+Shift+T` | Close the other tabs |
+| `⌘K E` / `⌘K T` | `Ctrl+K E` / `Ctrl+K T` | Close the tabs to the left / right |
+| `⌘K W` | `Ctrl+K W` | Close all tabs |
+| `⌘K ⌘W` | `Ctrl+K Ctrl+W` | Close all tabs and split panes |
+| `⌃⌥⌘W` | `Ctrl+Alt+Shift+W` | Close the other panes and inactive tabs |
+| `⇧⌘T` | `Ctrl+Shift+T` | Reopen the last tab closed in the active pane |
+| `⌘{` / `⌘}` (`⌥⌘←` / `⌥⌘→`) | `Ctrl+PgUp` / `Ctrl+PgDn` (`Ctrl+Shift+Tab` / `Ctrl+Tab`) | Previous / next tab |
+| `⌃1`…`⌃9`, `⌃0` | `Alt+1`…`Alt+9`, `Alt+0` | Go to tab 1–9, last tab |
+| `⌃⇧PgUp` / `⌃⇧PgDn` | `Ctrl+Shift+PgUp` / `Ctrl+Shift+PgDn` | Move the tab left / right |
+| `⌘K ←` `→` `↑` `↓` (`⌘\`) | `Ctrl+K Left` … (`Ctrl+\`) | Split left / right / up / down |
+| `⌘K ⌘←` `→` `↑` `↓` | `Ctrl+K Ctrl+Left` … | Focus the pane in that direction |
+| `⌘K ⇧←` `→` `↑` `↓` | `Ctrl+K Shift+Left` … | Swap with the pane in that direction |
+| `⌘1`…`⌘9` | `Alt+1`…`Alt+9` outside a pane (the dock) | Focus pane 1–9 |
+| `⌃⌥W` | `Ctrl+Alt+W` | Close the focused dock |
+
+Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
+here it steps through tabs. Menus show each action's binding from the
+keymap in use.
 
 With the mouse:
 

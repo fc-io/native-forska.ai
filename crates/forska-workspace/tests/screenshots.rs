@@ -198,7 +198,7 @@ mod macos {
             );
             cx.update(|cx| {
                 gpui_kit::init(cx);
-                forska_workspace::init(cx);
+                forska_workspace::init_with_keymap(cx, forska_workspace::Keymap::MacOs);
             });
             let (window, workspace) = cx
                 .update(|cx| {

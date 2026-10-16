@@ -1,5 +1,6 @@
 //! A workspace shell modelled on Zed's: tabbed panes that split and nest by
-//! dragging tabs, and a left dock toggled with cmd-b.
+//! dragging tabs, and a left dock toggled with cmd-b (ctrl-b on Linux and
+//! Windows).
 //!
 //! Content plugs in through two traits: [`Item`] for what a tab shows and
 //! [`Panel`] for what the dock shows. The shell itself has no content.
@@ -36,7 +37,10 @@ mod tab;
 pub mod theme;
 mod workspace;
 
-pub use actions::{bind_keys, pane as pane_actions, workspace as workspace_actions};
+pub use actions::{
+    Keymap, app as app_actions, bind_keymap, bind_keys, pane as pane_actions,
+    workspace as workspace_actions,
+};
 pub use dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE};
 pub use item::{Item, ItemHandle, TabContentParams};
 pub use pane::{
@@ -47,8 +51,15 @@ pub use panel::{DEFAULT_PANEL_WIDTH, Panel, PanelHandle};
 pub use tab::{TAB_CONTAINER_HEIGHT, TAB_CONTENT_HEIGHT};
 pub use workspace::{TITLE_BAR_HEIGHT, Workspace};
 
-/// Loads the font and theme and binds the keys. Call after `gpui_kit::init`.
+/// Loads the font and theme and binds this platform's keys. Call after
+/// `gpui_kit::init`.
 pub fn init(cx: &mut gpui_kit::App) {
+    init_with_keymap(cx, Keymap::current());
+}
+
+/// [`init`] with a given keymap, so tests see the same keys on every
+/// platform.
+pub fn init_with_keymap(cx: &mut gpui_kit::App, keymap: Keymap) {
     theme::init(cx);
-    actions::bind_keys(cx);
+    actions::bind_keymap(cx, keymap);
 }

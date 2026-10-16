@@ -8,17 +8,15 @@ mod screenshot;
 
 use forska_workspace::{
     Workspace,
+    app_actions::Quit,
     placeholder::{PlaceholderItem, PlaceholderPanel},
 };
 use gpui_kit::*;
-
-actions!(forska_workspace_app, [Quit]);
 
 fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
         forska_workspace::init(cx);
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.set_menus(vec![Menu {
             name: "Forska".into(),
@@ -63,3 +61,4 @@ fn main() {
         cx.activate(true);
     });
 }
+
