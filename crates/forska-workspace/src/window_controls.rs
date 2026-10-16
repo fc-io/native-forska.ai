@@ -160,7 +160,7 @@ mod linux {
     use gpui_kit::prelude::FluentBuilder as _;
     use gpui_kit::*;
 
-    use crate::{icons, theme, theme::ThemeColors};
+    use crate::{actions::workspace::CloseWindow, icons, theme, theme::ThemeColors};
 
     pub(super) enum Side {
         Left,
@@ -256,7 +256,8 @@ mod linux {
                 match button {
                     WindowButton::Minimize => window.minimize_window(),
                     WindowButton::Maximize => window.zoom_window(),
-                    WindowButton::Close => window.remove_window(),
+                    // As in Zed, closing asks about unsaved changes first.
+                    WindowButton::Close => window.dispatch_action(Box::new(CloseWindow), cx),
                 }
             })
             .into_any_element()

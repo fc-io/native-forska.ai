@@ -19,7 +19,15 @@ path = "src/main.rs"
 screenshot = ["gpui-kit/test-support", "dep:image"]
 
 [dependencies]
-gpui-kit.workspace = true
+# Tree-sitter highlighting for the editor: JSON comes with `tree-sitter`;
+# Markdown (with its inline grammar), TOML and YAML are enabled here. In the
+# `dist` binary Markdown and JSON add 1.1 MB, TOML and YAML 0.2 MB; Rust
+# would add another 1.1 MB, so it is left out.
+gpui-kit = { workspace = true, features = [
+    "tree-sitter-markdown-inline",
+    "tree-sitter-toml",
+    "tree-sitter-yaml",
+] }
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 serde_json.workspace = true
 

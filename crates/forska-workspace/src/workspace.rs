@@ -1,6 +1,11 @@
 //! The window's contents: the left dock beside the centre pane group.
 
-use std::{collections::HashMap, rc::Rc, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+};
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -8,8 +13,9 @@ use gpui_kit::*;
 use crate::{
     actions::{pane::*, workspace::*},
     dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE},
-    item::ItemHandle,
-    pane::{self, Pane, SplitMode},
+    editor::{Buffer, Editor, normalize_path},
+    item::{ItemHandle, SaveIntent},
+    pane::{self, Pane, SplitMode, file_names_for_prompt},
     pane_group::{PaneGroup, SplitDirection},
     panel::{Panel, PanelHandle},
     theme, window_controls,
@@ -24,6 +30,37 @@ pub const TITLE_BAR_HEIGHT: Pixels = px(32.);
 const MAX_CLOSED_ITEMS: usize = 1024;
 
 type NewItemFn = Rc<dyn Fn(&mut Window, &mut App) -> Box<dyn ItemHandle>>;
+
+/// The open workspaces and their windows, for quitting.
+#[derive(Default)]
+struct Workspaces(Vec<(AnyWindowHandle, WeakEntity<Workspace>)>);
+
+impl Global for Workspaces {}
+
+/// Zed's `zed::Quit`: asks each window's workspace about unsaved changes,
+/// as closing it would, then quits unless the user cancels.
+pub fn quit(cx: &mut App) {
+    let workspaces = cx
+        .try_global::<Workspaces>()
+        .map(|workspaces| workspaces.0.clone())
+        .unwrap_or_default();
+    cx.spawn(async move |cx| {
+        for (window, workspace) in workspaces {
+            let prepare = window.update(cx, |_, window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| workspace.prepare_to_close(window, cx))
+                    .ok()
+            });
+            if let Ok(Some(prepare)) = prepare
+                && !prepare.await
+            {
+                return;
+            }
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
 
 pub struct Workspace {
     weak_self: WeakEntity<Self>,
@@ -70,6 +107,19 @@ impl Workspace {
             pane_subscriptions: Vec::new(),
         };
         workspace.register_pane(pane, window, cx);
+
+        // Closing the window asks about unsaved changes first, as in Zed.
+        let this = workspace.weak_self.clone();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |workspace, cx| workspace.close_window(window, cx))
+                .unwrap_or(true)
+        });
+        let handle = window.window_handle();
+        let workspaces = cx.default_global::<Workspaces>();
+        workspaces
+            .0
+            .retain(|(_, workspace)| workspace.upgrade().is_some());
+        workspaces.0.push((handle, workspace.weak_self.clone()));
         workspace
     }
 
@@ -431,16 +481,241 @@ impl Workspace {
     }
 
     /// Closes every item in every pane. With `retain_active_pane`, keeps the
-    /// active pane and its active item instead.
+    /// active pane and its active item instead. Panes with unsaved changes
+    /// ask about them one pane after another.
     fn close_all(&mut self, retain_active_pane: bool, window: &mut Window, cx: &mut Context<Self>) {
         let active_pane = self.active_pane.clone();
-        for pane in self.panes.clone() {
-            if retain_active_pane && pane == active_pane {
-                pane.update(cx, |pane, cx| pane.close_other_items(None, window, cx));
-            } else {
-                pane.update(cx, |pane, cx| pane.close_all_items(window, cx));
+        let close = move |pane: &Entity<Pane>, window: &mut Window, cx: &mut App| {
+            let retain = retain_active_pane && *pane == active_pane;
+            pane.update(cx, |pane, cx| {
+                let keep = pane.active_item().map(|item| item.item_id());
+                pane.close_items_with_intent(SaveIntent::Close, window, cx, &|id| {
+                    !retain || Some(id) != keep
+                })
+            })
+        };
+        let panes = self.panes.clone();
+        let any_dirty = panes
+            .iter()
+            .any(|pane| pane.read(cx).items().any(|item| item.is_dirty(cx)));
+        if !any_dirty {
+            for pane in &panes {
+                close(pane, window, cx).detach();
             }
+            return;
         }
+        cx.spawn_in(window, async move |_, cx| {
+            for pane in panes {
+                if let Ok(task) = cx.update(|window, cx| close(&pane, window, cx)) {
+                    task.await;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Zed's `Pane::skip_save_on_close`: closing `item` loses nothing,
+    /// because it has no unsaved changes or another tab shows its buffer.
+    pub fn skip_save_on_close(&self, item: &dyn ItemHandle, cx: &App) -> bool {
+        if !item.is_dirty(cx) {
+            return true;
+        }
+        let Some(buffer_id) = item.buffer_id(cx) else {
+            return false;
+        };
+        self.panes
+            .iter()
+            .flat_map(|pane| pane.read(cx).items())
+            .any(|other| {
+                other.item_id() != item.item_id() && other.buffer_id(cx) == Some(buffer_id)
+            })
+    }
+
+    /// Zed's `save_all_internal` for closing: one prompt for several items
+    /// with unsaved changes, one per item for a single one. Resolves to
+    /// whether the window may close.
+    pub fn prepare_to_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let mut buffers = HashSet::new();
+        let dirty: Vec<(Entity<Pane>, Box<dyn ItemHandle>)> = self
+            .panes
+            .iter()
+            .flat_map(|pane| {
+                pane.read(cx)
+                    .items()
+                    .map(move |item| (pane.clone(), item.boxed_clone()))
+            })
+            .filter(|(_, item)| item.is_dirty(cx))
+            // One per buffer: saving or discarding it settles its other tabs.
+            .filter(|(_, item)| {
+                buffers.insert(item.buffer_id(cx).unwrap_or_else(|| item.item_id()))
+            })
+            .collect();
+        if dirty.is_empty() {
+            return Task::ready(true);
+        }
+        cx.spawn_in(window, async move |_, cx| {
+            let mut save_intent = SaveIntent::Close;
+            if dirty.len() > 1 {
+                let answer = cx.update(|window, cx| {
+                    window.activate_window();
+                    let items: Vec<_> = dirty.iter().map(|(_, item)| item.boxed_clone()).collect();
+                    window.prompt(
+                        PromptLevel::Warning,
+                        "Do you want to save all changes in the following files?",
+                        Some(&file_names_for_prompt(&items, cx)),
+                        &["Save all", "Discard all", "Cancel"],
+                        cx,
+                    )
+                });
+                let Ok(answer) = answer else {
+                    return false;
+                };
+                match answer.await {
+                    Ok(0) => save_intent = SaveIntent::SaveAll,
+                    Ok(1) => save_intent = SaveIntent::Skip,
+                    _ => return false,
+                }
+            }
+            for (pane, item) in dirty {
+                if !Pane::save_item(pane, item.as_ref(), save_intent, cx)
+                    .await
+                    .unwrap_or(false)
+                {
+                    return false;
+                }
+            }
+            true
+        })
+    }
+
+    /// Zed's `CloseWindow`: closes at once when nothing is unsaved, else
+    /// asks first and closes unless the user cancels. Returns whether the
+    /// window may close now.
+    pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let unsaved = self
+            .panes
+            .iter()
+            .any(|pane| pane.read(cx).items().any(|item| item.is_dirty(cx)));
+        if !unsaved {
+            return true;
+        }
+        let prepare = self.prepare_to_close(window, cx);
+        cx.spawn_in(window, async move |_, cx| {
+            if prepare.await {
+                cx.update(|window, _| window.remove_window()).ok();
+            }
+        })
+        .detach();
+        false
+    }
+
+    /// Zed's `Save` and `SaveAs` for the active item. A failed write shows
+    /// the error. Resolves to whether the item saved.
+    pub fn save_active_item(
+        &mut self,
+        save_intent: SaveIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
+        let pane = self.active_pane.clone();
+        let Some(item) = pane.read(cx).active_item() else {
+            return Task::ready(true);
+        };
+        cx.spawn_in(window, async move |_, cx| {
+            match Pane::save_item(pane, item.as_ref(), save_intent, cx).await {
+                Ok(saved) => saved,
+                Err(err) => {
+                    let answer = cx.update(|window, cx| {
+                        window.prompt(
+                            PromptLevel::Critical,
+                            &format!("Unable to save file: {err}"),
+                            None,
+                            &["OK"],
+                            cx,
+                        )
+                    });
+                    if let Ok(answer) = answer {
+                        answer.await.ok();
+                    }
+                    false
+                }
+            }
+        })
+    }
+
+    /// Zed's `OpenFiles`: the platform's open dialog, then [`Self::open_paths`].
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |workspace, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            if let Ok(open) = workspace.update_in(cx, |workspace, window, cx| {
+                workspace.open_paths(paths, window, cx)
+            }) {
+                open.await;
+            }
+        })
+        .detach();
+    }
+
+    /// Opens each file in an editor in the active pane. A file the pane
+    /// already shows activates its tab, as in Zed; one open in another pane
+    /// gets a second editor on the same buffer.
+    pub fn open_paths(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let pane = self.active_pane.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            for path in paths {
+                let path = normalize_path(&path);
+                let existing = pane.read_with(cx, |pane, cx| {
+                    pane.items()
+                        .position(|item| item.abs_path(cx).as_ref() == Some(&path))
+                });
+                if let Some(ix) = existing {
+                    pane.update_in(cx, |pane, window, cx| {
+                        pane.activate_item(ix, true, true, window, cx)
+                    })
+                    .ok();
+                    continue;
+                }
+                let Ok(open) = cx.update(|_, cx| Buffer::open(&path, cx)) else {
+                    return;
+                };
+                match open.await {
+                    Ok(buffer) => {
+                        pane.update_in(cx, |pane, window, cx| {
+                            let editor = cx.new(|cx| Editor::new(buffer, window, cx));
+                            pane.add_item(Box::new(editor), true, true, None, window, cx);
+                        })
+                        .ok();
+                    }
+                    Err(err) => {
+                        let answer = cx.update(|window, cx| {
+                            window.prompt(
+                                PromptLevel::Critical,
+                                &format!("Could not open {}", path.display()),
+                                Some(&err.to_string()),
+                                &["OK"],
+                                cx,
+                            )
+                        });
+                        if let Ok(answer) = answer {
+                            answer.await.ok();
+                        }
+                    }
+                }
+            }
+        })
     }
 
     fn render_dock(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
@@ -565,6 +840,18 @@ impl Render for Workspace {
                 cx.listener(|ws, _: &CloseActiveDock, window, cx| ws.close_active_dock(window, cx)),
             )
             .on_action(cx.listener(|ws, _: &NewFile, window, cx| ws.new_file(window, cx)))
+            .on_action(cx.listener(|ws, _: &Open, window, cx| ws.open(window, cx)))
+            .on_action(cx.listener(|ws, _: &Save, window, cx| {
+                ws.save_active_item(SaveIntent::Save, window, cx).detach()
+            }))
+            .on_action(cx.listener(|ws, _: &SaveAs, window, cx| {
+                ws.save_active_item(SaveIntent::SaveAs, window, cx).detach()
+            }))
+            .on_action(cx.listener(|ws, _: &CloseWindow, window, cx| {
+                if ws.close_window(window, cx) {
+                    window.remove_window();
+                }
+            }))
             .on_action(
                 cx.listener(|ws, _: &ReopenClosedItem, window, cx| {
                     ws.reopen_closed_item(window, cx)

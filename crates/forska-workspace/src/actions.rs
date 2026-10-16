@@ -1,8 +1,15 @@
 //! Actions and the key bindings from Zed's default keymaps
 //! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
-//! tabs, panes and the left dock. Namespaces follow Zed (`pane::…`,
-//! `workspace::…`) so the names match its keymap.
+//! files, tabs, panes, the left dock and text editing. Namespaces follow Zed
+//! (`pane::…`, `workspace::…`) so the names match its keymap.
+//!
+//! Zed's `editor::…` bindings map onto gpui-component's editor actions,
+//! bound in the editor's input ("Editor > Input"), where they outrank the
+//! bindings gpui-component makes for the platform it was built for. So the
+//! Linux and Windows keymaps edit the same way on every platform, in tests
+//! too.
 
+use gpui_kit::component::input as text;
 use gpui_kit::*;
 
 pub mod app {
@@ -82,6 +89,14 @@ pub mod workspace {
             CloseActiveDock,
             /// Creates a new item in the active pane.
             NewFile,
+            /// Opens files through the platform's open dialog.
+            Open,
+            /// Saves the active item, prompting for a path when it has none.
+            Save,
+            /// Saves the active item to a new path.
+            SaveAs,
+            /// Closes the window, asking about unsaved changes first.
+            CloseWindow,
             /// Closes every item and every split pane.
             CloseAllItemsAndPanes,
             /// Closes the other panes and the inactive items of the active one.
@@ -140,12 +155,119 @@ impl Keymap {
     /// The bindings in Zed's order. When an action has several, the last
     /// one bound wins, and it is the one menus show.
     pub fn bindings(self) -> Vec<KeyBinding> {
-        match self {
+        let mut bindings = match self {
             Self::MacOs => macos_bindings(),
             Self::Linux => linux_windows_bindings("ctrl-alt-t"),
             Self::Windows => linux_windows_bindings("ctrl-shift-alt-t"),
+        };
+        bindings.extend(match self {
+            Self::MacOs => macos_editor_bindings(),
+            Self::Linux | Self::Windows => linux_windows_editor_bindings(),
+        });
+        if self == Self::Windows {
+            bindings.push(KeyBinding::new(
+                "alt-f4",
+                workspace::CloseWindow,
+                Some("Workspace"),
+            ));
         }
+        bindings
     }
+}
+
+/// Where editor bindings apply: the text input inside an editor.
+const EDITOR_INPUT: Option<&str> = Some("Editor > Input");
+
+/// Zed's macOS `Editor` bindings that gpui-component's editor has actions
+/// for. Its arrow keys, backspace, delete, enter and tab are the same on
+/// every platform and stay gpui-component's.
+fn macos_editor_bindings() -> Vec<KeyBinding> {
+    use text::*;
+    let ed = EDITOR_INPUT;
+    vec![
+        KeyBinding::new("ctrl-h", Backspace, ed),
+        KeyBinding::new("ctrl-d", Delete, ed),
+        KeyBinding::new("cmd-backspace", DeleteToBeginningOfLine, ed),
+        KeyBinding::new("cmd-delete", DeleteToEndOfLine, ed),
+        KeyBinding::new("alt-backspace", DeleteToPreviousWordStart, ed),
+        KeyBinding::new("ctrl-w", DeleteToPreviousWordStart, ed),
+        KeyBinding::new("alt-delete", DeleteToNextWordEnd, ed),
+        KeyBinding::new("cmd-x", Cut, ed),
+        KeyBinding::new("cmd-c", Copy, ed),
+        KeyBinding::new("cmd-v", Paste, ed),
+        KeyBinding::new("cmd-z", Undo, ed),
+        KeyBinding::new("cmd-shift-z", Redo, ed),
+        KeyBinding::new("ctrl-p", MoveUp, ed),
+        KeyBinding::new("ctrl-n", MoveDown, ed),
+        KeyBinding::new("ctrl-b", MoveLeft, ed),
+        KeyBinding::new("ctrl-f", MoveRight, ed),
+        KeyBinding::new("alt-left", MoveToPreviousWord, ed),
+        KeyBinding::new("alt-right", MoveToNextWord, ed),
+        KeyBinding::new("cmd-left", MoveHome, ed),
+        KeyBinding::new("ctrl-a", MoveHome, ed),
+        KeyBinding::new("home", MoveHome, ed),
+        KeyBinding::new("cmd-right", MoveEnd, ed),
+        KeyBinding::new("ctrl-e", MoveEnd, ed),
+        KeyBinding::new("end", MoveEnd, ed),
+        KeyBinding::new("cmd-up", MoveToStart, ed),
+        KeyBinding::new("cmd-down", MoveToEnd, ed),
+        KeyBinding::new("cmd-home", MoveToStart, ed),
+        KeyBinding::new("cmd-end", MoveToEnd, ed),
+        KeyBinding::new("alt-shift-left", SelectToPreviousWordStart, ed),
+        KeyBinding::new("alt-shift-right", SelectToNextWordEnd, ed),
+        KeyBinding::new("cmd-shift-up", SelectToStart, ed),
+        KeyBinding::new("cmd-shift-down", SelectToEnd, ed),
+        KeyBinding::new("cmd-a", SelectAll, ed),
+        KeyBinding::new("cmd-shift-left", SelectToStartOfLine, ed),
+        KeyBinding::new("shift-home", SelectToStartOfLine, ed),
+        KeyBinding::new("ctrl-shift-a", SelectToStartOfLine, ed),
+        KeyBinding::new("cmd-shift-right", SelectToEndOfLine, ed),
+        KeyBinding::new("shift-end", SelectToEndOfLine, ed),
+        KeyBinding::new("ctrl-shift-e", SelectToEndOfLine, ed),
+        KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, ed),
+        KeyBinding::new("cmd-[", Outdent, ed),
+        KeyBinding::new("cmd-]", Indent, ed),
+        // `buffer_search::Deploy`: gpui-component's find bar.
+        KeyBinding::new("cmd-f", Search, ed),
+    ]
+}
+
+/// Zed's Linux `Editor` bindings that gpui-component's editor has actions
+/// for. Windows binds the same keys.
+fn linux_windows_editor_bindings() -> Vec<KeyBinding> {
+    use text::*;
+    let ed = EDITOR_INPUT;
+    vec![
+        KeyBinding::new("ctrl-backspace", DeleteToPreviousWordStart, ed),
+        KeyBinding::new("ctrl-delete", DeleteToNextWordEnd, ed),
+        KeyBinding::new("shift-delete", Cut, ed),
+        KeyBinding::new("ctrl-x", Cut, ed),
+        KeyBinding::new("ctrl-insert", Copy, ed),
+        KeyBinding::new("ctrl-c", Copy, ed),
+        KeyBinding::new("shift-insert", Paste, ed),
+        KeyBinding::new("ctrl-v", Paste, ed),
+        KeyBinding::new("ctrl-z", Undo, ed),
+        KeyBinding::new("ctrl-y", Redo, ed),
+        KeyBinding::new("ctrl-shift-z", Redo, ed),
+        KeyBinding::new("home", MoveHome, ed),
+        KeyBinding::new("end", MoveEnd, ed),
+        KeyBinding::new("ctrl-left", MoveToPreviousWord, ed),
+        KeyBinding::new("ctrl-right", MoveToNextWord, ed),
+        KeyBinding::new("ctrl-home", MoveToStart, ed),
+        KeyBinding::new("ctrl-end", MoveToEnd, ed),
+        KeyBinding::new("ctrl-shift-left", SelectToPreviousWordStart, ed),
+        KeyBinding::new("ctrl-shift-right", SelectToNextWordEnd, ed),
+        KeyBinding::new("ctrl-shift-home", SelectToStart, ed),
+        KeyBinding::new("ctrl-shift-end", SelectToEnd, ed),
+        KeyBinding::new("ctrl-a", SelectAll, ed),
+        KeyBinding::new("shift-home", SelectToStartOfLine, ed),
+        KeyBinding::new("shift-end", SelectToEndOfLine, ed),
+        KeyBinding::new("ctrl-[", Outdent, ed),
+        KeyBinding::new("ctrl-]", Indent, ed),
+        // `buffer_search::Deploy` and `buffer_search::DeployReplace`.
+        KeyBinding::new("ctrl-f", Search, ed),
+        KeyBinding::new("ctrl-h", Replace, ed),
+    ]
 }
 
 /// Binds the keymap for the platform this was built for.
@@ -166,6 +288,8 @@ fn macos_bindings() -> Vec<KeyBinding> {
     let ws = Some("Workspace");
     let mut bindings = vec![
         KeyBinding::new("cmd-q", app::Quit, None),
+        KeyBinding::new("cmd-o", Open, None),
+        KeyBinding::new("cmd-shift-w", CloseWindow, None),
         KeyBinding::new("alt-cmd-left", ActivatePreviousItem, pane),
         KeyBinding::new("cmd-{", ActivatePreviousItem, pane),
         KeyBinding::new("alt-cmd-right", ActivateNextItem, pane),
@@ -192,6 +316,8 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-w", CloseActiveItem, ws),
         KeyBinding::new("ctrl-alt-w", CloseActiveDock, ws),
         KeyBinding::new("cmd-n", NewFile, ws),
+        KeyBinding::new("cmd-s", Save, ws),
+        KeyBinding::new("cmd-shift-s", SaveAs, ws),
         KeyBinding::new("cmd-k cmd-left", ActivatePaneLeft, ws),
         KeyBinding::new("cmd-k cmd-right", ActivatePaneRight, ws),
         KeyBinding::new("cmd-k cmd-up", ActivatePaneUp, ws),
@@ -226,6 +352,10 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
     let ws = Some("Workspace");
     let mut bindings = vec![
         KeyBinding::new("ctrl-q", app::Quit, None),
+        // Zed's `workspace::OpenFiles`, which opens files only, as `Open`
+        // does here.
+        KeyBinding::new("ctrl-o", Open, None),
+        KeyBinding::new("ctrl-shift-w", CloseWindow, None),
         // Zed binds ctrl-tab to its tab switcher, which the shell lacks; the
         // switcher's own context steps through tabs with it.
         KeyBinding::new("ctrl-shift-tab", ActivatePreviousItem, pane),
@@ -250,6 +380,8 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-k left", SplitLeft, pane),
         KeyBinding::new("ctrl-k right", SplitRight, pane),
         KeyBinding::new("ctrl-n", NewFile, ws),
+        KeyBinding::new("ctrl-s", Save, ws),
+        KeyBinding::new("ctrl-shift-s", SaveAs, ws),
         KeyBinding::new("ctrl-b", ToggleLeftDock, ws),
         KeyBinding::new("ctrl-shift-t", ReopenClosedItem, ws),
         KeyBinding::new("ctrl-k ctrl-left", ActivatePaneLeft, ws),
