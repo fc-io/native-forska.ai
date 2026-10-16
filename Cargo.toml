@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/forska-api", "crates/forska-app"]
+members = ["crates/forska-api", "crates/forska-app", "crates/forska-workspace"]
 resolver = "3"
 
 [workspace.package]

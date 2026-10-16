@@ -1,0 +1,609 @@
+//! The tree of split panes in the centre of the workspace.
+//!
+//! Splitting along an axis that matches the parent's adds a sibling;
+//! splitting across it nests a new axis. Removing a pane collapses an axis
+//! that is left with one member into that member. Members of an axis share
+//! its length by flex values, which the dividers between them resize.
+
+use std::{cell::RefCell, rc::Rc};
+
+use gpui_kit::*;
+
+use crate::{pane::Pane, theme};
+
+/// The width of a divider's grab area, centred on the divider.
+pub const HANDLE_HITBOX_SIZE: Pixels = px(4.);
+const DIVIDER_SIZE: Pixels = px(1.);
+const HORIZONTAL_MIN_SIZE: Pixels = px(80.);
+const VERTICAL_MIN_SIZE: Pixels = px(100.);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl SplitDirection {
+    pub fn axis(self) -> Axis {
+        match self {
+            Self::Up | Self::Down => Axis::Vertical,
+            Self::Left | Self::Right => Axis::Horizontal,
+        }
+    }
+
+    /// Whether the new pane goes after the existing one along the axis.
+    pub fn increasing(self) -> bool {
+        matches!(self, Self::Down | Self::Right)
+    }
+
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Up => Self::Down,
+            Self::Down => Self::Up,
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct PaneGroup {
+    pub root: Member,
+}
+
+#[derive(Clone)]
+pub enum Member {
+    Axis(PaneAxis),
+    Pane(Entity<Pane>),
+}
+
+#[derive(Clone)]
+pub struct PaneAxis {
+    pub axis: Axis,
+    pub members: Vec<Member>,
+    flexes: Rc<RefCell<Vec<f32>>>,
+    bounding_boxes: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
+}
+
+impl PaneGroup {
+    pub fn new(pane: Entity<Pane>) -> Self {
+        Self {
+            root: Member::Pane(pane),
+        }
+    }
+
+    /// Puts `new_pane` next to `old_pane` in `direction`. Falls back to the
+    /// first pane if `old_pane` is not in the group.
+    pub fn split(
+        &mut self,
+        old_pane: &Entity<Pane>,
+        new_pane: &Entity<Pane>,
+        direction: SplitDirection,
+    ) {
+        let found = match &mut self.root {
+            Member::Pane(pane) if pane == old_pane => {
+                self.root = Member::new_axis(old_pane.clone(), new_pane.clone(), direction);
+                true
+            }
+            Member::Pane(_) => false,
+            Member::Axis(axis) => axis.split(old_pane, new_pane, direction),
+        };
+        if !found {
+            let first = self.first_pane();
+            match &mut self.root {
+                Member::Pane(_) => {
+                    self.root = Member::new_axis(first, new_pane.clone(), direction);
+                }
+                Member::Axis(axis) => {
+                    axis.split(&first, new_pane, direction);
+                }
+            }
+        }
+    }
+
+    /// Removes `pane`. Returns false when it is the only pane, which stays.
+    pub fn remove(&mut self, pane: &Entity<Pane>) -> bool {
+        match &mut self.root {
+            Member::Pane(_) => false,
+            Member::Axis(axis) => match axis.remove(pane) {
+                Some(Some(last)) => {
+                    self.root = last;
+                    true
+                }
+                Some(None) => true,
+                None => false,
+            },
+        }
+    }
+
+    /// Swaps two panes in place.
+    pub fn swap(&mut self, from: &Entity<Pane>, to: &Entity<Pane>) {
+        self.root.swap(from, to);
+    }
+
+    pub fn panes(&self) -> Vec<&Entity<Pane>> {
+        let mut panes = Vec::new();
+        self.root.collect_panes(&mut panes);
+        panes
+    }
+
+    pub fn first_pane(&self) -> Entity<Pane> {
+        self.root.first_pane()
+    }
+
+    /// The pane's bounds from the last frame. None while it is the only pane.
+    pub fn bounding_box_for_pane(&self, pane: &Entity<Pane>) -> Option<Bounds<Pixels>> {
+        match &self.root {
+            Member::Pane(_) => None,
+            Member::Axis(axis) => axis.bounding_box_for_pane(pane),
+        }
+    }
+
+    pub fn pane_at_pixel_position(&self, position: Point<Pixels>) -> Option<&Entity<Pane>> {
+        match &self.root {
+            Member::Pane(pane) => Some(pane),
+            Member::Axis(axis) => axis.pane_at_pixel_position(position),
+        }
+    }
+
+    /// The pane just past `active`'s edge in `direction`, level with its centre.
+    pub fn find_pane_in_direction(
+        &self,
+        active: &Entity<Pane>,
+        direction: SplitDirection,
+    ) -> Option<&Entity<Pane>> {
+        let bounds = self.bounding_box_for_pane(active)?;
+        let center = bounds.center();
+        let target = match direction {
+            SplitDirection::Left => point(bounds.left() - HANDLE_HITBOX_SIZE, center.y),
+            SplitDirection::Right => point(bounds.right() + HANDLE_HITBOX_SIZE, center.y),
+            SplitDirection::Up => point(center.x, bounds.top() - HANDLE_HITBOX_SIZE),
+            SplitDirection::Down => point(center.x, bounds.bottom() + HANDLE_HITBOX_SIZE),
+        };
+        self.pane_at_pixel_position(target)
+    }
+
+    pub fn render(&self, cx: &App) -> AnyElement {
+        self.root.render(0, cx)
+    }
+}
+
+impl Member {
+    fn new_axis(old_pane: Entity<Pane>, new_pane: Entity<Pane>, direction: SplitDirection) -> Self {
+        let members = if direction.increasing() {
+            vec![Member::Pane(old_pane), Member::Pane(new_pane)]
+        } else {
+            vec![Member::Pane(new_pane), Member::Pane(old_pane)]
+        };
+        Member::Axis(PaneAxis::new(direction.axis(), members))
+    }
+
+    fn first_pane(&self) -> Entity<Pane> {
+        match self {
+            Member::Axis(axis) => axis.members[0].first_pane(),
+            Member::Pane(pane) => pane.clone(),
+        }
+    }
+
+    fn collect_panes<'a>(&'a self, panes: &mut Vec<&'a Entity<Pane>>) {
+        match self {
+            Member::Axis(axis) => axis
+                .members
+                .iter()
+                .for_each(|member| member.collect_panes(panes)),
+            Member::Pane(pane) => panes.push(pane),
+        }
+    }
+
+    fn swap(&mut self, from: &Entity<Pane>, to: &Entity<Pane>) {
+        match self {
+            Member::Axis(axis) => axis
+                .members
+                .iter_mut()
+                .for_each(|member| member.swap(from, to)),
+            Member::Pane(pane) if pane == from => *pane = to.clone(),
+            Member::Pane(pane) if pane == to => *pane = from.clone(),
+            Member::Pane(_) => {}
+        }
+    }
+
+    fn render(&self, basis: usize, cx: &App) -> AnyElement {
+        match self {
+            Member::Pane(pane) => div()
+                .relative()
+                .flex_1()
+                .size_full()
+                .child(pane.clone())
+                .into_any_element(),
+            Member::Axis(axis) => axis.render(basis + 1, cx),
+        }
+    }
+}
+
+impl PaneAxis {
+    pub fn new(axis: Axis, members: Vec<Member>) -> Self {
+        let len = members.len();
+        Self {
+            axis,
+            members,
+            flexes: Rc::new(RefCell::new(vec![1.; len])),
+            bounding_boxes: Rc::new(RefCell::new(vec![None; len])),
+        }
+    }
+
+    /// Each member's share of the axis. They sum to the member count.
+    pub fn flexes(&self) -> Vec<f32> {
+        self.flexes.borrow().clone()
+    }
+
+    fn reset_flexes(&self) {
+        *self.flexes.borrow_mut() = vec![1.; self.members.len()];
+        *self.bounding_boxes.borrow_mut() = vec![None; self.members.len()];
+    }
+
+    fn split(
+        &mut self,
+        old_pane: &Entity<Pane>,
+        new_pane: &Entity<Pane>,
+        direction: SplitDirection,
+    ) -> bool {
+        for ix in 0..self.members.len() {
+            match &mut self.members[ix] {
+                Member::Axis(axis) => {
+                    if axis.split(old_pane, new_pane, direction) {
+                        return true;
+                    }
+                }
+                Member::Pane(pane) if pane == old_pane => {
+                    if direction.axis() == self.axis {
+                        let at = if direction.increasing() { ix + 1 } else { ix };
+                        self.members.insert(at, Member::Pane(new_pane.clone()));
+                        self.reset_flexes();
+                    } else {
+                        self.members[ix] =
+                            Member::new_axis(old_pane.clone(), new_pane.clone(), direction);
+                    }
+                    return true;
+                }
+                Member::Pane(_) => {}
+            }
+        }
+        false
+    }
+
+    /// Returns None if the pane is not in this axis, otherwise the member
+    /// this axis collapses into, if it has one left.
+    fn remove(&mut self, pane_to_remove: &Entity<Pane>) -> Option<Option<Member>> {
+        let mut found = false;
+        let mut remove_ix = None;
+        for (ix, member) in self.members.iter_mut().enumerate() {
+            match member {
+                Member::Axis(axis) => {
+                    if let Some(collapsed) = axis.remove(pane_to_remove) {
+                        if let Some(collapsed) = collapsed {
+                            *member = collapsed;
+                        }
+                        found = true;
+                        break;
+                    }
+                }
+                Member::Pane(pane) if pane == pane_to_remove => {
+                    found = true;
+                    remove_ix = Some(ix);
+                    break;
+                }
+                Member::Pane(_) => {}
+            }
+        }
+        if !found {
+            return None;
+        }
+        if let Some(ix) = remove_ix {
+            self.members.remove(ix);
+            self.reset_flexes();
+        }
+        if self.members.len() == 1 {
+            Some(self.members.pop())
+        } else {
+            Some(None)
+        }
+    }
+
+    fn bounding_box_for_pane(&self, pane: &Entity<Pane>) -> Option<Bounds<Pixels>> {
+        let bounding_boxes = self.bounding_boxes.borrow();
+        self.members
+            .iter()
+            .enumerate()
+            .find_map(|(ix, member)| match member {
+                Member::Pane(candidate) if candidate == pane => {
+                    bounding_boxes.get(ix).copied().flatten()
+                }
+                Member::Pane(_) => None,
+                Member::Axis(axis) => axis.bounding_box_for_pane(pane),
+            })
+    }
+
+    fn pane_at_pixel_position(&self, position: Point<Pixels>) -> Option<&Entity<Pane>> {
+        let bounding_boxes = self.bounding_boxes.borrow();
+        for (ix, member) in self.members.iter().enumerate() {
+            if bounding_boxes
+                .get(ix)
+                .copied()
+                .flatten()
+                .is_some_and(|bounds| bounds.contains(&position))
+            {
+                return match member {
+                    Member::Pane(pane) => Some(pane),
+                    Member::Axis(axis) => axis.pane_at_pixel_position(position),
+                };
+            }
+        }
+        None
+    }
+
+    fn render(&self, basis: usize, cx: &App) -> AnyElement {
+        let children = self
+            .members
+            .iter()
+            .enumerate()
+            .map(|(ix, member)| member.render((basis + ix) * 10, cx))
+            .collect();
+        PaneAxisElement {
+            axis: self.axis,
+            basis,
+            flexes: self.flexes.clone(),
+            bounding_boxes: self.bounding_boxes.clone(),
+            divider_color: theme::colors(cx).pane_group_border,
+            children,
+        }
+        .into_any_element()
+    }
+}
+
+/// Lays out an axis's members by their flexes and draws the dividers
+/// between them, which resize the two neighbours when dragged and reset
+/// every member to an equal share on double-click.
+struct PaneAxisElement {
+    axis: Axis,
+    basis: usize,
+    flexes: Rc<RefCell<Vec<f32>>>,
+    bounding_boxes: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
+    divider_color: Hsla,
+    children: Vec<AnyElement>,
+}
+
+struct PaneAxisLayout {
+    dragged_handle: Rc<RefCell<Option<usize>>>,
+    children: Vec<PaneAxisChildLayout>,
+}
+
+struct PaneAxisChildLayout {
+    bounds: Bounds<Pixels>,
+    element: AnyElement,
+    handle: Option<(Hitbox, Bounds<Pixels>)>,
+}
+
+impl PaneAxisElement {
+    /// Moves the divider after member `ix` to the cursor, keeping both
+    /// neighbours at least the minimum size.
+    fn resize(
+        flexes: &RefCell<Vec<f32>>,
+        axis: Axis,
+        ix: usize,
+        cursor: Point<Pixels>,
+        child_start: Point<Pixels>,
+        container_size: Size<Pixels>,
+    ) {
+        let min_size = match axis {
+            Axis::Horizontal => HORIZONTAL_MIN_SIZE,
+            Axis::Vertical => VERTICAL_MIN_SIZE,
+        };
+        let mut flexes = flexes.borrow_mut();
+        let total_flex = flexes.len() as f32;
+        let container = container_size.along(axis);
+        if container <= Pixels::ZERO || ix + 1 >= flexes.len() {
+            return;
+        }
+        let size_of = |flex: f32| container * (flex / total_flex);
+        let pair = size_of(flexes[ix]) + size_of(flexes[ix + 1]);
+        if pair < min_size * 2. {
+            return;
+        }
+        let size = (cursor - child_start)
+            .along(axis)
+            .clamp(min_size, pair - min_size);
+        flexes[ix] = size / container * total_flex;
+        flexes[ix + 1] = (pair - size) / container * total_flex;
+    }
+}
+
+impl IntoElement for PaneAxisElement {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl Element for PaneAxisElement {
+    type RequestLayoutState = ();
+    type PrepaintState = PaneAxisLayout;
+
+    fn id(&self) -> Option<ElementId> {
+        Some(ElementId::NamedInteger(
+            "pane-axis".into(),
+            self.basis as u64,
+        ))
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let style = Style {
+            flex_grow: 1.,
+            flex_shrink: 1.,
+            flex_basis: relative(0.).into(),
+            size: size(relative(1.).into(), relative(1.).into()),
+            ..Style::default()
+        };
+        (window.request_layout(style, None, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _state: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let dragged_handle = window.with_element_state::<Rc<RefCell<Option<usize>>>, _>(
+            id.expect("PaneAxisElement has an id"),
+            |state, _| {
+                let state = state.unwrap_or_default();
+                (state.clone(), state)
+            },
+        );
+        let flexes = self.flexes.borrow().clone();
+        let len = self.children.len();
+        let total_flex = len as f32;
+        let axis_length = bounds.size.along(self.axis);
+        let space_per_flex = axis_length / total_flex;
+
+        let mut bounding_boxes = self.bounding_boxes.borrow_mut();
+        bounding_boxes.clear();
+        let mut origin = bounds.origin;
+        let mut used = Pixels::ZERO;
+        let mut children = Vec::with_capacity(len);
+        for (ix, mut child) in std::mem::take(&mut self.children).into_iter().enumerate() {
+            // The last member takes what rounding left over.
+            let length = if ix + 1 == len {
+                axis_length - used
+            } else {
+                (space_per_flex * flexes.get(ix).copied().unwrap_or(1.)).round()
+            };
+            used += length;
+            let child_size = bounds.size.apply_along(self.axis, |_| length);
+            let child_bounds = Bounds {
+                origin,
+                size: child_size,
+            };
+            bounding_boxes.push(Some(child_bounds));
+            child.layout_as_root(child_size.into(), window, cx);
+            child.prepaint_at(origin, window, cx);
+            origin = origin.apply_along(self.axis, |value| value + length);
+
+            let handle = (ix + 1 < len).then(|| {
+                let end = child_bounds.origin.along(self.axis) + length;
+                let hitbox_bounds = Bounds {
+                    origin: child_bounds
+                        .origin
+                        .apply_along(self.axis, |_| end - HANDLE_HITBOX_SIZE / 2.),
+                    size: child_size.apply_along(self.axis, |_| HANDLE_HITBOX_SIZE),
+                };
+                let divider_bounds = Bounds {
+                    origin: child_bounds.origin.apply_along(self.axis, |_| end),
+                    size: child_size.apply_along(self.axis, |_| DIVIDER_SIZE),
+                };
+                (
+                    window.insert_hitbox(hitbox_bounds, HitboxBehavior::BlockMouse),
+                    divider_bounds,
+                )
+            });
+            children.push(PaneAxisChildLayout {
+                bounds: child_bounds,
+                element: child,
+                handle,
+            });
+        }
+
+        PaneAxisLayout {
+            dragged_handle,
+            children,
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _state: &mut Self::RequestLayoutState,
+        layout: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        for child in &mut layout.children {
+            child.element.paint(window, cx);
+        }
+
+        let cursor_style = match self.axis {
+            Axis::Horizontal => CursorStyle::ResizeColumn,
+            Axis::Vertical => CursorStyle::ResizeRow,
+        };
+        for (ix, child) in layout.children.iter().enumerate() {
+            let Some((hitbox, divider_bounds)) = child.handle.clone() else {
+                continue;
+            };
+            if *layout.dragged_handle.borrow() == Some(ix) {
+                window.set_window_cursor_style(cursor_style);
+            } else {
+                window.set_cursor_style(cursor_style, &hitbox);
+            }
+            window.paint_quad(fill(divider_bounds, self.divider_color));
+
+            window.on_mouse_event({
+                let dragged_handle = layout.dragged_handle.clone();
+                let flexes = self.flexes.clone();
+                let hitbox = hitbox.clone();
+                move |event: &MouseDownEvent, phase, window, cx| {
+                    if phase.bubble()
+                        && event.button == MouseButton::Left
+                        && hitbox.is_hovered(window)
+                    {
+                        dragged_handle.replace(Some(ix));
+                        if event.click_count >= 2 {
+                            let len = flexes.borrow().len();
+                            *flexes.borrow_mut() = vec![1.; len];
+                            window.refresh();
+                        }
+                        cx.stop_propagation();
+                    }
+                }
+            });
+            window.on_mouse_event({
+                let dragged_handle = layout.dragged_handle.clone();
+                let flexes = self.flexes.clone();
+                let axis = self.axis;
+                let child_start = child.bounds.origin;
+                move |event: &MouseMoveEvent, phase, window, cx| {
+                    if phase.bubble() && *dragged_handle.borrow() == Some(ix) {
+                        Self::resize(&flexes, axis, ix, event.position, child_start, bounds.size);
+                        cx.stop_propagation();
+                        window.refresh();
+                    }
+                }
+            });
+        }
+
+        window.on_mouse_event({
+            let dragged_handle = layout.dragged_handle.clone();
+            move |_: &MouseUpEvent, phase, _, _| {
+                if phase.bubble() {
+                    dragged_handle.replace(None);
+                }
+            }
+        });
+    }
+}
