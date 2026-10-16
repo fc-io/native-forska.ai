@@ -160,12 +160,13 @@ mod macos {
 
     use forska_workspace::{
         Workspace,
+        editor::{Buffer, Editor},
         placeholder::{PlaceholderItem, PlaceholderPanel},
     };
     use gpui_kit::{
-        AnyWindowHandle, AppContext, Bounds, HeadlessAppContext, InputEvent, Keystroke, Modifiers,
-        MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, WindowBounds,
-        WindowOptions, assets::Assets, point, px, size,
+        AnyWindowHandle, AppContext, Bounds, Context, HeadlessAppContext, InputEvent, Keystroke,
+        Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+        Window, WindowBounds, WindowOptions, assets::Assets, point, px, size,
     };
     use libtest_mimic::Trial;
 
@@ -189,8 +190,44 @@ mod macos {
         _workspace: gpui_kit::Entity<Workspace>,
     }
 
+    /// The demo's five placeholder tabs, numbered on by cmd-n.
+    fn placeholders(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        // New tabs continue the demo's numbering.
+        let next = std::rc::Rc::new(std::cell::Cell::new(6));
+        workspace.set_new_item(move |_, cx| {
+            let n = next.replace(next.get() + 1);
+            Box::new(cx.new(|cx| PlaceholderItem::new(format!("Untitled {n}"), cx)))
+        });
+        for n in 1..=5 {
+            let item = cx.new(|cx| PlaceholderItem::new(format!("Untitled {n}"), cx));
+            workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
+        }
+    }
+
+    /// The demo's Markdown file next to an untitled buffer, the file active.
+    /// Its path needn't exist: nothing reads or writes it.
+    fn editors(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        let welcome = cx.new(|cx| {
+            Buffer::new(
+                include_str!("../assets/demo/Welcome.md"),
+                Some("/forska-snapshots/Welcome.md".into()),
+                cx,
+            )
+        });
+        let untitled = cx.new(|cx| Buffer::new("", None, cx));
+        for buffer in [untitled, welcome] {
+            let editor = cx.new(|cx| Editor::new(buffer, window, cx));
+            workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
+        }
+    }
+
     impl Shot {
         fn new() -> Self {
+            Self::with_items(placeholders)
+        }
+
+        /// The demo layout, with `add_items` filling the pane.
+        fn with_items(add_items: fn(&mut Workspace, &mut Window, &mut Context<Workspace>)) -> Self {
             let mut cx = HeadlessAppContext::with_platform(
                 gpui_kit::platform::current_platform(true).text_system(),
                 Arc::new(Assets),
@@ -216,25 +253,7 @@ mod macos {
                         |window, cx| {
                             cx.new(|cx| {
                                 let mut workspace = Workspace::new(window, cx);
-                                // New tabs continue the demo's numbering.
-                                let next = std::rc::Rc::new(std::cell::Cell::new(6));
-                                workspace.set_new_item(move |_, cx| {
-                                    let n = next.replace(next.get() + 1);
-                                    Box::new(cx.new(|cx| {
-                                        PlaceholderItem::new(format!("Untitled {n}"), cx)
-                                    }))
-                                });
-                                for n in 1..=5 {
-                                    let item = cx.new(|cx| {
-                                        PlaceholderItem::new(format!("Untitled {n}"), cx)
-                                    });
-                                    workspace.add_item_to_active_pane(
-                                        Box::new(item),
-                                        false,
-                                        window,
-                                        cx,
-                                    );
-                                }
+                                add_items(&mut workspace, window, cx);
                                 workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
                                 workspace.set_left_dock_open(true, window, cx);
                                 workspace.focus_active_pane(window, cx);
@@ -343,6 +362,17 @@ mod macos {
             self.draw();
         }
 
+        /// Types `text` key by key, as the keyboard would.
+        fn type_text(&mut self, text: &str) {
+            for ch in text.chars() {
+                match ch {
+                    ' ' => self.key("space"),
+                    '\n' => self.key("enter"),
+                    ch => self.key(&ch.to_string()),
+                }
+            }
+        }
+
         /// Renders the window and compares it with the baseline `name`.
         fn check(mut self, name: &str) -> Result<(), libtest_mimic::Failed> {
             self.draw();
@@ -365,6 +395,14 @@ mod macos {
     fn snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
         Trial::test(name, move || {
             let mut shot = Shot::new();
+            steps(&mut shot);
+            shot.check(name)
+        })
+    }
+
+    fn editor_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
+        Trial::test(name, move || {
+            let mut shot = Shot::with_items(editors);
             steps(&mut shot);
             shot.check(name)
         })
@@ -405,6 +443,29 @@ mod macos {
             snapshot("09-split-menu", |shot| {
                 shot.drag(tab(5), point(px(1270.), px(430.)));
                 shot.click(point(px(1266.), px(51.)));
+                shot.settle();
+            }),
+            // A Markdown file in an editor: highlighting, line numbers and
+            // the cursor's line, after an untitled tab.
+            editor_snapshot("10-editor", |shot| {
+                for _ in 0..5 {
+                    shot.key("down");
+                }
+            }),
+            // Unsaved changes: the tab's dot.
+            editor_snapshot("11-editor-dirty", |shot| {
+                shot.key("cmd-down");
+                shot.type_text("unsaved line");
+            }),
+            // Closing it asks about them. macOS asks in a native alert,
+            // which renders nothing offscreen; this is GPUI's in-window
+            // prompt, which Linux shows, with the same text and buttons.
+            editor_snapshot("12-editor-save-prompt", |shot| {
+                shot.cx
+                    .update(|cx| cx.set_prompt_builder(gpui_kit::fallback_prompt_renderer));
+                shot.key("cmd-down");
+                shot.type_text("unsaved line");
+                shot.key("cmd-w");
                 shot.settle();
             }),
         ]
