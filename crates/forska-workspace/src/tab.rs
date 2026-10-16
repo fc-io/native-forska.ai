@@ -8,7 +8,7 @@ use gpui_kit::component::{Icon, menu::DropdownMenu};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::{icons, theme};
+use crate::theme;
 
 const START_SLOT_SIZE: Pixels = px(12.);
 const END_SLOT_SIZE: Pixels = px(14.);
@@ -154,8 +154,13 @@ impl RenderOnce for Tab {
 }
 
 /// Zed's `IconButton` with `ButtonSize::None` and `IconSize::Small`: a 14px
-/// icon in an 18px square, as used for the tab close button.
-pub fn close_button(id: impl Into<ElementId>, visible_on_hover: bool, cx: &App) -> Stateful<Div> {
+/// icon in an 18px square, as used for a tab's close and unpin buttons.
+pub fn tab_button(
+    id: impl Into<ElementId>,
+    icon: &'static [u8],
+    visible_on_hover: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let colors = theme::colors(cx);
     div()
         .id(id)
@@ -175,7 +180,7 @@ pub fn close_button(id: impl Into<ElementId>, visible_on_hover: bool, cx: &App) 
         })
         .child(
             Icon::default()
-                .data(icons::CLOSE)
+                .data(icon)
                 .size(theme::TEXT_UI_SIZE)
                 .text_color(colors.icon_muted),
         )

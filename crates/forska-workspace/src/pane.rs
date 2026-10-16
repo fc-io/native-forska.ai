@@ -6,6 +6,11 @@
 //! history`), tabs drag to reorder or onto another pane's tab bar, and onto
 //! a pane's content to split it (`drop_target_size: 0.2`). Closing an item
 //! with unsaved changes asks whether to save them first, with Zed's prompts.
+//!
+//! Pinned tabs are Zed's too: they sit left of the others and don't scroll
+//! with them, show a pin in place of the close button, and only the tab's
+//! own "Close" closes one (the keymap's `close_pinned: false`). A permanent
+//! item (see [`crate::Item::is_permanent`]) is pinned first and never closes.
 
 use std::{
     cmp::Ordering,
@@ -25,7 +30,7 @@ use crate::{
     icons,
     item::{ItemHandle, SaveIntent, TabContentParams, tab_details},
     pane_group::SplitDirection,
-    tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, close_button, dirty_indicator},
+    tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, dirty_indicator, tab_button},
     theme,
     workspace::Workspace,
 };
@@ -96,6 +101,8 @@ struct ActivationHistoryEntry {
 pub struct Pane {
     focus_handle: FocusHandle,
     items: Vec<Box<dyn ItemHandle>>,
+    /// The first this many items are pinned.
+    pinned_tab_count: usize,
     active_item_index: usize,
     activation_history: Vec<ActivationHistoryEntry>,
     next_activation_timestamp: usize,
@@ -134,6 +141,7 @@ impl Pane {
         Self {
             focus_handle,
             items: Vec::new(),
+            pinned_tab_count: 0,
             active_item_index: 0,
             activation_history: Vec::new(),
             next_activation_timestamp: 0,
@@ -206,13 +214,40 @@ impl Pane {
         self.items.iter().position(|item| item.item_id() == item_id)
     }
 
+    /// How many items, from the first, are pinned.
+    pub fn pinned_count(&self) -> usize {
+        self.pinned_tab_count
+    }
+
+    pub fn is_tab_pinned(&self, ix: usize) -> bool {
+        ix < self.pinned_tab_count
+    }
+
+    pub(crate) fn pinned_item_ids(&self) -> Vec<EntityId> {
+        self.items[..self.pinned_tab_count]
+            .iter()
+            .map(|item| item.item_id())
+            .collect()
+    }
+
+    /// How many permanent items lead the pane. Nothing goes in front of
+    /// them.
+    fn permanent_count(&self, cx: &App) -> usize {
+        self.items
+            .iter()
+            .take_while(|item| item.is_permanent(cx))
+            .count()
+    }
+
     /// Where a tab dragged over the content would split this pane.
     pub fn drag_split_direction(&self) -> Option<SplitDirection> {
         self.drag_split_direction
     }
 
-    /// Adds an item after the active one, or at `destination_index`. An item
-    /// already in the pane moves there instead.
+    /// Adds an item after the active one (after the pinned ones, if the
+    /// active one is pinned), or at `destination_index`. An item already in
+    /// the pane moves there instead. A permanent item goes first, pinned,
+    /// and stays where it is once added; others go after it.
     pub fn add_item(
         &mut self,
         item: Box<dyn ItemHandle>,
@@ -222,11 +257,18 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut insertion_index = destination_index
-            .unwrap_or(self.active_item_index + 1)
-            .min(self.items.len());
+        let existing_index = self.index_for_item_id(item.item_id());
+        let permanent_count = self.permanent_count(cx);
+        let mut insertion_index = if item.is_permanent(cx) {
+            existing_index.unwrap_or(permanent_count)
+        } else {
+            destination_index
+                .unwrap_or((self.active_item_index + 1).max(self.pinned_tab_count))
+                .max(permanent_count)
+                .min(self.items.len())
+        };
 
-        if let Some(existing_index) = self.index_for_item_id(item.item_id()) {
+        if let Some(existing_index) = existing_index {
             if existing_index != insertion_index {
                 let existing_is_active = existing_index == self.active_item_index;
                 if existing_is_active && destination_index.is_none() {
@@ -249,6 +291,9 @@ impl Pane {
             self.activate_item(insertion_index, activate_pane, focus_item, window, cx);
         } else {
             self.items.insert(insertion_index, item.clone());
+            if item.is_permanent(cx) {
+                self.pinned_tab_count += 1;
+            }
             if insertion_index <= self.active_item_index && self.items.len() > 1 {
                 self.active_item_index += 1;
             }
@@ -287,8 +332,12 @@ impl Pane {
         cx.notify();
     }
 
+    /// Scrolls an unpinned tab into view. Pinned tabs don't scroll.
     fn update_active_tab(&mut self, index: usize) {
-        self.tab_bar_scroll_handle.scroll_to_item(index);
+        if !self.is_tab_pinned(index) {
+            self.tab_bar_scroll_handle
+                .scroll_to_item(index - self.pinned_tab_count);
+        }
     }
 
     fn update_history(&mut self, index: usize) {
@@ -353,9 +402,11 @@ impl Pane {
         self.activate_item(index, true, true, window, cx);
     }
 
+    /// Swaps the active item with its left neighbour. As in Zed, the pinned
+    /// tabs stay as many; permanent items don't move.
     pub fn swap_item_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let index = self.active_item_index;
-        if index == 0 || self.items.is_empty() {
+        if index <= self.permanent_count(cx) || self.items.is_empty() {
             return;
         }
         self.items.swap(index, index - 1);
@@ -364,17 +415,122 @@ impl Pane {
 
     pub fn swap_item_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let index = self.active_item_index;
-        if index + 1 >= self.items.len() {
+        if index + 1 >= self.items.len() || index < self.permanent_count(cx) {
             return;
         }
         self.items.swap(index, index + 1);
         self.activate_item(index + 1, true, true, window, cx);
     }
 
+    /// Zed's `CloseActiveItem` with `close_pinned: false`, as every keymap
+    /// binds it. A pinned item stays and the first unpinned tab activates
+    /// instead, in this pane or another. A permanent item just stays.
     pub fn close_active_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(item) = self.active_item() {
-            self.close_item_by_id(item.item_id(), window, cx);
+        let Some(item) = self.active_item() else {
+            return;
+        };
+        if item.is_permanent(cx) {
+            return;
         }
+        if !self.is_tab_pinned(self.active_item_index) {
+            self.close_item_by_id(item.item_id(), window, cx);
+            return;
+        }
+        if self.has_unpinned_tabs() {
+            // Zed doesn't move focus here. Focus in this pane would stay on
+            // an item no longer shown, so the newly active one takes it.
+            let focus = self.has_focus(window, cx);
+            self.activate_item(self.pinned_tab_count, focus, focus, window, cx);
+            return;
+        }
+        let this = cx.entity();
+        let workspace = self.workspace.clone();
+        cx.defer_in(window, move |_, window, cx| {
+            workspace
+                .update(cx, |workspace, cx| {
+                    let other = workspace
+                        .center()
+                        .panes()
+                        .into_iter()
+                        .find(|pane| **pane != this && pane.read(cx).has_unpinned_tabs())
+                        .cloned();
+                    if let Some(pane) = other {
+                        pane.update(cx, |pane, cx| {
+                            let ix = pane.pinned_tab_count;
+                            pane.activate_item(ix, true, true, window, cx);
+                        });
+                    }
+                })
+                .ok();
+        });
+    }
+
+    fn has_unpinned_tabs(&self) -> bool {
+        self.pinned_tab_count < self.items.len()
+    }
+
+    /// Zed's `TogglePinTab`: pins the active item, or unpins it.
+    pub fn toggle_pin_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = self.active_item() else {
+            return;
+        };
+        if self.is_tab_pinned(self.active_item_index) {
+            self.unpin_item(item.item_id(), window, cx);
+        } else {
+            self.pin_item(item.item_id(), window, cx);
+        }
+    }
+
+    /// Zed's `UnpinAllTabs`. Permanent items stay pinned.
+    pub fn unpin_all_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for item_id in self.pinned_item_ids().into_iter().rev() {
+            self.unpin_item(item_id, window, cx);
+        }
+    }
+
+    /// Pins an item: it moves to the end of the pinned tabs.
+    pub fn pin_item(&mut self, item_id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.index_for_item_id(item_id) else {
+            return;
+        };
+        if self.is_tab_pinned(ix) {
+            return;
+        }
+        let destination = self.pinned_tab_count;
+        self.pinned_tab_count += 1;
+        self.move_within(ix, destination, window, cx);
+    }
+
+    /// Unpins an item: it moves to the start of the unpinned tabs.
+    pub fn unpin_item(&mut self, item_id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.index_for_item_id(item_id) else {
+            return;
+        };
+        if !self.is_tab_pinned(ix) || self.items[ix].is_permanent(cx) {
+            return;
+        }
+        self.pinned_tab_count -= 1;
+        let destination = self.pinned_tab_count;
+        self.move_within(ix, destination, window, cx);
+    }
+
+    /// Moves the item at `from` to `to`, as Zed's `move_item` within one
+    /// pane does after a pin or unpin: an active item stays active and
+    /// takes focus, any other stays inactive.
+    fn move_within(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let was_active = from == self.active_item_index;
+        if from != to {
+            let active_id = self.active_item().map(|item| item.item_id());
+            let item = self.items.remove(from);
+            self.items.insert(to, item);
+            if let Some(ix) = active_id.and_then(|id| self.index_for_item_id(id)) {
+                self.active_item_index = ix;
+            }
+        }
+        if was_active {
+            self.activate_item(to, true, true, window, cx);
+        }
+        cx.notify();
     }
 
     pub fn close_item_by_id(
@@ -386,7 +542,7 @@ impl Pane {
         self.close_items(window, cx, &|id| id == item_id);
     }
 
-    /// Closes every item except `target`, or the active item.
+    /// Closes every unpinned item except `target`, or the active item.
     pub fn close_other_items(
         &mut self,
         target: Option<EntityId>,
@@ -396,10 +552,12 @@ impl Pane {
         let Some(keep) = target.or_else(|| self.active_item().map(|item| item.item_id())) else {
             return;
         };
-        self.close_items(window, cx, &|id| id != keep);
+        let pinned = self.pinned_item_ids();
+        self.close_items(window, cx, &|id| id != keep && !pinned.contains(&id));
     }
 
-    /// Closes the items on one side of `target`, or of the active item.
+    /// Closes the unpinned items on one side of `target`, or of the active
+    /// item.
     pub fn close_items_to_the_side(
         &mut self,
         target: Option<EntityId>,
@@ -419,14 +577,18 @@ impl Pane {
         }
         .map(|item| item.item_id())
         .collect();
-        self.close_items(window, cx, &|id| ids.contains(&id));
+        let pinned = self.pinned_item_ids();
+        self.close_items(window, cx, &|id| ids.contains(&id) && !pinned.contains(&id));
     }
 
+    /// Closes every unpinned item.
     pub fn close_all_items(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_items(window, cx, &|_| true);
+        let pinned = self.pinned_item_ids();
+        self.close_items(window, cx, &|id| !pinned.contains(&id));
     }
 
     /// Closes the items `should_close` picks, asking about unsaved changes.
+    /// Permanent items stay, whatever it picks.
     pub fn close_items(
         &mut self,
         window: &mut Window,
@@ -454,7 +616,7 @@ impl Pane {
         let mut to_close: Vec<Box<dyn ItemHandle>> = self
             .items
             .iter()
-            .filter(|item| should_close(item.item_id()))
+            .filter(|item| should_close(item.item_id()) && !item.is_permanent(cx))
             .cloned()
             .collect();
         // Close the active item last, so closing the others does not
@@ -668,13 +830,14 @@ impl Pane {
         Ok(true)
     }
 
-    /// Removes the active item without closing it, to move it elsewhere.
+    /// Removes the active item without closing it, to move it elsewhere. A
+    /// permanent item stays.
     pub fn take_active_item(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Box<dyn ItemHandle>> {
-        let item = self.active_item()?;
+        let item = self.active_item().filter(|item| !item.is_permanent(cx))?;
         self.remove_item_inner(item.item_id(), false, false, None, false, window, cx);
         Some(item)
     }
@@ -714,6 +877,9 @@ impl Pane {
         let Some(item_index) = self.index_for_item_id(item_id) else {
             return;
         };
+        if self.items[item_index].is_permanent(cx) {
+            return;
+        }
         self.activation_history
             .retain(|entry| entry.entity_id != item_id);
 
@@ -744,6 +910,9 @@ impl Pane {
         }
 
         let item = self.items.remove(item_index);
+        if self.is_tab_pinned(item_index) {
+            self.pinned_tab_count -= 1;
+        }
         if item_index < self.active_item_index {
             self.active_item_index -= 1;
         }
@@ -770,7 +939,14 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.items.len() <= 1 && mode == SplitMode::MovePane {
+        if self.active_item().is_some_and(|item| item.is_permanent(cx)) {
+            // A permanent item neither moves nor clones: a split from it
+            // opens an empty pane.
+            cx.emit(Event::Split {
+                direction,
+                mode: SplitMode::EmptyPane,
+            });
+        } else if self.items.len() <= 1 && mode == SplitMode::MovePane {
             // Moving the only item out would leave this pane empty, so Zed
             // splits an empty pane off the other side instead.
             cx.emit(Event::Split {
@@ -788,9 +964,11 @@ impl Pane {
     }
 
     /// The split mode for the split button and menu entries: clone when the
-    /// active item can, otherwise move it if another stays behind.
+    /// active item can, otherwise move it if another stays behind. A
+    /// permanent item splits off an empty pane.
     fn split_menu_mode(&self, cx: &App) -> Option<SplitMode> {
         match self.active_item() {
+            Some(item) if item.is_permanent(cx) => Some(SplitMode::EmptyPane),
             Some(item) if item.can_split(cx) => Some(SplitMode::ClonePane),
             Some(_) if self.items.len() > 1 => Some(SplitMode::MovePane),
             _ => None,
@@ -855,6 +1033,11 @@ impl Pane {
                         Some(direction) => workspace.split_pane(to_pane, direction, window, cx),
                         None => to_pane,
                     };
+                    let was_pinned = from_pane.read_with(cx, |pane, _| {
+                        pane.index_for_item_id(item_id)
+                            .is_some_and(|ix| pane.is_tab_pinned(ix))
+                    });
+                    let old_len = to_pane.read(cx).items.len();
                     let clone = is_clone
                         .then(|| {
                             let item = from_pane
@@ -867,15 +1050,58 @@ impl Pane {
                                 .flatten()
                         })
                         .flatten();
-                    match clone {
-                        Some(clone) => to_pane.update(cx, |pane, cx| {
-                            pane.add_item(clone, true, true, Some(ix), window, cx)
-                        }),
-                        None => move_item(&from_pane, &to_pane, item_id, ix, true, window, cx),
-                    }
+                    // A clone is a new tab, pinned only if dropped among
+                    // the pinned ones.
+                    let (placed_id, was_pinned, within_pane) = match clone {
+                        Some(clone) => {
+                            let clone_id = clone.item_id();
+                            to_pane.update(cx, |pane, cx| {
+                                pane.add_item(clone, true, true, Some(ix), window, cx)
+                            });
+                            (clone_id, false, false)
+                        }
+                        None => {
+                            move_item(&from_pane, &to_pane, item_id, ix, true, window, cx);
+                            (item_id, was_pinned, from_pane == to_pane)
+                        }
+                    };
+                    to_pane.update(cx, |pane, cx| {
+                        pane.pin_after_drop(placed_id, ix, was_pinned, within_pane, old_len, cx)
+                    });
                 })
                 .ok();
         });
+    }
+
+    /// Zed's pinning after a tab drop at `ix`. Within the pane, a tab is
+    /// pinned when it lands among the pinned tabs; from elsewhere, when it
+    /// was dropped on a pinned tab, or was pinned and opens the pane or
+    /// lands first. Unlike Zed, a drop on a permanent tab, which lands
+    /// after it, pins too: there is no in front of it to drop into.
+    fn pin_after_drop(
+        &mut self,
+        item_id: EntityId,
+        ix: usize,
+        was_pinned: bool,
+        within_pane: bool,
+        old_len: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(actual_ix) = self.index_for_item_id(item_id) else {
+            return;
+        };
+        let onto_permanent = ix < self.permanent_count(cx);
+        if within_pane {
+            let pinned = self.is_tab_pinned(actual_ix) || onto_permanent;
+            if pinned && !was_pinned {
+                self.pinned_tab_count += 1;
+            } else if was_pinned && !pinned {
+                self.pinned_tab_count -= 1;
+            }
+        } else if self.is_tab_pinned(ix) || (was_pinned && (old_len == 0 || ix == 0)) {
+            self.pinned_tab_count += 1;
+        }
+        cx.notify();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -891,7 +1117,10 @@ impl Pane {
         let is_active = ix == self.active_item_index;
         let item_id = item.item_id();
         let len = self.items.len();
+        let is_pinned = self.is_tab_pinned(ix);
+        let is_permanent = item.is_permanent(cx);
         let label_text = item.tab_content_text(cx);
+        let accessibility_label = item.tab_accessibility_label(cx);
         let label = item.tab_content(
             TabContentParams {
                 detail: Some(detail),
@@ -925,22 +1154,43 @@ impl Pane {
             TabPosition::Middle(ix.cmp(&self.active_item_index))
         };
 
-        // Named after the tab, as a row of buttons all called "Close Tab"
-        // is ambiguous out of context, as in a screen reader's list.
-        let close = close_button(("close-tab", item_id.as_u64()), true, cx)
-            .role(Role::Button)
-            .aria_label(format!("Close {label_text}"))
-            .debug_selector(|| format!("tab-close-{label_text}"))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                pane.close_item_by_id(item_id, window, cx);
-            }));
+        // Zed's end slot: the close button, shown on hover, or on a pinned
+        // tab a pin, always shown, that unpins it. A permanent tab has
+        // neither. Each is named after the tab, as a row of buttons all
+        // called "Close Tab" is ambiguous out of context, as in a screen
+        // reader's list.
+        let end_slot = if is_permanent {
+            None
+        } else if is_pinned {
+            Some(
+                tab_button(("unpin-tab", item_id.as_u64()), icons::PIN, false, cx)
+                    .role(Role::Button)
+                    .aria_label(format!("Unpin {accessibility_label}"))
+                    .debug_selector(|| format!("tab-unpin-{label_text}"))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        pane.unpin_item(item_id, window, cx);
+                    })),
+            )
+        } else {
+            Some(
+                tab_button(("close-tab", item_id.as_u64()), icons::CLOSE, true, cx)
+                    .role(Role::Button)
+                    .aria_label(format!("Close {accessibility_label}"))
+                    .debug_selector(|| format!("tab-close-{label_text}"))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        pane.close_item_by_id(item_id, window, cx);
+                    })),
+            )
+        };
 
         let tab = Tab::new(ElementId::NamedInteger("tab".into(), item_id.as_u64()))
             .debug_selector(|| format!("tab-{label_text}"))
             .role(Role::Tab)
-            .aria_label(label_text.clone())
+            .aria_label(accessibility_label)
             .aria_selected(is_active)
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(len)
@@ -950,26 +1200,33 @@ impl Pane {
                 pane.activate_item(ix, true, true, window, cx);
             }))
             .on_aux_click(cx.listener(move |pane, event: &ClickEvent, window, cx| {
-                if event.is_middle_click() {
+                // As in Zed, a middle click leaves a pinned tab open.
+                if event.is_middle_click() && !is_pinned {
                     pane.close_item_by_id(item_id, window, cx);
                     cx.stop_propagation();
                 }
             }))
-            .on_drag(
-                DraggedTab {
-                    pane: cx.entity(),
-                    item: item.boxed_clone(),
-                    ix,
-                    is_active,
-                },
-                |tab, _, _, cx| cx.new(|_| tab.clone()),
-            )
+            .when(!is_permanent, |tab| {
+                tab.on_drag(
+                    DraggedTab {
+                        pane: cx.entity(),
+                        item: item.boxed_clone(),
+                        ix,
+                        is_active,
+                    },
+                    |tab, _, _, cx| cx.new(|_| tab.clone()),
+                )
+            })
             .drag_over::<DraggedTab>(move |style, dragged_tab, _, cx| {
                 let colors = theme::colors(cx);
                 let style = style
                     .bg(colors.drop_target_background)
                     .border_color(colors.drop_target_border)
                     .border_0();
+                if is_permanent {
+                    // Nothing goes in front of it: a drop lands after it.
+                    return style.border_r_2();
+                }
                 match ix.cmp(&dragged_tab.ix) {
                     Ordering::Less => style.border_l_2(),
                     Ordering::Greater => style.border_r_2(),
@@ -983,7 +1240,7 @@ impl Pane {
                 }),
             )
             .start_slot(indicator)
-            .end_slot(close)
+            .when_some(end_slot, |tab, end_slot| tab.end_slot(end_slot))
             .child(label);
 
         let pane = cx.entity().downgrade();
@@ -1024,10 +1281,16 @@ impl Pane {
                     .disabled(split_mode.is_none())
                     .on_click(split(direction))
             };
-            menu.action_context(pane_focus.clone())
-                .item(entry("Close", Box::new(CloseActiveItem)).on_click(on(
-                    |pane, id, window, cx| pane.close_item_by_id(id, window, cx),
-                )))
+            let menu = menu
+                .action_context(pane_focus.clone())
+                // As in Zed, "Close" closes a pinned tab too.
+                .item(
+                    entry("Close", Box::new(CloseActiveItem))
+                        .disabled(is_permanent)
+                        .on_click(on(|pane, id, window, cx| {
+                            pane.close_item_by_id(id, window, cx)
+                        })),
+                )
                 .item(
                     entry("Close Others", Box::new(CloseOtherItems))
                         .disabled(len == 1)
@@ -1054,8 +1317,19 @@ impl Pane {
                 .item(
                     entry("Close All", Box::new(CloseAllItems))
                         .on_click(on(|pane, _, window, cx| pane.close_all_items(window, cx))),
-                )
-                .separator()
+                );
+            // Zed's pin entries, after the close ones. A permanent tab
+            // can't be unpinned.
+            let menu = match (is_permanent, is_pinned) {
+                (true, _) => menu,
+                (false, true) => menu.separator().item(
+                    entry("Unpin Tab", Box::new(TogglePinTab)).on_click(on(Pane::unpin_item)),
+                ),
+                (false, false) => menu
+                    .separator()
+                    .item(entry("Pin Tab", Box::new(TogglePinTab)).on_click(on(Pane::pin_item))),
+            };
+            menu.separator()
                 .item(split_entry("Split Right", SplitDirection::Right))
                 .item(split_entry("Split Left", SplitDirection::Left))
                 .item(split_entry("Split Up", SplitDirection::Up))
@@ -1158,7 +1432,7 @@ impl Pane {
         let colors = theme::colors(cx);
         let pane_has_focus = self.has_focus(window, cx);
         let details = tab_details(&self.items, cx);
-        let tabs: Vec<AnyElement> = self
+        let mut unpinned_tabs: Vec<AnyElement> = self
             .items
             .iter()
             .zip(details)
@@ -1168,6 +1442,37 @@ impl Pane {
                     .into_any_element()
             })
             .collect();
+        let pinned_tabs: Vec<AnyElement> = unpinned_tabs.drain(..self.pinned_tab_count).collect();
+        // Zed's single-row tab bar: the pinned tabs stay put while the others
+        // scroll, with a border between them once they have scrolled.
+        let pinned_tabs = (!pinned_tabs.is_empty()).then(|| {
+            let scroll = &self.tab_bar_scroll_handle;
+            let scrolled = scroll.offset().x < px(0.) && scroll.max_offset().x > px(2.);
+            let active_unpinned = self.active_item_index >= self.pinned_tab_count;
+            div()
+                .id("pinned-tabs")
+                .flex()
+                .flex_row()
+                .flex_none()
+                .children(pinned_tabs)
+                .when(scrolled, |tabs| {
+                    let tabs = tabs.border_color(colors.border);
+                    if active_unpinned {
+                        tabs.border_r_2()
+                    } else {
+                        tabs.border_r_1()
+                    }
+                })
+        });
+        let unpinned_tabs = div()
+            .id("unpinned-tabs")
+            .flex()
+            .flex_row()
+            .w_full()
+            .overflow_x_scroll()
+            .track_scroll(&self.tab_bar_scroll_handle)
+            .children(unpinned_tabs)
+            .child(self.render_tab_bar_drop_target(cx));
         div()
             .id("tab-bar")
             .flex()
@@ -1200,10 +1505,8 @@ impl Pane {
                             .flex()
                             .flex_row()
                             .w_full()
-                            .overflow_x_scroll()
-                            .track_scroll(&self.tab_bar_scroll_handle)
-                            .children(tabs)
-                            .child(self.render_tab_bar_drop_target(cx)),
+                            .children(pinned_tabs)
+                            .child(unpinned_tabs),
                     ),
             )
             .when(pane_has_focus || self.tab_bar_menu_open, |bar| {
@@ -1328,6 +1631,7 @@ fn action_entry(
 }
 
 /// Moves an item between panes, or within one, to `destination_index`.
+/// Permanent items don't move.
 pub fn move_item(
     source: &Entity<Pane>,
     destination: &Entity<Pane>,
@@ -1346,6 +1650,9 @@ pub fn move_item(
         // The tab closed during the drag.
         return;
     };
+    if item.is_permanent(cx) {
+        return;
+    }
     if source != destination {
         source.update(cx, |source, cx| {
             source.remove_item_for_move(item_id, destination.clone(), window, cx);
@@ -1414,6 +1721,12 @@ impl Render for Pane {
                 pane.activate_item(ix, true, true, window, cx)
             }))
             .on_action(
+                cx.listener(|pane, _: &TogglePinTab, window, cx| pane.toggle_pin_tab(window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &UnpinAllTabs, window, cx| pane.unpin_all_tabs(window, cx)),
+            )
+            .on_action(
                 cx.listener(|pane, _: &SwapItemLeft, window, cx| pane.swap_item_left(window, cx)),
             )
             .on_action(
@@ -1464,7 +1777,7 @@ impl Render for Pane {
                     .map(|content| match self.active_item() {
                         Some(item) => content
                             .role(Role::TabPanel)
-                            .aria_label(item.tab_content_text(cx))
+                            .aria_label(item.tab_accessibility_label(cx))
                             .flex()
                             .flex_col()
                             .size_full()

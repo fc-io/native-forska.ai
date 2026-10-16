@@ -72,6 +72,19 @@ pub trait Item: Focusable + Render + Sized {
         None
     }
 
+    /// What screen readers call the tab, its close button and its content.
+    /// The label, unless it is a symbol that reads badly aloud.
+    fn tab_accessibility_label(&self, cx: &App) -> SharedString {
+        self.tab_content_text(cx)
+    }
+
+    /// A permanent item is always pinned, first in its pane, and stays: no
+    /// close path closes it, it can't be dragged or unpinned, and a split
+    /// from it opens an empty pane. Zed has no such items.
+    fn is_permanent(&self) -> bool {
+        false
+    }
+
     /// The tab's content. The default is the label at Zed's `text_ui` size,
     /// followed by the description at Zed's `XSmall` size.
     fn tab_content(&self, params: TabContentParams, _window: &Window, cx: &App) -> AnyElement {
@@ -178,6 +191,8 @@ pub trait ItemHandle: 'static {
     fn tab_content_text(&self, cx: &App) -> SharedString;
     fn tab_disambiguation_text(&self, detail: usize, cx: &App) -> SharedString;
     fn tab_tooltip_text(&self, cx: &App) -> Option<SharedString>;
+    fn tab_accessibility_label(&self, cx: &App) -> SharedString;
+    fn is_permanent(&self, cx: &App) -> bool;
     fn item_focus_handle(&self, cx: &App) -> FocusHandle;
     fn to_any_view(&self) -> AnyView;
     fn boxed_clone(&self) -> Box<dyn ItemHandle>;
@@ -214,6 +229,14 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn tab_tooltip_text(&self, cx: &App) -> Option<SharedString> {
         self.read(cx).tab_tooltip_text(cx)
+    }
+
+    fn tab_accessibility_label(&self, cx: &App) -> SharedString {
+        self.read(cx).tab_accessibility_label(cx)
+    }
+
+    fn is_permanent(&self, cx: &App) -> bool {
+        self.read(cx).is_permanent()
     }
 
     fn item_focus_handle(&self, cx: &App) -> FocusHandle {
