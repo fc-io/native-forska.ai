@@ -93,12 +93,42 @@ With the mouse:
 - Double-click the empty part of a tab bar for a new tab.
 - Drag the dividers or the dock's edge to resize. Double-click them to reset.
 
-`cargo test -p forska-workspace --test screenshots` renders the states worth
-checking (default, panel hidden, hover, splits, menus, drags) offscreen with
-GPUI's Metal headless renderer. It writes PNGs to
-`target/forska-workspace-screenshots/` and opens no window.
-`--features screenshot` runs a script against the real window, like
-`forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
+Tabs, tab lists, panes, dividers, the dock, its resize handle and the tab bar
+buttons have accessibility roles and labels, which the end-to-end tests read.
+`--features screenshot` runs a script of keystrokes and clicks against the real
+window, like `forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
+
+### Tests
+
+The shell is tested in three tiers:
+
+1. **Behaviour** (`tests/workspace.rs`). GPUI tests drive a headless window
+   with pointer and key events and check the result against Zed's behaviour:
+   reordering, splitting on each edge, nesting, closing, history, reopening,
+   the dock and where focus goes, resizing and scrolling. They run on every
+   platform.
+2. **Snapshots** (`tests/screenshots.rs`). Nine states (default, panel hidden,
+   hover, splits, menus, drags) are rendered offscreen with GPUI's Metal
+   headless renderer, at 1280×800 and 2× scale with the bundled font, and
+   compared with the baselines in `crates/forska-workspace/tests/snapshots/`.
+   A pixel counts as changed when a channel differs by more than 4. A render
+   fails when more than 0.005% of its pixels change, and the render and a diff
+   go to `target/forska-workspace-snapshots/`. macOS only; on other platforms
+   they are skipped.
+3. **End to end** (`tests/e2e.rs`). These launch the release binary, drive it
+   with real mouse and key events (CGEvent), and read tab titles and order,
+   panes and the dock from the macOS accessibility tree. They are ignored by
+   default: they take over the mouse and keyboard, need an unlocked screen,
+   and need the Accessibility permission for the app that runs cargo (System
+   Settings → Privacy & Security → Accessibility; Screen Recording too, for
+   screenshots of failures). A failure leaves a screenshot and the
+   accessibility tree in `target/forska-workspace-e2e/`.
+
+```bash
+cargo test -p forska-workspace                                     # behaviour and snapshots
+UPDATE_SNAPSHOTS=1 cargo test -p forska-workspace --test screenshots  # rewrite the baselines
+cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
+```
 
 ## Layout
 
