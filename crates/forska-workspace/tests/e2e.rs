@@ -45,18 +45,23 @@ use objc2_core_graphics::{
     kCGWindowNumber, kCGWindowOwnerPID,
 };
 
+/// The 🌳 tab's title in the accessibility tree: its label, which screen
+/// readers read rather than the emoji.
+const TREE: &str = forska_workspace::tree::TREE_LABEL;
 /// The tabs of the placeholder demo (`FORSKA_WORKSPACE_DEMO=placeholders`),
-/// as it opens.
-const INITIAL_TABS: [&str; 5] = [
+/// as it opens: the permanent 🌳 tab, then five placeholders, the last
+/// active.
+const INITIAL_TABS: [&str; 6] = [
+    TREE,
     "Untitled 1",
     "Untitled 2",
     "Untitled 3",
     "Untitled 4",
     "Untitled 5",
 ];
-/// The editor tabs of the default demo: a Markdown file, then an untitled
-/// buffer titled by its first line, which is active.
-const EDITOR_TABS: [&str; 2] = ["Welcome.md", "Notes"];
+/// The tabs of the default demo: the 🌳 tab, which is active, then a
+/// Markdown file and an untitled buffer titled by its first line.
+const EDITOR_TABS: [&str; 3] = [TREE, "Welcome.md", "Notes"];
 /// The dock's width as it opens: Zed's project panel default.
 const DOCK_WIDTH: f64 = 240.;
 /// How long a step may take to show in the accessibility tree.
@@ -79,6 +84,7 @@ fn drag_a_tab_to_reorder() {
     let ui = app.wait("Untitled 1 after Untitled 4", |ui| {
         ui.titles()
             == [[
+                TREE,
                 "Untitled 2",
                 "Untitled 3",
                 "Untitled 4",
@@ -103,7 +109,7 @@ fn drag_a_tab_onto_the_right_edge_to_split() {
     assert_eq!(
         ui.titles(),
         [
-            vec!["Untitled 1", "Untitled 3", "Untitled 4", "Untitled 5"],
+            vec![TREE, "Untitled 1", "Untitled 3", "Untitled 4", "Untitled 5"],
             vec!["Untitled 2"],
         ]
     );
@@ -130,7 +136,7 @@ fn close_tabs_with_the_button_a_middle_click_and_cmd_w() {
     let close = tab.close.expect("the tab has a close button");
     input::click(close.center());
     let ui = app.wait("Untitled 2 closed", |ui| {
-        ui.titles() == [["Untitled 1", "Untitled 3", "Untitled 4", "Untitled 5"]]
+        ui.titles() == [[TREE, "Untitled 1", "Untitled 3", "Untitled 4", "Untitled 5"]]
     });
     assert_eq!(
         ui.selected(0),
@@ -140,12 +146,12 @@ fn close_tabs_with_the_button_a_middle_click_and_cmd_w() {
 
     input::middle_click(ui.tab("Untitled 3").frame.center());
     app.wait("Untitled 3 closed", |ui| {
-        ui.titles() == [["Untitled 1", "Untitled 4", "Untitled 5"]]
+        ui.titles() == [[TREE, "Untitled 1", "Untitled 4", "Untitled 5"]]
     });
 
     input::key(input::KEY_W, input::COMMAND);
     let ui = app.wait("Untitled 5 closed", |ui| {
-        ui.titles() == [["Untitled 1", "Untitled 4"]]
+        ui.titles() == [[TREE, "Untitled 1", "Untitled 4"]]
     });
     assert_eq!(
         ui.selected(0),
@@ -211,10 +217,18 @@ fn drag_the_dock_edge_to_resize_it() {
 #[ignore = "drives the real app: needs Accessibility permission and the keyboard"]
 fn type_into_the_editor() {
     let mut app = App::launch_editors("type_into_the_editor");
-    let notes = app.ui().editor("Notes");
-    let before = notes.value.clone().expect("the editor exposes its text");
+    // The demo opens on the 🌳 tab; a click on the untitled buffer's tab
+    // shows and focuses it.
+    input::click(app.ui().tab("Notes").frame.center());
+    let ui = app.wait("the untitled buffer", |ui| {
+        ui.editors.iter().any(|editor| editor.label == "Notes")
+    });
+    let before = ui
+        .editor("Notes")
+        .value
+        .expect("the editor exposes its text");
 
-    // The untitled buffer has focus: go to its end and type.
+    // Go to its end and type.
     input::key(input::KEY_DOWN, input::COMMAND);
     for code in [
         input::KEY_H,
@@ -235,6 +249,28 @@ fn type_into_the_editor() {
         [EDITOR_TABS],
         "the title is still the first line"
     );
+}
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn the_tree_tab_has_no_close_button() {
+    let mut app = App::launch("the_tree_tab_has_no_close_button");
+    input::click(app.ui().tab(TREE).frame.center());
+    app.wait("the 🌳 tab selected", |ui| ui.selected(0) == Some(TREE));
+
+    // Selected and hovered, it has no button: neither a close button nor
+    // a pin.
+    sleep(Duration::from_millis(200));
+    let tree = app.ui().tab(TREE);
+    assert!(tree.close.is_none(), "a close button at {:?}", tree.close);
+    assert!(tree.buttons.is_empty(), "buttons {:?}", tree.buttons);
+
+    // cmd-w leaves it open.
+    input::key(input::KEY_W, input::COMMAND);
+    sleep(Duration::from_millis(300));
+    let ui = app.ui();
+    assert_eq!(ui.titles(), [INITIAL_TABS]);
+    assert_eq!(ui.selected(0), Some(TREE));
 }
 
 /// The parsing of the tree, on the tree the app shows with its dock open
@@ -338,6 +374,7 @@ fn reads_panes_tabs_and_the_dock_from_the_tree() {
     assert_eq!(ui.panes[1].frame.x, 760.);
     assert_eq!(ui.panes[0].content.map(|content| content.x), Some(240.));
     assert_eq!(ui.tab("A").close.map(|close| close.x), Some(320.));
+    assert_eq!(ui.tab("A").buttons, ["Close A"]);
     assert_eq!(ui.dock.map(|dock| dock.x), Some(0.));
     assert_eq!(ui.dock_handle.and_then(|handle| handle.value), Some(240.));
     assert_eq!(ui.dividers.len(), 1);
@@ -416,6 +453,9 @@ struct TabUi {
     selected: bool,
     frame: Rect,
     close: Option<Rect>,
+    /// The titles of the tab's buttons: its close button, or a pinned
+    /// tab's pin.
+    buttons: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -535,6 +575,12 @@ impl PaneUi {
                         .iter()
                         .find(|child| child.role == "AXButton" && child.title.starts_with("Close "))
                         .map(|child| child.frame),
+                    buttons: node
+                        .children
+                        .iter()
+                        .filter(|child| child.role == "AXButton")
+                        .map(|child| child.title.clone())
+                        .collect(),
                 }),
                 ("AXGroup", "AXTabPanel") => pane.content = Some(node.frame),
                 _ => {}
@@ -701,10 +747,10 @@ impl App {
         })
     }
 
-    /// Launches the default demo, two editor tabs and the dock.
+    /// Launches the default demo: the 🌳 tab, two editor tabs and the dock.
     fn launch_editors(name: &'static str) -> Self {
         Self::start(name, None, |ui| {
-            ui.titles() == [EDITOR_TABS] && ui.dock.is_some() && !ui.editors.is_empty()
+            ui.titles() == [EDITOR_TABS] && ui.dock.is_some() && ui.selected(0) == Some(TREE)
         })
     }
 

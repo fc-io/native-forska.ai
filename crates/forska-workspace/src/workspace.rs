@@ -208,7 +208,9 @@ impl Workspace {
                     self.split_and_clone(pane.clone(), *direction, window, cx);
                 }
                 SplitMode::EmptyPane => {
-                    self.split_pane(pane.clone(), *direction, window, cx);
+                    // Zed focuses a new pane as it adds it.
+                    let new_pane = self.split_pane(pane.clone(), *direction, window, cx);
+                    new_pane.update(cx, |pane, cx| pane.focus(window, cx));
                 }
                 SplitMode::MovePane => self.split_and_move(pane.clone(), *direction, window, cx),
             },
@@ -285,7 +287,8 @@ impl Workspace {
     }
 
     /// Puts a clone of `pane`'s active item in a new pane next to it. Does
-    /// nothing when the item cannot be cloned, as in Zed.
+    /// nothing when the item cannot be cloned, as in Zed. A permanent item
+    /// opens an empty pane instead.
     pub fn split_and_clone(
         &mut self,
         pane: Entity<Pane>,
@@ -294,6 +297,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<Entity<Pane>> {
         let item = pane.read(cx).active_item()?;
+        if item.is_permanent(cx) {
+            let new_pane = self.split_pane(pane, direction, window, cx);
+            new_pane.update(cx, |pane, cx| pane.focus(window, cx));
+            return Some(new_pane);
+        }
         if !item.can_split(cx) {
             return None;
         }
@@ -480,17 +488,19 @@ impl Workspace {
         }
     }
 
-    /// Closes every item in every pane. With `retain_active_pane`, keeps the
-    /// active pane and its active item instead. Panes with unsaved changes
-    /// ask about them one pane after another.
+    /// Closes every unpinned item in every pane, so panes holding pinned
+    /// items stay, as in Zed. With `retain_active_pane`, keeps the active
+    /// pane's active item too. Panes with unsaved changes ask about them
+    /// one pane after another.
     fn close_all(&mut self, retain_active_pane: bool, window: &mut Window, cx: &mut Context<Self>) {
         let active_pane = self.active_pane.clone();
         let close = move |pane: &Entity<Pane>, window: &mut Window, cx: &mut App| {
             let retain = retain_active_pane && *pane == active_pane;
             pane.update(cx, |pane, cx| {
                 let keep = pane.active_item().map(|item| item.item_id());
+                let pinned = pane.pinned_item_ids();
                 pane.close_items_with_intent(SaveIntent::Close, window, cx, &|id| {
-                    !retain || Some(id) != keep
+                    (!retain || Some(id) != keep) && !pinned.contains(&id)
                 })
             })
         };
@@ -531,6 +541,12 @@ impl Workspace {
             })
     }
 
+    /// Whether closing would lose changes: an item other than a permanent
+    /// one, which never closes, has unsaved changes.
+    fn is_unsaved(item: &dyn ItemHandle, cx: &App) -> bool {
+        item.is_dirty(cx) && !item.is_permanent(cx)
+    }
+
     /// Zed's `save_all_internal` for closing: one prompt for several items
     /// with unsaved changes, one per item for a single one. Resolves to
     /// whether the window may close.
@@ -544,7 +560,7 @@ impl Workspace {
                     .items()
                     .map(move |item| (pane.clone(), item.boxed_clone()))
             })
-            .filter(|(_, item)| item.is_dirty(cx))
+            .filter(|(_, item)| Self::is_unsaved(item.as_ref(), cx))
             // One per buffer: saving or discarding it settles its other tabs.
             .filter(|(_, item)| {
                 buffers.insert(item.buffer_id(cx).unwrap_or_else(|| item.item_id()))
@@ -592,10 +608,11 @@ impl Workspace {
     /// asks first and closes unless the user cancels. Returns whether the
     /// window may close now.
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let unsaved = self
-            .panes
-            .iter()
-            .any(|pane| pane.read(cx).items().any(|item| item.is_dirty(cx)));
+        let unsaved = self.panes.iter().any(|pane| {
+            pane.read(cx)
+                .items()
+                .any(|item| Self::is_unsaved(item.as_ref(), cx))
+        });
         if !unsaved {
             return true;
         }

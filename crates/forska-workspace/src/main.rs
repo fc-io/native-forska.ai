@@ -1,7 +1,7 @@
-//! Opens a workspace with a placeholder panel, a Markdown file and an
-//! untitled buffer in editor tabs. `FORSKA_WORKSPACE_DEMO=placeholders`
-//! opens five placeholder tabs instead, the layout the shell's end-to-end
-//! tests drive.
+//! Opens a workspace with a placeholder panel, the 🌳 tab, and a Markdown
+//! file and an untitled buffer in editor tabs. `FORSKA_WORKSPACE_DEMO=placeholders`
+//! opens five placeholder tabs after the 🌳 one instead, the layout the
+//! shell's end-to-end tests drive.
 
 // Release builds on Windows are GUI apps without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -16,6 +16,7 @@ use forska_workspace::{
     app_actions::Quit,
     editor::{Buffer, Editor},
     placeholder::{PlaceholderItem, PlaceholderPanel},
+    tree::TreeItem,
     workspace_actions::{CloseWindow, NewFile, Open, Save, SaveAs},
 };
 use gpui_kit::*;
@@ -77,7 +78,13 @@ fn main() {
         let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| {
                 let mut workspace = Workspace::new(window, cx);
+                // The 🌳 tab is permanent, so it goes first whenever it is
+                // added: before the placeholders, which the end-to-end tests
+                // expect to open on the last of; after the editors, so the
+                // demo opens on it.
+                let tree = |cx: &mut Context<Workspace>| Box::new(cx.new(TreeItem::new));
                 if placeholders {
+                    workspace.add_item_to_active_pane(tree(cx), false, window, cx);
                     workspace.set_new_item(|_, cx| Box::new(cx.new(PlaceholderItem::untitled)));
                     for _ in 0..5 {
                         let item = cx.new(PlaceholderItem::untitled);
@@ -94,9 +101,10 @@ fn main() {
                         let editor = cx.new(|cx| Editor::new(buffer, window, cx));
                         workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
                     }
+                    workspace.add_item_to_active_pane(tree(cx), false, window, cx);
                 }
                 workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
-                // Zed opens with the panel showing and the editor focused.
+                // Zed opens with the panel showing and the active item focused.
                 workspace.set_left_dock_open(true, window, cx);
                 workspace.focus_active_pane(window, cx);
                 workspace

@@ -52,6 +52,10 @@ pub mod pane {
             SwapItemRight,
             /// Reopens the most recently closed item.
             ReopenClosedItem,
+            /// Pins the active item, or unpins it.
+            TogglePinTab,
+            /// Unpins every item in the pane.
+            UnpinAllTabs,
             /// Splits left, cloning the active item.
             SplitLeft,
             /// Splits right, cloning the active item.
@@ -303,6 +307,7 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-k t", CloseItemsToTheRight, pane),
         KeyBinding::new("cmd-k w", CloseAllItems, pane),
         KeyBinding::new("cmd-k cmd-w", CloseAllItemsAndPanes, pane),
+        KeyBinding::new("cmd-k shift-enter", TogglePinTab, pane),
         KeyBinding::new("ctrl-0", ActivateLastItem, pane),
         // Zed binds this in the "Editor" context; items here are not editors.
         // Bound first so menus show Zed's pane binding, cmd-k right.
@@ -372,6 +377,7 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-k t", CloseItemsToTheRight, pane),
         KeyBinding::new("ctrl-k w", CloseAllItems, pane),
         KeyBinding::new("ctrl-k ctrl-w", CloseAllItemsAndPanes, pane),
+        KeyBinding::new("ctrl-k shift-enter", TogglePinTab, pane),
         KeyBinding::new("alt-0", ActivateLastItem, pane),
         // As on macOS: Zed's "Editor" binding, bound first.
         KeyBinding::new("ctrl-\\", SplitRight, pane),

@@ -162,6 +162,7 @@ mod macos {
         Workspace,
         editor::{Buffer, Editor},
         placeholder::{PlaceholderItem, PlaceholderPanel},
+        tree::TreeItem,
     };
     use gpui_kit::{
         AnyWindowHandle, AppContext, Bounds, Context, HeadlessAppContext, InputEvent, Keystroke,
@@ -219,6 +220,18 @@ mod macos {
             let editor = cx.new(|cx| Editor::new(buffer, window, cx));
             workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
         }
+    }
+
+    /// The permanent 🌳 tab, which goes first and is active, then `others`.
+    fn with_tree(
+        others: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        others(workspace, window, cx);
+        let tree = cx.new(TreeItem::new);
+        workspace.add_item_to_active_pane(Box::new(tree), false, window, cx);
     }
 
     impl Shot {
@@ -408,6 +421,19 @@ mod macos {
         })
     }
 
+    /// The 🌳 tab before the placeholder tabs, or before the editors.
+    fn tree_snapshot(name: &'static str, with_editors: bool, steps: fn(&mut Shot)) -> Trial {
+        Trial::test(name, move || {
+            let mut shot = if with_editors {
+                Shot::with_items(|ws, window, cx| with_tree(editors, ws, window, cx))
+            } else {
+                Shot::with_items(|ws, window, cx| with_tree(placeholders, ws, window, cx))
+            };
+            steps(&mut shot);
+            shot.check(name)
+        })
+    }
+
     pub fn trials() -> Vec<Trial> {
         vec![
             snapshot("01-default", |_| {}),
@@ -466,6 +492,24 @@ mod macos {
                 shot.key("cmd-down");
                 shot.type_text("unsaved line");
                 shot.key("cmd-w");
+                shot.settle();
+            }),
+            // The permanent 🌳 tab, active: the empty canvas's dot grid.
+            tree_snapshot("13-tree-tab", false, |_| {}),
+            // Welcome.md pinned next to it: the pin in place of the close
+            // button.
+            tree_snapshot("14-pinned-tabs", true, |shot| {
+                shot.key("ctrl-3");
+                shot.key("cmd-k");
+                shot.key("shift-enter");
+            }),
+            // The menu of the tab after it, with "Pin Tab". The 🌳 tab is
+            // about 60px wide, so Untitled 1 spans about 300 to 407.
+            tree_snapshot("15-pin-tab-menu", false, |shot| {
+                let tab = point(px(353.), px(51.));
+                shot.move_to(tab, None);
+                shot.press(tab, MouseButton::Right);
+                shot.release(tab, MouseButton::Right);
                 shot.settle();
             }),
         ]
