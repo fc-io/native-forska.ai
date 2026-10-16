@@ -57,17 +57,39 @@ patient timeline view.
 `forska-workspace` is a separate app that copies Zed's workspace shell: tabbed
 panes that split and nest, and a left dock. Content plugs in through two
 traits: `Item` for what a tab shows and `Panel` for what the dock shows. The
-one real item so far is a text editor; the dock holds a placeholder panel.
-Behaviour follows Zed's source (`crates/workspace`, `crates/editor`) with
-Zed's default settings, and the look follows One Dark.
+items so far are a text editor and the 🌳 tab; the dock holds a placeholder
+panel. Behaviour follows Zed's source (`crates/workspace`, `crates/editor`)
+with Zed's default settings, and the look follows One Dark.
 
 ```bash
 cargo run --release -p forska-workspace
-FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # five placeholder tabs
+FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🌳 and five placeholder tabs
 ```
 
-The demo opens a Markdown file (`Welcome.md`, written to a `forska-demo`
-directory under the temporary directory) and an untitled buffer.
+The demo opens on the 🌳 tab, followed by a Markdown file (`Welcome.md`,
+written to a `forska-demo` directory under the temporary directory) and an
+untitled buffer.
+
+### Pinned tabs and the 🌳 tab
+
+Tabs pin as in Zed: "Pin Tab" in a tab's menu, or `pane::TogglePinTab`
+(`⌘K ⇧↩`; `Ctrl+K Shift+Enter`), moves the tab to the end of the pinned tabs
+at the left of the bar, which don't scroll with the others. A pinned tab
+shows a pin in place of the close button; clicking it unpins the tab, as do
+"Unpin Tab" and `pane::UnpinAllTabs` (unbound, as in Zed). Following the
+keymap's `close_pinned: false`, `⌘W`, a middle click, Close Others, Left,
+Right and All leave pinned tabs open (`⌘W` on one activates the first
+unpinned tab instead); only the tab's own "Close" closes it. Dragging a tab
+onto a pinned tab pins it, and dragging a pinned tab past the pinned tabs
+unpins it; dropped first in another pane, or on a pane's edge, a pinned tab
+stays pinned.
+
+An item can be permanent (`Item::is_permanent`): always pinned and first in
+its pane. Nothing closes it, it has no close button or pin entries, it
+can't be dragged, a tab dropped on it lands after it, and a split from it
+opens an empty pane. The 🌳 tab (`src/tree.rs`) is one: its page is the
+empty canvas of a node graph to come, with React Flow's dot grid. Screen
+readers call it "Tree".
 
 ### The editor
 
@@ -116,6 +138,7 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | `⌘K ⌘W` | `Ctrl+K Ctrl+W` | Close all tabs and split panes |
 | `⌃⌥⌘W` | `Ctrl+Alt+Shift+W` | Close the other panes and inactive tabs |
 | `⇧⌘T` | `Ctrl+Shift+T` | Reopen the last tab closed in the active pane |
+| `⌘K ⇧↩` | `Ctrl+K Shift+Enter` | Pin or unpin the active tab |
 | `⌘{` / `⌘}` (`⌥⌘←` / `⌥⌘→`) | `Ctrl+PgUp` / `Ctrl+PgDn` (`Ctrl+Shift+Tab` / `Ctrl+Tab`) | Previous / next tab |
 | `⌃1`…`⌃9`, `⌃0` | `Alt+1`…`Alt+9`, `Alt+0` | Go to tab 1–9, last tab |
 | `⌃⇧PgUp` / `⌃⇧PgDn` | `Ctrl+Shift+PgUp` / `Ctrl+Shift+PgDn` | Move the tab left / right |
@@ -149,7 +172,8 @@ With the mouse:
 - Drag a tab to reorder it, onto another pane's tab bar to move it there,
   or onto an edge of a pane to split. Dropping in the middle of a pane moves
   the tab into it, and `⌥`-dragging clones it.
-- Middle-click closes a tab, and right-click opens the close and split menu.
+- Middle-click closes a tab (not a pinned one), and right-click opens the
+  close, pin and split menu.
 - Double-click the empty part of a tab bar for a new tab.
 - Drag the dividers or the dock's edge to resize. Double-click them to reset.
 
@@ -166,13 +190,15 @@ The shell is tested in three tiers:
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
-   scrolling; and in the editor, typing, saving, the save dialogs (stubbed
+   scrolling, pinning, and the 🌳 tab's permanence; and in the editor,
+   typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
    split views of one buffer, opening files and the Linux and Windows keys.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Twelve states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Fifteen states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
-   the unsaved-changes prompt) are rendered offscreen with GPUI's Metal
+   the unsaved-changes prompt; the 🌳 tab, a pinned tab and the menu's
+   "Pin Tab") are rendered offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
    compared with the baselines in `crates/forska-workspace/tests/snapshots/`.
    A pixel counts as changed when a channel differs by more than 4. A render
@@ -263,7 +289,9 @@ Install the packager once: `cargo install cargo-packager --version 0.11.8 --lock
   which is much faster than the emulated x86_64 default, for a local check.
   At runtime the app needs X11 or Wayland and a GPU driver (Mesa or a vendor
   driver). It renders with Vulkan and falls back to OpenGL ES through EGL; the
-  .deb depends on both loaders.
+  .deb depends on both loaders, and on Noto Color Emoji
+  (`fonts-noto-color-emoji`) for the 🌳 tab's title. cargo-packager can't
+  write a Recommends field, so it is a Depends.
 - **Windows**: there is no cross-compile from macOS; build on a Windows
   machine or let the release workflow do it. You need the Visual Studio Build
   Tools with the "Desktop development with C++" workload (MSVC and a Windows
