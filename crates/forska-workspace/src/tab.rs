@@ -35,6 +35,7 @@ pub struct Tab {
     div: Stateful<Div>,
     selected: bool,
     position: TabPosition,
+    start_slot: Option<AnyElement>,
     end_slot: Option<AnyElement>,
     children: Vec<AnyElement>,
 }
@@ -45,9 +46,16 @@ impl Tab {
             div: div().id(id),
             selected: false,
             position: TabPosition::First,
+            start_slot: None,
             end_slot: None,
             children: Vec::new(),
         }
+    }
+
+    /// What the slot before the label holds: the dirty indicator.
+    pub fn start_slot(mut self, element: Option<AnyElement>) -> Self {
+        self.start_slot = element;
+        self
     }
 
     pub fn position(mut self, position: TabPosition) -> Self {
@@ -122,7 +130,15 @@ impl RenderOnce for Tab {
                     .px_1()
                     .gap_1()
                     .text_color(text_color)
-                    .child(div().flex_none().size(START_SLOT_SIZE))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(START_SLOT_SIZE)
+                            .children(self.start_slot),
+                    )
                     .children(self.children)
                     .child(
                         div()
@@ -163,6 +179,16 @@ pub fn close_button(id: impl Into<ElementId>, visible_on_hover: bool, cx: &App) 
                 .size(theme::TEXT_UI_SIZE)
                 .text_color(colors.icon_muted),
         )
+}
+
+/// Zed's `Indicator::dot()` in `Color::Accent`: the 6px dot a tab shows
+/// while its item has unsaved changes.
+pub fn dirty_indicator(cx: &App) -> Div {
+    div()
+        .flex_none()
+        .size(px(6.))
+        .rounded_full()
+        .bg(theme::colors(cx).text_accent)
 }
 
 /// Zed's `IconButton` at `ButtonSize::Default`: a 22px ghost button with a

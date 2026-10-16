@@ -3,7 +3,8 @@
 //! Windows).
 //!
 //! Content plugs in through two traits: [`Item`] for what a tab shows and
-//! [`Panel`] for what the dock shows. The shell itself has no content.
+//! [`Panel`] for what the dock shows. [`editor::Editor`] is a text editor
+//! item, after Zed's.
 //!
 //! ```no_run
 //! use forska_workspace::{Workspace, placeholder::{PlaceholderItem, PlaceholderPanel}};
@@ -27,6 +28,7 @@
 
 mod actions;
 mod dock;
+pub mod editor;
 mod icons;
 mod item;
 mod pane;
@@ -43,14 +45,14 @@ pub use actions::{
     workspace as workspace_actions,
 };
 pub use dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE};
-pub use item::{Item, ItemHandle, TabContentParams};
+pub use item::{Item, ItemHandle, SaveIntent, TabContentParams, tab_details};
 pub use pane::{
     DROP_TARGET_SIZE, DraggedTab, Event as PaneEvent, Pane, Side, SplitMode, move_item,
 };
 pub use pane_group::{HANDLE_HITBOX_SIZE, Member, PaneAxis, PaneGroup, SplitDirection};
 pub use panel::{DEFAULT_PANEL_WIDTH, Panel, PanelHandle};
 pub use tab::{TAB_CONTAINER_HEIGHT, TAB_CONTENT_HEIGHT};
-pub use workspace::{TITLE_BAR_HEIGHT, Workspace};
+pub use workspace::{TITLE_BAR_HEIGHT, Workspace, quit};
 
 /// Loads the font and theme and binds this platform's keys. Call after
 /// `gpui_kit::init`.
