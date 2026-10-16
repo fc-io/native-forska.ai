@@ -28,10 +28,12 @@ pub struct ThemeColors {
     pub text: Hsla,
     pub text_muted: Hsla,
     pub text_placeholder: Hsla,
+    pub text_disabled: Hsla,
     /// Zed's `hidden` status color, used for tab labels in an unfocused pane.
     pub hidden: Hsla,
     pub icon: Hsla,
     pub icon_muted: Hsla,
+    pub icon_disabled: Hsla,
     pub element_hover: Hsla,
     pub element_active: Hsla,
     pub ghost_element_hover: Hsla,
@@ -45,6 +47,8 @@ pub struct ThemeColors {
     pub drop_target_border: Hsla,
     pub editor_background: Hsla,
     pub title_bar_background: Hsla,
+    /// The title bar of an inactive window, on Linux as in Zed.
+    pub title_bar_inactive_background: Hsla,
     pub elevated_surface_background: Hsla,
 }
 
@@ -59,9 +63,11 @@ impl ThemeColors {
             text: rgba(0xdce0e5ff).into(),
             text_muted: rgba(0xa9afbcff).into(),
             text_placeholder: rgba(0x878a98ff).into(),
+            text_disabled: rgba(0x878a98ff).into(),
             hidden: rgba(0x878a98ff).into(),
             icon: rgba(0xdce0e5ff).into(),
             icon_muted: rgba(0xa9afbcff).into(),
+            icon_disabled: rgba(0x878a98ff).into(),
             element_hover: rgba(0x363c46ff).into(),
             element_active: rgba(0x454a56ff).into(),
             ghost_element_hover: rgba(0x363c46ff).into(),
@@ -77,6 +83,7 @@ impl ThemeColors {
             drop_target_border: rgba(0xedeef0ff).into(),
             editor_background: rgba(0x282c33ff).into(),
             title_bar_background: rgba(0x3b414dff).into(),
+            title_bar_inactive_background: rgba(0x2e343eff).into(),
             elevated_surface_background: rgba(0x2f343eff).into(),
         }
     }

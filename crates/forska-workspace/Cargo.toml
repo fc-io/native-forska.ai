@@ -23,6 +23,14 @@ gpui-kit.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 serde_json.workspace = true
 
+# Picks the caption-button font by Windows version, as Zed does.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+] }
+
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }

@@ -92,6 +92,14 @@ Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
 keymap in use.
 
+The title bar is drawn by the app, as in Zed. On macOS it holds the traffic
+lights. On Windows it draws minimize, maximize and close buttons that the
+system hit-tests, so snapping and double-click to maximize work. On Linux
+the app asks for client-side decorations and draws the buttons in the
+desktop's button layout; where the window manager decorates instead (X11
+without a compositor, or `FORSKA_WINDOW_DECORATIONS=server`), it leaves
+them out.
+
 With the mouse:
 
 - Drag a tab to reorder it, onto another pane's tab bar to move it there,

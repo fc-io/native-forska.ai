@@ -38,6 +38,7 @@ fn main() {
                 traffic_light_position: Some(point(px(9.), px(9.))),
             }),
             app_owns_titlebar_drag: true,
+            window_decorations: Some(window_decorations()),
             ..Default::default()
         };
         let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
@@ -62,3 +63,15 @@ fn main() {
     });
 }
 
+/// Like Zed, ask Linux for client-side decorations: the title bar draws the
+/// window controls and gpui-component the frame. Where the compositor can't
+/// (X11 without one) or won't, the window manager decorates and the title
+/// bar leaves its controls out. `FORSKA_WINDOW_DECORATIONS=server` asks for
+/// the window manager's, like `ZED_WINDOW_DECORATIONS`. Other platforms
+/// ignore it.
+fn window_decorations() -> WindowDecorations {
+    match std::env::var("FORSKA_WINDOW_DECORATIONS").as_deref() {
+        Ok("server") => WindowDecorations::Server,
+        _ => WindowDecorations::Client,
+    }
+}

@@ -1967,6 +1967,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

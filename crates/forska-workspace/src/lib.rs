@@ -35,6 +35,7 @@ mod panel;
 pub mod placeholder;
 mod tab;
 pub mod theme;
+mod window_controls;
 mod workspace;
 
 pub use actions::{

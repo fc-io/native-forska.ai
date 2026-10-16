@@ -12,11 +12,14 @@ use crate::{
     pane::{self, Pane, SplitMode},
     pane_group::{PaneGroup, SplitDirection},
     panel::{Panel, PanelHandle},
-    theme,
+    theme, window_controls,
 };
 
-/// Zed's macOS title bar height: 1.75 rem, at least 34px.
+/// Zed's title bar height: 1.75 rem, at least 34px, and 32px on Windows.
+#[cfg(not(target_os = "windows"))]
 pub const TITLE_BAR_HEIGHT: Pixels = px(34.);
+#[cfg(target_os = "windows")]
+pub const TITLE_BAR_HEIGHT: Pixels = px(32.);
 /// The most recently closed items each pane keeps for `pane::ReopenClosedItem`.
 const MAX_CLOSED_ITEMS: usize = 1024;
 
@@ -462,13 +465,31 @@ impl Workspace {
             })
     }
 
-    fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Zed's `PlatformTitleBar`: it moves the window, a double-click zooms
+    /// it the platform's way, and on Windows and on Linux with client-side
+    /// decorations it holds the window controls.
+    fn render_title_bar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let background = if cfg!(target_os = "linux") && !window.is_window_active() {
+            colors.title_bar_inactive_background
+        } else {
+            colors.title_bar_background
+        };
+        let supported = window.window_controls();
+        let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
         div()
             .id("title-bar")
+            .flex()
+            .flex_row()
+            .items_center()
             .flex_none()
             .w_full()
             .h(TITLE_BAR_HEIGHT)
-            .bg(theme::colors(cx).title_bar_background)
+            .bg(background)
             .window_control_area(WindowControlArea::Drag)
             .on_mouse_down(
                 MouseButton::Left,
@@ -487,11 +508,35 @@ impl Workspace {
                     window.start_window_move();
                 }
             }))
-            .on_click(|event, window, _| {
-                if event.click_count() == 2 {
-                    window.titlebar_double_click();
-                }
+            // Windows handles double-clicks on the caption itself.
+            .when(cfg!(target_os = "macos"), |bar| {
+                bar.on_click(|event, window, _| {
+                    if event.click_count() == 2 {
+                        window.titlebar_double_click();
+                    }
+                })
             })
+            .when(
+                cfg!(target_os = "linux") && supported.maximize && window.is_resizable(),
+                |bar| {
+                    bar.on_click(|event, window, _| {
+                        if event.click_count() == 2 {
+                            window.zoom_window();
+                        }
+                    })
+                },
+            )
+            .when(
+                cfg!(target_os = "linux") && client_decorated && supported.window_menu,
+                |bar| {
+                    bar.on_mouse_down(MouseButton::Right, |event, window, _| {
+                        window.show_window_menu(event.position)
+                    })
+                },
+            )
+            .children(window_controls::left(window, cx))
+            .child(div().flex_1())
+            .children(window_controls::right(window, cx))
     }
 }
 
@@ -570,7 +615,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|ws, action: &ActivatePane, window, cx| {
                 ws.activate_pane_at_index(action.0, window, cx)
             }))
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(window, cx))
             .child(
                 div()
                     .id("workspace")
