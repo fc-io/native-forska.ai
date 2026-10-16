@@ -39,6 +39,9 @@ fn main() {
             }),
             app_owns_titlebar_drag: true,
             window_decorations: Some(window_decorations()),
+            // Linux desktops match the window to the packaged
+            // forska-workspace.desktop by it (WM_CLASS, Wayland app id).
+            app_id: Some(env!("CARGO_BIN_NAME").into()),
             ..Default::default()
         };
         let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
