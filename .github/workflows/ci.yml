@@ -19,7 +19,8 @@ on:
         default: true
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Per event, so a manual run doesn't cancel the push run on the same ref.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
