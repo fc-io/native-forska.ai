@@ -589,6 +589,124 @@ fn cmd_b_toggles_the_dock_and_keeps_its_width(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn cmd_shift_t_reopens_closed_tabs_most_recent_first(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A", "B", "C", "D", "E"]);
+    let pane = h.active_pane();
+
+    // Nothing has closed yet.
+    h.keys("cmd-shift-t");
+    assert_eq!(h.labels(&pane), strings(&["A", "B", "C", "D", "E"]));
+
+    // B with its close button, D with a middle click and E, the active
+    // tab, with cmd-w. Focus moves to C, the most recently active left.
+    let b = h.tab("B").center();
+    h.move_to(b, None);
+    let close = h.bounds("tab-close-B".into()).center();
+    h.click(close, MouseButton::Left);
+    let d = h.tab("D").center();
+    h.click(d, MouseButton::Middle);
+    h.keys("cmd-w");
+    assert_eq!(h.labels(&pane), strings(&["A", "C"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("C"));
+
+    // Each reopens after the active tab, becomes active and has focus.
+    for (label, labels) in [
+        ("E", &["A", "C", "E"][..]),
+        ("D", &["A", "C", "E", "D"]),
+        ("B", &["A", "C", "E", "D", "B"]),
+    ] {
+        h.keys("cmd-shift-t");
+        assert_eq!(h.labels(&pane), strings(labels));
+        assert_eq!(h.active_label(&pane).as_deref(), Some(label));
+        assert!(h.pane_focused(&pane), "{label} has focus");
+    }
+
+    // A reopened tab leaves the history: there is nothing more to reopen.
+    h.keys("cmd-shift-t");
+    assert_eq!(h.labels(&pane), strings(&["A", "C", "E", "D", "B"]));
+}
+
+#[gpui_kit::test]
+fn double_click_on_the_dock_handle_resets_its_width(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    h.keys("cmd-b");
+    let handle = h.bounds("dock-resize-handle".into()).center();
+    h.drag(handle, point(px(420.), handle.y));
+    assert_eq!(h.dock_width(), Some(px(420.)));
+
+    // A single click is not a reset.
+    let handle = h.bounds("dock-resize-handle".into()).center();
+    h.click(handle, MouseButton::Left);
+    assert_eq!(h.dock_width(), Some(px(420.)));
+
+    h.double_click(handle);
+    assert_eq!(h.dock_width(), Some(DEFAULT_PANEL_WIDTH));
+    assert_eq!(h.bounds("left-dock".into()).size.width, DEFAULT_PANEL_WIDTH);
+    // The handle follows the edge back.
+    let handle = h.bounds("dock-resize-handle".into());
+    assert!(
+        (handle.center().x - DEFAULT_PANEL_WIDTH).abs() <= px(1.),
+        "{handle:?}"
+    );
+
+    // The default sticks across a close and reopen.
+    h.keys("cmd-b cmd-b");
+    assert_eq!(h.bounds("left-dock".into()).size.width, DEFAULT_PANEL_WIDTH);
+}
+
+#[gpui_kit::test]
+fn cmd_b_moves_focus_like_zeds_toggle_left_dock(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A", "B"]);
+    let first = h.active_pane();
+    // Split, so the active pane is not the first one.
+    h.keys("cmd-k right");
+    let second = h.active_pane();
+    assert_ne!(first, second);
+    assert!(h.pane_focused(&second));
+
+    // Opening focuses the panel.
+    h.keys("cmd-b");
+    assert!(h.dock_open());
+    assert!(h.panel_focused());
+    assert!(!h.pane_focused(&first) && !h.pane_focused(&second));
+
+    // Closing with the panel focused focuses the active pane, not the first.
+    h.keys("cmd-b");
+    assert!(!h.dock_open());
+    assert!(h.pane_focused(&second));
+    assert!(!h.panel_focused());
+
+    // Opening focuses the panel even when a pane had focus. Clicking into
+    // the centre takes focus back, and closing then leaves it there.
+    h.keys("cmd-b");
+    assert!(h.panel_focused());
+    let a = h.tab("A").center();
+    h.click(a, MouseButton::Left);
+    assert!(h.pane_focused(&first));
+    h.keys("cmd-b");
+    assert!(!h.dock_open());
+    assert!(h.pane_focused(&first));
+    assert_eq!(h.active_pane(), first);
+
+    // From the open panel, cmd-k cmd-right returns to the last active pane.
+    h.keys("cmd-b");
+    assert!(h.panel_focused());
+    h.keys("cmd-k cmd-right");
+    assert!(h.dock_open(), "moving focus does not close the dock");
+    assert!(h.pane_focused(&first));
+
+    // ctrl-alt-w closes the dock only while it has focus, and returns focus
+    // to the active pane.
+    h.keys("ctrl-alt-w");
+    assert!(h.dock_open());
+    h.keys("cmd-k cmd-left");
+    assert!(h.panel_focused());
+    h.keys("ctrl-alt-w");
+    assert!(!h.dock_open());
+    assert!(h.pane_focused(&first));
+}
+
+#[gpui_kit::test]
 fn drags_a_divider_to_resize_panes(cx: &mut TestAppContext) {
     let mut h = Harness::new(cx, &["A", "B"]);
     let first = h.active_pane();
