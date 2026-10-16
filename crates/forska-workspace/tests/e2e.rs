@@ -1,8 +1,8 @@
 //! End-to-end tests of the release binary with real input. Each test
 //! launches `target/release/forska-workspace`, drives it with CoreGraphics
 //! mouse and key events, and reads the result back through the macOS
-//! accessibility API: tab titles and order per pane, the pane count, and
-//! the dock's presence and width.
+//! accessibility API: tab titles and order per pane, the pane count, the
+//! dock's presence and width, and an editor's text.
 //!
 //! ```sh
 //! cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
@@ -45,7 +45,8 @@ use objc2_core_graphics::{
     kCGWindowNumber, kCGWindowOwnerPID,
 };
 
-/// The demo's tabs, as it opens.
+/// The tabs of the placeholder demo (`FORSKA_WORKSPACE_DEMO=placeholders`),
+/// as it opens.
 const INITIAL_TABS: [&str; 5] = [
     "Untitled 1",
     "Untitled 2",
@@ -53,6 +54,9 @@ const INITIAL_TABS: [&str; 5] = [
     "Untitled 4",
     "Untitled 5",
 ];
+/// The editor tabs of the default demo: a Markdown file, then an untitled
+/// buffer titled by its first line, which is active.
+const EDITOR_TABS: [&str; 2] = ["Welcome.md", "Notes"];
 /// The dock's width as it opens: Zed's project panel default.
 const DOCK_WIDTH: f64 = 240.;
 /// How long a step may take to show in the accessibility tree.
@@ -203,6 +207,36 @@ fn drag_the_dock_edge_to_resize_it() {
     });
 }
 
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the keyboard"]
+fn type_into_the_editor() {
+    let mut app = App::launch_editors("type_into_the_editor");
+    let notes = app.ui().editor("Notes");
+    let before = notes.value.clone().expect("the editor exposes its text");
+
+    // The untitled buffer has focus: go to its end and type.
+    input::key(input::KEY_DOWN, input::COMMAND);
+    for code in [
+        input::KEY_H,
+        input::KEY_E,
+        input::KEY_L,
+        input::KEY_L,
+        input::KEY_O,
+    ] {
+        input::key(code, input::NO_FLAGS);
+    }
+    let ui = app.wait("the typed text in the editor", |ui| {
+        ui.editors.iter().any(|editor| {
+            editor.label == "Notes" && editor.value.as_deref() == Some(&format!("{before}hello"))
+        })
+    });
+    assert_eq!(
+        ui.titles(),
+        [EDITOR_TABS],
+        "the title is still the first line"
+    );
+}
+
 /// The parsing of the tree, on the tree the app shows with its dock open
 /// and two panes. Needs no permission, so it is not ignored.
 #[test]
@@ -212,7 +246,9 @@ fn reads_panes_tabs_and_the_dock_from_the_tree() {
             role: role.into(),
             subrole: subrole.into(),
             title: title.into(),
+            description: String::new(),
             value: None,
+            text: None,
             frame: Rect {
                 x,
                 y: 0.,
@@ -355,6 +391,15 @@ struct Ui {
     dock: Option<Rect>,
     dock_handle: Option<Splitter>,
     dividers: Vec<Splitter>,
+    /// The editors' text areas.
+    editors: Vec<EditorUi>,
+}
+
+/// An editor's multi-line text area, labelled with its tab's title.
+#[derive(Clone, Debug)]
+struct EditorUi {
+    label: String,
+    value: Option<String>,
 }
 
 #[derive(Debug)]
@@ -387,8 +432,22 @@ impl Ui {
             dock: None,
             dock_handle: None,
             dividers: Vec::new(),
+            editors: Vec::new(),
         };
         ui.collect(tree);
+        tree.visit(&mut |node| {
+            if node.role == "AXTextArea" {
+                let label = if node.title.is_empty() {
+                    node.description.clone()
+                } else {
+                    node.title.clone()
+                };
+                ui.editors.push(EditorUi {
+                    label,
+                    value: node.text.clone(),
+                });
+            }
+        });
         ui
     }
 
@@ -421,6 +480,14 @@ impl Ui {
             .iter()
             .map(|pane| pane.tabs.iter().map(|tab| tab.title.as_str()).collect())
             .collect()
+    }
+
+    fn editor(&self, label: &str) -> EditorUi {
+        self.editors
+            .iter()
+            .find(|editor| editor.label == label)
+            .cloned()
+            .unwrap_or_else(|| panic!("no editor {label:?} in {:?}", self.editors))
     }
 
     fn tab(&self, title: &str) -> TabUi {
@@ -483,7 +550,11 @@ struct Node {
     role: String,
     subrole: String,
     title: String,
+    description: String,
+    /// A numeric value: a tab's selection, a splitter's position.
     value: Option<f64>,
+    /// A text value: a text area's text.
+    text: Option<String>,
     frame: Rect,
     children: Vec<Node>,
 }
@@ -494,7 +565,9 @@ impl Node {
             role: element.string("AXRole").unwrap_or_default(),
             subrole: element.string("AXSubrole").unwrap_or_default(),
             title: element.string("AXTitle").unwrap_or_default(),
+            description: element.string("AXDescription").unwrap_or_default(),
             value: element.number("AXValue"),
+            text: element.string("AXValue"),
             frame: element.frame().unwrap_or_default(),
             children: element
                 .elements("AXChildren")
@@ -621,13 +694,32 @@ struct App {
 }
 
 impl App {
+    /// Launches the placeholder demo, five tabs and the dock.
     fn launch(name: &'static str) -> Self {
+        Self::start(name, Some("placeholders"), |ui| {
+            ui.titles() == [INITIAL_TABS] && ui.dock.is_some() && ui.dock_handle.is_some()
+        })
+    }
+
+    /// Launches the default demo, two editor tabs and the dock.
+    fn launch_editors(name: &'static str) -> Self {
+        Self::start(name, None, |ui| {
+            ui.titles() == [EDITOR_TABS] && ui.dock.is_some() && !ui.editors.is_empty()
+        })
+    }
+
+    fn start(name: &'static str, demo: Option<&str>, ready: impl Fn(&Ui) -> bool) -> Self {
         let input = INPUT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         preflight();
         let binary = release_binary();
-        let child = Command::new(binary)
+        let mut command = Command::new(binary);
+        match demo {
+            Some(demo) => command.env("FORSKA_WORKSPACE_DEMO", demo),
+            None => command.env_remove("FORSKA_WORKSPACE_DEMO"),
+        };
+        let child = command
             .spawn()
             .unwrap_or_else(|err| panic!("launch {}: {err}", binary.display()));
         let mut app = App {
@@ -652,9 +744,7 @@ impl App {
         app.activate();
         // AccessKit starts on the first query and fills the tree in on the
         // next frame.
-        app.wait("the initial layout", |ui| {
-            ui.titles() == [INITIAL_TABS] && ui.dock.is_some() && ui.dock_handle.is_some()
-        });
+        app.wait("the initial layout", ready);
         app
     }
 
@@ -890,9 +980,16 @@ mod input {
 
     use super::{Point, point};
 
+    // Virtual key codes of the ANSI layout (`kVK_ANSI_*`, `kVK_DownArrow`).
     pub const KEY_B: u16 = 0x0b;
+    pub const KEY_E: u16 = 0x0e;
+    pub const KEY_H: u16 = 0x04;
+    pub const KEY_L: u16 = 0x25;
+    pub const KEY_O: u16 = 0x1f;
     pub const KEY_W: u16 = 0x0d;
+    pub const KEY_DOWN: u16 = 0x7d;
     pub const COMMAND: CGEventFlags = CGEventFlags::MaskCommand;
+    pub const NO_FLAGS: CGEventFlags = CGEventFlags::empty();
 
     fn mouse(kind: CGEventType, at: Point, button: CGMouseButton, click_state: i64) {
         let event = CGEvent::new_mouse_event(None, kind, CGPoint { x: at.x, y: at.y }, button)
