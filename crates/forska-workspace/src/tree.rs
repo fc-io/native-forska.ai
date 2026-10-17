@@ -1,9 +1,10 @@
 //! The 🔬 tab: a permanent first tab whose page holds a node graph in the
 //! manner of React Flow, on its dot-grid background in One Dark's colours.
 //!
-//! The graph is a stack of levels, rows of boxes from the top down. The
-//! first level holds the data sources; while none is chosen it shows a box
-//! to add one. The levels are local state: nothing here talks to the API.
+//! The graph is a stack of levels, rows of boxes from the top down: the
+//! data sources, then AI filters, then AI data extraction. A level with no
+//! boxes shows one to add the first. The levels are local state: nothing
+//! here talks to the API.
 
 use gpui_kit::component::Icon;
 use gpui_kit::*;
@@ -21,7 +22,7 @@ const DOT_SIZE: Pixels = px(2.);
 /// From the top of the page to the first level.
 pub const LEVELS_TOP: Pixels = px(48.);
 /// Between one level and the next.
-const LEVEL_GAP: Pixels = px(48.);
+pub const LEVEL_GAP: Pixels = px(48.);
 /// Between the boxes of a level.
 const NODE_GAP: Pixels = px(24.);
 /// A box's size, about a React Flow node's.
@@ -36,6 +37,10 @@ const ADD_ICON_SIZE: Pixels = px(30.);
 pub enum LevelKind {
     /// The data sources the tree grows from.
     DataSources,
+    /// AI filters over the data sources' records.
+    AiFilters,
+    /// AI data extraction from the filtered records.
+    AiDataExtraction,
 }
 
 impl LevelKind {
@@ -43,6 +48,8 @@ impl LevelKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::DataSources => "Data sources",
+            Self::AiFilters => "AI filters",
+            Self::AiDataExtraction => "AI data extraction",
         }
     }
 
@@ -50,12 +57,16 @@ impl LevelKind {
     pub fn add_label(self) -> &'static str {
         match self {
             Self::DataSources => "Add Data Source",
+            Self::AiFilters => "Add AI filter",
+            Self::AiDataExtraction => "Add AI data extraction",
         }
     }
 
     fn add_event(self) -> TreeEvent {
         match self {
             Self::DataSources => TreeEvent::AddDataSource,
+            Self::AiFilters => TreeEvent::AddAiFilter,
+            Self::AiDataExtraction => TreeEvent::AddAiDataExtraction,
         }
     }
 }
@@ -84,9 +95,10 @@ impl Level {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeEvent {
-    /// The data-sources level's add box was clicked, or pressed with enter
-    /// or space.
+    /// A level's add box was clicked, or pressed with enter or space.
     AddDataSource,
+    AddAiFilter,
+    AddAiDataExtraction,
 }
 
 /// The tree page. It is a permanent item: always the first tab of its pane.
@@ -99,7 +111,11 @@ impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
-            levels: vec![Level::new(LevelKind::DataSources)],
+            levels: vec![
+                Level::new(LevelKind::DataSources),
+                Level::new(LevelKind::AiFilters),
+                Level::new(LevelKind::AiDataExtraction),
+            ],
         }
     }
 

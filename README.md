@@ -90,9 +90,10 @@ its pane. Nothing closes it, it has no close button or pin entries, it
 can't be dragged, a tab dropped on it lands after it, and a split from it
 opens an empty pane. The 🔬 tab (`src/tree.rs`) is one: its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
-The first level holds the data sources; with none chosen it shows an "Add
-Data Source" box, which emits an event that nothing handles yet. The levels
-are local state, not yet from the API. Screen readers call the tab "Tree".
+The levels are data sources, AI filters and AI data extraction. An empty
+level shows an add box ("Add Data Source", "Add AI filter", "Add AI data
+extraction"), which emits an event that nothing handles yet. The levels are
+local state, not yet from the API. Screen readers call the tab "Tree".
 
 ### The editor
 

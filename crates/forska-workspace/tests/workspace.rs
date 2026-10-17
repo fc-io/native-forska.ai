@@ -9,7 +9,8 @@ use forska_workspace::{
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
-        LEVELS_TOP, Level, LevelKind, NODE_HEIGHT, NODE_WIDTH, TREE_TITLE, TreeEvent, TreeItem,
+        LEVEL_GAP, LEVELS_TOP, Level, LevelKind, NODE_HEIGHT, NODE_WIDTH, TREE_TITLE, TreeEvent,
+        TreeItem,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1272,24 +1273,32 @@ fn a_split_from_the_tree_tab_opens_an_empty_pane(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_tree_page_shows_a_box_to_add_a_data_source(cx: &mut TestAppContext) {
+fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // One level, the data sources, with none chosen.
+    // Three empty levels: data sources, AI filters, AI data extraction.
     let tree = h.tree();
     let levels = h.cx.read(|cx| tree.read(cx).levels().to_vec());
-    assert_eq!(levels, [Level::new(LevelKind::DataSources)]);
-    assert_eq!(LevelKind::DataSources.add_label(), "Add Data Source");
+    let kinds = [
+        LevelKind::DataSources,
+        LevelKind::AiFilters,
+        LevelKind::AiDataExtraction,
+    ];
+    assert_eq!(levels, kinds.map(Level::new));
+    assert_eq!(
+        kinds.map(LevelKind::add_label),
+        ["Add Data Source", "Add AI filter", "Add AI data extraction"]
+    );
 
     // Its row holds just the add box, centred across the page and a gap
     // below the tab bar.
     let content = h.content(&pane);
     let row = h.bounds("tree-level-0".into());
     let add = h.bounds("tree-level-0-add".into());
-    assert!(!h.drawn("tree-level-1".into()));
+    assert!(!h.drawn("tree-level-3".into()));
     assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
     assert_eq!(add.top(), content.top() + LEVELS_TOP);
     assert_eq!((row.top(), row.size.height), (add.top(), add.size.height));
@@ -1304,6 +1313,37 @@ fn the_tree_page_shows_a_box_to_add_a_data_source(cx: &mut TestAppContext) {
         assert!((part.center().x - add.center().x).abs() <= px(0.5));
     }
     assert!(icon.size.width >= px(28.), "a big plus: {icon:?}");
+
+    // The other levels' add boxes are the same, stacked a level gap apart
+    // and centred too.
+    let mut above = add;
+    for ix in 1..3 {
+        let next = h.bounds(format!("tree-level-{ix}-add"));
+        assert_eq!(next.size, add.size);
+        assert_eq!(next.left(), add.left());
+        assert_eq!(next.top() - above.bottom(), LEVEL_GAP);
+        above = next;
+    }
+}
+
+#[gpui_kit::test]
+fn each_add_box_emits_its_level_event(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let (events, _subscription) = h.tree_events();
+    for ix in [2, 0, 1] {
+        let add = h.bounds(format!("tree-level-{ix}-add")).center();
+        h.click(add, MouseButton::Left);
+    }
+    assert_eq!(
+        *events.borrow(),
+        [
+            TreeEvent::AddAiDataExtraction,
+            TreeEvent::AddDataSource,
+            TreeEvent::AddAiFilter,
+        ]
+    );
 }
 
 #[gpui_kit::test]
