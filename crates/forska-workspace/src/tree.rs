@@ -4,7 +4,7 @@
 //! The graph is a stack of levels, rows of boxes from the top down: the
 //! data sources, then AI filters, then AI data extraction. A level with no
 //! boxes shows one to add the first; once it has boxes, a small plus button
-//! left of them adds more. The data-sources level's boxes are the sources
+//! right of them adds more. The data-sources level's boxes are the sources
 //! switched on on the Data Source page, each with a button that switches it
 //! off. The levels are local state: nothing here talks to the API.
 
@@ -50,6 +50,9 @@ const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
 /// The button that removes a box, centred on its top right corner.
 pub const REMOVE_BUTTON_SIZE: Pixels = px(20.);
 const REMOVE_ICON_SIZE: Pixels = px(14.);
+/// The most lines a data source's name wraps onto in its box, the last
+/// ending in an ellipsis when it doesn't fit.
+pub const SOURCE_NAME_LINES: usize = 3;
 /// The hover group of a data source's box, which shows its remove button.
 const SOURCE_GROUP: &str = "tree-source";
 
@@ -209,7 +212,7 @@ impl TreeItem {
             _ => Vec::new(),
         };
         if !sources.is_empty() {
-            // The plus button, then the sources' boxes, centred across the
+            // The sources' boxes, then the plus button, centred across the
             // page and wrapping onto more lines when they don't fit.
             let boxes: Vec<AnyElement> = sources
                 .into_iter()
@@ -228,8 +231,8 @@ impl TreeItem {
                         .items_center()
                         .max_w(relative(1.))
                         .gap(NODE_GAP)
-                        .child(self.render_add_button(ix, level.kind, cx))
-                        .children(boxes),
+                        .children(boxes)
+                        .child(self.render_add_button(ix, level.kind, cx)),
                 )
                 .into_any_element();
         }
@@ -302,7 +305,7 @@ impl TreeItem {
             )
     }
 
-    /// The add box shrunk to its plus, left of a level's boxes.
+    /// The add box shrunk to its plus, right of a level's boxes.
     fn render_add_button(
         &self,
         ix: usize,
@@ -361,7 +364,8 @@ impl TreeItem {
                     .debug_selector(move || format!("tree-level-{ix}-source-{n}-label"))
                     .w_full()
                     .text_center()
-                    .line_clamp(3)
+                    .line_clamp(SOURCE_NAME_LINES)
+                    .text_ellipsis()
                     .child(name.clone()),
             )
             .child(
@@ -382,17 +386,12 @@ impl TreeItem {
                     .rounded_full()
                     .border_1()
                     .border_color(colors.node_hover_border)
-                    .bg(colors.elevated_surface_background)
+                    .bg(colors.node_remove_background)
                     .text_color(colors.text_muted)
                     .cursor_pointer()
                     .opacity(0.)
                     .group_hover(SOURCE_GROUP, |style| style.opacity(1.))
-                    .hover(|style| {
-                        style
-                            .opacity(1.)
-                            .bg(colors.node_hover_background)
-                            .text_color(colors.text)
-                    })
+                    .hover(|style| style.opacity(1.).text_color(colors.text))
                     .focus_visible(|style| style.opacity(1.).border_color(colors.border_focused))
                     .on_click(move |_, _, cx| {
                         data_sources

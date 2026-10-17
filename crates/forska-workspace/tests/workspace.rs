@@ -7,14 +7,14 @@ use std::{cell::RefCell, rc::Rc};
 use forska_workspace::{
     DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
     data_sources::{
-        DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle,
+        DataSource, DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle,
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
         ADD_BUTTON_SIZE, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level,
-        LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_WIDTH, REMOVE_BUTTON_SIZE, TREE_TITLE,
-        TreeEvent, TreeItem,
+        LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_WIDTH, REMOVE_BUTTON_SIZE,
+        SOURCE_NAME_LINES, TREE_TITLE, TreeEvent, TreeItem,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1592,7 +1592,7 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     let second = h.bounds("tree-level-0-source-1".into());
     assert_eq!(row.top(), empty.top());
 
-    // The boxes are the add box's size, a gap apart, right of a small plus
+    // The boxes are the add box's size, a gap apart, left of a small plus
     // button; all three centred on each other vertically, and together
     // across the page.
     assert_eq!(plus.size, size(ADD_BUTTON_SIZE, ADD_BUTTON_SIZE));
@@ -1600,9 +1600,9 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
         assert_eq!(node.size, size(NODE_WIDTH, NODE_HEIGHT));
         assert!((node.center().y - plus.center().y).abs() <= px(0.5));
     }
-    assert_eq!(first.left(), plus.right() + NODE_GAP);
     assert_eq!(second.left(), first.right() + NODE_GAP);
-    assert_eq!((group.left(), group.right()), (plus.left(), second.right()));
+    assert_eq!(plus.left(), second.right() + NODE_GAP);
+    assert_eq!((group.left(), group.right()), (first.left(), plus.right()));
     let content = h.content(&pane);
     assert!((group.center().x - content.center().x).abs() <= px(0.5));
 
@@ -1642,6 +1642,38 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
         h.bounds("tree-level-1".into()).top(),
         row.bottom() + LEVEL_GAP
     );
+}
+
+#[gpui_kit::test]
+fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+
+    // A short name, "cov 6", beside one far too long for its box.
+    let sources = h.data_sources();
+    let long = DataSource {
+        name: Some(
+            "Long-term outcomes after paediatric cardiac surgery: a systematic review of \
+             cohort studies, randomised trials and registry data from 1990 to today"
+                .into(),
+        ),
+        route: "covidence:long-term-outcomes".into(),
+        date_range: None,
+    };
+    h.cx.update(|_, cx| sources.update(cx, |sources, cx| sources.add(long, cx)));
+    let total = h.cx.read(|cx| sources.read(cx).sources().len());
+    h.switch_on(&[6, total - 1]);
+    assert_eq!(h.sources_on()[0], "cov 6");
+    let line = h.bounds("tree-level-0-source-0-label".into()).size.height;
+
+    // The long one stops at three lines, inside its box, and stays centred.
+    let node = h.bounds("tree-level-0-source-1".into());
+    let label = h.bounds("tree-level-0-source-1-label".into());
+    assert_eq!(label.size.height, line * SOURCE_NAME_LINES as f32);
+    assert!(node.top() < label.top() && label.bottom() < node.bottom());
+    assert!(node.left() < label.left() && label.right() < node.right());
+    assert!((label.center().y - node.center().y).abs() <= px(0.5));
 }
 
 #[gpui_kit::test]
