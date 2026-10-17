@@ -633,6 +633,21 @@ mod macos {
                 shot.key("cmd-w");
                 shot.move_to(point(px(640.), px(600.)), None);
             }),
+            // The AI filter page, opened from its add box: a new prompt to
+            // write, then the saved prompts' groups, closed.
+            tree_snapshot("23-ai-filter-page", false, |shot| {
+                shot.click(point(px(623.), px(325.)));
+                shot.move_to(point(px(640.), px(700.)), None);
+            }),
+            // The existing prompts opened, and the first included: each
+            // shows its heading and the day it was saved, then the start of
+            // its text in the buffer font, with a chevron to show it all.
+            tree_snapshot("24-ai-filter-prompts", false, |shot| {
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.move_to(point(px(640.), px(30.)), None);
+            }),
         ]
     }
 }

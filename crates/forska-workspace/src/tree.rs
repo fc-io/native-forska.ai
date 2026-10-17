@@ -12,6 +12,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::*;
 
 use crate::{
+    ai_filters::{self, AiFilters},
     data_sources::{self, DataSource, DataSources, DataSourcesPageEvent},
     icons,
     item::Item,
@@ -163,9 +164,17 @@ pub struct TreeItem {
     levels: Vec<Level>,
     /// The workspace the tab is in, where the add boxes open their pages.
     workspace: Option<WeakEntity<Workspace>>,
-    /// The data sources and which are on, shared with the Data Source page.
-    data_sources: Entity<DataSources>,
+    /// What the level pages set up, which they share with the tab.
+    setup: ProjectSetup,
     _observe_data_sources: Subscription,
+}
+
+/// What a project is set up with on the level pages: its data sources and
+/// its AI filters' prompts. The 🔬 tab owns it, so it outlives the pages.
+#[derive(Clone)]
+pub struct ProjectSetup {
+    pub data_sources: Entity<DataSources>,
+    pub ai_filters: Entity<AiFilters>,
 }
 
 impl TreeItem {
@@ -173,6 +182,7 @@ impl TreeItem {
         let data_sources = cx.new(|_| DataSources::sample());
         // The data-sources level shows the sources that are on.
         let observe_data_sources = cx.observe(&data_sources, |_, _, cx| cx.notify());
+        let ai_filters = cx.new(|_| AiFilters::sample());
         Self {
             focus_handle: cx.focus_handle(),
             levels: vec![
@@ -181,14 +191,22 @@ impl TreeItem {
                 Level::new(LevelKind::AiDataExtraction),
             ],
             workspace: None,
-            data_sources,
+            setup: ProjectSetup {
+                data_sources,
+                ai_filters,
+            },
             _observe_data_sources: observe_data_sources,
         }
     }
 
     /// The data sources and which are on.
     pub fn data_sources(&self) -> &Entity<DataSources> {
-        &self.data_sources
+        &self.setup.data_sources
+    }
+
+    /// The prompts and which are included.
+    pub fn ai_filters(&self) -> &Entity<AiFilters> {
+        &self.setup.ai_filters
     }
 
     /// The levels, from the top. The data-sources level's boxes are not in
@@ -211,6 +229,7 @@ impl TreeItem {
             .w_full();
         let sources: Vec<DataSource> = match level.kind {
             LevelKind::DataSources => self
+                .setup
                 .data_sources
                 .read(cx)
                 .enabled_sources()
@@ -355,7 +374,7 @@ impl TreeItem {
         let colors = theme::colors(cx);
         let name = source.display_name();
         let route = source.route;
-        let data_sources = self.data_sources.downgrade();
+        let data_sources = self.setup.data_sources.downgrade();
         // The button is the box's sibling, painted after it, not its child:
         // GPUI paints an element's border over its children, and the box's
         // corner must not show through the button.
@@ -422,11 +441,11 @@ impl TreeItem {
         cx.emit(kind.add_event());
         // After this update: activating the page deactivates this tab.
         if let Some(workspace) = self.workspace.clone() {
-            let data_sources = self.data_sources.clone();
+            let setup = self.setup.clone();
             window.defer(cx, move |window, cx| {
                 workspace
                     .update(cx, |workspace, cx| {
-                        open_level_page(workspace, kind, data_sources, window, cx)
+                        open_level_page(workspace, kind, setup, window, cx)
                     })
                     .ok();
             });
@@ -556,7 +575,7 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
 pub fn open_level_page(
     workspace: &mut Workspace,
     kind: LevelKind,
-    data_sources: Entity<DataSources>,
+    setup: ProjectSetup,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -575,25 +594,39 @@ pub fn open_level_page(
             return;
         }
     }
-    let page = cx.new(|cx| LevelPage::new(kind, data_sources, cx));
+    let page = cx.new(|cx| LevelPage::new(kind, setup, window, cx));
     workspace.add_item_to_active_pane(Box::new(page), true, window, cx);
 }
 
 /// A level's page, opened from its add box. The Data Source page lists the
-/// data sources to switch on; the others have no content yet.
+/// data sources to switch on, and the AI filter page the prompts to include
+/// and new ones to write; the AI data extraction page has no content yet.
 pub struct LevelPage {
     kind: LevelKind,
-    data_sources: Entity<DataSources>,
+    setup: ProjectSetup,
     focus_handle: FocusHandle,
-    _observe: Subscription,
+    _observe: [Subscription; 2],
 }
 
 impl LevelPage {
-    pub fn new(kind: LevelKind, data_sources: Entity<DataSources>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        kind: LevelKind,
+        setup: ProjectSetup,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        if kind == LevelKind::AiFilters {
+            setup
+                .ai_filters
+                .update(cx, |filters, cx| filters.ensure_draft(window, cx));
+        }
         Self {
             kind,
-            _observe: cx.observe(&data_sources, |_, _, cx| cx.notify()),
-            data_sources,
+            _observe: [
+                cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
+                cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
+            ],
+            setup,
             focus_handle: cx.focus_handle(),
         }
     }
@@ -620,9 +653,9 @@ impl Item for LevelPage {
         true
     }
 
-    fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (kind, data_sources) = (self.kind, self.data_sources.clone());
-        Some(cx.new(|cx| Self::new(kind, data_sources, cx)))
+    fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
+        let (kind, setup) = (self.kind, self.setup.clone());
+        Some(cx.new(|cx| Self::new(kind, setup, window, cx)))
     }
 }
 
@@ -634,8 +667,11 @@ impl Render for LevelPage {
             .size_full()
             .bg(theme::colors(cx).editor_background);
         match self.kind {
-            LevelKind::DataSources => page.child(data_sources::render_page(&self.data_sources, cx)),
-            LevelKind::AiFilters | LevelKind::AiDataExtraction => page,
+            LevelKind::DataSources => {
+                page.child(data_sources::render_page(&self.setup.data_sources, cx))
+            }
+            LevelKind::AiFilters => page.child(ai_filters::render_page(&self.setup.ai_filters, cx)),
+            LevelKind::AiDataExtraction => page,
         }
     }
 }
