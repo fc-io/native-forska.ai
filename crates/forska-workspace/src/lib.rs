@@ -27,6 +27,7 @@
 //! ```
 
 mod actions;
+pub mod data_sources;
 mod dock;
 pub mod editor;
 mod icons;

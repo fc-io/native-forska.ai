@@ -564,11 +564,20 @@ mod macos {
             tree_snapshot("18-tree-add-data-source-hover", false, |shot| {
                 shot.move_to(point(px(623.), px(169.)), None);
             }),
-            // A click on it opens the empty Data Source page, after the 🔬
-            // tab.
+            // A click on it opens the Data Source page after the 🔬 tab:
+            // the data sources by group, all off, under a header with the
+            // "Add Data Source" button top right.
             tree_snapshot("19-data-source-page", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
-                shot.move_to(point(px(700.), px(600.)), None);
+                shot.move_to(point(px(640.), px(86.)), None);
+            }),
+            // Two sources switched on: PubMed's Europe PMC preprints and the
+            // first Covidence import.
+            tree_snapshot("20-data-sources-on", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(307.)));
+                shot.move_to(point(px(640.), px(86.)), None);
             }),
         ]
     }
