@@ -70,6 +70,14 @@ pub struct ThemeColors {
     pub node_hover_background: Hsla,
     pub node_border: Hsla,
     pub node_hover_border: Hsla,
+    /// Zed's `element.background`, for filled buttons.
+    pub element_background: Hsla,
+    /// The data-source switches: the track takes the accent colour when on,
+    /// so the state reads at a glance.
+    pub switch_on_background: Hsla,
+    pub switch_on_thumb: Hsla,
+    pub switch_off_background: Hsla,
+    pub switch_off_thumb: Hsla,
 }
 
 impl ThemeColors {
@@ -110,6 +118,11 @@ impl ThemeColors {
             node_hover_background: rgba(0x363c46ff).into(),
             node_border: border,
             node_hover_border: rgba(0x878a98ff).into(),
+            element_background: rgba(0x2e343eff).into(),
+            switch_on_background: rgba(0x74ade8ff).into(),
+            switch_on_thumb: rgba(0xffffffff).into(),
+            switch_off_background: rgba(0x464b57ff).into(),
+            switch_off_thumb: rgba(0xa9afbcff).into(),
         }
     }
 }

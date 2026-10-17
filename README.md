@@ -94,7 +94,12 @@ The levels are data sources, AI filters and AI data extraction. An empty
 level shows an add box ("Add Data Source", "Add AI filter", "Add AI data
 extraction"). A click opens the level's page in a tab titled without "Add"
 ("Data Source", "AI filter", "AI data extraction"), or shows it if it is
-already open, in the active pane first. The pages have no content yet. To the right of
+already open, in the active pane first. The Data Source page lists the data
+sources as the web app's project creation page groups them (data source
+imports, Covidence imports), each with a switch, under a header with an "Add
+Data Source" button top right; which are on is kept by the 🔬 tab, so it
+outlives the page. The list is a local copy of the server's import routes
+(`src/data_sources.rs`), not yet fetched. The other pages have no content yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".

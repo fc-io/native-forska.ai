@@ -6,11 +6,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
     DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
+    data_sources::{DataSourcesPageEvent, ImportGroup},
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
-        DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, NODE_HEIGHT,
-        NODE_WIDTH, TREE_TITLE, TreeEvent, TreeItem,
+        DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, LevelPage,
+        NODE_HEIGHT, NODE_WIDTH, TREE_TITLE, TreeEvent, TreeItem,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1528,4 +1529,88 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
     h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
     h.draw();
     assert!(!h.dock_open());
+}
+
+#[gpui_kit::test]
+fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+
+    // The sources, grouped as the web app groups them, all off.
+    let tree = h.tree();
+    let sources = h.cx.read(|cx| tree.read(cx).data_sources().clone());
+    let groups = h.cx.read(|cx| {
+        sources
+            .read(cx)
+            .groups()
+            .into_iter()
+            .map(|(group, rows)| (group, rows.len()))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        groups,
+        [(ImportGroup::DataSource, 2), (ImportGroup::Covidence, 13)]
+    );
+    let (first, covidence) = h.cx.read(|cx| {
+        let sources = sources.read(cx).sources();
+        (sources[0].clone(), sources[2].clone())
+    });
+    assert_eq!(
+        first.hint(),
+        None,
+        "a data source import is named by its route"
+    );
+    assert_eq!(covidence.hint(), Some(covidence.route.clone()));
+
+    // The "Add Data Source" button sits top right, in the header.
+    let content = h.content(&pane);
+    let header = h.bounds("data-sources-header".into());
+    let button = h.bounds("add-data-source-button".into());
+    assert_eq!(header.top(), content.top());
+    assert!(button.top() > header.top() && button.bottom() < header.bottom());
+    assert!((content.right() - button.right()) <= px(24.), "{button:?}");
+
+    // A click on a row switches it on, moving the thumb right; another
+    // switches it off.
+    let row = h.bounds("data-source-0".into()).center();
+    let off = h.bounds("data-source-0-thumb".into());
+    h.click(row, MouseButton::Left);
+    let on = h.bounds("data-source-0-thumb".into());
+    assert!(h.cx.read(|cx| sources.read(cx).is_enabled(&first.route)));
+    assert!(on.left() > off.left(), "{off:?} → {on:?}");
+    h.click(row, MouseButton::Left);
+    assert!(!h.cx.read(|cx| sources.read(cx).is_enabled(&first.route)));
+
+    // What is on outlives the page: close it and open it again.
+    h.click(row, MouseButton::Left);
+    h.keys("cmd-w");
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+    assert_eq!(h.bounds("data-source-0-thumb".into()), on);
+    assert_eq!(h.cx.read(|cx| sources.read(cx).enabled_count()), 1);
+
+    // The button reports a click and changes nothing else yet.
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<LevelPage>().ok())
+            .expect("the Data Source page")
+    });
+    let clicks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let _subscription = h.cx.update(|_, cx| {
+        let clicks = clicks.clone();
+        cx.subscribe(&page, move |_, event: &DataSourcesPageEvent, _| {
+            clicks.borrow_mut().push(*event)
+        })
+    });
+    let labels = h.labels(&pane);
+    h.click(button.center(), MouseButton::Left);
+    assert_eq!(*clicks.borrow(), [DataSourcesPageEvent::AddDataSource]);
+    assert_eq!(h.labels(&pane), labels);
 }
