@@ -660,6 +660,23 @@ mod macos {
                 shot.key("cmd-w");
                 shot.move_to(point(px(623.), px(325.)), None);
             }),
+            // Three sources on and two prompts included: an arrow from each
+            // source down to its filter, the first two to the first filter
+            // and the third to the second, curving out of the middle of the
+            // source's bottom and into the middle of the filter's top.
+            tree_snapshot("26-tree-arrows", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.move_to(point(px(640.), px(700.)), None);
+            }),
         ]
     }
 }

@@ -9,6 +9,14 @@
 //! page, on the AI-filters level the prompts included on the AI filter page,
 //! named by their headings. Each has a button that takes it out again. The
 //! levels are local state: nothing here talks to the API.
+//!
+//! Arrows run from each data source down to the AI filter its records go
+//! to, as React Flow's default edges: a Bézier curve from the middle of the
+//! source's bottom to the middle of the filter's top, ending in a filled
+//! arrowhead. The boxes are laid out first and the arrows drawn from where
+//! they ended up, under the boxes, in the same frame.
+
+use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::component::Icon;
 use gpui_kit::*;
@@ -65,6 +73,12 @@ const REMOVE_ICON_SIZE: Pixels = px(14.);
 pub const NODE_NAME_LINES: usize = 3;
 /// The hover group of a chosen box, which shows its remove button.
 const NODE_GROUP: &str = "tree-node";
+/// An arrow's line.
+pub const EDGE_WIDTH: Pixels = px(1.5);
+/// Its head, from the base to the tip, which touches the filter's box, and
+/// across the base.
+pub const ARROW_LENGTH: Pixels = px(8.);
+pub const ARROW_WIDTH: Pixels = px(10.);
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,7 +182,72 @@ pub struct TreeItem {
     workspace: Option<WeakEntity<Workspace>>,
     /// What the level pages set up, which they share with the tab.
     setup: ProjectSetup,
+    /// The arrows the last frame drew.
+    edges: Rc<RefCell<Vec<Edge>>>,
     _observe_setup: [Subscription; 2],
+}
+
+/// An arrow from a data source's box to an AI filter's, in window
+/// coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Edge {
+    /// The source's and the filter's places on their levels.
+    pub source: usize,
+    pub filter: usize,
+    /// The middle of the source box's bottom edge.
+    pub from: Point<Pixels>,
+    /// The middle of the filter box's top edge, where the arrowhead's tip
+    /// is.
+    pub to: Point<Pixels>,
+}
+
+/// Which AI filter each data source's records go to, by their places on
+/// their levels. A source goes to one filter, so a filter takes one source
+/// or several but never shares one: the sources are split in order into a
+/// run per filter, as even as they can be with the longer runs first. With
+/// more filters than sources, the first filters take a source each and the
+/// rest none.
+pub fn source_targets(sources: usize, filters: usize) -> Vec<usize> {
+    if filters == 0 {
+        return Vec::new();
+    }
+    (0..sources)
+        .map(|source| {
+            if sources >= filters {
+                source * filters / sources
+            } else {
+                source
+            }
+        })
+        .collect()
+}
+
+/// Where the chosen boxes of the data-sources and AI-filters levels ended
+/// up this frame, for the arrows between them.
+#[derive(Default)]
+struct Anchors {
+    sources: Vec<Bounds<Pixels>>,
+    filters: Vec<Bounds<Pixels>>,
+}
+
+impl Anchors {
+    fn edges(&self) -> Vec<Edge> {
+        let targets = source_targets(self.sources.len(), self.filters.len());
+        self.sources
+            .iter()
+            .zip(targets)
+            .enumerate()
+            .map(|(source, (from, filter))| {
+                let to = self.filters[filter];
+                Edge {
+                    source,
+                    filter,
+                    from: point(from.center().x, from.bottom()),
+                    to: point(to.center().x, to.top()),
+                }
+            })
+            .collect()
+    }
 }
 
 /// Something a level's page has chosen, shown as a box on the level: a data
@@ -208,8 +287,15 @@ impl TreeItem {
                 data_sources,
                 ai_filters,
             },
+            edges: Rc::default(),
             _observe_setup: observe_setup,
         }
+    }
+
+    /// The arrows from the data sources to the AI filters, as the page last
+    /// drew them.
+    pub fn edges(&self) -> Vec<Edge> {
+        self.edges.borrow().clone()
     }
 
     /// The data sources and which are on.
@@ -230,7 +316,13 @@ impl TreeItem {
         &self.levels
     }
 
-    fn render_level(&self, ix: usize, level: &Level, cx: &mut Context<Self>) -> AnyElement {
+    fn render_level(
+        &self,
+        ix: usize,
+        level: &Level,
+        anchors: &Rc<RefCell<Anchors>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = theme::colors(cx);
         let row = div()
             .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
@@ -245,7 +337,20 @@ impl TreeItem {
         let chosen = self.chosen(level.kind, cx);
         if !chosen.is_empty() {
             // The chosen boxes, then the plus button, centred across the
-            // page and wrapping onto more lines when they don't fit.
+            // page and wrapping onto more lines when they don't fit. Where
+            // the boxes end up anchors the arrows.
+            let count = chosen.len();
+            let kind = level.kind;
+            let anchors = anchors.clone();
+            let record = move |bounds: Vec<Bounds<Pixels>>, _: &mut Window, _: &mut App| {
+                let mut anchors = anchors.borrow_mut();
+                let boxes = bounds.into_iter().take(count).collect();
+                match kind {
+                    LevelKind::DataSources => anchors.sources = boxes,
+                    LevelKind::AiFilters => anchors.filters = boxes,
+                    LevelKind::AiDataExtraction => {}
+                }
+            };
             let boxes: Vec<AnyElement> = chosen
                 .into_iter()
                 .enumerate()
@@ -266,6 +371,7 @@ impl TreeItem {
                         .items_center()
                         .max_w(relative(1.))
                         .gap(CHOSEN_GAP)
+                        .on_children_prepainted(record)
                         .children(boxes)
                         .child(self.render_add_button(ix, level.kind, cx)),
                 )
@@ -572,12 +678,18 @@ impl Render for TreeItem {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let dot_color = colors.border;
+        let edge_color = colors.edge;
+        // Filled in as the levels are prepainted, which GPUI does for the
+        // whole page before it paints any of it, so the arrows, painted
+        // before the boxes, already know where the boxes are.
+        let anchors = Rc::new(RefCell::new(Anchors::default()));
         let levels: Vec<_> = self
             .levels
             .iter()
             .enumerate()
-            .map(|(ix, level)| self.render_level(ix, level, cx))
+            .map(|(ix, level)| self.render_level(ix, level, &anchors, cx))
             .collect();
+        let drawn = self.edges.clone();
         div()
             .id("tree-item")
             .track_focus(&self.focus_handle)
@@ -588,6 +700,23 @@ impl Render for TreeItem {
                     |_, _, _| {},
                     move |bounds, _, window, _| paint_dot_grid(bounds, dot_color, window),
                 )
+                .size_full(),
+            )
+            .child(
+                // The arrows, over the grid and under the boxes.
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        let edges = anchors.borrow().edges();
+                        for edge in &edges {
+                            paint_edge(edge, edge_color, window);
+                        }
+                        *drawn.borrow_mut() = edges;
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             )
             .child(
@@ -620,6 +749,50 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
             x += GRID_GAP;
         }
         y += GRID_GAP;
+    }
+}
+
+/// An arrow as React Flow's default edge between a bottom and a top handle:
+/// a cubic Bézier that leaves the source straight down and comes into the
+/// filter straight down, its control points half the drop away, then a
+/// filled arrowhead. The line stops at the head's base, so it doesn't show
+/// past the head's sides near the tip.
+fn paint_edge(edge: &Edge, color: Hsla, window: &mut Window) {
+    let tip = edge.to;
+    let base = point(tip.x, tip.y - ARROW_LENGTH);
+    let offset = control_offset(base.y - edge.from.y);
+    let mut line = PathBuilder::stroke(EDGE_WIDTH);
+    line.move_to(edge.from);
+    line.cubic_bezier_to(
+        base,
+        point(edge.from.x, edge.from.y + offset),
+        point(base.x, base.y - offset),
+    );
+    if let Ok(path) = line.build() {
+        window.paint_path(path, color);
+    }
+    let mut head = PathBuilder::fill();
+    head.add_polygon(
+        &[
+            point(tip.x - ARROW_WIDTH / 2., base.y),
+            tip,
+            point(tip.x + ARROW_WIDTH / 2., base.y),
+        ],
+        true,
+    );
+    if let Ok(path) = head.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// How far a Bézier's control points sit from its ends, as React Flow's
+/// `calculateControlOffset` with its default curvature of 0.25: half the
+/// drop, or a loop out and back when the end is above the start.
+fn control_offset(drop: Pixels) -> Pixels {
+    if drop >= px(0.) {
+        drop / 2.
+    } else {
+        px(0.25 * 25. * (-f32::from(drop)).sqrt())
     }
 }
 
@@ -726,5 +899,23 @@ impl Render for LevelPage {
             LevelKind::AiFilters => page.child(ai_filters::render_page(&self.setup.ai_filters, cx)),
             LevelKind::AiDataExtraction => page,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::source_targets;
+
+    #[test]
+    fn each_source_goes_to_one_filter_in_even_runs() {
+        assert_eq!(source_targets(3, 0), Vec::<usize>::new());
+        assert_eq!(source_targets(0, 2), Vec::<usize>::new());
+        assert_eq!(source_targets(1, 1), [0]);
+        assert_eq!(source_targets(3, 1), [0, 0, 0]);
+        assert_eq!(source_targets(3, 3), [0, 1, 2]);
+        assert_eq!(source_targets(3, 2), [0, 0, 1]);
+        assert_eq!(source_targets(5, 2), [0, 0, 0, 1, 1]);
+        assert_eq!(source_targets(4, 3), [0, 0, 1, 2]);
+        assert_eq!(source_targets(2, 3), [0, 1]);
     }
 }
