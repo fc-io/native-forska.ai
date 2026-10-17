@@ -343,8 +343,8 @@ impl Workspace {
     }
 
     /// Puts a clone of `pane`'s active item in a new pane next to it. Does
-    /// nothing when the item cannot be cloned, as in Zed. A permanent item
-    /// opens an empty pane instead.
+    /// nothing when the item cannot be cloned, as in Zed. A permanent item's
+    /// clone is pinned, so it leads the new pane as the item leads its own.
     pub fn split_and_clone(
         &mut self,
         pane: Entity<Pane>,
@@ -353,18 +353,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<Entity<Pane>> {
         let item = pane.read(cx).active_item()?;
-        if item.is_permanent(cx) {
-            let new_pane = self.split_pane(pane, direction, window, cx);
-            new_pane.update(cx, |pane, cx| pane.focus(window, cx));
-            return Some(new_pane);
-        }
         if !item.can_split(cx) {
             return None;
         }
+        let pin = item.is_permanent(cx);
         let clone = item.clone_on_split(window, cx)?;
         let new_pane = self.add_pane(window, cx);
         new_pane.update(cx, |pane, cx| {
-            pane.add_item(clone, true, true, None, window, cx)
+            let clone_id = clone.item_id();
+            pane.add_item(clone, true, true, None, window, cx);
+            if pin {
+                pane.pin_item(clone_id, window, cx);
+            }
         });
         self.center.split(&pane, &new_pane, direction);
         cx.notify();

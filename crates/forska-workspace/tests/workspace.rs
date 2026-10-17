@@ -1299,21 +1299,38 @@ fn the_tree_tab_stays_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_split_from_the_tree_tab_opens_an_empty_pane(cx: &mut TestAppContext) {
+fn a_split_from_the_tree_tab_clones_it_pinned(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let first = h.active_pane();
     let tree = h.tab(TREE_TITLE).center();
     h.click(tree, MouseButton::Left);
+    let original = h.tree();
 
-    // cmd-k right clones the active item, except this one: the new pane is
-    // empty and focused.
+    // cmd-k right clones it, as Zed clones the active item: the new pane
+    // shows a pinned 🔬 tab, with its tab bar, on the same setup, focused.
     h.keys("cmd-k right");
     let (axis, panes) = h.root_split().expect("a split");
     assert_eq!(axis, Axis::Horizontal);
-    assert_eq!(panes, vec![strings(&[TREE_TITLE, "A"]), Vec::new()]);
+    assert_eq!(
+        panes,
+        vec![strings(&[TREE_TITLE, "A"]), strings(&[TREE_TITLE])]
+    );
     let second = h.active_pane();
     assert_ne!(second, first);
     assert!(h.pane_focused(&second));
+    assert_eq!(h.pinned(&second), 1);
+    let clone = h.cx.read(|cx| {
+        let item = second.read(cx).active_item().expect("the clone");
+        assert!(!item.is_permanent(cx), "only the first 🔬 tab is permanent");
+        item.to_any_view().downcast::<TreeItem>().expect("a 🔬 tab")
+    });
+    assert_ne!(clone, original);
+    h.cx.read(|cx| {
+        let (clone, original) = (clone.read(cx), original.read(cx));
+        assert_eq!(clone.data_sources(), original.data_sources());
+        assert_eq!(clone.ai_filters(), original.ai_filters());
+    });
+    assert!(h.drawn(format!("pane-{}-split-button", second.entity_id())));
 
     // So does the split button's menu.
     h.click(tree, MouseButton::Left);
@@ -1325,15 +1342,27 @@ fn a_split_from_the_tree_tab_opens_an_empty_pane(cx: &mut TestAppContext) {
     assert_eq!(h.panes().len(), 3);
     assert_eq!(h.labels(&first), strings(&[TREE_TITLE, "A"]));
     let third = h.active_pane();
-    assert!(h.labels(&third).is_empty());
+    assert_eq!(h.labels(&third), strings(&[TREE_TITLE]));
+    assert_eq!(h.pinned(&third), 1);
     assert!(h.pane_focused(&third));
 
-    // And splitting to move it leaves it where it is.
+    // Unlike the original, the clone unpins and closes, and its pane with
+    // it.
+    h.keys("cmd-k shift-enter");
+    assert_eq!(h.pinned(&third), 0);
+    h.keys("cmd-w");
+    assert_eq!(h.panes().len(), 2);
+    assert!(!h.panes().contains(&third));
+
+    // Splitting to move it leaves it where it is and clones it too.
     h.click(tree, MouseButton::Left);
     h.cx.dispatch_action(SplitAndMoveRight);
     h.draw();
-    assert_eq!(h.panes().len(), 4);
+    assert_eq!(h.panes().len(), 3);
     assert_eq!(h.labels(&first), strings(&[TREE_TITLE, "A"]));
+    let fourth = h.active_pane();
+    assert_eq!(h.labels(&fourth), strings(&[TREE_TITLE]));
+    assert_eq!(h.pinned(&fourth), 1);
 }
 
 #[gpui_kit::test]

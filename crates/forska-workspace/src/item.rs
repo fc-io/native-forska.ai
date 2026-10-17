@@ -79,8 +79,10 @@ pub trait Item: Focusable + Render + Sized {
     }
 
     /// A permanent item is always pinned, first in its pane, and stays: no
-    /// close path closes it, it can't be dragged or unpinned, and a split
-    /// from it opens an empty pane. Zed has no such items.
+    /// close path closes it, and it can't be dragged or unpinned. A split
+    /// from it, even one that would move it, clones it: the clone opens
+    /// pinned in the new pane and should not be permanent, so that pane can
+    /// close. Zed has no such items.
     fn is_permanent(&self) -> bool {
         false
     }
