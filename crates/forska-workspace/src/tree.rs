@@ -73,8 +73,8 @@ impl LevelKind {
                 "Content of interest, such as scientific articles from PubMed or preprint \
                  servers. You can also add a plugin to access other types of data."
             }
-            Self::AiFilters => "Screen the records with AI against your criteria",
-            Self::AiDataExtraction => "Extract data from the included studies with AI",
+            Self::AiFilters => "Filter content against your criteria.",
+            Self::AiDataExtraction => "Extract and/or summarize filtered content.",
         }
     }
 

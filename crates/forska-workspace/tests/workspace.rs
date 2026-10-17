@@ -1327,10 +1327,13 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         assert_eq!(next.left(), add.left());
         assert_eq!(description.left(), next.right() + DESCRIPTION_GAP);
         assert_eq!(description.size.width, DESCRIPTION_WIDTH);
-        assert!(
-            description.size.height >= px(28.),
-            "wrapped: {description:?}"
-        );
+        if ix == 0 {
+            // The data-sources text is long enough to wrap.
+            assert!(
+                description.size.height >= px(28.),
+                "wrapped: {description:?}"
+            );
+        }
         assert!((description.center().y - next.center().y).abs() <= px(0.5));
         assert_eq!(
             (group.left(), group.right()),
