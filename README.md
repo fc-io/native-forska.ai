@@ -152,6 +152,10 @@ Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
 keymap in use.
 
+On macOS the menu bar follows Zed's: Forska, File, and View, which for
+now holds only Toggle Left Dock (`⌘B`). `forska_workspace::app_menus()`
+builds it.
+
 In the editor, Zed's editing keys apply per platform where gpui-component's
 editor has the action: undo and redo (`⌘Z`, `⇧⌘Z`; `Ctrl+Z`, `Ctrl+Y` and
 `Ctrl+Shift+Z`), cut, copy, paste and select all, moving and selecting by
