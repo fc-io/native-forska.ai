@@ -222,6 +222,23 @@ mod macos {
         }
     }
 
+    /// The demo's editors in its order: Welcome.md, then an untitled buffer
+    /// titled by its first line.
+    fn demo_editors(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        let welcome = cx.new(|cx| {
+            Buffer::new(
+                include_str!("../assets/demo/Welcome.md"),
+                Some("/forska-snapshots/Welcome.md".into()),
+                cx,
+            )
+        });
+        let notes = cx.new(|cx| Buffer::new("Notes\n", None, cx));
+        for buffer in [welcome, notes] {
+            let editor = cx.new(|cx| Editor::new(buffer, window, cx));
+            workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
+        }
+    }
+
     /// The permanent 🌳 tab, which goes first and is active, then `others`.
     fn with_tree(
         others: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
@@ -434,6 +451,17 @@ mod macos {
         })
     }
 
+    /// The demo as it opens: the 🌳 tab, active, then Welcome.md and an
+    /// untitled buffer in editor tabs.
+    fn demo_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
+        Trial::test(name, move || {
+            let mut shot =
+                Shot::with_items(|ws, window, cx| with_tree(demo_editors, ws, window, cx));
+            steps(&mut shot);
+            shot.check(name)
+        })
+    }
+
     pub fn trials() -> Vec<Trial> {
         vec![
             snapshot("01-default", |_| {}),
@@ -511,6 +539,23 @@ mod macos {
                 shot.press(tab, MouseButton::Right);
                 shot.release(tab, MouseButton::Right);
                 shot.settle();
+            }),
+            // Welcome.md, the 🌳 tab's neighbour, active and held near the
+            // right edge of its own editor: the overlay covers the editor's
+            // right half, text and all.
+            demo_snapshot("16-editor-drag-split-overlay", |shot| {
+                shot.key("ctrl-2");
+                shot.drag_to(point(px(355.), px(51.)), point(px(1230.), px(420.)));
+            }),
+            // Welcome.md split right and then down: three editors on one
+            // buffer, the last one focused.
+            demo_snapshot("17-editor-three-way-split", |shot| {
+                shot.key("ctrl-2");
+                shot.key("cmd-k");
+                shot.key("right");
+                shot.key("cmd-k");
+                shot.key("down");
+                shot.move_to(point(px(700.), px(600.)), None);
             }),
         ]
     }

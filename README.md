@@ -142,7 +142,7 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | `⌘{` / `⌘}` (`⌥⌘←` / `⌥⌘→`) | `Ctrl+PgUp` / `Ctrl+PgDn` (`Ctrl+Shift+Tab` / `Ctrl+Tab`) | Previous / next tab |
 | `⌃1`…`⌃9`, `⌃0` | `Alt+1`…`Alt+9`, `Alt+0` | Go to tab 1–9, last tab |
 | `⌃⇧PgUp` / `⌃⇧PgDn` | `Ctrl+Shift+PgUp` / `Ctrl+Shift+PgDn` | Move the tab left / right |
-| `⌘K ←` `→` `↑` `↓` (`⌘\`) | `Ctrl+K Left` … (`Ctrl+\`) | Split left / right / up / down |
+| `⌘K ←` `→` `↑` `↓` (`⌘\` in an editor) | `Ctrl+K Left` … (`Ctrl+\` in an editor) | Split left / right / up / down |
 | `⌘K ⌘←` `→` `↑` `↓` | `Ctrl+K Ctrl+Left` … | Focus the pane in that direction |
 | `⌘K ⇧←` `→` `↑` `↓` | `Ctrl+K Shift+Left` … | Swap with the pane in that direction |
 | `⌘1`…`⌘9` | `Alt+1`…`Alt+9` outside a pane (the dock) | Focus pane 1–9 |
@@ -180,6 +180,8 @@ With the mouse:
   close, pin and split menu.
 - Double-click the empty part of a tab bar for a new tab.
 - Drag the dividers or the dock's edge to resize. Double-click them to reset.
+  As in Zed, a divider dragged into a pane at its minimum size pushes on,
+  shrinking the panes beyond it.
 
 Tabs, tab lists, panes, dividers, the dock, its resize handle and the tab bar
 buttons have accessibility roles and labels, which the end-to-end tests read.
@@ -190,19 +192,24 @@ window, like `forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
 
 The shell is tested in three tiers:
 
-1. **Behaviour** (`tests/workspace.rs`, `tests/editor.rs`). GPUI tests drive
+1. **Behaviour** (`tests/workspace.rs`, `tests/editor.rs`,
+   `tests/splits.rs`). GPUI tests drive
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🌳 tab's permanence; and in the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
-   split views of one buffer, opening files and the Linux and Windows keys.
+   split views of one buffer, opening files and the Linux and Windows keys;
+   and in the demo's layout of editors and the 🌳 tab, every way to split:
+   dragging onto each edge, the keys, the split menu, the dividers, and
+   closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Fifteen states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Seventeen states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🌳 tab, a pinned tab and the menu's
-   "Pin Tab") are rendered offscreen with GPUI's Metal
+   "Pin Tab"; a drag over an editor and three split editors) are rendered
+   offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
    compared with the baselines in `crates/forska-workspace/tests/snapshots/`.
    A pixel counts as changed when a channel differs by more than 4. A render
