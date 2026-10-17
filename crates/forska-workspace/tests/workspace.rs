@@ -5,7 +5,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
-    DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
+    DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
+    ai_filters::{AiFilters, PREVIEW_LINES, PromptGroup, USUAL_ANSWER_TYPE},
+    app_menus,
     data_sources::{
         DataSource, DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle,
     },
@@ -309,6 +311,12 @@ impl Harness {
     fn data_sources(&mut self) -> Entity<DataSources> {
         let tree = self.tree();
         self.cx.read(|cx| tree.read(cx).data_sources().clone())
+    }
+
+    /// The prompts the 🔬 tab shares with the AI filter page.
+    fn ai_filters(&mut self) -> Entity<AiFilters> {
+        let tree = self.tree();
+        self.cx.read(|cx| tree.read(cx).ai_filters().clone())
     }
 
     /// Switches on the data sources at `indices` in the list, as the Data
@@ -1733,6 +1741,121 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
     assert!(h.drawn("tree-level-0-description".into()));
     assert!(!h.drawn("tree-level-0-add-button".into()));
     assert!(!h.drawn("tree-level-0-source-0".into()));
+}
+
+#[gpui_kit::test]
+fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let add = h.bounds("tree-level-1-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
+
+    // The saved prompts, grouped as the web app groups them, none included.
+    // Only an unusual answer type shows: "'yes' | 'no' | 'unsure'", not the
+    // usual "'yes' | 'no' | 'maybe'".
+    let filters = h.ai_filters();
+    let (groups, first, unusual, usual) = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        let groups = filters.groups();
+        let first = groups[0].1[0].0;
+        let prompts = filters.prompts();
+        let unusual = prompts
+            .iter()
+            .filter(|prompt| prompt.shown_answer_type().is_some())
+            .count();
+        let usual = prompts
+            .iter()
+            .filter(|prompt| prompt.answer_type.as_deref() == Some(USUAL_ANSWER_TYPE))
+            .count();
+        let groups: Vec<_> = groups
+            .into_iter()
+            .map(|(group, rows)| (group, rows.len()))
+            .collect();
+        (groups, first, unusual, usual)
+    });
+    assert_eq!(
+        groups,
+        [(PromptGroup::Existing, 26), (PromptGroup::Covidence, 50)]
+    );
+    assert_eq!((unusual, usual), (7, 68));
+    assert_eq!(PromptGroup::Covidence.label(), "Covidence project prompts");
+
+    // The header holds the "Add Prompt" button top right. Below it, one new
+    // prompt to write, which can't be removed, and the groups, closed.
+    let content = h.content(&pane);
+    let header = h.bounds("ai-filters-header".into());
+    let button = h.bounds("add-prompt-button".into());
+    assert_eq!(header.top(), content.top());
+    assert!((content.right() - button.right()) <= px(24.), "{button:?}");
+    assert!(h.drawn("prompt-draft-0".into()));
+    assert!(!h.drawn("prompt-draft-0-remove".into()));
+    assert!(!h.drawn(format!("prompt-{first}")));
+
+    // The new prompt takes typing.
+    let heading = h.bounds("prompt-draft-0-heading".into()).center();
+    h.click(heading, MouseButton::Left);
+    h.cx.simulate_input("Population Criteria");
+    h.draw();
+    let typed = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let filters = filters.read(cx);
+            filters.drafts()[0].heading.read(cx).value().to_string()
+        })
+    };
+    assert_eq!(typed(&mut h), "Population Criteria");
+
+    // "Add Prompt" adds another; then either can be removed, down to one.
+    h.click(button.center(), MouseButton::Left);
+    assert_eq!(h.cx.read(|cx| filters.read(cx).drafts().len()), 2);
+    assert!(h.drawn("prompt-draft-0-remove".into()));
+    let remove = h.bounds("prompt-draft-1-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(h.cx.read(|cx| filters.read(cx).drafts().len()), 1);
+    assert_eq!(typed(&mut h), "Population Criteria");
+    assert!(!h.drawn("prompt-draft-0-remove".into()));
+
+    // Opening a group shows its prompts: the heading over the start of the
+    // text, at most three lines of it. The other group stays closed.
+    let group = h.bounds("prompt-group-0-heading".into()).center();
+    h.click(group, MouseButton::Left);
+    let row = h.bounds(format!("prompt-{first}"));
+    let title = h.bounds(format!("prompt-{first}-heading"));
+    let text = h.bounds(format!("prompt-{first}-text"));
+    assert!(row.contains(&title.center()) && title.bottom() <= text.top());
+    let line = title.size.height;
+    assert!(text.size.height <= line * PREVIEW_LINES as f32, "{text:?}");
+    let covidence = h.cx.read(|cx| filters.read(cx).groups()[1].1[0].0);
+    assert!(!h.drawn(format!("prompt-{covidence}")));
+
+    // A click on the row includes the prompt, moving its thumb right.
+    let off = h.bounds(format!("prompt-{first}-thumb"));
+    h.click(title.center(), MouseButton::Left);
+    let on = h.bounds(format!("prompt-{first}-thumb"));
+    assert!(on.left() > off.left(), "{off:?} → {on:?}");
+    let id = h.cx.read(|cx| filters.read(cx).prompts()[first].id.clone());
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(&id)));
+
+    // The chevron shows the whole prompt, and doesn't switch it.
+    let expand = h.bounds(format!("prompt-{first}-expand")).center();
+    h.click(expand, MouseButton::Left);
+    let whole = h.bounds(format!("prompt-{first}-text"));
+    assert!(whole.size.height > text.size.height * 2., "{whole:?}");
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(&id)));
+    h.click(expand, MouseButton::Left);
+    assert_eq!(h.bounds(format!("prompt-{first}-text")), text);
+
+    // What is included outlives the page, as do the open group and the
+    // new prompt: close it and open it again.
+    h.keys("cmd-w");
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
+    assert_eq!(h.bounds(format!("prompt-{first}-thumb")), on);
+    assert_eq!(h.cx.read(|cx| filters.read(cx).included_count()), 1);
+    assert_eq!(typed(&mut h), "Population Criteria");
 }
 
 #[gpui_kit::test]

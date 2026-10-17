@@ -105,7 +105,16 @@ two boxes and the plus line up with the add box and description below. A name to
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
-(`src/data_sources.rs`), not yet fetched. The other pages have no content yet. To the right of
+(`src/data_sources.rs`), not yet fetched. The AI filter page offers the
+prompts as the same web page does (`src/ai_filters.rs`): new prompts to
+write (a heading, the answers and the prompt; "Add Prompt" top right adds
+another), then the existing prompts and the Covidence project prompts in
+groups that open and close, each with a switch to include it. A row shows
+the prompt's heading, its answers only when they aren't the usual
+`'yes' | 'no' | 'maybe'`, the day it was saved and the start of its text in
+the buffer font, with a chevron to show it all. The prompts are a local copy
+of the server's `/api/prompts`. The AI data extraction page has no content
+yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
@@ -216,8 +225,8 @@ The shell is tested in three tiers:
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
-   scrolling, pinning, and the 🔬 tab's permanence, its add boxes and the
-   data sources' boxes; and in
+   scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
+   data sources' boxes and the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -226,12 +235,13 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Twenty-two states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Twenty-four states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
-   on the 🔬 page) are rendered
+   on the 🔬 page; the AI filter page, closed and with a group open) are
+   rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
    compared with the baselines in `crates/forska-workspace/tests/snapshots/`.

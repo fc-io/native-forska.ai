@@ -1,0 +1,217 @@
+//! What the level pages share, in the manner of Zed's settings: a header
+//! with the page's name and a summary on the left and a button top right,
+//! a centred, scrolling column of groups below it, and switches.
+
+use gpui_kit::component::Icon;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use crate::{icons, theme};
+
+/// The header's height, as Zed's toolbars.
+const HEADER_HEIGHT: Pixels = px(40.);
+/// The list column's widest, centred in wider panes.
+const LIST_MAX_WIDTH: Pixels = px(720.);
+/// The switch: a track with a thumb that sits right when on.
+const SWITCH_WIDTH: Pixels = px(36.);
+const SWITCH_HEIGHT: Pixels = px(20.);
+const SWITCH_THUMB: Pixels = px(16.);
+
+/// A page: the header, then `groups` in a column that scrolls. `name`
+/// prefixes the parts' selectors: "{name}-header", "{name}-summary" and
+/// "{name}-list".
+pub fn render_page(
+    name: &'static str,
+    title: &'static str,
+    summary: String,
+    button: impl IntoElement,
+    groups: Vec<AnyElement>,
+    colors: theme::ThemeColors,
+) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("{name}-page")))
+        .size_full()
+        .flex()
+        .flex_col()
+        .bg(colors.editor_background)
+        .text_size(theme::TEXT_UI_SIZE)
+        .child(
+            div()
+                .debug_selector(move || format!("{name}-header"))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_between()
+                .h(HEADER_HEIGHT)
+                .px_4()
+                .border_b_1()
+                .border_color(colors.border_variant)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(div().text_color(colors.text).child(title))
+                        .child(
+                            div()
+                                .debug_selector(move || format!("{name}-summary"))
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_muted)
+                                .child(summary),
+                        ),
+                )
+                .child(button),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("{name}-list")))
+                .debug_selector(move || format!("{name}-list"))
+                .flex_1()
+                .overflow_y_scroll()
+                .child(
+                    div()
+                        .mx_auto()
+                        .w_full()
+                        .max_w(LIST_MAX_WIDTH)
+                        .p_4()
+                        .flex()
+                        .flex_col()
+                        .gap_5()
+                        .children(groups),
+                ),
+        )
+}
+
+/// The header's button: a plus and `label`, which screen readers read too.
+/// The caller adds what a click does.
+pub fn header_button(
+    id: &'static str,
+    label: &'static str,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(Role::Button)
+        .aria_label(label)
+        .focusable()
+        .flex()
+        .items_center()
+        .gap_1()
+        .h(px(24.))
+        .px_2()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(colors.border)
+        .bg(colors.element_background)
+        .text_color(colors.text)
+        .cursor_pointer()
+        .hover(|style| style.bg(colors.element_hover))
+        .active(|style| style.bg(colors.element_active))
+        .focus_visible(|style| style.border_color(colors.border_focused))
+        .child(
+            Icon::default()
+                .data(icons::PLUS)
+                .size(px(14.))
+                .text_color(colors.icon),
+        )
+        .child(label)
+}
+
+/// A group's heading row: its name on the left, in small semibold muted
+/// text, and on the right how many of its rows are on.
+pub fn group_heading(
+    label: &'static str,
+    on: usize,
+    total: usize,
+    colors: theme::ThemeColors,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px_1()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text_muted)
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
+        .child(format!("{on} / {total}"))
+}
+
+/// A group's rows in a bordered box, read out as a list called `label`.
+pub fn group_rows(
+    id: SharedString,
+    label: &'static str,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::List)
+        .aria_label(label)
+        .flex()
+        .flex_col()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(colors.border_variant)
+        .overflow_hidden()
+}
+
+/// A row of a group, switched on and off by a click or enter or space: a
+/// subtle hover and a divider under all but the last.
+pub fn switch_row(
+    id: ElementId,
+    label: SharedString,
+    on: bool,
+    last: bool,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(label)
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .focusable()
+        .flex()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .cursor_pointer()
+        .when(!last, |row| {
+            row.border_b_1().border_color(colors.border_variant)
+        })
+        .hover(|style| style.bg(colors.ghost_element_hover))
+        .focus_visible(|style| style.bg(colors.ghost_element_hover))
+}
+
+/// A switch in Zed's manner, larger and with the track filled in the accent
+/// colour when on, so the state reads at a glance. `name` prefixes its
+/// selectors: "{name}-switch" and "{name}-thumb".
+pub fn render_switch(name: SharedString, on: bool, colors: theme::ThemeColors) -> impl IntoElement {
+    let thumb = name.clone();
+    div()
+        .debug_selector(move || format!("{name}-switch"))
+        .flex()
+        .flex_none()
+        .items_center()
+        .w(SWITCH_WIDTH)
+        .h(SWITCH_HEIGHT)
+        .px(px(2.))
+        .rounded_full()
+        .map(|track| {
+            if on {
+                track.justify_end().bg(colors.switch_on_background)
+            } else {
+                track.justify_start().bg(colors.switch_off_background)
+            }
+        })
+        .child(
+            div()
+                .debug_selector(move || format!("{thumb}-thumb"))
+                .size(SWITCH_THUMB)
+                .rounded_full()
+                .bg(if on {
+                    colors.switch_on_thumb
+                } else {
+                    colors.switch_off_thumb
+                }),
+        )
+}

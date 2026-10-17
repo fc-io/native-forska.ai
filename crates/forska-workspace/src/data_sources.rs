@@ -8,11 +8,10 @@
 
 use std::collections::HashSet;
 
-use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::{icons, theme};
+use crate::{list_page, theme};
 
 /// A route that data is imported through, with the name it was given.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -247,15 +246,6 @@ pub enum DataSourcesPageEvent {
     AddDataSource,
 }
 
-/// The header's height, as Zed's toolbars.
-const HEADER_HEIGHT: Pixels = px(40.);
-/// The list column's widest, centred in wider panes.
-const LIST_MAX_WIDTH: Pixels = px(720.);
-/// The switch: a track with a thumb that sits right when on.
-const SWITCH_WIDTH: Pixels = px(36.);
-const SWITCH_HEIGHT: Pixels = px(20.);
-const SWITCH_THUMB: Pixels = px(16.);
-
 /// The Data Source page's content: a header with the "Add Data Source"
 /// button top right, then the sources by group, each with a switch.
 pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
@@ -270,88 +260,18 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
         .into_iter()
         .map(|(group, rows)| render_group(sources, model, group, rows, colors).into_any_element())
         .collect();
-    div()
-        .id("data-sources-page")
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(colors.editor_background)
-        .text_size(theme::TEXT_UI_SIZE)
-        .child(
-            div()
-                .debug_selector(|| "data-sources-header".into())
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_between()
-                .h(HEADER_HEIGHT)
-                .px_4()
-                .border_b_1()
-                .border_color(colors.border_variant)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(div().text_color(colors.text).child("Data sources"))
-                        .child(
-                            div()
-                                .debug_selector(|| "data-sources-summary".into())
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_muted)
-                                .child(summary),
-                        ),
-                )
-                .child(
-                    div()
-                        .id("add-data-source-button")
-                        .debug_selector(|| "add-data-source-button".into())
-                        .role(Role::Button)
-                        .aria_label("Add Data Source")
-                        .focusable()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .h(px(24.))
-                        .px_2()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(colors.border)
-                        .bg(colors.element_background)
-                        .text_color(colors.text)
-                        .cursor_pointer()
-                        .hover(|style| style.bg(colors.element_hover))
-                        .active(|style| style.bg(colors.element_active))
-                        .focus_visible(|style| style.border_color(colors.border_focused))
-                        .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
-                            cx.emit(DataSourcesPageEvent::AddDataSource)
-                        }))
-                        .child(
-                            Icon::default()
-                                .data(icons::PLUS)
-                                .size(px(14.))
-                                .text_color(colors.icon),
-                        )
-                        .child("Add Data Source"),
-                ),
-        )
-        .child(
-            div()
-                .id("data-sources-list")
-                .flex_1()
-                .overflow_y_scroll()
-                .child(
-                    div()
-                        .mx_auto()
-                        .w_full()
-                        .max_w(LIST_MAX_WIDTH)
-                        .p_4()
-                        .flex()
-                        .flex_col()
-                        .gap_5()
-                        .children(groups),
-                ),
-        )
+    let button = list_page::header_button("add-data-source-button", "Add Data Source", colors)
+        .on_click(
+            cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(DataSourcesPageEvent::AddDataSource)),
+        );
+    list_page::render_page(
+        "data-sources",
+        "Data sources",
+        summary,
+        button,
+        groups,
+        colors,
+    )
 }
 
 fn render_group(
@@ -365,8 +285,8 @@ fn render_group(
         .iter()
         .filter(|(_, source)| model.is_enabled(&source.route))
         .count();
-    let count = format!("{on} / {}", rows.len());
-    let last = rows.len().saturating_sub(1);
+    let total = rows.len();
+    let last = total.saturating_sub(1);
     let rows: Vec<AnyElement> = rows
         .into_iter()
         .enumerate()
@@ -375,37 +295,13 @@ fn render_group(
             render_row(sources, ix, source, enabled, position == last, colors).into_any_element()
         })
         .collect();
+    let id = SharedString::from(format!("data-source-group-{}", group.label()));
     div()
         .flex()
         .flex_col()
         .gap_2()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .px_1()
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_muted)
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(group.label()))
-                .child(count),
-        )
-        .child(
-            div()
-                .id(SharedString::from(format!(
-                    "data-source-group-{}",
-                    group.label()
-                )))
-                .role(Role::List)
-                .aria_label(group.label())
-                .flex()
-                .flex_col()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(colors.border_variant)
-                .overflow_hidden()
-                .children(rows),
-        )
+        .child(list_page::group_heading(group.label(), on, total, colors))
+        .child(list_page::group_rows(id, group.label(), colors).children(rows))
 }
 
 fn render_row(
@@ -418,89 +314,48 @@ fn render_row(
 ) -> impl IntoElement + use<> {
     let route = source.route.clone();
     let sources = sources.downgrade();
-    div()
-        .id(ElementId::NamedInteger("data-source".into(), ix as u64))
-        .debug_selector(move || format!("data-source-{ix}"))
-        .role(Role::Switch)
-        .aria_label(source.display_name())
-        .aria_toggled(if enabled {
-            Toggled::True
-        } else {
-            Toggled::False
-        })
-        .focusable()
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_3()
-        .py_2()
-        .cursor_pointer()
-        .when(!last, |row| {
-            row.border_b_1().border_color(colors.border_variant)
-        })
-        .hover(|style| style.bg(colors.ghost_element_hover))
-        .focus_visible(|style| style.bg(colors.ghost_element_hover))
-        .on_click(move |_, _, cx| {
-            sources
-                .update(cx, |sources, cx| sources.toggle(&route, cx))
-                .ok();
-        })
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .truncate()
-                        .text_color(colors.text)
-                        .child(source.display_name()),
-                )
-                .when_some(source.subtitle(), |text, subtitle| {
-                    let line = div()
-                        .truncate()
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.text_muted);
-                    text.child(match subtitle {
-                        Subtitle::DateRange(range) => line.child(range),
-                        Subtitle::Route(route) => {
-                            line.font_family(theme::BUFFER_FONT_FAMILY).child(route)
-                        }
-                    })
-                }),
-        )
-        .child(render_switch(ix, enabled, colors))
-}
-
-/// A switch in Zed's manner, larger and with the track filled in the accent
-/// colour when on, so the state reads at a glance.
-fn render_switch(ix: usize, on: bool, colors: theme::ThemeColors) -> impl IntoElement + use<> {
-    div()
-        .debug_selector(move || format!("data-source-{ix}-switch"))
-        .flex()
-        .flex_none()
-        .items_center()
-        .w(SWITCH_WIDTH)
-        .h(SWITCH_HEIGHT)
-        .px(px(2.))
-        .rounded_full()
-        .map(|track| {
-            if on {
-                track.justify_end().bg(colors.switch_on_background)
-            } else {
-                track.justify_start().bg(colors.switch_off_background)
-            }
-        })
-        .child(
-            div()
-                .debug_selector(move || format!("data-source-{ix}-thumb"))
-                .size(SWITCH_THUMB)
-                .rounded_full()
-                .bg(if on {
-                    colors.switch_on_thumb
-                } else {
-                    colors.switch_off_thumb
-                }),
-        )
+    list_page::switch_row(
+        ElementId::NamedInteger("data-source".into(), ix as u64),
+        source.display_name(),
+        enabled,
+        last,
+        colors,
+    )
+    .debug_selector(move || format!("data-source-{ix}"))
+    .items_center()
+    .on_click(move |_, _, cx| {
+        sources
+            .update(cx, |sources, cx| sources.toggle(&route, cx))
+            .ok();
+    })
+    .child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .truncate()
+                    .text_color(colors.text)
+                    .child(source.display_name()),
+            )
+            .when_some(source.subtitle(), |text, subtitle| {
+                let line = div()
+                    .truncate()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_muted);
+                text.child(match subtitle {
+                    Subtitle::DateRange(range) => line.child(range),
+                    Subtitle::Route(route) => {
+                        line.font_family(theme::BUFFER_FONT_FAMILY).child(route)
+                    }
+                })
+            }),
+    )
+    .child(list_page::render_switch(
+        format!("data-source-{ix}").into(),
+        enabled,
+        colors,
+    ))
 }

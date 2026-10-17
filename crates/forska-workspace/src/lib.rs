@@ -27,11 +27,13 @@
 //! ```
 
 mod actions;
+pub mod ai_filters;
 pub mod data_sources;
 mod dock;
 pub mod editor;
 mod icons;
 mod item;
+mod list_page;
 mod menus;
 mod pane;
 mod pane_group;

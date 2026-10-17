@@ -29,6 +29,7 @@ gpui-kit = { workspace = true, features = [
     "tree-sitter-yaml",
 ] }
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+serde.workspace = true
 serde_json.workspace = true
 
 # Picks the caption-button font by Windows version, as Zed does.
