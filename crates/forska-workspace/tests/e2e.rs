@@ -59,6 +59,8 @@ const INITIAL_TABS: [&str; 6] = [
     "Untitled 4",
     "Untitled 5",
 ];
+/// The 🌳 page's box for adding a data source, as screen readers read it.
+const ADD_DATA_SOURCE: &str = "Add Data Source";
 /// The tabs of the default demo: the 🌳 tab, which is active, then a
 /// Markdown file and an untitled buffer titled by its first line.
 const EDITOR_TABS: [&str; 3] = [TREE, "Welcome.md", "Notes"];
@@ -273,6 +275,24 @@ fn the_tree_tab_has_no_close_button() {
     assert_eq!(ui.selected(0), Some(TREE));
 }
 
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn the_tree_page_has_an_add_data_source_button() {
+    let mut app = App::launch("the_tree_page_has_an_add_data_source_button");
+    input::click(app.ui().tab(TREE).frame.center());
+    let ui = app.wait("the Add Data Source button", |ui| {
+        ui.selected(0) == Some(TREE) && ui.panes[0].page_button(ADD_DATA_SOURCE).is_some()
+    });
+
+    // A click on it changes nothing yet.
+    let button = ui.panes[0].page_button(ADD_DATA_SOURCE).unwrap();
+    input::click(button.center());
+    sleep(Duration::from_millis(300));
+    let ui = app.ui();
+    assert_eq!(ui.titles(), [INITIAL_TABS]);
+    assert_eq!(ui.selected(0), Some(TREE));
+}
+
 /// The parsing of the tree, on the tree the app shows with its dock open
 /// and two panes. Needs no permission, so it is not ignored.
 #[test]
@@ -338,7 +358,25 @@ fn reads_panes_tabs_and_the_dock_from_the_tree() {
                                         240.,
                                         vec![tab("A", false, 240.), tab("B", true, 340.)],
                                     ),
-                                    node("AXGroup", "AXTabPanel", "B", 240., vec![]),
+                                    node(
+                                        "AXGroup",
+                                        "AXTabPanel",
+                                        "B",
+                                        240.,
+                                        vec![node(
+                                            "AXGroup",
+                                            "",
+                                            "Data sources",
+                                            240.,
+                                            vec![node(
+                                                "AXButton",
+                                                "",
+                                                ADD_DATA_SOURCE,
+                                                400.,
+                                                vec![],
+                                            )],
+                                        )],
+                                    ),
                                 ],
                             ),
                             node(
@@ -375,6 +413,13 @@ fn reads_panes_tabs_and_the_dock_from_the_tree() {
     assert_eq!(ui.panes[0].content.map(|content| content.x), Some(240.));
     assert_eq!(ui.tab("A").close.map(|close| close.x), Some(320.));
     assert_eq!(ui.tab("A").buttons, ["Close A"]);
+    assert_eq!(
+        ui.panes[0]
+            .page_button(ADD_DATA_SOURCE)
+            .map(|button| button.x),
+        Some(400.)
+    );
+    assert!(ui.panes[1].page_buttons.is_empty());
     assert_eq!(ui.dock.map(|dock| dock.x), Some(0.));
     assert_eq!(ui.dock_handle.and_then(|handle| handle.value), Some(240.));
     assert_eq!(ui.dividers.len(), 1);
@@ -445,6 +490,14 @@ struct PaneUi {
     tabs: Vec<TabUi>,
     /// The tab panel showing the active tab.
     content: Option<Rect>,
+    /// The buttons on the active tab's page, such as the 🌳 page's add box.
+    page_buttons: Vec<ButtonUi>,
+}
+
+#[derive(Clone, Debug)]
+struct ButtonUi {
+    title: String,
+    frame: Rect,
 }
 
 #[derive(Clone, Debug)]
@@ -563,6 +616,7 @@ impl PaneUi {
             frame: node.frame,
             tabs: Vec::new(),
             content: None,
+            page_buttons: Vec::new(),
         };
         node.visit(
             &mut |node| match (node.role.as_str(), node.subrole.as_str()) {
@@ -582,11 +636,28 @@ impl PaneUi {
                         .map(|child| child.title.clone())
                         .collect(),
                 }),
-                ("AXGroup", "AXTabPanel") => pane.content = Some(node.frame),
+                ("AXGroup", "AXTabPanel") => {
+                    pane.content = Some(node.frame);
+                    node.visit(&mut |node| {
+                        if node.role == "AXButton" {
+                            pane.page_buttons.push(ButtonUi {
+                                title: node.title.clone(),
+                                frame: node.frame,
+                            });
+                        }
+                    });
+                }
                 _ => {}
             },
         );
         pane
+    }
+
+    fn page_button(&self, title: &str) -> Option<Rect> {
+        self.page_buttons
+            .iter()
+            .find(|button| button.title == title)
+            .map(|button| button.frame)
     }
 }
 

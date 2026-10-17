@@ -522,7 +522,8 @@ mod macos {
                 shot.key("cmd-w");
                 shot.settle();
             }),
-            // The permanent 🌳 tab, active: the empty canvas's dot grid.
+            // The permanent 🌳 tab, active: the dot grid, and on the first
+            // level, with no data sources, the box to add one.
             tree_snapshot("13-tree-tab", false, |_| {}),
             // Welcome.md pinned next to it: the pin in place of the close
             // button.
@@ -556,6 +557,11 @@ mod macos {
                 shot.key("cmd-k");
                 shot.key("down");
                 shot.move_to(point(px(700.), px(600.)), None);
+            }),
+            // The add box hovered: it spans 660 to 860 across and 115 to
+            // 243 down.
+            tree_snapshot("18-tree-add-data-source-hover", false, |shot| {
+                shot.move_to(point(px(760.), px(178.)), None);
             }),
         ]
     }
