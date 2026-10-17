@@ -31,6 +31,9 @@ pub const NODE_HEIGHT: Pixels = px(108.);
 const NODE_RADIUS: Pixels = px(8.);
 /// From a level's boxes to its description on their right.
 pub const DESCRIPTION_GAP: Pixels = px(24.);
+/// The description's width, about half its text's on one line, so it wraps
+/// onto a few short lines.
+pub const DESCRIPTION_WIDTH: Pixels = px(150.);
 /// The add box's plus.
 const ADD_ICON_SIZE: Pixels = px(30.);
 
@@ -143,7 +146,7 @@ impl TreeItem {
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         // The boxes stay centred across the page; the description floats
-        // to their right, outside the layout, on one line.
+        // to their right, outside the layout, wrapped to a narrow column.
         let boxes = div().relative().flex().gap(NODE_GAP);
         let boxes = if level.nodes.is_empty() {
             boxes.child(self.render_add_box(ix, level.kind, cx))
@@ -161,12 +164,17 @@ impl TreeItem {
             .bottom_0()
             .left(relative(1.))
             .ml(DESCRIPTION_GAP)
+            .w(DESCRIPTION_WIDTH)
             .flex()
             .items_center()
-            .whitespace_nowrap()
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text_muted)
-            .child(level.kind.description());
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-description-text"))
+                    .w_full()
+                    .child(level.kind.description()),
+            );
         div()
             .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
             .debug_selector(move || format!("tree-level-{ix}"))

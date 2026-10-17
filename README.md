@@ -93,7 +93,8 @@ graph to come, on React Flow's dot grid, with rows of boxes for its levels.
 The levels are data sources, AI filters and AI data extraction. An empty
 level shows an add box ("Add Data Source", "Add AI filter", "Add AI data
 extraction"), which emits an event that nothing handles yet. To the right of
-each level's boxes, a one-line description says what the level is for. The levels are
+each level's boxes, a description in a narrow, wrapping column says what the
+level is for. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
 ### The editor

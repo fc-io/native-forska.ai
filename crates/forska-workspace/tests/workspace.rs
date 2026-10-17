@@ -9,8 +9,8 @@ use forska_workspace::{
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
-        DESCRIPTION_GAP, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, NODE_HEIGHT, NODE_WIDTH,
-        TREE_TITLE, TreeEvent, TreeItem,
+        DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, NODE_HEIGHT,
+        NODE_WIDTH, TREE_TITLE, TreeEvent, TreeItem,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1326,13 +1326,18 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     }
 
     // Each level's description floats to the right of its box, starting a
-    // gap away, centred on it and on one line: wider than the box.
+    // gap away, in a narrow column centred on it. Its text wraps onto
+    // several lines that fit beside the box.
     for ix in 0..3 {
         let add = h.bounds(format!("tree-level-{ix}-add"));
         let description = h.bounds(format!("tree-level-{ix}-description"));
+        let text = h.bounds(format!("tree-level-{ix}-description-text"));
         assert_eq!(description.left(), add.right() + DESCRIPTION_GAP);
-        assert!((description.center().y - add.center().y).abs() <= px(0.5));
-        assert!(description.size.width > NODE_WIDTH, "{description:?}");
+        assert_eq!(description.size.width, DESCRIPTION_WIDTH);
+        assert_eq!(text.left(), description.left());
+        assert!((text.center().y - add.center().y).abs() <= px(0.5));
+        assert!(text.size.height >= px(28.), "wrapped: {text:?}");
+        assert!(text.size.height <= add.size.height, "{text:?}");
     }
 }
 
