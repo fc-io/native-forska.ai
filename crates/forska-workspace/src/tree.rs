@@ -32,7 +32,7 @@ const NODE_RADIUS: Pixels = px(8.);
 /// From a level's boxes to its description on their right.
 pub const DESCRIPTION_GAP: Pixels = px(24.);
 /// The description's width: a narrow column its text wraps in.
-pub const DESCRIPTION_WIDTH: Pixels = px(200.);
+pub const DESCRIPTION_WIDTH: Pixels = px(250.);
 /// The add box's plus.
 const ADD_ICON_SIZE: Pixels = px(30.);
 
