@@ -1556,16 +1556,15 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
         groups,
         [(ImportGroup::DataSource, 2), (ImportGroup::Covidence, 13)]
     );
-    let (first, covidence) = h.cx.read(|cx| {
+    let (first, pubmed, covidence) = h.cx.read(|cx| {
         let sources = sources.read(cx).sources();
-        (sources[0].clone(), sources[2].clone())
+        (sources[0].clone(), sources[1].clone(), sources[2].clone())
     });
-    assert_eq!(
-        first.hint(),
-        None,
-        "a data source import is named by its route"
-    );
+    assert_eq!(first.display_name(), "Europe PMC preprints");
+    assert_eq!(first.hint(), Some(first.route.clone()));
+    assert_eq!(pubmed.hint(), None, "PubMed is named by its route");
     assert_eq!(covidence.hint(), Some(covidence.route.clone()));
+    assert_eq!(ImportGroup::DataSource.label(), "Medical databases");
 
     // The "Add Data Source" button sits top right, in the header.
     let content = h.content(&pane);
