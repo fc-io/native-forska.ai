@@ -17,9 +17,18 @@
 //! Bézier curve from the middle of the source's bottom to the middle of the
 //! filter's top, ending in a filled arrowhead. The boxes are laid out first and the arrows drawn from where
 //! they ended up, under the boxes, in the same frame.
+//!
+//! A button in the page's top right corner turns row editing on, to add
+//! AI filter and data extraction rows and reorder them. While it is on, the
+//! arrows, the plus buttons and the descriptions are hidden, leaving the
+//! boxes where they were, and a column of controls runs down the page's
+//! right side: between each two rows a button that inserts one there, and
+//! on each row but the first and the last a handle to drag it by. The
+//! controls don't do anything yet.
 
 use std::{cell::RefCell, rc::Rc};
 
+use gpui_kit::base::Selectable as _;
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -30,6 +39,7 @@ use crate::{
     icons,
     item::Item,
     prompt_page::PromptPage,
+    tab::TabBarButton,
     theme,
     workspace::Workspace,
 };
@@ -88,6 +98,16 @@ pub const EDGE_WIDTH: Pixels = px(1.5);
 /// across the base.
 pub const ARROW_LENGTH: Pixels = px(8.);
 pub const ARROW_WIDTH: Pixels = px(10.);
+/// While editing rows, the controls down the page's right side: how far in
+/// from its edge, and their size, under the add buttons' 48px so that the
+/// insert buttons sit in the gaps between rows with room around them.
+pub const ROW_CONTROLS_INSET: Pixels = px(16.);
+pub const ROW_CONTROL_SIZE: Pixels = px(32.);
+const ROW_CONTROL_ICON_SIZE: Pixels = px(20.);
+/// The button that turns row editing on and off, Zed's `IconButton` as in
+/// the tab bar: centred over the column of controls, and in the space
+/// above the first row.
+pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,6 +227,9 @@ pub struct TreeItem {
     workspace: Option<WeakEntity<Workspace>>,
     /// What the level pages set up, which they share with the tab.
     setup: ProjectSetup,
+    /// Whether the rows are being edited: the page's own state, which a
+    /// split's clone starts without.
+    editing_rows: bool,
     /// The arrows the last frame drew.
     edges: Rc<RefCell<Vec<Edge>>>,
     _observe_setup: [Subscription; 2],
@@ -306,15 +329,28 @@ impl TreeItem {
             permanent,
             workspace: None,
             setup,
+            editing_rows: false,
             edges: Rc::default(),
             _observe_setup: observe_setup,
         }
     }
 
     /// The arrows from the data sources to the AI filters, as the page last
-    /// drew them.
+    /// drew them: none while the rows are being edited.
     pub fn edges(&self) -> Vec<Edge> {
         self.edges.borrow().clone()
+    }
+
+    /// Whether the rows are being edited.
+    pub fn is_editing_rows(&self) -> bool {
+        self.editing_rows
+    }
+
+    /// Turns row editing on or off, as the button in the page's top right
+    /// corner does.
+    pub fn toggle_editing_rows(&mut self, cx: &mut Context<Self>) {
+        self.editing_rows = !self.editing_rows;
+        cx.notify();
     }
 
     /// The data sources and which are on.
@@ -349,12 +385,13 @@ impl TreeItem {
             .role(Role::Group)
             .aria_label(level.kind.label())
             .aria_description(level.kind.description())
+            .relative()
             .flex()
             .flex_none()
             .justify_center()
             .w_full();
         let chosen = self.chosen(level.kind, cx);
-        if !chosen.is_empty() {
+        let row = if !chosen.is_empty() {
             // How many boxes fit beside the plus depends on the row's width,
             // which is only known once it is laid out: the row is built then.
             let kind = level.kind;
@@ -365,52 +402,175 @@ impl TreeItem {
                     this.render_chosen_line(ix, kind, chosen, size, anchors, cx)
                 })
             });
-            return row
-                .px(NODE_GAP)
-                .child(line.h(NODE_HEIGHT))
-                .into_any_element();
-        }
-        // The boxes and, to their right, the description in a narrow
-        // wrapping column, centred together across the page.
-        let boxes = div().flex().flex_none().gap(NODE_GAP);
-        let boxes = if level.nodes.is_empty() {
-            boxes.child(self.render_add_box(ix, level.kind, cx))
+            row.px(NODE_GAP).child(line.h(NODE_HEIGHT))
         } else {
-            boxes.children(level.nodes.iter().map(|node| {
-                node_box(colors)
-                    .text_color(colors.text)
-                    .child(node.label.clone())
-            }))
-        };
-        let description = div()
-            .debug_selector(move || format!("tree-level-{ix}-description"))
-            .flex_none()
-            .w(DESCRIPTION_WIDTH)
-            .text_size(theme::TEXT_UI_SIZE)
-            .text_color(colors.text_muted)
-            .child(
+            // The boxes and, to their right, the description in a narrow
+            // wrapping column, centred together across the page.
+            let boxes = div().flex().flex_none().gap(NODE_GAP);
+            let boxes = if level.nodes.is_empty() {
+                boxes.child(self.render_add_box(ix, level.kind, cx))
+            } else {
+                boxes.children(level.nodes.iter().map(|node| {
+                    node_box(colors)
+                        .text_color(colors.text)
+                        .child(node.label.clone())
+                }))
+            };
+            // Hidden while editing rows, its place kept so the add box
+            // stays where it was.
+            let description =
                 div()
-                    .debug_selector(move || format!("tree-level-{ix}-description-text"))
-                    .w_full()
-                    .child(level.kind.description()),
-            );
-        row.child(
-            div()
-                .debug_selector(move || format!("tree-level-{ix}-content"))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(DESCRIPTION_GAP)
-                .child(boxes)
-                .child(description),
-        )
+                    .flex_none()
+                    .w(DESCRIPTION_WIDTH)
+                    .when(!self.editing_rows, |this| {
+                        this.debug_selector(move || format!("tree-level-{ix}-description"))
+                            .text_size(theme::TEXT_UI_SIZE)
+                            .text_color(colors.text_muted)
+                            .child(
+                                div()
+                                    .debug_selector(move || {
+                                        format!("tree-level-{ix}-description-text")
+                                    })
+                                    .w_full()
+                                    .child(level.kind.description()),
+                            )
+                    });
+            row.child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-content"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(DESCRIPTION_GAP)
+                    .child(boxes)
+                    .child(description),
+            )
+        };
+        let last = self.levels.len() - 1;
+        row.when(self.editing_rows, |row| {
+            row.when(ix != 0 && ix != last, |row| {
+                row.child(self.render_drag_handle(ix, level.kind, cx))
+            })
+            .when(ix != last, |row| {
+                row.child(self.render_insert_button(ix, level.kind, cx))
+            })
+        })
         .into_any_element()
+    }
+
+    /// While editing rows, a handle at the right end of a row to drag it
+    /// up or down by, centred on the row.
+    fn render_drag_handle(
+        &self,
+        ix: usize,
+        kind: LevelKind,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right(ROW_CONTROLS_INSET)
+            .flex()
+            .items_center()
+            .child(
+                // Filled, so the dots don't show between the handle's bars.
+                div()
+                    .id(ElementId::NamedInteger("tree-drag-row".into(), ix as u64))
+                    .debug_selector(move || format!("tree-level-{ix}-drag-handle"))
+                    .role(Role::Button)
+                    .aria_label(SharedString::from(format!("Move {} row", kind.label())))
+                    .focusable()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(ROW_CONTROL_SIZE)
+                    .rounded(px(6.))
+                    .bg(colors.node_background)
+                    .text_color(colors.text_muted)
+                    .cursor_grab()
+                    .hover(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
+                    .focus_visible(|style| {
+                        style.bg(colors.ghost_element_hover).text_color(colors.text)
+                    })
+                    .child(
+                        Icon::default()
+                            .data(icons::DRAG_HANDLE)
+                            .size(ROW_CONTROL_ICON_SIZE),
+                    ),
+            )
+    }
+
+    /// While editing rows, a button in the gap under a row, at the right end
+    /// of the page, that inserts a row there: an add button's dashed frame,
+    /// centred in the gap.
+    fn render_insert_button(
+        &self,
+        ix: usize,
+        kind: LevelKind,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let frame = div()
+            .absolute()
+            .bottom(-(LEVEL_GAP + ROW_CONTROL_SIZE) / 2.)
+            .right(ROW_CONTROLS_INSET)
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(ROW_CONTROL_SIZE)
+            .rounded(px(6.))
+            .border_1()
+            .border_color(colors.node_border)
+            .bg(colors.node_background);
+        add_style(frame, colors)
+            .id(ElementId::NamedInteger("tree-insert-row".into(), ix as u64))
+            .debug_selector(move || format!("tree-level-{ix}-insert-below"))
+            .role(Role::Button)
+            .aria_label(SharedString::from(format!(
+                "Insert row below {}",
+                kind.label()
+            )))
+            .focusable()
+            .focus_visible(|style| style.border_color(colors.border_focused))
+            .child(
+                Icon::default()
+                    .data(icons::ROW_INSERT)
+                    .size(ROW_CONTROL_ICON_SIZE),
+            )
+    }
+
+    /// The button in the page's top right corner that turns row editing on
+    /// and off, shown pressed while it is on.
+    fn render_edit_rows_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let editing = self.editing_rows;
+        div()
+            .absolute()
+            .top((LEVELS_TOP - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .right(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .child(
+                TabBarButton::new("tree-edit-rows", icons::TABLE_INSERT_ROW)
+                    .debug_selector(|| "tree-edit-rows".into())
+                    .role(Role::Button)
+                    .aria_label("Edit Rows")
+                    .aria_toggled(if editing {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .selected(editing)
+                    .on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_editing_rows(cx)),
+                    ),
+            )
     }
 
     /// A level's chosen boxes, then its plus button, on one line centred
     /// in `size`: as many boxes as fit beside the plus, the last of them
     /// standing for the rest, which stack under it. Where the boxes end up
-    /// anchors the arrows; a stack's leave from its bottom.
+    /// anchors the arrows; a stack's leave from its bottom. While editing
+    /// rows the plus is hidden, its place kept so the boxes stay put.
     fn render_chosen_line(
         &self,
         ix: usize,
@@ -461,7 +621,11 @@ impl TreeItem {
                     .gap(CHOSEN_GAP)
                     .on_children_prepainted(record)
                     .children(boxes)
-                    .child(self.render_add_button(ix, kind, cx)),
+                    .child(if self.editing_rows {
+                        div().flex_none().size(ADD_BUTTON_SIZE).into_any_element()
+                    } else {
+                        self.render_add_button(ix, kind, cx).into_any_element()
+                    }),
             )
     }
 
@@ -826,6 +990,7 @@ impl Render for TreeItem {
             .map(|(ix, level)| self.render_level(ix, level, &anchors, cx))
             .collect();
         let drawn = self.edges.clone();
+        let show_edges = !self.editing_rows;
         div()
             .id("tree-item")
             .track_focus(&self.focus_handle)
@@ -839,11 +1004,16 @@ impl Render for TreeItem {
                 .size_full(),
             )
             .child(
-                // The arrows, over the grid and under the boxes.
+                // The arrows, over the grid and under the boxes, hidden while
+                // editing rows.
                 canvas(
                     |_, _, _| {},
                     move |_, _, window, _| {
-                        let edges = anchors.borrow().edges();
+                        let edges = if show_edges {
+                            anchors.borrow().edges()
+                        } else {
+                            Vec::new()
+                        };
                         for edge in &edges {
                             paint_edge(edge, edge_color, window);
                         }
@@ -868,6 +1038,7 @@ impl Render for TreeItem {
                     .pt(LEVELS_TOP)
                     .children(levels),
             )
+            .child(self.render_edit_rows_button(cx))
     }
 }
 
