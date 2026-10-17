@@ -14,7 +14,7 @@ use forska_workspace::{
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
-    settings::SettingsPage,
+    settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP,
         Level, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH,
@@ -1670,7 +1670,7 @@ fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_settings_pages_hold_the_providers_and_the_suggestion_model(cx: &mut TestAppContext) {
+fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestAppContext) {
     let mut h = Harness::new(cx, &["A"]);
     let pane = h.active_pane();
     let page = |h: &mut Harness| {
@@ -1746,9 +1746,10 @@ fn the_settings_pages_hold_the_providers_and_the_suggestion_model(cx: &mut TestA
     h.click(switch, MouseButton::Left);
     assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
 
-    // Project Settings has an AI suggestions section: "Using model:" and a
-    // select of the models in the web app's order, all but Codex's by name
-    // and then Codex's, the first picked.
+    // Project Settings has an AI suggestions section and, under it, a
+    // Default AI filter model section, each "Using model:" and a select of
+    // the models in the web app's order, all but Codex's by name and then
+    // Codex's, the first picked.
     h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
     h.draw();
     assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
@@ -1761,43 +1762,54 @@ fn the_settings_pages_hold_the_providers_and_the_suggestion_model(cx: &mut TestA
             .iter()
             .map(|model| model.label.to_string())
             .collect();
-        (labels, project.suggestion_model().cloned())
+        let picked = ModelRole::ALL.map(|role| project.model(role).cloned());
+        (labels, picked)
     });
+    assert_eq!(
+        ModelRole::ALL.map(ModelRole::title),
+        ["AI suggestions", "Default AI filter model"]
+    );
     assert_eq!(labels.len(), 16);
     assert_eq!(labels[0], "Claude Opus 4.7 (thinking: max)");
     let codex = labels.iter().position(|label| label.starts_with("Codex:"));
     assert_eq!(codex, Some(8));
     assert!(labels[8..].iter().all(|label| label.starts_with("Codex:")));
     let first_id = h.cx.read(|cx| project.read(cx).models()[0].id.clone());
-    assert_eq!(picked, Some(first_id));
+    assert_eq!(picked, [Some(first_id.clone()), Some(first_id.clone())]);
     let label = h.bounds("ai-suggestions-label".into());
     let select = h.bounds("ai-suggestions-model".into());
     assert!(label.right() < select.left());
     assert!((label.center().y - select.center().y).abs() <= px(1.));
+    let suggestions = h.bounds("ai-suggestions".into());
+    let filter = h.bounds("default-ai-filter".into());
+    let filter_select = h.bounds("default-ai-filter-model".into());
+    assert!(suggestions.bottom() < filter.top());
+    assert_eq!(
+        (filter_select.left(), filter_select.right()),
+        (select.left(), select.right())
+    );
 
-    // Picking another model in the select sets it, and it outlives the
-    // page.
+    // Picking another model in a select sets it for that section only, and
+    // it outlives the page.
+    h.click(filter_select.center(), MouseButton::Left);
+    h.keys("down");
+    h.keys("down");
+    h.keys("enter");
     h.click(select.center(), MouseButton::Left);
     h.keys("down");
     h.keys("enter");
-    let second = h.cx.read(|cx| project.read(cx).models()[1].id.clone());
-    assert_eq!(
-        h.cx.read(|cx| project.read(cx).suggestion_model().cloned()),
-        Some(second.clone())
-    );
+    let model =
+        |ix: usize, h: &mut Harness| h.cx.read(|cx| project.read(cx).models()[ix].id.clone());
+    let (second, third) = (model(1, &mut h), model(2, &mut h));
+    let picked = |h: &mut Harness| {
+        h.cx.read(|cx| ModelRole::ALL.map(|role| project.read(cx).model(role).cloned()))
+    };
+    assert_eq!(picked(&mut h), [Some(second.clone()), Some(third.clone())]);
     h.keys("cmd-w");
     h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
     h.draw();
-    let reopened = page(&mut h);
-    assert_eq!(
-        h.cx.read(|cx| reopened
-            .read(cx)
-            .project()
-            .read(cx)
-            .suggestion_model()
-            .cloned()),
-        Some(second)
-    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+    assert_eq!(picked(&mut h), [Some(second), Some(third)]);
 }
 
 #[gpui_kit::test]
