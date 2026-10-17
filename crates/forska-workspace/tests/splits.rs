@@ -1,4 +1,4 @@
-//! Splits with real content: the demo's editor tabs and the 🌳 canvas,
+//! Splits with real content: the demo's editor tabs and the 🔬 canvas,
 //! driven through pointer and key events in a headless window, as
 //! `workspace.rs` drives placeholders, and checked against Zed's behaviour.
 
@@ -35,7 +35,7 @@ struct Harness {
 
 impl Harness {
     /// The demo as `main.rs` opens it: Welcome.md and an untitled Notes
-    /// buffer in editor tabs, then the 🌳 tab, which goes first and is
+    /// buffer in editor tabs, then the 🔬 tab, which goes first and is
     /// active and focused. The dock is closed so panes start at the left.
     fn demo(cx: &mut TestAppContext) -> Self {
         cx.update(|cx| {
@@ -276,7 +276,7 @@ impl Harness {
             .center()
     }
 
-    /// Records the events the 🌳 item, the first pane's first tab, emits
+    /// Records the events the 🔬 item, the first pane's first tab, emits
     /// while the subscription lives.
     fn tree_events(&mut self) -> (Rc<RefCell<Vec<TreeEvent>>>, Subscription) {
         let pane = self.panes()[0].clone();
@@ -284,7 +284,7 @@ impl Harness {
             let item = pane.read(cx).items().next().expect("a first tab");
             item.to_any_view()
                 .downcast::<TreeItem>()
-                .expect("the 🌳 tab")
+                .expect("the 🔬 tab")
         });
         let events = Rc::new(RefCell::new(Vec::new()));
         let subscription = self.cx.update(|_, cx| {
@@ -358,7 +358,7 @@ fn the_demo_opens_on_the_tree_tab(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn drags_an_editor_tab_onto_each_edge_of_an_editor(cx: &mut TestAppContext) {
-    // The pane left behind activates the tab active before Notes, the 🌳
+    // The pane left behind activates the tab active before Notes, the 🔬
     // one, as Zed's default `activate_on_close: history` does.
     for (edge, expected) in [
         ("left", format!("H([{NOTES}*] [{TREE_TITLE}* {WELCOME}])")),
@@ -404,7 +404,7 @@ fn drags_a_panes_only_tab_onto_its_own_edge(cx: &mut TestAppContext) {
     let content = h.content(&second);
     let notes = h.tab(&second, NOTES).center();
     h.drag(notes, near_edge(content, "down"));
-    assert_eq!(h.layout(), "H([🌳* Welcome.md] [Notes*])");
+    assert_eq!(h.layout(), "H([🔬* Welcome.md] [Notes*])");
     assert_eq!(h.panes().len(), 2);
     assert!(!h.panes().contains(&second));
     let active = h.active_pane();
@@ -421,7 +421,7 @@ fn a_click_in_a_panes_content_makes_it_the_one_that_splits(cx: &mut TestAppConte
     h.keys("cmd-k right");
     let second = h.active_pane();
 
-    // A click on the 🌳 canvas focuses the left pane, so cmd-k down splits
+    // A click on the 🔬 canvas focuses the left pane, so cmd-k down splits
     // it, into an empty pane.
     let tree = h.tab(&first, TREE_TITLE).center();
     h.click(tree);
@@ -432,7 +432,7 @@ fn a_click_in_a_panes_content_makes_it_the_one_that_splits(cx: &mut TestAppConte
     assert!(h.pane_focused(&first));
     assert_eq!(h.active_pane(), first);
     h.keys("cmd-k down");
-    assert_eq!(h.layout(), "H(V([🌳* Welcome.md Notes] []) [Welcome.md*])");
+    assert_eq!(h.layout(), "H(V([🔬* Welcome.md Notes] []) [Welcome.md*])");
 
     // A click in the right editor's text focuses it, so cmd-k down clones
     // it.
@@ -442,14 +442,14 @@ fn a_click_in_a_panes_content_makes_it_the_one_that_splits(cx: &mut TestAppConte
     h.keys("cmd-k down");
     assert_eq!(
         h.layout(),
-        "H(V([🌳* Welcome.md Notes] []) V([Welcome.md*] [Welcome.md*]))"
+        "H(V([🔬* Welcome.md Notes] []) V([Welcome.md*] [Welcome.md*]))"
     );
     h.type_into_focused_editor();
 }
 
 #[gpui_kit::test]
 fn cmd_backslash_splits_editors_only(cx: &mut TestAppContext) {
-    // Zed binds it in the editor: on the 🌳 tab it does nothing.
+    // Zed binds it in the editor: on the 🔬 tab it does nothing.
     let mut h = Harness::demo(cx);
     let first = h.active_pane();
     h.keys("cmd-\\");
@@ -458,7 +458,7 @@ fn cmd_backslash_splits_editors_only(cx: &mut TestAppContext) {
     let welcome = h.tab(&first, WELCOME).center();
     h.click(welcome);
     h.keys("cmd-\\");
-    assert_eq!(h.layout(), "H([🌳 Welcome.md* Notes] [Welcome.md*])");
+    assert_eq!(h.layout(), "H([🔬 Welcome.md* Notes] [Welcome.md*])");
 }
 
 #[gpui_kit::test]
@@ -471,7 +471,7 @@ fn drags_an_editor_tab_onto_each_edge_of_the_tree_canvas(cx: &mut TestAppContext
     ] {
         let mut h = Harness::demo(cx);
         let first = h.active_pane();
-        // Move Notes into a pane of its own on the right, then show 🌳 in
+        // Move Notes into a pane of its own on the right, then show 🔬 in
         // the first pane and drag Notes back onto the canvas's edge.
         let notes = h.tab(&first, NOTES).center();
         let content = h.content(&first);
@@ -520,7 +520,7 @@ fn a_tab_dropped_on_the_add_box_splits_or_moves_as_on_the_canvas(cx: &mut TestAp
     assert!(h.pane_focused(&second));
 
     // In the half-height pane below, the add box is in the canvas's
-    // middle: Welcome.md dropped on it moves back, after the active 🌳
+    // middle: Welcome.md dropped on it moves back, after the active 🔬
     // tab, and its pane closes.
     let add = h.bounds("tree-level-0-add".into()).center();
     let welcome = h.tab(&second, WELCOME).center();
@@ -547,11 +547,11 @@ fn the_tree_tab_does_not_drag(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn keyboard_splits_clone_the_focused_editor(cx: &mut TestAppContext) {
     for (keys, expected) in [
-        ("cmd-k right", "H([🌳 Welcome.md* Notes] [Welcome.md*])"),
-        ("cmd-\\", "H([🌳 Welcome.md* Notes] [Welcome.md*])"),
-        ("cmd-k left", "H([Welcome.md*] [🌳 Welcome.md* Notes])"),
-        ("cmd-k up", "V([Welcome.md*] [🌳 Welcome.md* Notes])"),
-        ("cmd-k down", "V([🌳 Welcome.md* Notes] [Welcome.md*])"),
+        ("cmd-k right", "H([🔬 Welcome.md* Notes] [Welcome.md*])"),
+        ("cmd-\\", "H([🔬 Welcome.md* Notes] [Welcome.md*])"),
+        ("cmd-k left", "H([Welcome.md*] [🔬 Welcome.md* Notes])"),
+        ("cmd-k up", "V([Welcome.md*] [🔬 Welcome.md* Notes])"),
+        ("cmd-k down", "V([🔬 Welcome.md* Notes] [Welcome.md*])"),
     ] {
         let mut h = Harness::demo(cx);
         let first = h.active_pane();
@@ -577,7 +577,7 @@ fn keyboard_splits_from_the_tree_open_an_empty_pane(cx: &mut TestAppContext) {
     let mut h = Harness::demo(cx);
     let first = h.active_pane();
     h.keys("cmd-k down");
-    assert_eq!(h.layout(), "V([🌳* Welcome.md Notes] [])");
+    assert_eq!(h.layout(), "V([🔬* Welcome.md Notes] [])");
     let second = h.active_pane();
     assert_ne!(second, first);
     assert!(h.pane_focused(&second));
@@ -599,17 +599,17 @@ fn the_split_menu_splits_an_editor_and_the_tree(cx: &mut TestAppContext) {
     let button = h.split_button(&first);
     h.click(button);
     h.keys("down enter");
-    assert_eq!(h.layout(), "H([🌳 Welcome.md* Notes] [Welcome.md*])");
+    assert_eq!(h.layout(), "H([🔬 Welcome.md* Notes] [Welcome.md*])");
     let clone = h.type_into_focused_editor();
     assert!(h.same_buffer(&clone, &original));
 
-    // Split Down from the 🌳 tab opens an empty pane below the first.
+    // Split Down from the 🔬 tab opens an empty pane below the first.
     let tree = h.tab(&first, TREE_TITLE).center();
     h.click(tree);
     let button = h.split_button(&first);
     h.click(button);
     h.keys("down down down down enter");
-    assert_eq!(h.layout(), "H(V([🌳* Welcome.md Notes] []) [Welcome.md*])");
+    assert_eq!(h.layout(), "H(V([🔬* Welcome.md Notes] []) [Welcome.md*])");
     let active = h.active_pane();
     assert!(h.labels(&active).is_empty());
     assert!(h.pane_focused(&active));
@@ -713,7 +713,7 @@ fn a_tab_dropped_on_a_divider_stays_put(cx: &mut TestAppContext) {
     let welcome = h.tab(&first, WELCOME).center();
     for offset in [px(-1.), px(1.)] {
         h.drag(welcome, point(left.right() + offset, left.center().y));
-        assert_eq!(h.layout(), "H([🌳* Welcome.md] [Notes*])", "{offset:?}");
+        assert_eq!(h.layout(), "H([🔬* Welcome.md] [Notes*])", "{offset:?}");
     }
 }
 
@@ -731,7 +731,7 @@ fn three_way_and_nested_splits_close_back_down(cx: &mut TestAppContext) {
     let third = h.active_pane();
     assert_eq!(
         h.layout(),
-        "H([🌳 Welcome.md* Notes] [Welcome.md*] [Welcome.md*])"
+        "H([🔬 Welcome.md* Notes] [Welcome.md*] [Welcome.md*])"
     );
     assert_eq!(h.flexes(), vec![vec![1., 1., 1.]]);
     let widths: Vec<Pixels> = [&first, &second, &third]
@@ -748,7 +748,7 @@ fn three_way_and_nested_splits_close_back_down(cx: &mut TestAppContext) {
     let fourth = h.active_pane();
     assert_eq!(
         h.layout(),
-        "H([🌳 Welcome.md* Notes] [Welcome.md*] V([Welcome.md*] [Welcome.md*]))"
+        "H([🔬 Welcome.md* Notes] [Welcome.md*] V([Welcome.md*] [Welcome.md*]))"
     );
     assert_eq!(h.flexes(), vec![vec![1., 1., 1.], vec![1., 1.]]);
     h.type_into_focused_editor();
@@ -759,13 +759,13 @@ fn three_way_and_nested_splits_close_back_down(cx: &mut TestAppContext) {
     assert!(!h.panes().contains(&fourth));
     assert_eq!(
         h.layout(),
-        "H([🌳 Welcome.md* Notes] [Welcome.md*] [Welcome.md*])"
+        "H([🔬 Welcome.md* Notes] [Welcome.md*] [Welcome.md*])"
     );
     let active = h.active_pane();
     assert!(h.pane_focused(&active));
     h.keys("cmd-w");
     h.keys("cmd-w");
-    assert_eq!(h.layout(), "[🌳 Welcome.md* Notes]");
+    assert_eq!(h.layout(), "[🔬 Welcome.md* Notes]");
     assert!(h.pane_focused(&first));
     h.type_into_focused_editor();
 }

@@ -309,7 +309,7 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-k cmd-w", CloseAllItemsAndPanes, pane),
         KeyBinding::new("cmd-k shift-enter", TogglePinTab, pane),
         KeyBinding::new("ctrl-0", ActivateLastItem, pane),
-        // Zed's "Editor" binding: it splits an editor, not the 🌳 tab or an
+        // Zed's "Editor" binding: it splits an editor, not the 🔬 tab or an
         // empty pane. Bound first so menus show Zed's pane binding, cmd-k
         // right.
         KeyBinding::new("cmd-\\", SplitRight, Some("Editor")),

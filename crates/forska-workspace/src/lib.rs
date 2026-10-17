@@ -4,7 +4,7 @@
 //!
 //! Content plugs in through two traits: [`Item`] for what a tab shows and
 //! [`Panel`] for what the dock shows. [`editor::Editor`] is a text editor
-//! item, after Zed's, and [`tree::TreeItem`] the permanent 🌳 tab.
+//! item, after Zed's, and [`tree::TreeItem`] the permanent 🔬 tab.
 //!
 //! ```no_run
 //! use forska_workspace::{Workspace, placeholder::{PlaceholderItem, PlaceholderPanel}};

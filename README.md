@@ -57,20 +57,20 @@ patient timeline view.
 `forska-workspace` is a separate app that copies Zed's workspace shell: tabbed
 panes that split and nest, and a left dock. Content plugs in through two
 traits: `Item` for what a tab shows and `Panel` for what the dock shows. The
-items so far are a text editor and the 🌳 tab; the dock holds a placeholder
+items so far are a text editor and the 🔬 tab; the dock holds a placeholder
 panel. Behaviour follows Zed's source (`crates/workspace`, `crates/editor`)
 with Zed's default settings, and the look follows One Dark.
 
 ```bash
 cargo run --release -p forska-workspace
-FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🌳 and five placeholder tabs
+FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬 and five placeholder tabs
 ```
 
-The demo opens on the 🌳 tab, followed by a Markdown file (`Welcome.md`,
+The demo opens on the 🔬 tab, followed by a Markdown file (`Welcome.md`,
 written to a `forska-demo` directory under the temporary directory) and an
 untitled buffer.
 
-### Pinned tabs and the 🌳 tab
+### Pinned tabs and the 🔬 tab
 
 Tabs pin as in Zed: "Pin Tab" in a tab's menu, or `pane::TogglePinTab`
 (`⌘K ⇧↩`; `Ctrl+K Shift+Enter`), moves the tab to the end of the pinned tabs
@@ -87,7 +87,7 @@ stays pinned.
 An item can be permanent (`Item::is_permanent`): always pinned and first in
 its pane. Nothing closes it, it has no close button or pin entries, it
 can't be dragged, a tab dropped on it lands after it, and a split from it
-opens an empty pane. The 🌳 tab (`src/tree.rs`) is one: its page is a node
+opens an empty pane. The 🔬 tab (`src/tree.rs`) is one: its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
 The first level holds the data sources; with none chosen it shows an "Add
 Data Source" box, which emits an event that nothing handles yet. The levels
@@ -199,19 +199,19 @@ The shell is tested in three tiers:
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
-   scrolling, pinning, and the 🌳 tab's permanence and its add box; and in
+   scrolling, pinning, and the 🔬 tab's permanence and its add box; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
    split views of one buffer, opening files and the Linux and Windows keys;
-   and in the demo's layout of editors and the 🌳 tab, every way to split:
+   and in the demo's layout of editors and the 🔬 tab, every way to split:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
 2. **Snapshots** (`tests/screenshots.rs`). Eighteen states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
-   the unsaved-changes prompt; the 🌳 tab, a pinned tab and the menu's
-   "Pin Tab"; a drag over an editor and three split editors; the 🌳 page's
+   the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
+   "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered) are rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
@@ -305,7 +305,7 @@ Install the packager once: `cargo install cargo-packager --version 0.11.8 --lock
   At runtime the app needs X11 or Wayland and a GPU driver (Mesa or a vendor
   driver). It renders with Vulkan and falls back to OpenGL ES through EGL; the
   .deb depends on both loaders, and on Noto Color Emoji
-  (`fonts-noto-color-emoji`) for the 🌳 tab's title. cargo-packager can't
+  (`fonts-noto-color-emoji`) for the 🔬 tab's title. cargo-packager can't
   write a Recommends field, so it is a Depends.
 - **Windows**: there is no cross-compile from macOS; build on a Windows
   machine or let the release workflow do it. You need the Visual Studio Build

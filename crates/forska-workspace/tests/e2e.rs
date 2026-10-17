@@ -45,11 +45,11 @@ use objc2_core_graphics::{
     kCGWindowNumber, kCGWindowOwnerPID,
 };
 
-/// The 🌳 tab's title in the accessibility tree: its label, which screen
+/// The 🔬 tab's title in the accessibility tree: its label, which screen
 /// readers read rather than the emoji.
 const TREE: &str = forska_workspace::tree::TREE_LABEL;
 /// The tabs of the placeholder demo (`FORSKA_WORKSPACE_DEMO=placeholders`),
-/// as it opens: the permanent 🌳 tab, then five placeholders, the last
+/// as it opens: the permanent 🔬 tab, then five placeholders, the last
 /// active.
 const INITIAL_TABS: [&str; 6] = [
     TREE,
@@ -59,9 +59,9 @@ const INITIAL_TABS: [&str; 6] = [
     "Untitled 4",
     "Untitled 5",
 ];
-/// The 🌳 page's box for adding a data source, as screen readers read it.
+/// The 🔬 page's box for adding a data source, as screen readers read it.
 const ADD_DATA_SOURCE: &str = "Add Data Source";
-/// The tabs of the default demo: the 🌳 tab, which is active, then a
+/// The tabs of the default demo: the 🔬 tab, which is active, then a
 /// Markdown file and an untitled buffer titled by its first line.
 const EDITOR_TABS: [&str; 3] = [TREE, "Welcome.md", "Notes"];
 /// The dock's width as it opens: Zed's project panel default.
@@ -219,7 +219,7 @@ fn drag_the_dock_edge_to_resize_it() {
 #[ignore = "drives the real app: needs Accessibility permission and the keyboard"]
 fn type_into_the_editor() {
     let mut app = App::launch_editors("type_into_the_editor");
-    // The demo opens on the 🌳 tab; a click on the untitled buffer's tab
+    // The demo opens on the 🔬 tab; a click on the untitled buffer's tab
     // shows and focuses it.
     input::click(app.ui().tab("Notes").frame.center());
     let ui = app.wait("the untitled buffer", |ui| {
@@ -258,7 +258,7 @@ fn type_into_the_editor() {
 fn the_tree_tab_has_no_close_button() {
     let mut app = App::launch("the_tree_tab_has_no_close_button");
     input::click(app.ui().tab(TREE).frame.center());
-    app.wait("the 🌳 tab selected", |ui| ui.selected(0) == Some(TREE));
+    app.wait("the 🔬 tab selected", |ui| ui.selected(0) == Some(TREE));
 
     // Selected and hovered, it has no button: neither a close button nor
     // a pin.
@@ -490,7 +490,7 @@ struct PaneUi {
     tabs: Vec<TabUi>,
     /// The tab panel showing the active tab.
     content: Option<Rect>,
-    /// The buttons on the active tab's page, such as the 🌳 page's add box.
+    /// The buttons on the active tab's page, such as the 🔬 page's add box.
     page_buttons: Vec<ButtonUi>,
 }
 
@@ -818,7 +818,7 @@ impl App {
         })
     }
 
-    /// Launches the default demo: the 🌳 tab, two editor tabs and the dock.
+    /// Launches the default demo: the 🔬 tab, two editor tabs and the dock.
     fn launch_editors(name: &'static str) -> Self {
         Self::start(name, None, |ui| {
             ui.titles() == [EDITOR_TABS] && ui.dock.is_some() && ui.selected(0) == Some(TREE)

@@ -1,6 +1,6 @@
-//! Opens a workspace with a placeholder panel, the 🌳 tab, and a Markdown
+//! Opens a workspace with a placeholder panel, the 🔬 tab, and a Markdown
 //! file and an untitled buffer in editor tabs. `FORSKA_WORKSPACE_DEMO=placeholders`
-//! opens five placeholder tabs after the 🌳 one instead, the layout the
+//! opens five placeholder tabs after the 🔬 one instead, the layout the
 //! shell's end-to-end tests drive.
 
 // Release builds on Windows are GUI apps without a console window.
@@ -58,7 +58,7 @@ fn main() {
         let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| {
                 let mut workspace = Workspace::new(window, cx);
-                // The 🌳 tab is permanent, so it goes first whenever it is
+                // The 🔬 tab is permanent, so it goes first whenever it is
                 // added: before the placeholders, which the end-to-end tests
                 // expect to open on the last of; after the editors, so the
                 // demo opens on it.

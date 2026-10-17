@@ -62,7 +62,7 @@ pub struct ThemeColors {
     /// The title bar of an inactive window, on Linux as in Zed.
     pub title_bar_inactive_background: Hsla,
     pub elevated_surface_background: Hsla,
-    /// The 🌳 page's boxes, React Flow's nodes in One Dark. Zed has no such
+    /// The 🔬 page's boxes, React Flow's nodes in One Dark. Zed has no such
     /// keys: a box is filled with the editor's background, which hides the
     /// dot grid, and edged in `border`; hovered, it takes
     /// `ghost_element.hover` and the placeholder grey.

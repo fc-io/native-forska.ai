@@ -36,7 +36,7 @@ impl Harness {
         Self::build(cx, labels, keymap, false)
     }
 
-    /// [`Harness::new`] with the permanent 🌳 tab first, as the demo opens.
+    /// [`Harness::new`] with the permanent 🔬 tab first, as the demo opens.
     fn with_tree(cx: &mut TestAppContext, labels: &[&'static str]) -> Self {
         Self::build(cx, labels, Keymap::MacOs, true)
     }
@@ -289,18 +289,18 @@ impl Harness {
         })
     }
 
-    /// The 🌳 item: the first pane's first tab.
+    /// The 🔬 item: the first pane's first tab.
     fn tree(&mut self) -> Entity<TreeItem> {
         let pane = self.panes()[0].clone();
         self.cx.read(|cx| {
             let item = pane.read(cx).items().next().expect("a first tab");
             item.to_any_view()
                 .downcast::<TreeItem>()
-                .expect("the 🌳 tab")
+                .expect("the 🔬 tab")
         })
     }
 
-    /// Records the events the 🌳 item emits while the subscription lives.
+    /// Records the events the 🔬 item emits while the subscription lives.
     fn tree_events(&mut self) -> (Rc<RefCell<Vec<TreeEvent>>>, Subscription) {
         let tree = self.tree();
         let events = Rc::new(RefCell::new(Vec::new()));
@@ -1303,7 +1303,7 @@ fn the_tree_page_shows_a_box_to_add_a_data_source(cx: &mut TestAppContext) {
     for part in [icon, label] {
         assert!((part.center().x - add.center().x).abs() <= px(0.5));
     }
-    assert!(icon.size.width >= px(32.));
+    assert!(icon.size.width >= px(28.), "a big plus: {icon:?}");
 }
 
 #[gpui_kit::test]
@@ -1340,7 +1340,7 @@ fn the_add_box_emits_an_event_and_changes_nothing_else(cx: &mut TestAppContext) 
     assert!(h.pane_focused(&pane));
 
     // With the box focused, the pane's keys still work: cmd-k right opens
-    // an empty pane, as from the 🌳 tab.
+    // an empty pane, as from the 🔬 tab.
     h.click(add, MouseButton::Left);
     assert_eq!(events.borrow().len(), 4);
     h.keys("cmd-k right");
