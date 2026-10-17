@@ -196,9 +196,13 @@ pub enum TreeEvent {
 }
 
 /// The tree page. It is a permanent item: always the first tab of its pane.
+/// A split clones it into a pinned tab that is not permanent, so the new
+/// pane closes once its tabs do.
 pub struct TreeItem {
     focus_handle: FocusHandle,
     levels: Vec<Level>,
+    /// False for a split's clone.
+    permanent: bool,
     /// The workspace the tab is in, where the add boxes open their pages.
     workspace: Option<WeakEntity<Workspace>>,
     /// What the level pages set up, which they share with the tab.
@@ -271,25 +275,37 @@ pub struct ProjectSetup {
 
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let data_sources = cx.new(|_| DataSources::sample());
-        let ai_filters = cx.new(|_| AiFilters::sample());
+        let levels = vec![
+            Level::new(LevelKind::DataSources),
+            Level::new(LevelKind::AiFilters),
+            Level::new(LevelKind::AiDataExtraction),
+        ];
+        let setup = ProjectSetup {
+            data_sources: cx.new(|_| DataSources::sample()),
+            ai_filters: cx.new(|_| AiFilters::sample()),
+        };
+        Self::on_setup(levels, setup, true, cx)
+    }
+
+    /// A page showing `setup`, which a split's clone shares with the page
+    /// it was cloned from.
+    fn on_setup(
+        levels: Vec<Level>,
+        setup: ProjectSetup,
+        permanent: bool,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // The levels show what is chosen on their pages.
         let observe_setup = [
-            cx.observe(&data_sources, |_, _, cx| cx.notify()),
-            cx.observe(&ai_filters, |_, _, cx| cx.notify()),
+            cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
+            cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
         ];
         Self {
             focus_handle: cx.focus_handle(),
-            levels: vec![
-                Level::new(LevelKind::DataSources),
-                Level::new(LevelKind::AiFilters),
-                Level::new(LevelKind::AiDataExtraction),
-            ],
+            levels,
+            permanent,
             workspace: None,
-            setup: ProjectSetup {
-                data_sources,
-                ai_filters,
-            },
+            setup,
             edges: Rc::default(),
             _observe_setup: observe_setup,
         }
@@ -770,7 +786,18 @@ impl Item for TreeItem {
     }
 
     fn is_permanent(&self) -> bool {
+        self.permanent
+    }
+
+    fn can_split(&self) -> bool {
         true
+    }
+
+    /// A second page on the same setup, as Zed's split opens a second
+    /// editor on the same buffer.
+    fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
+        let (levels, setup) = (self.levels.clone(), self.setup.clone());
+        Some(cx.new(|cx| Self::on_setup(levels, setup, false, cx)))
     }
 
     fn added_to_workspace(

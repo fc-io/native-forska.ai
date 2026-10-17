@@ -422,7 +422,7 @@ fn a_click_in_a_panes_content_makes_it_the_one_that_splits(cx: &mut TestAppConte
     let second = h.active_pane();
 
     // A click on the 🔬 canvas focuses the left pane, so cmd-k down splits
-    // it, into an empty pane.
+    // it, cloning the 🔬 tab.
     let tree = h.tab(&first, TREE_TITLE).center();
     h.click(tree);
     h.keys("cmd-k cmd-right");
@@ -432,7 +432,10 @@ fn a_click_in_a_panes_content_makes_it_the_one_that_splits(cx: &mut TestAppConte
     assert!(h.pane_focused(&first));
     assert_eq!(h.active_pane(), first);
     h.keys("cmd-k down");
-    assert_eq!(h.layout(), "H(V([🔬* Welcome.md Notes] []) [Welcome.md*])");
+    assert_eq!(
+        h.layout(),
+        "H(V([🔬* Welcome.md Notes] [🔬*]) [Welcome.md*])"
+    );
 
     // A click in the right editor's text focuses it, so cmd-k down clones
     // it.
@@ -442,7 +445,7 @@ fn a_click_in_a_panes_content_makes_it_the_one_that_splits(cx: &mut TestAppConte
     h.keys("cmd-k down");
     assert_eq!(
         h.layout(),
-        "H(V([🔬* Welcome.md Notes] []) V([Welcome.md*] [Welcome.md*]))"
+        "H(V([🔬* Welcome.md Notes] [🔬*]) V([Welcome.md*] [Welcome.md*]))"
     );
     h.type_into_focused_editor();
 }
@@ -573,17 +576,19 @@ fn keyboard_splits_clone_the_focused_editor(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn keyboard_splits_from_the_tree_open_an_empty_pane(cx: &mut TestAppContext) {
+fn keyboard_splits_from_the_tree_clone_it_pinned(cx: &mut TestAppContext) {
     let mut h = Harness::demo(cx);
     let first = h.active_pane();
     h.keys("cmd-k down");
-    assert_eq!(h.layout(), "V([🔬* Welcome.md Notes] [])");
+    assert_eq!(h.layout(), "V([🔬* Welcome.md Notes] [🔬*])");
     let second = h.active_pane();
     assert_ne!(second, first);
     assert!(h.pane_focused(&second));
-    // The empty pane takes a new file there.
+    assert_eq!(h.cx.read(|cx| second.read(cx).pinned_count()), 1);
+    // A new file there opens after the pinned clone.
     h.keys("cmd-n");
-    assert_eq!(h.labels(&second).len(), 1);
+    assert_eq!(h.labels(&second).len(), 2);
+    assert_eq!(h.labels(&second)[0], TREE_TITLE);
     h.type_into_focused_editor();
 }
 
@@ -603,15 +608,18 @@ fn the_split_menu_splits_an_editor_and_the_tree(cx: &mut TestAppContext) {
     let clone = h.type_into_focused_editor();
     assert!(h.same_buffer(&clone, &original));
 
-    // Split Down from the 🔬 tab opens an empty pane below the first.
+    // Split Down from the 🔬 tab clones it below the first.
     let tree = h.tab(&first, TREE_TITLE).center();
     h.click(tree);
     let button = h.split_button(&first);
     h.click(button);
     h.keys("down down down down enter");
-    assert_eq!(h.layout(), "H(V([🔬* Welcome.md Notes] []) [Welcome.md*])");
+    assert_eq!(
+        h.layout(),
+        "H(V([🔬* Welcome.md Notes] [🔬*]) [Welcome.md*])"
+    );
     let active = h.active_pane();
-    assert!(h.labels(&active).is_empty());
+    assert_eq!(h.labels(&active), vec![TREE_TITLE.to_string()]);
     assert!(h.pane_focused(&active));
 }
 

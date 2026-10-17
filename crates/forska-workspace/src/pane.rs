@@ -939,12 +939,12 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.active_item().is_some_and(|item| item.is_permanent(cx)) {
-            // A permanent item neither moves nor clones: a split from it
-            // opens an empty pane.
+        let permanent = self.active_item().is_some_and(|item| item.is_permanent(cx));
+        if permanent && mode == SplitMode::MovePane {
+            // A permanent item doesn't move: the split clones it instead.
             cx.emit(Event::Split {
                 direction,
-                mode: SplitMode::EmptyPane,
+                mode: SplitMode::ClonePane,
             });
         } else if self.items.len() <= 1 && mode == SplitMode::MovePane {
             // Moving the only item out would leave this pane empty, so Zed
@@ -964,11 +964,9 @@ impl Pane {
     }
 
     /// The split mode for the split button and menu entries: clone when the
-    /// active item can, otherwise move it if another stays behind. A
-    /// permanent item splits off an empty pane.
+    /// active item can, otherwise move it if another stays behind.
     fn split_menu_mode(&self, cx: &App) -> Option<SplitMode> {
         match self.active_item() {
-            Some(item) if item.is_permanent(cx) => Some(SplitMode::EmptyPane),
             Some(item) if item.can_split(cx) => Some(SplitMode::ClonePane),
             Some(_) if self.items.len() > 1 => Some(SplitMode::MovePane),
             _ => None,
