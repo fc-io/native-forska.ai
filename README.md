@@ -64,6 +64,7 @@ with Zed's default settings, and the look follows One Dark.
 ```bash
 cargo run --release -p forska-workspace
 FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬 and five placeholder tabs
+script/run-latest  # fast-forward main, build, and quit and reopen a running instance
 ```
 
 The demo opens on the 🔬 tab, followed by a Markdown file (`Welcome.md`,
