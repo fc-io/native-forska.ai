@@ -209,6 +209,23 @@ impl AiFilters {
         self.included.len()
     }
 
+    /// The prompts that are included, in the page's order: by group, then
+    /// newest first.
+    pub fn included_prompts(&self) -> impl Iterator<Item = &Prompt> {
+        PromptGroup::ORDER.into_iter().flat_map(move |group| {
+            self.prompts.iter().filter(move |prompt| {
+                PromptGroup::of(prompt) == group && self.is_included(&prompt.id)
+            })
+        })
+    }
+
+    /// Leaves a prompt out.
+    pub fn exclude(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.included.remove(id) {
+            cx.notify();
+        }
+    }
+
     pub fn toggle(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         if !self.included.remove(id) {
             self.included.insert(id.clone());

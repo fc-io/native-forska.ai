@@ -4,16 +4,18 @@
 //! The graph is a stack of levels, rows of boxes from the top down: the
 //! data sources, then AI filters, then AI data extraction. A level with no
 //! boxes shows one to add the first; once it has boxes, a small plus button
-//! right of them adds more. The data-sources level's boxes are the sources
-//! switched on on the Data Source page, each with a button that switches it
-//! off. The levels are local state: nothing here talks to the API.
+//! right of them adds more. The boxes are what the level's page has chosen:
+//! on the data-sources level the sources switched on on the Data Source
+//! page, on the AI-filters level the prompts included on the AI filter page,
+//! named by their headings. Each has a button that takes it out again. The
+//! levels are local state: nothing here talks to the API.
 
 use gpui_kit::component::Icon;
 use gpui_kit::*;
 
 use crate::{
     ai_filters::{self, AiFilters},
-    data_sources::{self, DataSource, DataSources, DataSourcesPageEvent},
+    data_sources::{self, DataSources, DataSourcesPageEvent},
     icons,
     item::Item,
     theme,
@@ -48,21 +50,21 @@ const ADD_ICON_SIZE: Pixels = px(30.);
 /// The plus button that stands in for the add box once a level has boxes.
 pub const ADD_BUTTON_SIZE: Pixels = px(48.);
 const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
-/// Between the data sources' boxes and their plus button: two boxes and
-/// the plus then span what a level's add box and description do,
+/// Between the boxes of what a level has chosen and their plus button: two
+/// boxes and the plus then span what a level's add box and description do,
 /// (168 + 24 + 250 - 2 × 168 - 48) / 2, so the first box lines up with the
 /// add boxes below it.
-pub const SOURCE_GAP: Pixels = px(29.);
+pub const CHOSEN_GAP: Pixels = px(29.);
 /// The button that removes a box, centred on its top right corner.
 pub const REMOVE_BUTTON_SIZE: Pixels = px(20.);
 /// Its ring: a little heavier than a box's border.
 const REMOVE_BUTTON_BORDER: Pixels = px(1.5);
 const REMOVE_ICON_SIZE: Pixels = px(14.);
-/// The most lines a data source's name wraps onto in its box, the last
-/// ending in an ellipsis when it doesn't fit.
-pub const SOURCE_NAME_LINES: usize = 3;
-/// The hover group of a data source's box, which shows its remove button.
-const SOURCE_GROUP: &str = "tree-source";
+/// The most lines a chosen box's name wraps onto, the last ending in an
+/// ellipsis when it doesn't fit.
+pub const NODE_NAME_LINES: usize = 3;
+/// The hover group of a chosen box, which shows its remove button.
+const NODE_GROUP: &str = "tree-node";
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,7 +168,15 @@ pub struct TreeItem {
     workspace: Option<WeakEntity<Workspace>>,
     /// What the level pages set up, which they share with the tab.
     setup: ProjectSetup,
-    _observe_data_sources: Subscription,
+    _observe_setup: [Subscription; 2],
+}
+
+/// Something a level's page has chosen, shown as a box on the level: a data
+/// source that is on, or a prompt that is included.
+struct Chosen {
+    /// The source's route or the prompt's id.
+    key: SharedString,
+    name: SharedString,
 }
 
 /// What a project is set up with on the level pages: its data sources and
@@ -180,9 +190,12 @@ pub struct ProjectSetup {
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let data_sources = cx.new(|_| DataSources::sample());
-        // The data-sources level shows the sources that are on.
-        let observe_data_sources = cx.observe(&data_sources, |_, _, cx| cx.notify());
         let ai_filters = cx.new(|_| AiFilters::sample());
+        // The levels show what is chosen on their pages.
+        let observe_setup = [
+            cx.observe(&data_sources, |_, _, cx| cx.notify()),
+            cx.observe(&ai_filters, |_, _, cx| cx.notify()),
+        ];
         Self {
             focus_handle: cx.focus_handle(),
             levels: vec![
@@ -195,7 +208,7 @@ impl TreeItem {
                 data_sources,
                 ai_filters,
             },
-            _observe_data_sources: observe_data_sources,
+            _observe_setup: observe_setup,
         }
     }
 
@@ -209,8 +222,10 @@ impl TreeItem {
         &self.setup.ai_filters
     }
 
-    /// The levels, from the top. The data-sources level's boxes are not in
-    /// it: they are the sources that are on in [`Self::data_sources`].
+    /// The levels, from the top. The boxes of what the pages have chosen
+    /// are not in it: they are the sources that are on in
+    /// [`Self::data_sources`] and the prompts included in
+    /// [`Self::ai_filters`].
     pub fn levels(&self) -> &[Level] {
         &self.levels
     }
@@ -227,23 +242,17 @@ impl TreeItem {
             .flex_none()
             .justify_center()
             .w_full();
-        let sources: Vec<DataSource> = match level.kind {
-            LevelKind::DataSources => self
-                .setup
-                .data_sources
-                .read(cx)
-                .enabled_sources()
-                .cloned()
-                .collect(),
-            _ => Vec::new(),
-        };
-        if !sources.is_empty() {
-            // The sources' boxes, then the plus button, centred across the
+        let chosen = self.chosen(level.kind, cx);
+        if !chosen.is_empty() {
+            // The chosen boxes, then the plus button, centred across the
             // page and wrapping onto more lines when they don't fit.
-            let boxes: Vec<AnyElement> = sources
+            let boxes: Vec<AnyElement> = chosen
                 .into_iter()
                 .enumerate()
-                .map(|(n, source)| self.render_source_box(ix, n, source, cx).into_any_element())
+                .map(|(n, chosen)| {
+                    self.render_chosen_box(ix, n, level.kind, chosen, cx)
+                        .into_any_element()
+                })
                 .collect();
             return row
                 .px(NODE_GAP)
@@ -256,7 +265,7 @@ impl TreeItem {
                         .justify_center()
                         .items_center()
                         .max_w(relative(1.))
-                        .gap(SOURCE_GAP)
+                        .gap(CHOSEN_GAP)
                         .children(boxes)
                         .child(self.render_add_button(ix, level.kind, cx)),
                 )
@@ -362,30 +371,74 @@ impl TreeItem {
             .child(Icon::default().data(icons::PLUS).size(ADD_BUTTON_ICON_SIZE))
     }
 
-    /// A data source that is on: a box with its name, and over its top
-    /// right corner, shown on hover, a button that switches it off.
-    fn render_source_box(
+    /// What a level's page has chosen, in the page's order: the data
+    /// sources that are on, by name, or the prompts that are included, by
+    /// heading.
+    fn chosen(&self, kind: LevelKind, cx: &App) -> Vec<Chosen> {
+        match kind {
+            LevelKind::DataSources => self
+                .setup
+                .data_sources
+                .read(cx)
+                .enabled_sources()
+                .map(|source| Chosen {
+                    key: source.route.clone(),
+                    name: source.display_name(),
+                })
+                .collect(),
+            LevelKind::AiFilters => self
+                .setup
+                .ai_filters
+                .read(cx)
+                .included_prompts()
+                .map(|prompt| Chosen {
+                    key: prompt.id.clone(),
+                    name: prompt.title(),
+                })
+                .collect(),
+            LevelKind::AiDataExtraction => Vec::new(),
+        }
+    }
+
+    /// Takes a box's choice back on its level's page: switches the source
+    /// off, or leaves the prompt out.
+    fn unchoose(&mut self, kind: LevelKind, key: &SharedString, cx: &mut Context<Self>) {
+        match kind {
+            LevelKind::DataSources => self
+                .setup
+                .data_sources
+                .update(cx, |sources, cx| sources.disable(key, cx)),
+            LevelKind::AiFilters => self
+                .setup
+                .ai_filters
+                .update(cx, |filters, cx| filters.exclude(key, cx)),
+            LevelKind::AiDataExtraction => {}
+        }
+    }
+
+    /// Something chosen on the level's page: a box with its name, and over
+    /// its top right corner, shown on hover, a button that takes it out.
+    fn render_chosen_box(
         &self,
         ix: usize,
         n: usize,
-        source: DataSource,
+        kind: LevelKind,
+        chosen: Chosen,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let name = source.display_name();
-        let route = source.route;
-        let data_sources = self.setup.data_sources.downgrade();
+        let Chosen { key, name } = chosen;
         // The button is the box's sibling, painted after it, not its child:
         // GPUI paints an element's border over its children, and the box's
         // corner must not show through the button.
         div()
             .relative()
             .flex_none()
-            .group(SOURCE_GROUP)
+            .group(NODE_GROUP)
             .child(
                 node_box(colors)
-                    .id(SharedString::from(format!("tree-source-{route}")))
-                    .debug_selector(move || format!("tree-level-{ix}-source-{n}"))
+                    .id(SharedString::from(format!("tree-node-{ix}-{key}")))
+                    .debug_selector(move || format!("tree-level-{ix}-node-{n}"))
                     .role(Role::Group)
                     .aria_label(name.clone())
                     .px_3()
@@ -393,18 +446,18 @@ impl TreeItem {
                     .hover(|style| style.border_color(colors.node_hover_border))
                     .child(
                         div()
-                            .debug_selector(move || format!("tree-level-{ix}-source-{n}-label"))
+                            .debug_selector(move || format!("tree-level-{ix}-node-{n}-label"))
                             .w_full()
                             .text_center()
-                            .line_clamp(SOURCE_NAME_LINES)
+                            .line_clamp(NODE_NAME_LINES)
                             .text_ellipsis()
                             .child(name.clone()),
                     ),
             )
             .child(
                 div()
-                    .id(SharedString::from(format!("tree-source-remove-{route}")))
-                    .debug_selector(move || format!("tree-level-{ix}-source-{n}-remove"))
+                    .id(SharedString::from(format!("tree-node-remove-{ix}-{key}")))
+                    .debug_selector(move || format!("tree-level-{ix}-node-{n}-remove"))
                     .role(Role::Button)
                     .aria_label(SharedString::from(format!("Remove {name}")))
                     .focusable()
@@ -423,14 +476,14 @@ impl TreeItem {
                     .text_color(colors.text_muted)
                     .cursor_pointer()
                     .opacity(0.)
-                    .group_hover(SOURCE_GROUP, |style| style.opacity(1.))
+                    .group_hover(NODE_GROUP, |style| style.opacity(1.))
                     .hover(|style| style.opacity(1.).text_color(colors.text))
                     .focus_visible(|style| style.opacity(1.).border_color(colors.border_focused))
-                    .on_click(move |_, _, cx| {
-                        data_sources
-                            .update(cx, |sources, cx| sources.disable(&route, cx))
-                            .ok();
-                    })
+                    .on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.unchoose(kind, &key, cx)
+                        }),
+                    )
                     .child(Icon::default().data(icons::CLOSE).size(REMOVE_ICON_SIZE)),
             )
     }

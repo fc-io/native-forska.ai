@@ -648,6 +648,18 @@ mod macos {
                 shot.click(point(px(640.), px(422.)));
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
+            // The first two existing prompts included, back on the 🔬 tab:
+            // a box each on the AI-filters level, named by its heading, left
+            // of a small plus button. The first box is hovered, which shows
+            // its remove button.
+            tree_snapshot("25-tree-ai-filters", false, |shot| {
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.move_to(point(px(623.), px(325.)), None);
+            }),
         ]
     }
 }
