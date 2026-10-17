@@ -116,11 +116,10 @@ the buffer font, with a chevron to show it all. The included prompts show
 on the 🔬 page's AI-filters level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button. The prompts are a local copy
 of the server's `/api/prompts`. Arrows run from each data source's box down
-to the one AI filter its records go to, as React Flow's default edges: a
-Bézier curve from the middle of the source's bottom to the middle of the
-filter's top, with a filled arrowhead. A filter takes one source or
-several, never sharing one: the sources are split in order into a run per
-filter, as even as they can be, longer runs first. The boxes are laid out
+to each AI filter's, as every filter screens every source's records (the
+server's judge queue cross-joins them), drawn as React Flow's default edges:
+a Bézier curve from the middle of the source's bottom to the middle of the
+filter's top, with a filled arrowhead. The boxes are laid out
 first and the arrows drawn under them from where they ended up, in the same
 frame. The AI data extraction page has no content
 yet. To the right of

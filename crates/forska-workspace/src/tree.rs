@@ -10,10 +10,10 @@
 //! named by their headings. Each has a button that takes it out again. The
 //! levels are local state: nothing here talks to the API.
 //!
-//! Arrows run from each data source down to the AI filter its records go
-//! to, as React Flow's default edges: a Bézier curve from the middle of the
-//! source's bottom to the middle of the filter's top, ending in a filled
-//! arrowhead. The boxes are laid out first and the arrows drawn from where
+//! Arrows run from each data source down to each AI filter, as every filter
+//! screens every source's records, drawn as React Flow's default edges: a
+//! Bézier curve from the middle of the source's bottom to the middle of the
+//! filter's top, ending in a filled arrowhead. The boxes are laid out first and the arrows drawn from where
 //! they ended up, under the boxes, in the same frame.
 
 use std::{cell::RefCell, rc::Rc};
@@ -201,27 +201,6 @@ pub struct Edge {
     pub to: Point<Pixels>,
 }
 
-/// Which AI filter each data source's records go to, by their places on
-/// their levels. A source goes to one filter, so a filter takes one source
-/// or several but never shares one: the sources are split in order into a
-/// run per filter, as even as they can be with the longer runs first. With
-/// more filters than sources, the first filters take a source each and the
-/// rest none.
-pub fn source_targets(sources: usize, filters: usize) -> Vec<usize> {
-    if filters == 0 {
-        return Vec::new();
-    }
-    (0..sources)
-        .map(|source| {
-            if sources >= filters {
-                source * filters / sources
-            } else {
-                source
-            }
-        })
-        .collect()
-}
-
 /// Where the chosen boxes of the data-sources and AI-filters levels ended
 /// up this frame, for the arrows between them.
 #[derive(Default)]
@@ -231,20 +210,22 @@ struct Anchors {
 }
 
 impl Anchors {
+    /// An arrow from every source to every filter, as every filter screens
+    /// every source's records: by source, then by filter.
     fn edges(&self) -> Vec<Edge> {
-        let targets = source_targets(self.sources.len(), self.filters.len());
         self.sources
             .iter()
-            .zip(targets)
             .enumerate()
-            .map(|(source, (from, filter))| {
-                let to = self.filters[filter];
-                Edge {
-                    source,
-                    filter,
-                    from: point(from.center().x, from.bottom()),
-                    to: point(to.center().x, to.top()),
-                }
+            .flat_map(|(source, from)| {
+                self.filters
+                    .iter()
+                    .enumerate()
+                    .map(move |(filter, to)| Edge {
+                        source,
+                        filter,
+                        from: point(from.center().x, from.bottom()),
+                        to: point(to.center().x, to.top()),
+                    })
             })
             .collect()
     }
@@ -899,23 +880,5 @@ impl Render for LevelPage {
             LevelKind::AiFilters => page.child(ai_filters::render_page(&self.setup.ai_filters, cx)),
             LevelKind::AiDataExtraction => page,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::source_targets;
-
-    #[test]
-    fn each_source_goes_to_one_filter_in_even_runs() {
-        assert_eq!(source_targets(3, 0), Vec::<usize>::new());
-        assert_eq!(source_targets(0, 2), Vec::<usize>::new());
-        assert_eq!(source_targets(1, 1), [0]);
-        assert_eq!(source_targets(3, 1), [0, 0, 0]);
-        assert_eq!(source_targets(3, 3), [0, 1, 2]);
-        assert_eq!(source_targets(3, 2), [0, 0, 1]);
-        assert_eq!(source_targets(5, 2), [0, 0, 0, 1, 1]);
-        assert_eq!(source_targets(4, 3), [0, 0, 1, 2]);
-        assert_eq!(source_targets(2, 3), [0, 1]);
     }
 }
