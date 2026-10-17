@@ -558,10 +558,17 @@ mod macos {
                 shot.key("down");
                 shot.move_to(point(px(700.), px(600.)), None);
             }),
-            // The add box hovered: it spans 660 to 860 across and 115 to
-            // 243 down.
+            // The add box hovered. Box and description are centred together
+            // in the 1040px-wide pane right of the dock, so the box spans 539
+            // to 707 across and 115 to 223 down.
             tree_snapshot("18-tree-add-data-source-hover", false, |shot| {
-                shot.move_to(point(px(760.), px(178.)), None);
+                shot.move_to(point(px(623.), px(169.)), None);
+            }),
+            // A click on it opens the empty Data Source page, after the 🔬
+            // tab.
+            tree_snapshot("19-data-source-page", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.move_to(point(px(700.), px(600.)), None);
             }),
         ]
     }

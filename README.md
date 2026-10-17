@@ -92,7 +92,9 @@ opens an empty pane. The 🔬 tab (`src/tree.rs`) is one: its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
 The levels are data sources, AI filters and AI data extraction. An empty
 level shows an add box ("Add Data Source", "Add AI filter", "Add AI data
-extraction"), which emits an event that nothing handles yet. To the right of
+extraction"). A click opens the level's page in a tab titled without "Add"
+("Data Source", "AI filter", "AI data extraction"), or shows it if it is
+already open, in the active pane first. The pages have no content yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".

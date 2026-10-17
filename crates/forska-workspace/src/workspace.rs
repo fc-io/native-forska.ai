@@ -137,6 +137,10 @@ impl Workspace {
     }
 
     /// The centre panes, in the order they were created.
+    pub fn weak_handle(&self) -> WeakEntity<Self> {
+        self.weak_self.clone()
+    }
+
     pub fn panes(&self) -> &[Entity<Pane>] {
         &self.panes
     }
@@ -231,6 +235,7 @@ impl Workspace {
                 closed.push(item.clone());
             }
             pane::Event::AddItem { item } => {
+                item.added_to_workspace(self, window, cx);
                 let item_id = item.item_id();
                 for closed in self.closed_items.values_mut() {
                     closed.retain(|closed| closed.item_id() != item_id);

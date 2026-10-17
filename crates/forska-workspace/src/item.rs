@@ -5,7 +5,7 @@ use std::{io, path::PathBuf};
 
 use gpui_kit::*;
 
-use crate::theme;
+use crate::{theme, workspace::Workspace};
 
 /// How a tab label should look, following Zed's `TabContentParams`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -133,6 +133,16 @@ pub trait Item: Focusable + Render + Sized {
     /// Called when the item stops being its pane's active item.
     fn deactivated(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
 
+    /// Called each time the item is added to one of `workspace`'s panes, as
+    /// Zed's `Item::added_to_workspace`, so it can act on the workspace later.
+    fn added_to_workspace(
+        &mut self,
+        _workspace: &mut Workspace,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) {
+    }
+
     /// The item has changes that are not saved.
     fn is_dirty(&self, _cx: &App) -> bool {
         false
@@ -199,6 +209,12 @@ pub trait ItemHandle: 'static {
     fn can_split(&self, cx: &App) -> bool;
     fn clone_on_split(&self, window: &mut Window, cx: &mut App) -> Option<Box<dyn ItemHandle>>;
     fn deactivated(&self, window: &mut Window, cx: &mut App);
+    fn added_to_workspace(
+        &self,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    );
     fn is_dirty(&self, cx: &App) -> bool;
     fn can_save(&self, cx: &App) -> bool;
     fn can_save_as(&self, cx: &App) -> bool;
@@ -262,6 +278,17 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn deactivated(&self, window: &mut Window, cx: &mut App) {
         self.update(cx, |item, cx| item.deactivated(window, cx));
+    }
+
+    fn added_to_workspace(
+        &self,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        self.update(cx, |item, cx| {
+            item.added_to_workspace(workspace, window, cx)
+        });
     }
 
     fn is_dirty(&self, cx: &App) -> bool {

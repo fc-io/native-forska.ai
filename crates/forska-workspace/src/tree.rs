@@ -9,7 +9,7 @@
 use gpui_kit::component::Icon;
 use gpui_kit::*;
 
-use crate::{icons, item::Item, theme};
+use crate::{icons, item::Item, theme, workspace::Workspace};
 
 /// The tab's title.
 pub const TREE_TITLE: &str = "🔬";
@@ -63,6 +63,16 @@ impl LevelKind {
             Self::DataSources => "Add Data Source",
             Self::AiFilters => "Add AI filter",
             Self::AiDataExtraction => "Add AI data extraction",
+        }
+    }
+
+    /// The title of the level's page, which its add box opens: the add
+    /// label without "Add".
+    pub fn page_title(self) -> &'static str {
+        match self {
+            Self::DataSources => "Data Source",
+            Self::AiFilters => "AI filter",
+            Self::AiDataExtraction => "AI data extraction",
         }
     }
 
@@ -121,6 +131,8 @@ pub enum TreeEvent {
 pub struct TreeItem {
     focus_handle: FocusHandle,
     levels: Vec<Level>,
+    /// The workspace the tab is in, where the add boxes open their pages.
+    workspace: Option<WeakEntity<Workspace>>,
 }
 
 impl TreeItem {
@@ -132,6 +144,7 @@ impl TreeItem {
                 Level::new(LevelKind::AiFilters),
                 Level::new(LevelKind::AiDataExtraction),
             ],
+            workspace: None,
         }
     }
 
@@ -219,7 +232,19 @@ impl TreeItem {
                     .text_color(colors.text)
             })
             .focus_visible(|style| style.border_color(colors.border_focused))
-            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(kind.add_event())))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                cx.emit(kind.add_event());
+                // After this update: activating the page deactivates this tab.
+                if let Some(workspace) = this.workspace.clone() {
+                    window.defer(cx, move |window, cx| {
+                        workspace
+                            .update(cx, |workspace, cx| {
+                                open_level_page(workspace, kind, window, cx)
+                            })
+                            .ok();
+                    });
+                }
+            }))
             .child(
                 div()
                     .debug_selector(move || format!("tree-level-{ix}-add-icon"))
@@ -268,6 +293,15 @@ impl Item for TreeItem {
 
     fn is_permanent(&self) -> bool {
         true
+    }
+
+    fn added_to_workspace(
+        &mut self,
+        workspace: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) {
+        self.workspace = Some(workspace.weak_handle());
     }
 }
 
@@ -323,5 +357,82 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
             x += GRID_GAP;
         }
         y += GRID_GAP;
+    }
+}
+
+/// Shows the page of `kind`, as its add box does: the open one, in the
+/// active pane first, else a new one after the active pane's active tab.
+pub fn open_level_page(
+    workspace: &mut Workspace,
+    kind: LevelKind,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let active = workspace.active_pane().clone();
+    let others = workspace.panes().iter().filter(|pane| **pane != active);
+    for pane in std::iter::once(&active).chain(others) {
+        let ix = pane.read(cx).items().position(|item| {
+            item.to_any_view()
+                .downcast::<LevelPage>()
+                .is_ok_and(|page| page.read(cx).kind == kind)
+        });
+        if let Some(ix) = ix {
+            pane.update(cx, |pane, cx| {
+                pane.activate_item(ix, true, true, window, cx)
+            });
+            return;
+        }
+    }
+    let page = cx.new(|cx| LevelPage::new(kind, cx));
+    workspace.add_item_to_active_pane(Box::new(page), true, window, cx);
+}
+
+/// A level's page, opened from its add box. It has no content yet.
+pub struct LevelPage {
+    kind: LevelKind,
+    focus_handle: FocusHandle,
+}
+
+impl LevelPage {
+    pub fn new(kind: LevelKind, cx: &mut Context<Self>) -> Self {
+        Self {
+            kind,
+            focus_handle: cx.focus_handle(),
+        }
+    }
+
+    pub fn kind(&self) -> LevelKind {
+        self.kind
+    }
+}
+
+impl Focusable for LevelPage {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Item for LevelPage {
+    fn tab_content_text(&self, _: &App) -> SharedString {
+        self.kind.page_title().into()
+    }
+
+    fn can_split(&self) -> bool {
+        true
+    }
+
+    fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
+        let kind = self.kind;
+        Some(cx.new(|cx| Self::new(kind, cx)))
+    }
+}
+
+impl Render for LevelPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("level-page")
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .bg(theme::colors(cx).editor_background)
     }
 }
