@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Builds the latest main and (re)opens the workspace app, so a merged change
+# can be tried straight away. Run it from the main checkout, not a worktree:
+#
+#   script/run-latest              # fast-forward main, build, relaunch
+#   script/run-latest --no-pull    # build and relaunch what is checked out
+#
+# A running forska-workspace is quit first: SIGTERM, then SIGKILL after 5 s.
+# Unsaved edits in it are lost. The new instance runs in its own session, so
+# it outlives the shell that started it; its output goes to
+# run-latest.log in the target directory.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+pull=1
+case "${1:-}" in
+  "") ;;
+  --no-pull) pull=0 ;;
+  *) echo "usage: script/run-latest [--no-pull]" >&2; exit 2 ;;
+esac
+
+if [ "$pull" = 1 ]; then
+  branch=$(git symbolic-ref --quiet --short HEAD || true)
+  if [ "$branch" != main ]; then
+    echo "run-latest: checked out '${branch:-detached HEAD}', not main; use --no-pull" >&2
+    exit 1
+  fi
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "run-latest: uncommitted changes; commit them or use --no-pull" >&2
+    exit 1
+  fi
+  git pull --ff-only --quiet
+fi
+
+cargo build --release -p forska-workspace
+
+if pkill -x forska-workspace; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -x forska-workspace >/dev/null || break
+    sleep 0.5
+  done
+  pkill -KILL -x forska-workspace || true
+fi
+
+target=${CARGO_TARGET_DIR:-target}
+log=$target/run-latest.log
+python3 -c '
+import subprocess, sys
+with open(sys.argv[2], "w") as log:
+    subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL, stdout=log,
+                     stderr=subprocess.STDOUT, start_new_session=True)
+' "$target/release/forska-workspace" "$log"
+echo "run-latest: forska-workspace $(git rev-parse --short HEAD) is open; log in $log"
