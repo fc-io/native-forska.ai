@@ -3,15 +3,16 @@
 //! behaviour.
 
 use forska_workspace::{
-    DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
+    DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{TREE_TITLE, TreeItem},
+    workspace_actions::ToggleLeftDock,
 };
 use gpui_kit::{
     AppContext, Axis, Bounds, Entity, InputEvent, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, TestAppContext, VisualTestContext, WindowBounds,
-    WindowOptions, point, px, size,
+    MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point, TestAppContext, VisualTestContext,
+    WindowBounds, WindowOptions, point, px, size,
 };
 
 struct Harness {
@@ -1253,4 +1254,53 @@ fn pinned_tabs_stay_put_while_the_others_scroll(cx: &mut TestAppContext) {
     assert_eq!(tree.left(), content.left());
     assert_eq!(a.left(), tree.right());
     assert!(b.right() <= a.right(), "B scrolled under the pinned tabs");
+}
+
+#[gpui_kit::test]
+fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    let menus = h.cx.update(|_, cx| {
+        cx.set_menus(app_menus());
+        cx.get_menus().expect("the test platform keeps its menus")
+    });
+    let names: Vec<_> = menus.iter().map(|menu| menu.name.to_string()).collect();
+    assert_eq!(names, ["Forska", "File", "View"]);
+
+    // Zed's label, and nothing else in View for now.
+    let action = match menus[2].items.as_slice() {
+        [OwnedMenuItem::Action { name, action, .. }] => {
+            assert_eq!(name, "Toggle Left Dock");
+            assert!(action.partial_eq(&ToggleLeftDock));
+            action.boxed_clone()
+        }
+        items => panic!("View holds {} items", items.len()),
+    };
+    // macOS shows the earliest binding for the item's action: cmd-b. The
+    // platform modifier prints as "super" off macOS, so compare its parts.
+    let shortcut = h.cx.update(|_, cx| {
+        cx.key_bindings()
+            .borrow()
+            .bindings_for_action(&ToggleLeftDock)
+            .next()
+            .map(|binding| {
+                binding
+                    .keystrokes()
+                    .iter()
+                    .map(|k| (k.inner().modifiers, k.inner().key.clone()))
+                    .collect::<Vec<_>>()
+            })
+    });
+    assert_eq!(
+        shortcut,
+        Some(vec![(Modifiers::command(), "b".to_string())])
+    );
+
+    // Choosing it dispatches to the focused window, as the menu bar does.
+    assert!(!h.dock_open());
+    h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+    h.draw();
+    assert!(h.dock_open());
+    h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+    h.draw();
+    assert!(!h.dock_open());
 }

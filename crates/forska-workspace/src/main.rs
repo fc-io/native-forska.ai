@@ -17,7 +17,6 @@ use forska_workspace::{
     editor::{Buffer, Editor},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::TreeItem,
-    workspace_actions::{CloseWindow, NewFile, Open, Save, SaveAs},
 };
 use gpui_kit::*;
 
@@ -33,26 +32,7 @@ fn main() {
         gpui_kit::init(cx);
         forska_workspace::init(cx);
         cx.on_action(|_: &Quit, cx| forska_workspace::quit(cx));
-        cx.set_menus(vec![
-            Menu {
-                name: "Forska".into(),
-                items: vec![MenuItem::action("Quit Forska", Quit)],
-                disabled: false,
-            },
-            Menu {
-                name: "File".into(),
-                items: vec![
-                    MenuItem::action("New File", NewFile),
-                    MenuItem::action("Open…", Open),
-                    MenuItem::separator(),
-                    MenuItem::action("Save", Save),
-                    MenuItem::action("Save As…", SaveAs),
-                    MenuItem::separator(),
-                    MenuItem::action("Close Window", CloseWindow),
-                ],
-                disabled: false,
-            },
-        ]);
+        cx.set_menus(forska_workspace::app_menus());
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
