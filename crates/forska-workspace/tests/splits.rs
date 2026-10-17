@@ -2,16 +2,18 @@
 //! driven through pointer and key events in a headless window, as
 //! `workspace.rs` drives placeholders, and checked against Zed's behaviour.
 
+use std::{cell::RefCell, rc::Rc};
+
 use forska_workspace::{
     Keymap, Member, Pane, Workspace,
     editor::{Buffer, Editor},
     placeholder::PlaceholderPanel,
-    tree::{TREE_TITLE, TreeItem},
+    tree::{TREE_TITLE, TreeEvent, TreeItem},
 };
 use gpui_kit::{
     AppContext, Axis, Bounds, Entity, Focusable, InputEvent, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, TestAppContext, VisualTestContext,
-    WindowBounds, WindowOptions, point, px, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Subscription, TestAppContext,
+    VisualTestContext, WindowBounds, WindowOptions, point, px, size,
 };
 
 const WELCOME: &str = "Welcome.md";
@@ -273,6 +275,26 @@ impl Harness {
         self.bounds(format!("pane-{}-split-button", pane.entity_id()))
             .center()
     }
+
+    /// Records the events the 🌳 item, the first pane's first tab, emits
+    /// while the subscription lives.
+    fn tree_events(&mut self) -> (Rc<RefCell<Vec<TreeEvent>>>, Subscription) {
+        let pane = self.panes()[0].clone();
+        let tree = self.cx.read(|cx| {
+            let item = pane.read(cx).items().next().expect("a first tab");
+            item.to_any_view()
+                .downcast::<TreeItem>()
+                .expect("the 🌳 tab")
+        });
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let subscription = self.cx.update(|_, cx| {
+            let events = events.clone();
+            cx.subscribe(&tree, move |_, event: &TreeEvent, _| {
+                events.borrow_mut().push(*event)
+            })
+        });
+        (events, subscription)
+    }
 }
 
 fn describe(member: &Member, cx: &gpui_kit::App) -> String {
@@ -476,6 +498,39 @@ fn drags_an_editor_tab_onto_each_edge_of_the_tree_canvas(cx: &mut TestAppContext
         assert_eq!(h.labels(&active), vec![NOTES.to_string()], "{edge}");
         h.type_into_focused_editor();
     }
+}
+
+#[gpui_kit::test]
+fn a_tab_dropped_on_the_add_box_splits_or_moves_as_on_the_canvas(cx: &mut TestAppContext) {
+    let mut h = Harness::demo(cx);
+    let first = h.active_pane();
+    let (events, _subscription) = h.tree_events();
+
+    // The add box, hovered first, is within the top fifth of the canvas:
+    // Welcome.md dropped on it splits the pane up.
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.move_to(add, None);
+    let welcome = h.tab(&first, WELCOME).center();
+    h.drag(welcome, add);
+    assert_eq!(
+        h.layout(),
+        format!("V([{WELCOME}*] [{TREE_TITLE}* {NOTES}])")
+    );
+    let second = h.active_pane();
+    assert!(h.pane_focused(&second));
+
+    // In the half-height pane below, the add box is in the canvas's
+    // middle: Welcome.md dropped on it moves back, after the active 🌳
+    // tab, and its pane closes.
+    let add = h.bounds("tree-level-0-add".into()).center();
+    let welcome = h.tab(&second, WELCOME).center();
+    h.drag(welcome, add);
+    assert_eq!(h.layout(), format!("[{TREE_TITLE} {WELCOME}* {NOTES}]"));
+    assert_eq!(h.panes(), vec![first.clone()]);
+    assert!(h.pane_focused(&first));
+
+    // Neither drop clicked the box.
+    assert!(events.borrow().is_empty());
 }
 
 #[gpui_kit::test]

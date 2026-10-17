@@ -87,9 +87,11 @@ stays pinned.
 An item can be permanent (`Item::is_permanent`): always pinned and first in
 its pane. Nothing closes it, it has no close button or pin entries, it
 can't be dragged, a tab dropped on it lands after it, and a split from it
-opens an empty pane. The 🌳 tab (`src/tree.rs`) is one: its page is the
-empty canvas of a node graph to come, with React Flow's dot grid. Screen
-readers call it "Tree".
+opens an empty pane. The 🌳 tab (`src/tree.rs`) is one: its page is a node
+graph to come, on React Flow's dot grid, with rows of boxes for its levels.
+The first level holds the data sources; with none chosen it shows an "Add
+Data Source" box, which emits an event that nothing handles yet. The levels
+are local state, not yet from the API. Screen readers call the tab "Tree".
 
 ### The editor
 
@@ -197,7 +199,8 @@ The shell is tested in three tiers:
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
-   scrolling, pinning, and the 🌳 tab's permanence; and in the editor,
+   scrolling, pinning, and the 🌳 tab's permanence and its add box; and in
+   the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
    split views of one buffer, opening files and the Linux and Windows keys;
@@ -205,10 +208,11 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Seventeen states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Eighteen states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🌳 tab, a pinned tab and the menu's
-   "Pin Tab"; a drag over an editor and three split editors) are rendered
+   "Pin Tab"; a drag over an editor and three split editors; the 🌳 page's
+   add box hovered) are rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
    compared with the baselines in `crates/forska-workspace/tests/snapshots/`.

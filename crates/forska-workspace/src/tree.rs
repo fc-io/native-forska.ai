@@ -1,10 +1,14 @@
-//! The 🌳 tab: a permanent first tab whose page will hold a node graph in
-//! the manner of React Flow. For now the page is the graph's empty canvas,
-//! with React Flow's dot-grid background in One Dark's colours.
+//! The 🌳 tab: a permanent first tab whose page holds a node graph in the
+//! manner of React Flow, on its dot-grid background in One Dark's colours.
+//!
+//! The graph is a stack of levels, rows of boxes from the top down. The
+//! first level holds the data sources; while none is chosen it shows a box
+//! to add one. The levels are local state: nothing here talks to the API.
 
+use gpui_kit::component::Icon;
 use gpui_kit::*;
 
-use crate::{item::Item, theme};
+use crate::{icons, item::Item, theme};
 
 /// The tab's title.
 pub const TREE_TITLE: &str = "🌳";
@@ -14,19 +18,181 @@ pub const TREE_LABEL: &str = "Tree";
 const GRID_GAP: Pixels = px(20.);
 /// The dots' diameter.
 const DOT_SIZE: Pixels = px(2.);
+/// From the top of the page to the first level.
+pub const LEVELS_TOP: Pixels = px(48.);
+/// Between one level and the next.
+const LEVEL_GAP: Pixels = px(48.);
+/// Between the boxes of a level.
+const NODE_GAP: Pixels = px(24.);
+/// A box's size, about a React Flow node's.
+pub const NODE_WIDTH: Pixels = px(200.);
+pub const NODE_HEIGHT: Pixels = px(128.);
+const NODE_RADIUS: Pixels = px(8.);
+/// The add box's plus.
+const ADD_ICON_SIZE: Pixels = px(36.);
+
+/// What a level's boxes stand for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelKind {
+    /// The data sources the tree grows from.
+    DataSources,
+}
+
+impl LevelKind {
+    /// What screen readers call the level's row.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::DataSources => "Data sources",
+        }
+    }
+
+    /// The text of the level's add box, which screen readers read too.
+    pub fn add_label(self) -> &'static str {
+        match self {
+            Self::DataSources => "Add Data Source",
+        }
+    }
+
+    fn add_event(self) -> TreeEvent {
+        match self {
+            Self::DataSources => TreeEvent::AddDataSource,
+        }
+    }
+}
+
+/// A box on a level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Node {
+    pub label: SharedString,
+}
+
+/// A row of the tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Level {
+    pub kind: LevelKind,
+    pub nodes: Vec<Node>,
+}
+
+impl Level {
+    pub fn new(kind: LevelKind) -> Self {
+        Self {
+            kind,
+            nodes: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeEvent {
+    /// The data-sources level's add box was clicked, or pressed with enter
+    /// or space.
+    AddDataSource,
+}
 
 /// The tree page. It is a permanent item: always the first tab of its pane.
 pub struct TreeItem {
     focus_handle: FocusHandle,
+    levels: Vec<Level>,
 }
 
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            levels: vec![Level::new(LevelKind::DataSources)],
         }
     }
+
+    /// The levels, from the top.
+    pub fn levels(&self) -> &[Level] {
+        &self.levels
+    }
+
+    fn render_level(
+        &self,
+        ix: usize,
+        level: &Level,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let row = div()
+            .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
+            .debug_selector(move || format!("tree-level-{ix}"))
+            .role(Role::Group)
+            .aria_label(level.kind.label())
+            .flex()
+            .flex_none()
+            .justify_center()
+            .gap(NODE_GAP)
+            .w_full();
+        if level.nodes.is_empty() {
+            row.child(self.render_add_box(ix, level.kind, cx))
+        } else {
+            row.children(level.nodes.iter().map(|node| {
+                node_box(colors)
+                    .text_color(colors.text)
+                    .child(node.label.clone())
+            }))
+        }
+    }
+
+    /// An empty box with a big plus and the level's add label.
+    fn render_add_box(
+        &self,
+        ix: usize,
+        kind: LevelKind,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        node_box(colors)
+            .id(ElementId::NamedInteger("tree-add".into(), ix as u64))
+            .debug_selector(move || format!("tree-level-{ix}-add"))
+            .role(Role::Button)
+            .aria_label(kind.add_label())
+            .focusable()
+            .flex_col()
+            .gap_2()
+            .border_dashed()
+            .text_color(colors.text_muted)
+            .cursor_pointer()
+            .hover(|style| {
+                style
+                    .bg(colors.node_hover_background)
+                    .border_color(colors.node_hover_border)
+                    .text_color(colors.text)
+            })
+            .focus_visible(|style| style.border_color(colors.border_focused))
+            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(kind.add_event())))
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-add-icon"))
+                    .child(Icon::default().data(icons::PLUS).size(ADD_ICON_SIZE)),
+            )
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-add-label"))
+                    .child(kind.add_label()),
+            )
+    }
 }
+
+/// A box's frame: its size, corners, border and background.
+fn node_box(colors: theme::ThemeColors) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(NODE_WIDTH)
+        .h(NODE_HEIGHT)
+        .rounded(NODE_RADIUS)
+        .border_1()
+        .border_color(colors.node_border)
+        .bg(colors.node_background)
+        .text_size(theme::TEXT_UI_SIZE)
+}
+
+impl EventEmitter<TreeEvent> for TreeItem {}
 
 impl Focusable for TreeItem {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -52,6 +218,12 @@ impl Render for TreeItem {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let dot_color = colors.border;
+        let levels: Vec<_> = self
+            .levels
+            .iter()
+            .enumerate()
+            .map(|(ix, level)| self.render_level(ix, level, cx))
+            .collect();
         div()
             .id("tree-item")
             .track_focus(&self.focus_handle)
@@ -63,6 +235,19 @@ impl Render for TreeItem {
                     move |bounds, _, window, _| paint_dot_grid(bounds, dot_color, window),
                 )
                 .size_full(),
+            )
+            .child(
+                // The levels, stacked over the grid.
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .gap(LEVEL_GAP)
+                    .pt(LEVELS_TOP)
+                    .children(levels),
             )
     }
 }

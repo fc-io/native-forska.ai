@@ -2,17 +2,21 @@
 //! events in a headless window, and checks the result against Zed's
 //! behaviour.
 
+use std::{cell::RefCell, rc::Rc};
+
 use forska_workspace::{
     DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
-    tree::{TREE_TITLE, TreeItem},
+    tree::{
+        LEVELS_TOP, Level, LevelKind, NODE_HEIGHT, NODE_WIDTH, TREE_TITLE, TreeEvent, TreeItem,
+    },
     workspace_actions::ToggleLeftDock,
 };
 use gpui_kit::{
-    AppContext, Axis, Bounds, Entity, InputEvent, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point, TestAppContext, VisualTestContext,
-    WindowBounds, WindowOptions, point, px, size,
+    AppContext, Axis, Bounds, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point, Subscription,
+    TestAppContext, VisualTestContext, WindowBounds, WindowOptions, point, px, size,
 };
 
 struct Harness {
@@ -283,6 +287,39 @@ impl Harness {
                 .active_panel()
                 .is_some_and(|panel| panel.panel_focus_handle(cx).contains_focused(window, cx))
         })
+    }
+
+    /// The 🌳 item: the first pane's first tab.
+    fn tree(&mut self) -> Entity<TreeItem> {
+        let pane = self.panes()[0].clone();
+        self.cx.read(|cx| {
+            let item = pane.read(cx).items().next().expect("a first tab");
+            item.to_any_view()
+                .downcast::<TreeItem>()
+                .expect("the 🌳 tab")
+        })
+    }
+
+    /// Records the events the 🌳 item emits while the subscription lives.
+    fn tree_events(&mut self) -> (Rc<RefCell<Vec<TreeEvent>>>, Subscription) {
+        let tree = self.tree();
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let subscription = self.cx.update(|_, cx| {
+            let events = events.clone();
+            cx.subscribe(&tree, move |_, event: &TreeEvent, _| {
+                events.borrow_mut().push(*event)
+            })
+        });
+        (events, subscription)
+    }
+
+    /// Presses and releases `key`. A focused element takes enter and space
+    /// as a click on their release, which `keys` doesn't send.
+    fn tap(&mut self, key: &str) {
+        self.cx.simulate_keystrokes(key);
+        self.event(KeyUpEvent {
+            keystroke: Keystroke::parse(key).unwrap(),
+        });
     }
 }
 
@@ -1232,6 +1269,87 @@ fn a_split_from_the_tree_tab_opens_an_empty_pane(cx: &mut TestAppContext) {
     h.draw();
     assert_eq!(h.panes().len(), 4);
     assert_eq!(h.labels(&first), strings(&[TREE_TITLE, "A"]));
+}
+
+#[gpui_kit::test]
+fn the_tree_page_shows_a_box_to_add_a_data_source(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+
+    // One level, the data sources, with none chosen.
+    let tree = h.tree();
+    let levels = h.cx.read(|cx| tree.read(cx).levels().to_vec());
+    assert_eq!(levels, [Level::new(LevelKind::DataSources)]);
+    assert_eq!(LevelKind::DataSources.add_label(), "Add Data Source");
+
+    // Its row holds just the add box, centred across the page and a gap
+    // below the tab bar.
+    let content = h.content(&pane);
+    let row = h.bounds("tree-level-0".into());
+    let add = h.bounds("tree-level-0-add".into());
+    assert!(!h.drawn("tree-level-1".into()));
+    assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
+    assert_eq!(add.top(), content.top() + LEVELS_TOP);
+    assert_eq!((row.top(), row.size.height), (add.top(), add.size.height));
+    assert!((add.center().x - content.center().x).abs() <= px(0.5));
+
+    // In it, the plus above the label, both centred.
+    let icon = h.bounds("tree-level-0-add-icon".into());
+    let label = h.bounds("tree-level-0-add-label".into());
+    assert!(icon.bottom() <= label.top());
+    assert!(add.top() < icon.top() && label.bottom() < add.bottom());
+    for part in [icon, label] {
+        assert!((part.center().x - add.center().x).abs() <= px(0.5));
+    }
+    assert!(icon.size.width >= px(32.));
+}
+
+#[gpui_kit::test]
+fn the_add_box_emits_an_event_and_changes_nothing_else(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A", "B"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let (events, _subscription) = h.tree_events();
+
+    // A click emits the event once. The tabs, the panes and the active
+    // tab stay, and focus stays in the pane.
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(*events.borrow(), [TreeEvent::AddDataSource]);
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "A", "B"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert_eq!(h.panes(), vec![pane.clone()]);
+    assert!(h.pane_focused(&pane));
+
+    // Focused, it takes enter and space.
+    h.tap("enter");
+    h.tap("space");
+    assert_eq!(events.borrow().len(), 3);
+
+    // A click elsewhere on the page doesn't, and leaves enter alone.
+    let content = h.content(&pane);
+    h.click(
+        point(content.center().x, content.bottom() - px(40.)),
+        MouseButton::Left,
+    );
+    h.tap("enter");
+    assert_eq!(events.borrow().len(), 3);
+    assert!(h.pane_focused(&pane));
+
+    // With the box focused, the pane's keys still work: cmd-k right opens
+    // an empty pane, as from the 🌳 tab.
+    h.click(add, MouseButton::Left);
+    assert_eq!(events.borrow().len(), 4);
+    h.keys("cmd-k right");
+    assert_eq!(h.panes().len(), 2);
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "A", "B"]));
+    let second = h.active_pane();
+    assert!(h.labels(&second).is_empty());
+    assert!(h.pane_focused(&second));
+    assert_eq!(events.borrow().len(), 4);
 }
 
 #[gpui_kit::test]
