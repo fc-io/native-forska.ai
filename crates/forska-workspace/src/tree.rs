@@ -47,6 +47,11 @@ const ADD_ICON_SIZE: Pixels = px(30.);
 /// The plus button that stands in for the add box once a level has boxes.
 pub const ADD_BUTTON_SIZE: Pixels = px(48.);
 const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
+/// Between the data sources' boxes and their plus button: two boxes and
+/// the plus then span what a level's add box and description do,
+/// (168 + 24 + 250 - 2 × 168 - 48) / 2, so the first box lines up with the
+/// add boxes below it.
+pub const SOURCE_GAP: Pixels = px(29.);
 /// The button that removes a box, centred on its top right corner.
 pub const REMOVE_BUTTON_SIZE: Pixels = px(20.);
 /// Its ring: a little heavier than a box's border.
@@ -232,7 +237,7 @@ impl TreeItem {
                         .justify_center()
                         .items_center()
                         .max_w(relative(1.))
-                        .gap(NODE_GAP)
+                        .gap(SOURCE_GAP)
                         .children(boxes)
                         .child(self.render_add_button(ix, level.kind, cx)),
                 )

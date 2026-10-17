@@ -13,7 +13,7 @@ use forska_workspace::{
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
         ADD_BUTTON_SIZE, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level,
-        LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_WIDTH, REMOVE_BUTTON_SIZE,
+        LevelKind, LevelPage, NODE_HEIGHT, NODE_WIDTH, REMOVE_BUTTON_SIZE, SOURCE_GAP,
         SOURCE_NAME_LINES, TREE_TITLE, TreeEvent, TreeItem,
     },
     workspace_actions::ToggleLeftDock,
@@ -1600,11 +1600,19 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
         assert_eq!(node.size, size(NODE_WIDTH, NODE_HEIGHT));
         assert!((node.center().y - plus.center().y).abs() <= px(0.5));
     }
-    assert_eq!(second.left(), first.right() + NODE_GAP);
-    assert_eq!(plus.left(), second.right() + NODE_GAP);
+    assert_eq!(second.left(), first.right() + SOURCE_GAP);
+    assert_eq!(plus.left(), second.right() + SOURCE_GAP);
     assert_eq!((group.left(), group.right()), (first.left(), plus.right()));
     let content = h.content(&pane);
     assert!((group.center().x - content.center().x).abs() <= px(0.5));
+
+    // They span what the next level's add box and description do, so the
+    // first box lines up with the add box below, and the plus ends where
+    // the description does.
+    let add = h.bounds("tree-level-1-add".into());
+    let description = h.bounds("tree-level-1-description".into());
+    assert_eq!(first.left(), add.left());
+    assert_eq!(plus.right(), description.right());
 
     // A box's name sits inside it; its remove button is centred on its top
     // right corner.

@@ -611,7 +611,7 @@ mod macos {
             // left of a small plus button. The long name stops at three lines
             // with an ellipsis. The first box is hovered, which shows its
             // remove button: boxes and plus are centred together, so the
-            // first box spans 448 to 616 across.
+            // first box spans 440.5 to 608.5 across.
             tree_snapshot("21-tree-data-sources", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
@@ -622,6 +622,16 @@ mod macos {
                      surgery, second screening round",
                 );
                 shot.move_to(point(px(532.), px(169.)), None);
+            }),
+            // The two sources of 20, back on the 🔬 tab: their boxes and the
+            // plus span what the add box and description below do, so the
+            // first box lines up with the add boxes.
+            tree_snapshot("22-tree-two-data-sources", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.move_to(point(px(640.), px(600.)), None);
             }),
         ]
     }
