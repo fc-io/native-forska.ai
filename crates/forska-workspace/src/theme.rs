@@ -73,6 +73,9 @@ pub struct ThemeColors {
     /// The fill of a box's remove button: solid and darker than the box, so
     /// it stands out over the box's corner.
     pub node_remove_background: Hsla,
+    /// The 🔬 page's arrows from the data sources to the AI filters, React
+    /// Flow's edges: the placeholder grey, lighter than the dot grid.
+    pub edge: Hsla,
     /// Zed's `element.background`, for filled buttons.
     pub element_background: Hsla,
     /// The data-source switches: the track takes the accent colour when on,
@@ -122,6 +125,7 @@ impl ThemeColors {
             node_border: border,
             node_hover_border: rgba(0x878a98ff).into(),
             node_remove_background: rgba(0x181a1fff).into(),
+            edge: rgba(0x878a98ff).into(),
             element_background: rgba(0x2e343eff).into(),
             switch_on_background: rgba(0x74ade8ff).into(),
             switch_on_thumb: rgba(0xffffffff).into(),

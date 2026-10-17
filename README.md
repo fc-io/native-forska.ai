@@ -115,7 +115,14 @@ the prompt's heading, its answers only when they aren't the usual
 the buffer font, with a chevron to show it all. The included prompts show
 on the 🔬 page's AI-filters level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button. The prompts are a local copy
-of the server's `/api/prompts`. The AI data extraction page has no content
+of the server's `/api/prompts`. Arrows run from each data source's box down
+to the one AI filter its records go to, as React Flow's default edges: a
+Bézier curve from the middle of the source's bottom to the middle of the
+filter's top, with a filled arrowhead. A filter takes one source or
+several, never sharing one: the sources are split in order into a run per
+filter, as even as they can be, longer runs first. The boxes are laid out
+first and the arrows drawn under them from where they ended up, in the same
+frame. The AI data extraction page has no content
 yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. The levels are
@@ -228,8 +235,8 @@ The shell is tested in three tiers:
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
-   data sources' and included prompts' boxes and the AI filter page's
-   prompts; and in
+   data sources' and included prompts' boxes, the arrows between them and
+   the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -238,13 +245,13 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Twenty-five states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Twenty-six states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
-   on the 🔬 page; the AI filter page, closed and with a group open, and the included
-   prompts' boxes) are
+   on the 🔬 page; the AI filter page, closed and with a group open, the included
+   prompts' boxes, and the arrows from sources to filters) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
