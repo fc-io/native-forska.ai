@@ -219,6 +219,40 @@ impl AiFilters {
         })
     }
 
+    /// The prompt whose id is `id`.
+    pub fn prompt(&self, id: &str) -> Option<&Prompt> {
+        self.prompts.iter().find(|prompt| prompt.id == id)
+    }
+
+    /// Changes a prompt's heading, answers and text, as its page saves
+    /// them. Empty heading and answers become none.
+    pub fn edit_prompt(
+        &mut self,
+        id: &str,
+        heading: &str,
+        answer_type: &str,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let present = |value: &str| {
+            let value = value.trim();
+            (!value.is_empty()).then(|| SharedString::from(value.to_string()))
+        };
+        if let Some(prompt) = self.prompts.iter_mut().find(|prompt| prompt.id == id) {
+            prompt.heading = present(heading);
+            prompt.answer_type = present(answer_type);
+            prompt.text = text.to_string().into();
+            cx.notify();
+        }
+    }
+
+    /// Includes a prompt.
+    pub fn include(&mut self, id: &SharedString, cx: &mut Context<Self>) {
+        if self.included.insert(id.clone()) {
+            cx.notify();
+        }
+    }
+
     /// Leaves a prompt out.
     pub fn exclude(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.included.remove(id) {

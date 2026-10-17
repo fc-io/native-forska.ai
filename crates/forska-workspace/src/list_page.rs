@@ -22,7 +22,7 @@ const SWITCH_THUMB: Pixels = px(16.);
 /// "{name}-header", "{name}-summary" and "{name}-list".
 pub fn render_page(
     name: &'static str,
-    title: &'static str,
+    title: impl Into<SharedString>,
     summary: String,
     button: Option<AnyElement>,
     groups: Vec<AnyElement>,
@@ -51,7 +51,7 @@ pub fn render_page(
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(div().text_color(colors.text).child(title))
+                        .child(div().text_color(colors.text).child(title.into()))
                         .child(
                             div()
                                 .debug_selector(move || format!("{name}-summary"))

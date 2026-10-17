@@ -118,7 +118,13 @@ the prompt's heading, its answers only when they aren't the usual
 `'yes' | 'no' | 'maybe'`, the day it was saved and the start of its text in
 the buffer font, with a chevron to show it all. The included prompts show
 on the 🔬 page's AI-filters level as the data sources do on theirs: a box
-each, named by its heading, with the plus button and the remove button. The prompts are a local copy
+each, named by its heading, with the plus button and the remove button.
+A click on one opens its page (`src/prompt_page.rs`), "AI filter:
+<heading>": the prompt's details (group, saved, ID and length), then its
+heading, answers and text to edit, saved as a file is (`⌘S` or Save, a dot
+on the tab while edited, a prompt to save on closing) or discarded, and a
+button top right that takes it out of the AI filters, keeping it among the
+prompts, or puts it back. The prompts are a local copy
 of the server's `/api/prompts`. Arrows run from each data source's box down
 to each AI filter's, as every filter screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
@@ -262,7 +268,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Thirty states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Thirty-one states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -270,7 +276,8 @@ The shell is tested in three tiers:
    on the 🔬 page; the AI filter page, closed and with a group open, the included
    prompts' boxes, the arrows from sources to filters, and the boxes that
    don't fit stacked; the Settings
-   page, and the Project Settings page with its select closed and open) are
+   page, and the Project Settings page with its select closed and open; an
+   AI filter's page) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
