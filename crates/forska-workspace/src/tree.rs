@@ -86,11 +86,13 @@ impl LevelKind {
     pub fn description(self) -> &'static str {
         match self {
             Self::DataSources => {
-                "Content of interest, such as scientific articles from PubMed or preprint \
-                 servers. You can also add a plugin to access other types of data."
+                "Records of interest, such as scientific articles from PubMed or preprint \
+                 servers. You can also add a plugin to access other types of data records."
             }
-            Self::AiFilters => "Filter content against your criteria.",
-            Self::AiDataExtraction => "Extract and/or summarize filtered content.",
+            Self::AiFilters => "Filter records in data sources against your criteria.",
+            Self::AiDataExtraction => {
+                "Analyze, extract and/or summarize content from filtered records."
+            }
         }
     }
 

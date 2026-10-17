@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
     DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
-    data_sources::{DataSourcesPageEvent, ImportGroup},
+    data_sources::{DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle},
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
@@ -1560,22 +1560,30 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
         let sources = sources.read(cx).sources();
         (sources[0].clone(), sources[1].clone(), sources[2].clone())
     });
+    // The Europe PMC sources show the records they cover under their names;
+    // the Covidence imports show their routes.
+    let range = Some(Subtitle::DateRange(EUROPE_PMC_DATE_RANGE.into()));
+    assert_eq!(EUROPE_PMC_DATE_RANGE, "2026-01-01 to today");
     assert_eq!(first.display_name(), "Europe PMC preprints");
-    assert_eq!(first.hint(), Some(first.route.clone()));
+    assert_eq!(first.subtitle(), range);
     assert_eq!(pubmed.display_name(), "Europe PMC PubMed Mirror");
-    assert_eq!(pubmed.hint(), Some(pubmed.route.clone()));
+    assert_eq!(pubmed.subtitle(), range);
+    assert_eq!(
+        covidence.subtitle(),
+        Some(Subtitle::Route(covidence.route.clone()))
+    );
     let unnamed = forska_workspace::data_sources::DataSource {
         name: None,
         route: "/api/datasources/import/other".into(),
+        date_range: None,
     };
     assert_eq!(unnamed.display_name(), unnamed.route);
     assert_eq!(
-        unnamed.hint(),
+        unnamed.subtitle(),
         None,
         "an unnamed source shows its route once"
     );
-    assert_eq!(covidence.hint(), Some(covidence.route.clone()));
-    assert_eq!(ImportGroup::DataSource.label(), "Medical databases");
+    assert_eq!(ImportGroup::DataSource.label(), "Life sciences research");
 
     // The "Add Data Source" button sits top right, in the header.
     let content = h.content(&pane);
