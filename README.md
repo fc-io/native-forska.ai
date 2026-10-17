@@ -94,7 +94,7 @@ The levels are data sources, AI filters and AI data extraction. An empty
 level shows an add box ("Add Data Source", "Add AI filter", "Add AI data
 extraction"), which emits an event that nothing handles yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
-level is for. The levels are
+level is for; boxes and description are centred together across the page. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
 ### The editor

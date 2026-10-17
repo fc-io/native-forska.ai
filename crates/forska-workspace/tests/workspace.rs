@@ -1293,16 +1293,15 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         ["Add Data Source", "Add AI filter", "Add AI data extraction"]
     );
 
-    // Its row holds just the add box, centred across the page and a gap
-    // below the tab bar.
+    // Its row holds the add box and, to its right, the level's description
+    // in a narrow wrapping column. The two are centred together across the
+    // page, a gap below the tab bar.
     let content = h.content(&pane);
     let row = h.bounds("tree-level-0".into());
     let add = h.bounds("tree-level-0-add".into());
     assert!(!h.drawn("tree-level-3".into()));
     assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
-    assert_eq!(add.top(), content.top() + LEVELS_TOP);
-    assert_eq!((row.top(), row.size.height), (add.top(), add.size.height));
-    assert!((add.center().x - content.center().x).abs() <= px(0.5));
+    assert_eq!(row.top(), content.top() + LEVELS_TOP);
 
     // In it, the plus above the label, both centred.
     let icon = h.bounds("tree-level-0-add-icon".into());
@@ -1314,30 +1313,34 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     }
     assert!(icon.size.width >= px(28.), "a big plus: {icon:?}");
 
-    // The other levels' add boxes are the same, stacked a level gap apart
-    // and centred too.
-    let mut above = add;
-    for ix in 1..3 {
+    // On every level: the description starts a gap right of the box and
+    // wraps onto several lines; box and description are centred on each
+    // other vertically, and together across the page. The rows are a level
+    // gap apart, and their boxes line up.
+    let mut above: Option<Bounds<Pixels>> = None;
+    for ix in 0..3 {
+        let row = h.bounds(format!("tree-level-{ix}"));
+        let group = h.bounds(format!("tree-level-{ix}-content"));
         let next = h.bounds(format!("tree-level-{ix}-add"));
+        let description = h.bounds(format!("tree-level-{ix}-description"));
         assert_eq!(next.size, add.size);
         assert_eq!(next.left(), add.left());
-        assert_eq!(next.top() - above.bottom(), LEVEL_GAP);
-        above = next;
-    }
-
-    // Each level's description floats to the right of its box, starting a
-    // gap away, in a narrow column centred on it. Its text wraps onto
-    // several lines that fit beside the box.
-    for ix in 0..3 {
-        let add = h.bounds(format!("tree-level-{ix}-add"));
-        let description = h.bounds(format!("tree-level-{ix}-description"));
-        let text = h.bounds(format!("tree-level-{ix}-description-text"));
-        assert_eq!(description.left(), add.right() + DESCRIPTION_GAP);
+        assert_eq!(description.left(), next.right() + DESCRIPTION_GAP);
         assert_eq!(description.size.width, DESCRIPTION_WIDTH);
-        assert_eq!(text.left(), description.left());
-        assert!((text.center().y - add.center().y).abs() <= px(0.5));
-        assert!(text.size.height >= px(28.), "wrapped: {text:?}");
-        assert!(text.size.height <= add.size.height, "{text:?}");
+        assert!(
+            description.size.height >= px(28.),
+            "wrapped: {description:?}"
+        );
+        assert!((description.center().y - next.center().y).abs() <= px(0.5));
+        assert_eq!(
+            (group.left(), group.right()),
+            (next.left(), description.right())
+        );
+        assert!((group.center().x - content.center().x).abs() <= px(0.5));
+        if let Some(above) = above {
+            assert_eq!(row.top() - above.bottom(), LEVEL_GAP);
+        }
+        above = Some(row);
     }
 }
 

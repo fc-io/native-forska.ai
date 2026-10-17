@@ -31,9 +31,8 @@ pub const NODE_HEIGHT: Pixels = px(108.);
 const NODE_RADIUS: Pixels = px(8.);
 /// From a level's boxes to its description on their right.
 pub const DESCRIPTION_GAP: Pixels = px(24.);
-/// The description's width, about half its text's on one line, so it wraps
-/// onto a few short lines.
-pub const DESCRIPTION_WIDTH: Pixels = px(150.);
+/// The description's width: a narrow column its text wraps in.
+pub const DESCRIPTION_WIDTH: Pixels = px(200.);
 /// The add box's plus.
 const ADD_ICON_SIZE: Pixels = px(30.);
 
@@ -70,7 +69,10 @@ impl LevelKind {
     /// What the level is for, shown to the right of its boxes.
     pub fn description(self) -> &'static str {
         match self {
-            Self::DataSources => "The records to review, such as database exports",
+            Self::DataSources => {
+                "Content of interest, such as scientific articles from PubMed or preprint \
+                 servers. You can also add a plugin to access other types of data."
+            }
             Self::AiFilters => "Screen the records with AI against your criteria",
             Self::AiDataExtraction => "Extract data from the included studies with AI",
         }
@@ -145,9 +147,9 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        // The boxes stay centred across the page; the description floats
-        // to their right, outside the layout, wrapped to a narrow column.
-        let boxes = div().relative().flex().gap(NODE_GAP);
+        // The boxes and, to their right, the description in a narrow
+        // wrapping column, centred together across the page.
+        let boxes = div().flex().flex_none().gap(NODE_GAP);
         let boxes = if level.nodes.is_empty() {
             boxes.child(self.render_add_box(ix, level.kind, cx))
         } else {
@@ -159,14 +161,8 @@ impl TreeItem {
         };
         let description = div()
             .debug_selector(move || format!("tree-level-{ix}-description"))
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left(relative(1.))
-            .ml(DESCRIPTION_GAP)
+            .flex_none()
             .w(DESCRIPTION_WIDTH)
-            .flex()
-            .items_center()
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text_muted)
             .child(
@@ -185,7 +181,16 @@ impl TreeItem {
             .flex_none()
             .justify_center()
             .w_full()
-            .child(boxes.child(description))
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-content"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(DESCRIPTION_GAP)
+                    .child(boxes)
+                    .child(description),
+            )
     }
 
     /// An empty box with a big plus and the level's add label.
