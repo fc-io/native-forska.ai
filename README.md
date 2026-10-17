@@ -100,7 +100,8 @@ sciences research, Covidence imports), each with a switch, under a header with a
 Data Source" button top right; which are on is kept by the 🔬 tab, so it
 outlives the page. Once any are on, the data-sources level shows a box for
 each, named after it, in place of the add box and its description, with a
-small plus button on their left that opens the page too. Hovering a box
+small plus button on their right that opens the page too. A name too long
+for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
 (`src/data_sources.rs`), not yet fetched. The other pages have no content yet. To the right of

@@ -160,6 +160,7 @@ mod macos {
 
     use forska_workspace::{
         Workspace,
+        data_sources::DataSource,
         editor::{Buffer, Editor},
         placeholder::{PlaceholderItem, PlaceholderPanel},
         tree::TreeItem,
@@ -302,6 +303,32 @@ mod macos {
             };
             shot.draw();
             shot
+        }
+
+        /// Adds a data source named `name` to the 🔬 tab's list, on.
+        fn add_source_on(&mut self, name: &str) {
+            let workspace = self._workspace.clone();
+            let source = DataSource {
+                name: Some(name.to_string().into()),
+                route: format!("covidence:{name}").into(),
+                date_range: None,
+            };
+            self.cx.update(|cx| {
+                let pane = workspace.read(cx).panes()[0].clone();
+                let tree = pane
+                    .read(cx)
+                    .items()
+                    .next()
+                    .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                    .expect("the 🔬 tab");
+                let sources = tree.read(cx).data_sources().clone();
+                sources.update(cx, |sources, cx| {
+                    let route = source.route.clone();
+                    sources.add(source, cx);
+                    sources.toggle(&route, cx);
+                });
+            });
+            self.draw();
         }
 
         fn draw(&mut self) {
@@ -579,17 +606,22 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.move_to(point(px(640.), px(86.)), None);
             }),
-            // The same two, back on the 🔬 tab: a box each in place of the
-            // add box and its description, right of a small plus button. The
-            // first box is hovered, which shows its remove button: plus and
-            // boxes are centred together, so the first box spans 616 to 784
-            // across.
+            // The same two and a source with a long name, back on the 🔬
+            // tab: a box each in place of the add box and its description,
+            // left of a small plus button. The long name stops at three lines
+            // with an ellipsis. The first box is hovered, which shows its
+            // remove button: boxes and plus are centred together, so the
+            // first box spans 448 to 616 across.
             tree_snapshot("21-tree-data-sources", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
-                shot.move_to(point(px(700.), px(169.)), None);
+                shot.add_source_on(
+                    "cov | GPT 5.5 xhigh | long-term outcomes after paediatric cardiac \
+                     surgery, second screening round",
+                );
+                shot.move_to(point(px(532.), px(169.)), None);
             }),
         ]
     }

@@ -219,6 +219,12 @@ impl DataSources {
         cx.notify();
     }
 
+    /// Adds a source at the end of the list, off.
+    pub fn add(&mut self, source: DataSource, cx: &mut Context<Self>) {
+        self.sources.push(source);
+        cx.notify();
+    }
+
     /// Switches a source off.
     pub fn disable(&mut self, route: &str, cx: &mut Context<Self>) {
         if self.enabled.remove(route) {
