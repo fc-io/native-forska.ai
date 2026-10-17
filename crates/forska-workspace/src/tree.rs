@@ -49,6 +49,8 @@ pub const ADD_BUTTON_SIZE: Pixels = px(48.);
 const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
 /// The button that removes a box, centred on its top right corner.
 pub const REMOVE_BUTTON_SIZE: Pixels = px(20.);
+/// Its ring: a little heavier than a box's border.
+const REMOVE_BUTTON_BORDER: Pixels = px(1.5);
 const REMOVE_ICON_SIZE: Pixels = px(14.);
 /// The most lines a data source's name wraps onto in its box, the last
 /// ending in an ellipsis when it doesn't fit.
@@ -349,24 +351,31 @@ impl TreeItem {
         let name = source.display_name();
         let route = source.route;
         let data_sources = self.data_sources.downgrade();
-        node_box(colors)
-            .id(SharedString::from(format!("tree-source-{route}")))
-            .debug_selector(move || format!("tree-level-{ix}-source-{n}"))
-            .role(Role::Group)
-            .aria_label(name.clone())
-            .group(SOURCE_GROUP)
+        // The button is the box's sibling, painted after it, not its child:
+        // GPUI paints an element's border over its children, and the box's
+        // corner must not show through the button.
+        div()
             .relative()
-            .px_3()
-            .text_color(colors.text)
-            .hover(|style| style.border_color(colors.node_hover_border))
+            .flex_none()
+            .group(SOURCE_GROUP)
             .child(
-                div()
-                    .debug_selector(move || format!("tree-level-{ix}-source-{n}-label"))
-                    .w_full()
-                    .text_center()
-                    .line_clamp(SOURCE_NAME_LINES)
-                    .text_ellipsis()
-                    .child(name.clone()),
+                node_box(colors)
+                    .id(SharedString::from(format!("tree-source-{route}")))
+                    .debug_selector(move || format!("tree-level-{ix}-source-{n}"))
+                    .role(Role::Group)
+                    .aria_label(name.clone())
+                    .px_3()
+                    .text_color(colors.text)
+                    .hover(|style| style.border_color(colors.node_hover_border))
+                    .child(
+                        div()
+                            .debug_selector(move || format!("tree-level-{ix}-source-{n}-label"))
+                            .w_full()
+                            .text_center()
+                            .line_clamp(SOURCE_NAME_LINES)
+                            .text_ellipsis()
+                            .child(name.clone()),
+                    ),
             )
             .child(
                 div()
@@ -375,16 +384,16 @@ impl TreeItem {
                     .role(Role::Button)
                     .aria_label(SharedString::from(format!("Remove {name}")))
                     .focusable()
-                    // Placed from inside the box's border.
+                    // Centred on the box's top right corner.
                     .absolute()
-                    .top(-REMOVE_BUTTON_SIZE / 2. - NODE_BORDER)
-                    .right(-REMOVE_BUTTON_SIZE / 2. - NODE_BORDER)
+                    .top(-REMOVE_BUTTON_SIZE / 2.)
+                    .right(-REMOVE_BUTTON_SIZE / 2.)
                     .flex()
                     .items_center()
                     .justify_center()
                     .size(REMOVE_BUTTON_SIZE)
                     .rounded_full()
-                    .border_1()
+                    .border(REMOVE_BUTTON_BORDER)
                     .border_color(colors.node_hover_border)
                     .bg(colors.node_remove_background)
                     .text_color(colors.text_muted)
