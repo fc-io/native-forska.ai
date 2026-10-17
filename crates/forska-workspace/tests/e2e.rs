@@ -284,13 +284,15 @@ fn the_tree_page_has_an_add_data_source_button() {
         ui.selected(0) == Some(TREE) && ui.panes[0].page_button(ADD_DATA_SOURCE).is_some()
     });
 
-    // A click on it changes nothing yet.
+    // A click on it opens the Data Source page after the 🔬 tab.
     let button = ui.panes[0].page_button(ADD_DATA_SOURCE).unwrap();
     input::click(button.center());
     sleep(Duration::from_millis(300));
     let ui = app.ui();
-    assert_eq!(ui.titles(), [INITIAL_TABS]);
-    assert_eq!(ui.selected(0), Some(TREE));
+    let mut tabs = INITIAL_TABS.to_vec();
+    tabs.insert(1, "Data Source");
+    assert_eq!(ui.titles(), [tabs]);
+    assert_eq!(ui.selected(0), Some("Data Source"));
 }
 
 /// The parsing of the tree, on the tree the app shows with its dock open

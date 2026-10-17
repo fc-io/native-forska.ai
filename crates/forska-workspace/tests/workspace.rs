@@ -1354,6 +1354,8 @@ fn each_add_box_emits_its_level_event(cx: &mut TestAppContext) {
     h.click(tab, MouseButton::Left);
     let (events, _subscription) = h.tree_events();
     for ix in [2, 0, 1] {
+        // Each click opens a page, so go back to the 🔬 tab first.
+        h.click(tab, MouseButton::Left);
         let add = h.bounds(format!("tree-level-{ix}-add")).center();
         h.click(add, MouseButton::Left);
     }
@@ -1368,49 +1370,93 @@ fn each_add_box_emits_its_level_event(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_add_box_emits_an_event_and_changes_nothing_else(cx: &mut TestAppContext) {
+fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A", "B"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let (events, _subscription) = h.tree_events();
 
-    // A click emits the event once. The tabs, the panes and the active
-    // tab stay, and focus stays in the pane.
+    // A click emits the level's event and opens its page, titled as the
+    // box without "Add", after the active tab. The page is active and
+    // focused; it has no content.
     let add = h.bounds("tree-level-0-add".into()).center();
     h.click(add, MouseButton::Left);
     assert_eq!(*events.borrow(), [TreeEvent::AddDataSource]);
-    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "A", "B"]));
-    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, "Data Source", "A", "B"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     assert_eq!(h.panes(), vec![pane.clone()]);
     assert!(h.pane_focused(&pane));
 
-    // Focused, it takes enter and space.
-    h.tap("enter");
-    h.tap("space");
-    assert_eq!(events.borrow().len(), 3);
-
-    // A click elsewhere on the page doesn't, and leaves enter alone.
-    let content = h.content(&pane);
-    h.click(
-        point(content.center().x, content.bottom() - px(40.)),
-        MouseButton::Left,
+    // Each box opens its own page.
+    for (ix, title) in [(1, "AI filter"), (2, "AI data extraction")] {
+        h.click(tab, MouseButton::Left);
+        let add = h.bounds(format!("tree-level-{ix}-add")).center();
+        h.click(add, MouseButton::Left);
+        assert_eq!(h.active_label(&pane).as_deref(), Some(title));
+    }
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[
+            TREE_TITLE,
+            "AI data extraction",
+            "AI filter",
+            "Data Source",
+            "A",
+            "B"
+        ])
     );
-    h.tap("enter");
-    assert_eq!(events.borrow().len(), 3);
+
+    // A box whose page is open shows it rather than opening another.
+    h.click(tab, MouseButton::Left);
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.labels(&pane).len(), 6);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     assert!(h.pane_focused(&pane));
 
-    // With the box focused, the pane's keys still work: cmd-k right opens
-    // an empty pane, as from the 🔬 tab.
+    // Focused, the box takes enter and space too. A press on it focuses it
+    // without a click when the mouse comes up elsewhere.
+    h.keys("cmd-w");
+    h.click(tab, MouseButton::Left);
+    let content = h.content(&pane);
+    let elsewhere = point(content.center().x, content.bottom() - px(40.));
+    h.press(add, MouseButton::Left, 1);
+    h.release(elsewhere, MouseButton::Left, 1);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    h.tap("enter");
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+    assert_eq!(h.labels(&pane).len(), 6);
+    assert_eq!(events.borrow().len(), 5);
+}
+
+#[gpui_kit::test]
+fn an_add_box_shows_its_page_in_the_pane_that_has_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let first = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let add = h.bounds("tree-level-1-add".into()).center();
     h.click(add, MouseButton::Left);
-    assert_eq!(events.borrow().len(), 4);
-    h.keys("cmd-k right");
-    assert_eq!(h.panes().len(), 2);
-    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "A", "B"]));
+    assert_eq!(h.active_label(&first).as_deref(), Some("AI filter"));
+
+    // Move the page to a pane of its own, then go back to the 🔬 tab.
+    h.cx.dispatch_action(SplitAndMoveRight);
+    h.draw();
     let second = h.active_pane();
-    assert!(h.labels(&second).is_empty());
+    assert_ne!(second, first);
+    assert_eq!(h.labels(&second), strings(&["AI filter"]));
+    h.click(tab, MouseButton::Left);
+    assert!(h.pane_focused(&first));
+
+    // The box shows the page there, focusing that pane, and opens no other.
+    let add = h.bounds("tree-level-1-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.labels(&first), strings(&[TREE_TITLE, "A"]));
+    assert_eq!(h.active_pane(), second);
     assert!(h.pane_focused(&second));
-    assert_eq!(events.borrow().len(), 4);
 }
 
 #[gpui_kit::test]
