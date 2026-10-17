@@ -332,6 +332,31 @@ mod macos {
             self.draw();
         }
 
+        /// Includes the first `count` prompts of the 🔬 tab's list.
+        fn include_prompts(&mut self, count: usize) {
+            let workspace = self._workspace.clone();
+            self.cx.update(|cx| {
+                let pane = workspace.read(cx).panes()[0].clone();
+                let tree = pane
+                    .read(cx)
+                    .items()
+                    .next()
+                    .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                    .expect("the 🔬 tab");
+                let filters = tree.read(cx).ai_filters().clone();
+                filters.update(cx, |filters, cx| {
+                    let ids: Vec<_> = filters.prompts()[..count]
+                        .iter()
+                        .map(|prompt| prompt.id.clone())
+                        .collect();
+                    for id in ids {
+                        filters.toggle(&id, cx);
+                    }
+                });
+            });
+            self.draw();
+        }
+
         fn draw(&mut self) {
             self.cx.run_until_parked();
             self.cx
@@ -705,6 +730,16 @@ mod macos {
                 shot.click(point(px(807.), px(178.)));
                 shot.move_to(point(px(640.), px(30.)), None);
                 shot.settle();
+            }),
+            // Six sources on and five prompts included: four boxes fit on
+            // each line beside the plus, and the rest stack under the
+            // fourth, which says how many more there are.
+            tree_snapshot("30-tree-stacked", false, |shot| {
+                for n in 1..=6 {
+                    shot.add_source_on(&format!("cov | GPT 5.5 xhigh | {n}"));
+                }
+                shot.include_prompts(5);
+                shot.move_to(point(px(640.), px(700.)), None);
             }),
         ]
     }

@@ -17,8 +17,9 @@ use forska_workspace::{
     settings::SettingsPage,
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP,
-        Level, LevelKind, LevelPage, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
-        TREE_TITLE, TreeEvent, TreeItem,
+        Level, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH,
+        REMOVE_BUTTON_SIZE, STACK_INSET, STACK_OFFSET, TREE_TITLE, TreeEvent, TreeItem,
+        boxes_shown,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1860,28 +1861,106 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     assert_eq!(next.top(), row.bottom() + LEVEL_GAP);
     assert!(h.drawn("tree-level-1-add".into()));
     assert!(h.drawn("tree-level-1-description".into()));
+}
 
-    // All on: the boxes wrap onto more lines inside the page, and the next
-    // level moves down below them.
+#[gpui_kit::test]
+fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
     let sources = h.data_sources();
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
-    let rest: Vec<usize> = (0..total).filter(|ix| ![0, 2].contains(ix)).collect();
-    h.switch_on(&rest);
-    assert_eq!(h.sources_on().len(), total);
-    let boxes: Vec<_> = (0..total)
+    let all: Vec<usize> = (0..total).collect();
+
+    // All on: the boxes stay on one line with the plus, inside the row's
+    // padding, as many as fit before the plus; one more wouldn't.
+    h.switch_on(&all);
+    let row = h.bounds("tree-level-0".into());
+    let line = row.size.width - NODE_GAP * 2.;
+    let shown = boxes_shown(total, line);
+    assert!(1 < shown && shown < total, "{shown} of {total} shown");
+    let boxes: Vec<_> = (0..shown)
         .map(|n| h.bounds(format!("tree-level-0-node-{n}")))
         .collect();
+    assert!(!h.drawn(format!("tree-level-0-node-{shown}")));
+    let plus = h.bounds("tree-level-0-add-button".into());
+    let last = boxes[shown - 1];
     for node in &boxes {
-        assert!(content.left() <= node.left() && node.right() <= content.right());
+        assert_eq!(node.top(), boxes[0].top());
     }
-    let last = boxes[total - 1];
-    assert!(last.top() > boxes[0].top(), "wrapped: {last:?}");
-    let row = h.bounds("tree-level-0".into());
-    assert!(row.bottom() >= last.bottom());
+    assert!((plus.center().y - last.center().y).abs() <= px(0.5));
+    assert_eq!(plus.left(), last.right() + CHOSEN_GAP);
+    assert!(row.left() + NODE_GAP <= boxes[0].left());
+    assert!(plus.right() <= row.right() - NODE_GAP);
+    assert!(plus.right() - boxes[0].left() + NODE_WIDTH + CHOSEN_GAP > line);
+
+    // The rest stack under the last box: one outline, a little narrower,
+    // showing below it. Under its name it says how many more there are.
+    let stack = h.bounds(format!("tree-level-0-node-{}-stack", shown - 1));
+    assert_eq!(
+        (stack.left(), stack.right()),
+        (last.left() + STACK_INSET, last.right() - STACK_INSET)
+    );
+    assert_eq!(
+        (stack.top(), stack.bottom()),
+        (last.top() + STACK_OFFSET, last.bottom() + STACK_OFFSET)
+    );
+    let label = h.bounds(format!("tree-level-0-node-{}-label", shown - 1));
+    let more = h.bounds(format!("tree-level-0-node-{}-more", shown - 1));
+    assert!(label.bottom() <= more.top() && more.bottom() < last.bottom());
+    assert!(last.left() < more.left() && more.right() < last.right());
+    for n in 0..shown - 1 {
+        assert!(!h.drawn(format!("tree-level-0-node-{n}-stack")));
+        assert!(!h.drawn(format!("tree-level-0-node-{n}-more")));
+    }
+    assert_eq!(
+        LevelKind::DataSources.more_label(2),
+        "…and 2 additional data sources"
+    );
+    assert_eq!(
+        LevelKind::AiFilters.more_label(1),
+        "…and 1 additional filter"
+    );
+    assert_eq!(
+        LevelKind::AiFilters.more_label(3),
+        "…and 3 additional filters"
+    );
+
+    // The row keeps a box's height, the stack showing into the gap below.
+    assert_eq!(row.size.height, NODE_HEIGHT);
     assert_eq!(
         h.bounds("tree-level-1".into()).top(),
         row.bottom() + LEVEL_GAP
     );
+
+    // With all but one more off, the last box stands for that one; with
+    // that one off too, they all fit and nothing stacks.
+    h.switch_on(&all[shown + 1..]);
+    assert_eq!(h.sources_on().len(), shown + 1);
+    assert!(h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
+    assert!(!h.drawn(format!("tree-level-0-node-{shown}")));
+    h.switch_on(&all[shown..shown + 1]);
+    assert!(h.drawn(format!("tree-level-0-node-{}", shown - 1)));
+    assert!(!h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
+    assert!(!h.drawn(format!("tree-level-0-node-{}-more", shown - 1)));
+
+    // A narrower window shows fewer, down to one box and the plus, which
+    // never wraps under it.
+    h.switch_on(&all[shown..]);
+    for width in [px(900.), px(560.)] {
+        h.cx.simulate_resize(size(width, px(800.)));
+        h.draw();
+        let row = h.bounds("tree-level-0".into());
+        let fewer = boxes_shown(total, row.size.width - NODE_GAP * 2.);
+        assert!(fewer < shown, "{fewer} of {total} at {width:?}");
+        assert!(h.drawn(format!("tree-level-0-node-{}-stack", fewer - 1)));
+        assert!(!h.drawn(format!("tree-level-0-node-{fewer}")));
+        let last = h.bounds(format!("tree-level-0-node-{}", fewer - 1));
+        let plus = h.bounds("tree-level-0-add-button".into());
+        assert_eq!(plus.left(), last.right() + CHOSEN_GAP);
+        assert!((plus.center().y - last.center().y).abs() <= px(0.5));
+    }
+    assert_eq!(boxes_shown(total, px(100.)), 1);
 }
 
 #[gpui_kit::test]
@@ -2060,8 +2139,8 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
         let tree = h.tree();
         h.cx.read(|cx| tree.read(cx).edges())
     };
-    // Each arrow runs from the middle of its source box's bottom to the
-    // middle of its filter box's top.
+    // Each arrow runs from the middle of its source box's bottom, or of its
+    // stack's, to the middle of its filter box's top.
     let check = |h: &mut Harness, pairs: &[(usize, usize)]| {
         let edges = edges(h);
         let drawn: Vec<_> = edges
@@ -2072,7 +2151,12 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
         for edge in edges {
             let source = h.bounds(format!("tree-level-0-node-{}", edge.source));
             let filter = h.bounds(format!("tree-level-1-node-{}", edge.filter));
-            assert_eq!(edge.from, point(source.center().x, source.bottom()));
+            let bottom = if h.drawn(format!("tree-level-0-node-{}-stack", edge.source)) {
+                source.bottom() + STACK_OFFSET
+            } else {
+                source.bottom()
+            };
+            assert_eq!(edge.from, point(source.center().x, bottom));
             assert_eq!(edge.to, point(filter.center().x, filter.top()));
         }
     };
@@ -2103,6 +2187,23 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     // No filters left, no arrows.
     h.include_prompts(&existing[..3]);
     check(&mut h, &[]);
+
+    // All sources on and one filter: an arrow from each box shown, the last
+    // leaving from the bottom of the stack it stands for.
+    h.include_prompts(&existing[..1]);
+    let sources = h.data_sources();
+    let total = h.cx.read(|cx| sources.read(cx).sources().len());
+    let off: Vec<usize> = (1..total).collect();
+    h.switch_on(&off);
+    assert_eq!(h.sources_on().len(), total);
+    let shown = boxes_shown(
+        total,
+        h.bounds("tree-level-0".into()).size.width - NODE_GAP * 2.,
+    );
+    assert!(shown < total);
+    assert!(h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
+    let pairs: Vec<_> = (0..shown).map(|source| (source, 0)).collect();
+    check(&mut h, &pairs);
 }
 
 #[gpui_kit::test]

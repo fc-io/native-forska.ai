@@ -101,7 +101,11 @@ Data Source" button top right; which are on is kept by the 🔬 tab, so it
 outlives the page. Once any are on, the data-sources level shows a box for
 each, named after it, in place of the add box and its description, with a
 small plus button on their right that opens the page too, spaced so that
-two boxes and the plus line up with the add box and description below. A name too long
+two boxes and the plus line up with the add box and description below. The
+boxes and the plus stay on one line: the boxes that don't fit beside the
+plus stack under the last one that does, as one outline showing below it,
+and that box says "…and 2 additional data sources" (or filters) under its
+name. A name too long
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
@@ -247,7 +251,8 @@ The shell is tested in three tiers:
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
-   data sources' and included prompts' boxes, the arrows between them and
+   data sources' and included prompts' boxes and their stacks, the arrows
+   between them and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -257,13 +262,14 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Twenty-nine states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Thirty states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
    on the 🔬 page; the AI filter page, closed and with a group open, the included
-   prompts' boxes, and the arrows from sources to filters; the Settings
+   prompts' boxes, the arrows from sources to filters, and the boxes that
+   don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open) are
    rendered
    offscreen with GPUI's Metal

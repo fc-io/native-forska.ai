@@ -4,7 +4,9 @@
 //! The graph is a stack of levels, rows of boxes from the top down: the
 //! data sources, then AI filters, then AI data extraction. A level with no
 //! boxes shows one to add the first; once it has boxes, a small plus button
-//! right of them adds more. The boxes are what the level's page has chosen:
+//! right of them adds more. A level's boxes stay on one line with the plus:
+//! those that don't fit stack under the last one that does, which says how
+//! many more there are. The boxes are what the level's page has chosen:
 //! on the data-sources level the sources switched on on the Data Source
 //! page, on the AI-filters level the prompts included on the AI filter page,
 //! named by their headings. Each has a button that takes it out again. The
@@ -19,6 +21,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::component::Icon;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::{
@@ -73,6 +76,11 @@ const REMOVE_ICON_SIZE: Pixels = px(14.);
 pub const NODE_NAME_LINES: usize = 3;
 /// The hover group of a chosen box, which shows its remove button.
 const NODE_GROUP: &str = "tree-node";
+/// The one box outline that stands for the boxes that don't fit on a
+/// level's line, under the last box that does: how far it shows below that
+/// box, and how far in from its sides.
+pub const STACK_OFFSET: Pixels = px(6.);
+pub const STACK_INSET: Pixels = px(8.);
 /// An arrow's line.
 pub const EDGE_WIDTH: Pixels = px(1.5);
 /// Its head, from the base to the tip, which touches the filter's box, and
@@ -134,6 +142,18 @@ impl LevelKind {
         }
     }
 
+    /// What the last box on the level's line says under its name when
+    /// `count` boxes don't fit: "…and 1 additional filter".
+    pub fn more_label(self, count: usize) -> String {
+        let (one, many) = match self {
+            Self::DataSources => ("data source", "data sources"),
+            Self::AiFilters => ("filter", "filters"),
+            Self::AiDataExtraction => ("data extraction", "data extractions"),
+        };
+        let noun = if count == 1 { one } else { many };
+        format!("…and {count} additional {noun}")
+    }
+
     fn add_event(self) -> TreeEvent {
         match self {
             Self::DataSources => TreeEvent::AddDataSource,
@@ -191,10 +211,11 @@ pub struct TreeItem {
 /// coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edge {
-    /// The source's and the filter's places on their levels.
+    /// The source's and the filter's places on their levels, among the
+    /// boxes shown: the last one shown stands for those stacked under it.
     pub source: usize,
     pub filter: usize,
-    /// The middle of the source box's bottom edge.
+    /// The middle of the source box's bottom edge, or of its stack's.
     pub from: Point<Pixels>,
     /// The middle of the filter box's top edge, where the arrowhead's tip
     /// is.
@@ -317,45 +338,19 @@ impl TreeItem {
             .w_full();
         let chosen = self.chosen(level.kind, cx);
         if !chosen.is_empty() {
-            // The chosen boxes, then the plus button, centred across the
-            // page and wrapping onto more lines when they don't fit. Where
-            // the boxes end up anchors the arrows.
-            let count = chosen.len();
+            // How many boxes fit beside the plus depends on the row's width,
+            // which is only known once it is laid out: the row is built then.
             let kind = level.kind;
             let anchors = anchors.clone();
-            let record = move |bounds: Vec<Bounds<Pixels>>, _: &mut Window, _: &mut App| {
-                let mut anchors = anchors.borrow_mut();
-                let boxes = bounds.into_iter().take(count).collect();
-                match kind {
-                    LevelKind::DataSources => anchors.sources = boxes,
-                    LevelKind::AiFilters => anchors.filters = boxes,
-                    LevelKind::AiDataExtraction => {}
-                }
-            };
-            let boxes: Vec<AnyElement> = chosen
-                .into_iter()
-                .enumerate()
-                .map(|(n, chosen)| {
-                    self.render_chosen_box(ix, n, level.kind, chosen, cx)
-                        .into_any_element()
+            let tree = cx.entity();
+            let line = container_query(move |size, _, cx| {
+                tree.update(cx, |this, cx| {
+                    this.render_chosen_line(ix, kind, chosen, size, anchors, cx)
                 })
-                .collect();
+            });
             return row
                 .px(NODE_GAP)
-                .child(
-                    div()
-                        .debug_selector(move || format!("tree-level-{ix}-content"))
-                        .flex()
-                        .flex_none()
-                        .flex_wrap()
-                        .justify_center()
-                        .items_center()
-                        .max_w(relative(1.))
-                        .gap(CHOSEN_GAP)
-                        .on_children_prepainted(record)
-                        .children(boxes)
-                        .child(self.render_add_button(ix, level.kind, cx)),
-                )
+                .child(line.h(NODE_HEIGHT))
                 .into_any_element();
         }
         // The boxes and, to their right, the description in a narrow
@@ -393,6 +388,64 @@ impl TreeItem {
                 .child(description),
         )
         .into_any_element()
+    }
+
+    /// A level's chosen boxes, then its plus button, on one line centred
+    /// in `size`: as many boxes as fit beside the plus, the last of them
+    /// standing for the rest, which stack under it. Where the boxes end up
+    /// anchors the arrows; a stack's leave from its bottom.
+    fn render_chosen_line(
+        &self,
+        ix: usize,
+        kind: LevelKind,
+        chosen: Vec<Chosen>,
+        size: Size<Pixels>,
+        anchors: Rc<RefCell<Anchors>>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let shown = boxes_shown(chosen.len(), size.width);
+        let stacked = chosen.len() - shown;
+        let record = move |bounds: Vec<Bounds<Pixels>>, _: &mut Window, _: &mut App| {
+            let mut boxes: Vec<_> = bounds.into_iter().take(shown).collect();
+            if stacked > 0
+                && let Some(last) = boxes.last_mut()
+            {
+                last.size.height += STACK_OFFSET;
+            }
+            let mut anchors = anchors.borrow_mut();
+            match kind {
+                LevelKind::DataSources => anchors.sources = boxes,
+                LevelKind::AiFilters => anchors.filters = boxes,
+                LevelKind::AiDataExtraction => {}
+            }
+        };
+        let boxes: Vec<AnyElement> = chosen
+            .into_iter()
+            .take(shown)
+            .enumerate()
+            .map(|(n, chosen)| {
+                let more = (n + 1 == shown && stacked > 0).then_some(stacked);
+                self.render_chosen_box(ix, n, kind, chosen, more, cx)
+                    .into_any_element()
+            })
+            .collect();
+        div()
+            .flex()
+            .justify_center()
+            .items_center()
+            .w(size.width)
+            .h(size.height)
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-content"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(CHOSEN_GAP)
+                    .on_children_prepainted(record)
+                    .children(boxes)
+                    .child(self.render_add_button(ix, kind, cx)),
+            )
     }
 
     /// An empty box with a big plus and the level's add label.
@@ -505,29 +558,52 @@ impl TreeItem {
 
     /// Something chosen on the level's page: a box with its name, and over
     /// its top right corner, shown on hover, a button that takes it out.
+    /// With `more` boxes that don't fit after it, one outline under it
+    /// stands for them, and it says how many there are under its name.
     fn render_chosen_box(
         &self,
         ix: usize,
         n: usize,
         kind: LevelKind,
         chosen: Chosen,
+        more: Option<usize>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let Chosen { key, name } = chosen;
-        // The button is the box's sibling, painted after it, not its child:
-        // GPUI paints an element's border over its children, and the box's
-        // corner must not show through the button.
+        let more = more.map(|count| SharedString::from(kind.more_label(count)));
+        // The stack is painted first, under the box. The button is the
+        // box's sibling, painted after it, not its child: GPUI paints an
+        // element's border over its children, and the box's corner must not
+        // show through the button.
         div()
             .relative()
             .flex_none()
             .group(NODE_GROUP)
+            .when(more.is_some(), |this| {
+                this.child(
+                    div()
+                        .debug_selector(move || format!("tree-level-{ix}-node-{n}-stack"))
+                        .absolute()
+                        .top(STACK_OFFSET)
+                        .left(STACK_INSET)
+                        .right(STACK_INSET)
+                        .h(NODE_HEIGHT)
+                        .rounded(NODE_RADIUS)
+                        .border(NODE_BORDER)
+                        .border_color(colors.node_border)
+                        .bg(colors.node_background),
+                )
+            })
             .child(
                 node_box(colors)
                     .id(SharedString::from(format!("tree-node-{ix}-{key}")))
                     .debug_selector(move || format!("tree-level-{ix}-node-{n}"))
                     .role(Role::Group)
                     .aria_label(name.clone())
+                    .when_some(more.clone(), |this, more| this.aria_description(more))
+                    .flex_col()
+                    .gap_1()
                     .px_3()
                     .text_color(colors.text)
                     .hover(|style| style.border_color(colors.node_hover_border))
@@ -539,7 +615,18 @@ impl TreeItem {
                             .line_clamp(NODE_NAME_LINES)
                             .text_ellipsis()
                             .child(name.clone()),
-                    ),
+                    )
+                    .when_some(more, |this, more| {
+                        this.child(
+                            div()
+                                .debug_selector(move || format!("tree-level-{ix}-node-{n}-more"))
+                                .w_full()
+                                .text_center()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_muted)
+                                .child(more),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -591,6 +678,13 @@ impl TreeItem {
             });
         }
     }
+}
+
+/// How many of a level's `count` chosen boxes fit on its line, `width`
+/// wide, before the plus button, which always shows: at least one.
+pub fn boxes_shown(count: usize, width: Pixels) -> usize {
+    let fit = ((width - ADD_BUTTON_SIZE) / (NODE_WIDTH + CHOSEN_GAP)).floor();
+    (fit.max(1.) as usize).min(count)
 }
 
 /// A box's frame: its size, corners, border and background.
