@@ -29,6 +29,7 @@ use crate::{
     data_sources::{self, DataSources, DataSourcesPageEvent},
     icons,
     item::Item,
+    prompt_page::PromptPage,
     theme,
     workspace::Workspace,
 };
@@ -571,6 +572,9 @@ impl TreeItem {
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let Chosen { key, name } = chosen;
+        // An AI filter's box opens its page.
+        let opens = kind == LevelKind::AiFilters;
+        let open = key.clone();
         let more = more.map(|count| SharedString::from(kind.more_label(count)));
         // The stack is painted first, under the box. The button is the
         // box's sibling, painted after it, not its child: GPUI paints an
@@ -599,8 +603,16 @@ impl TreeItem {
                 node_box(colors)
                     .id(SharedString::from(format!("tree-node-{ix}-{key}")))
                     .debug_selector(move || format!("tree-level-{ix}-node-{n}"))
-                    .role(Role::Group)
+                    .role(if opens { Role::Button } else { Role::Group })
                     .aria_label(name.clone())
+                    .when(opens, |this| {
+                        this.focusable()
+                            .cursor_pointer()
+                            .focus_visible(|style| style.border_color(colors.border_focused))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                this.open_prompt(open.clone(), window, cx)
+                            }))
+                    })
                     .when_some(more.clone(), |this, more| this.aria_description(more))
                     .flex_col()
                     .gap_1()
@@ -653,13 +665,35 @@ impl TreeItem {
                     .group_hover(NODE_GROUP, |style| style.opacity(1.))
                     .hover(|style| style.opacity(1.).text_color(colors.text))
                     .focus_visible(|style| style.opacity(1.).border_color(colors.border_focused))
-                    .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.unchoose(kind, &key, cx)
-                        }),
-                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        // The box under the button would take the click
+                        // too, and open its page.
+                        cx.stop_propagation();
+                        this.unchoose(kind, &key, cx)
+                    }))
                     .child(Icon::default().data(icons::CLOSE).size(REMOVE_ICON_SIZE)),
             )
+    }
+
+    /// Opens the page of the prompt whose id is `id`, or shows the open one.
+    fn open_prompt(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        // After this update: activating the page deactivates this tab.
+        if let Some(workspace) = self.workspace.clone() {
+            let filters = self.setup.ai_filters.clone();
+            window.defer(cx, move |window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| {
+                        let shown = id.clone();
+                        workspace.show_or_add_item(
+                            move |page: &PromptPage| *page.id() == shown,
+                            move |window, cx| PromptPage::new(id, filters, window, cx),
+                            window,
+                            cx,
+                        )
+                    })
+                    .ok();
+            });
+        }
     }
 
     /// Reports a click on a level's add box or plus button, and opens the

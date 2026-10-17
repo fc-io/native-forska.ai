@@ -14,6 +14,7 @@ use forska_workspace::{
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
+    prompt_page::{PROMPT_PAGE_PREFIX, PromptPage},
     settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP,
@@ -2216,6 +2217,125 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     assert!(h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
     let pairs: Vec<_> = (0..shown).map(|source| (source, 0)).collect();
     check(&mut h, &pairs);
+}
+
+#[gpui_kit::test]
+fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let filters = h.ai_filters();
+    let (existing, covidence) = h.cx.read(|cx| {
+        let groups = filters.read(cx).groups();
+        (groups[0].1[0].0, groups[1].1[0].0)
+    });
+    h.include_prompts(&[existing, covidence]);
+    let prompt = h.cx.read(|cx| filters.read(cx).prompts()[existing].clone());
+    assert_eq!(prompt.heading.as_deref(), Some("Study Design Criteria"));
+
+    // A click on its box opens "AI filter: <heading>" after the 🔬 tab,
+    // active; another click shows it rather than opening another.
+    let node = h.bounds("tree-level-1-node-0".into()).center();
+    h.click(node, MouseButton::Left);
+    let title = format!("{PROMPT_PAGE_PREFIX}Study Design Criteria");
+    assert_eq!(title, "AI filter: Study Design Criteria");
+    assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &title, "A"]));
+    h.click(tab, MouseButton::Left);
+    h.click(node, MouseButton::Left);
+    assert_eq!(h.labels(&pane).len(), 3);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
+
+    // It shows the prompt's details and the prompt itself, to edit.
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<PromptPage>().ok())
+            .expect("the prompt page")
+    });
+    assert!(h.drawn("prompt-page-details".into()));
+    assert!(h.drawn("prompt-page-editor".into()));
+    let values = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let page = page.read(cx);
+            (
+                page.heading().read(cx).value().to_string(),
+                page.answer_type().read(cx).value().to_string(),
+                page.text().read(cx).value().to_string(),
+            )
+        })
+    };
+    let original = (
+        "Study Design Criteria".to_string(),
+        prompt
+            .answer_type
+            .as_deref()
+            .unwrap_or_default()
+            .to_string(),
+        prompt.text.to_string(),
+    );
+    assert_eq!(values(&mut h), original);
+    let dirty = |h: &mut Harness| h.cx.read(|cx| page.read(cx).has_edits(cx));
+    assert!(!dirty(&mut h));
+
+    // An edit is saved with cmd-s, as a file is: the prompt changes, and so
+    // do the tab and the box on the 🔬 page.
+    h.cx.update(|window, cx| {
+        let heading = page.read(cx).heading().clone();
+        heading.update(cx, |input, cx| {
+            input.set_value("Design Criteria", window, cx)
+        });
+    });
+    h.draw();
+    assert!(dirty(&mut h));
+    h.keys("cmd-s");
+    assert!(!dirty(&mut h));
+    let saved =
+        h.cx.read(|cx| filters.read(cx).prompt(&prompt.id).cloned().unwrap());
+    assert_eq!(saved.heading.as_deref(), Some("Design Criteria"));
+    assert_eq!(saved.text, prompt.text);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("AI filter: Design Criteria")
+    );
+
+    // Discard changes puts the prompt back in the editor.
+    h.cx.update(|window, cx| {
+        let text = page.read(cx).text().clone();
+        text.update(cx, |input, cx| {
+            input.set_value("Is it a trial?", window, cx)
+        });
+    });
+    h.draw();
+    assert!(dirty(&mut h));
+    let discard = h.bounds("prompt-page-discard".into()).center();
+    h.click(discard, MouseButton::Left);
+    assert!(!dirty(&mut h));
+    assert_eq!(values(&mut h).2, prompt.text.to_string());
+
+    // The header's button takes the prompt out of the AI filters, keeping
+    // it among the prompts and its page open, and puts it back.
+    let button = h.bounds("prompt-page-include".into()).center();
+    h.click(button, MouseButton::Left);
+    assert!(!h.cx.read(|cx| filters.read(cx).is_included(&prompt.id)));
+    assert!(h.cx.read(|cx| filters.read(cx).prompt(&prompt.id).is_some()));
+    assert_eq!(h.labels(&pane).len(), 3);
+    h.click(button, MouseButton::Left);
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(&prompt.id)));
+
+    // On the 🔬 page, a box's remove button leaves its prompt out without
+    // opening its page.
+    h.click(tab, MouseButton::Left);
+    let second = h.bounds("tree-level-1-node-1".into());
+    h.move_to(second.center(), None);
+    let remove = h.bounds("tree-level-1-node-1-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    let covidence_id =
+        h.cx.read(|cx| filters.read(cx).prompts()[covidence].id.clone());
+    assert!(!h.cx.read(|cx| filters.read(cx).is_included(&covidence_id)));
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert_eq!(h.labels(&pane).len(), 3);
 }
 
 #[gpui_kit::test]

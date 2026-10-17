@@ -741,6 +741,18 @@ mod macos {
                 shot.include_prompts(5);
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
+            // The first included prompt's box clicked: its page, "AI filter:
+            // Study Design Criteria", with its details, the prompt to edit,
+            // and the button that takes it out of the AI filters.
+            tree_snapshot("31-prompt-page", false, |shot| {
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.move_to(point(px(640.), px(30.)), None);
+            }),
         ]
     }
 }
