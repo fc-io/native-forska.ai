@@ -1562,7 +1562,18 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     });
     assert_eq!(first.display_name(), "Europe PMC preprints");
     assert_eq!(first.hint(), Some(first.route.clone()));
-    assert_eq!(pubmed.hint(), None, "PubMed is named by its route");
+    assert_eq!(pubmed.display_name(), "Europe PMC PubMed Mirror");
+    assert_eq!(pubmed.hint(), Some(pubmed.route.clone()));
+    let unnamed = forska_workspace::data_sources::DataSource {
+        name: None,
+        route: "/api/datasources/import/other".into(),
+    };
+    assert_eq!(unnamed.display_name(), unnamed.route);
+    assert_eq!(
+        unnamed.hint(),
+        None,
+        "an unnamed source shows its route once"
+    );
     assert_eq!(covidence.hint(), Some(covidence.route.clone()));
     assert_eq!(ImportGroup::DataSource.label(), "Medical databases");
 

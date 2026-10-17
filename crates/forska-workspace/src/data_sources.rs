@@ -74,17 +74,14 @@ impl ImportGroup {
     }
 }
 
-/// The server's import routes on 2026-10-17, as `(name, route)`. The
-/// preprint server's name is ours; the server names it by its route.
+/// The server's import routes on 2026-10-17, as `(name, route)`. The two
+/// Europe PMC routes' names are ours; the server names them by their routes.
 pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
     (
         "Europe PMC preprints",
         "/api/datasources/import/europe-pmc-ppr",
     ),
-    (
-        "/api/datasources/import/pubmed",
-        "/api/datasources/import/pubmed",
-    ),
+    ("Europe PMC PubMed Mirror", "/api/datasources/import/pubmed"),
     (
         "cov | GPT 5.5 xhigh | 3",
         "covidence:2f8434fd-0169-432d-b1f8-2430814be9dc",

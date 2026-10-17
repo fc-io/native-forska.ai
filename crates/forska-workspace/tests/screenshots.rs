@@ -571,12 +571,12 @@ mod macos {
                 shot.click(point(px(623.), px(169.)));
                 shot.move_to(point(px(640.), px(86.)), None);
             }),
-            // Two sources switched on: PubMed's Europe PMC preprints and the
-            // first Covidence import.
+            // Two sources switched on: Europe PMC preprints and the first
+            // Covidence import.
             tree_snapshot("20-data-sources-on", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(307.)));
+                shot.click(point(px(700.), px(323.)));
                 shot.move_to(point(px(640.), px(86.)), None);
             }),
         ]
