@@ -322,7 +322,14 @@ pub fn render_page<V: 'static>(
                 .ok();
         },
     );
-    list_page::render_page("ai-filters", "AI filters", summary, button, groups, colors)
+    list_page::render_page(
+        "ai-filters",
+        "AI filters",
+        summary,
+        Some(button.into_any_element()),
+        groups,
+        colors,
+    )
 }
 
 /// The prompts being written, each a heading, an answer type and the

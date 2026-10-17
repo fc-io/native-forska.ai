@@ -14,6 +14,7 @@ use forska_workspace::{
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
+    settings::SettingsPage,
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP,
         Level, LevelKind, LevelPage, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
@@ -1665,6 +1666,137 @@ fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
     h.draw();
     assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
     assert_eq!(h.labels(&pane).len(), 4);
+}
+
+#[gpui_kit::test]
+fn the_settings_pages_hold_the_providers_and_the_suggestion_model(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    let pane = h.active_pane();
+    let page = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            pane.read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<SettingsPage>().ok())
+                .expect("a settings page")
+        })
+    };
+
+    // Settings lists the providers as the web app's /providers page does,
+    // each with its kind and its details, under a Providers heading with
+    // the "Add Provider" button on its right.
+    h.keys("cmd-,");
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Settings"));
+    let settings = page(&mut h);
+    let providers = h.cx.read(|cx| settings.read(cx).providers().clone());
+    let (count, first, sglang) = h.cx.read(|cx| {
+        let providers = providers.read(cx).providers();
+        let sglang = providers
+            .iter()
+            .find(|provider| provider.kind == "SGLang")
+            .cloned()
+            .expect("an SGLang provider");
+        (providers.len(), providers[0].clone(), sglang)
+    });
+    assert_eq!(count, 7);
+    assert_eq!(
+        (first.label.as_ref(), first.kind.as_ref()),
+        ("Anthropic", "Anthropic")
+    );
+    assert!(first.enabled);
+    let keys: Vec<_> = first.details.iter().map(|(key, _)| *key).collect();
+    assert_eq!(
+        keys,
+        [
+            "Base URL",
+            "Auth",
+            "Prompts in progress limit",
+            "Secret",
+            "Worker URLs",
+            "Last check"
+        ]
+    );
+    assert_eq!(first.details[3].1, "Key stored");
+    assert_eq!(first.details[5].1, "2026-04-24 19:32 UTC");
+    // Only SGLang and vLLM say how they find their workers.
+    assert_eq!(
+        sglang
+            .details
+            .last()
+            .map(|(key, value)| (*key, value.as_ref())),
+        Some(("Worker mode", "Runtime-only"))
+    );
+    let content = h.content(&pane);
+    let section = h.bounds("providers".into());
+    let button = h.bounds("add-provider-button".into());
+    let row = h.bounds("provider-0".into());
+    assert!(section.contains(&row.center()) && button.bottom() < row.top());
+    assert!(
+        (section.right() - button.right()).abs() <= px(0.5),
+        "{button:?}"
+    );
+    assert!(content.contains(&section.origin));
+
+    // Its switch turns a provider off and on again.
+    let off = h.bounds("provider-0-thumb".into());
+    let switch = h.bounds("provider-0-enabled".into()).center();
+    h.click(switch, MouseButton::Left);
+    assert!(!h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
+    assert!(h.bounds("provider-0-thumb".into()).left() < off.left());
+    h.click(switch, MouseButton::Left);
+    assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
+
+    // Project Settings has an AI suggestions section: "Using model:" and a
+    // select of the models in the web app's order, all but Codex's by name
+    // and then Codex's, the first picked.
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
+    h.draw();
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+    let settings = page(&mut h);
+    let project = h.cx.read(|cx| settings.read(cx).project().clone());
+    let (labels, picked) = h.cx.read(|cx| {
+        let project = project.read(cx);
+        let labels: Vec<String> = project
+            .models()
+            .iter()
+            .map(|model| model.label.to_string())
+            .collect();
+        (labels, project.suggestion_model().cloned())
+    });
+    assert_eq!(labels.len(), 16);
+    assert_eq!(labels[0], "Claude Opus 4.7 (thinking: max)");
+    let codex = labels.iter().position(|label| label.starts_with("Codex:"));
+    assert_eq!(codex, Some(8));
+    assert!(labels[8..].iter().all(|label| label.starts_with("Codex:")));
+    let first_id = h.cx.read(|cx| project.read(cx).models()[0].id.clone());
+    assert_eq!(picked, Some(first_id));
+    let label = h.bounds("ai-suggestions-label".into());
+    let select = h.bounds("ai-suggestions-model".into());
+    assert!(label.right() < select.left());
+    assert!((label.center().y - select.center().y).abs() <= px(1.));
+
+    // Picking another model in the select sets it, and it outlives the
+    // page.
+    h.click(select.center(), MouseButton::Left);
+    h.keys("down");
+    h.keys("enter");
+    let second = h.cx.read(|cx| project.read(cx).models()[1].id.clone());
+    assert_eq!(
+        h.cx.read(|cx| project.read(cx).suggestion_model().cloned()),
+        Some(second.clone())
+    );
+    h.keys("cmd-w");
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
+    h.draw();
+    let reopened = page(&mut h);
+    assert_eq!(
+        h.cx.read(|cx| reopened
+            .read(cx)
+            .project()
+            .read(cx)
+            .suggestion_model()
+            .cloned()),
+        Some(second)
+    );
 }
 
 #[gpui_kit::test]

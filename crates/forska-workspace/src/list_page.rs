@@ -17,14 +17,14 @@ const SWITCH_WIDTH: Pixels = px(36.);
 const SWITCH_HEIGHT: Pixels = px(20.);
 const SWITCH_THUMB: Pixels = px(16.);
 
-/// A page: the header, then `groups` in a column that scrolls. `name`
-/// prefixes the parts' selectors: "{name}-header", "{name}-summary" and
-/// "{name}-list".
+/// A page: the header, with any `button` top right, then `groups` in a
+/// column that scrolls. `name` prefixes the parts' selectors:
+/// "{name}-header", "{name}-summary" and "{name}-list".
 pub fn render_page(
     name: &'static str,
     title: &'static str,
     summary: String,
-    button: impl IntoElement,
+    button: Option<AnyElement>,
     groups: Vec<AnyElement>,
     colors: theme::ThemeColors,
 ) -> impl IntoElement {
@@ -60,7 +60,7 @@ pub fn render_page(
                                 .child(summary),
                         ),
                 )
-                .child(button),
+                .children(button),
         )
         .child(
             div()
@@ -116,6 +116,61 @@ pub fn header_button(
                 .text_color(colors.icon),
         )
         .child(label)
+}
+
+/// A small button holding `label`, as Zed's outlined buttons. The caller
+/// adds what a click does.
+pub fn text_button(
+    id: impl Into<ElementId>,
+    label: &'static str,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .focusable()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(22.))
+        .px_2()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(colors.border_variant)
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text)
+        .cursor_pointer()
+        .hover(|style| style.bg(colors.ghost_element_hover))
+        .active(|style| style.bg(colors.element_active))
+        .focus_visible(|style| style.border_color(colors.border_focused))
+        .child(label)
+}
+
+/// A section's heading: its name, in the UI size and semibold, over an
+/// optional line saying what it holds.
+pub fn section_heading(
+    title: &'static str,
+    description: Option<&'static str>,
+    colors: theme::ThemeColors,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_0p5()
+        .px_1()
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colors.text)
+                .child(title),
+        )
+        .children(description.map(|description| {
+            div()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_muted)
+                .child(description)
+        }))
 }
 
 /// A group's heading row: its name on the left, in small semibold muted

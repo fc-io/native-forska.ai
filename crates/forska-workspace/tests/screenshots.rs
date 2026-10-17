@@ -160,6 +160,7 @@ mod macos {
 
     use forska_workspace::{
         Workspace,
+        app_actions::OpenProjectSettings,
         data_sources::DataSource,
         editor::{Buffer, Editor},
         placeholder::{PlaceholderItem, PlaceholderPanel},
@@ -414,6 +415,16 @@ mod macos {
             self.cx
                 .update_window(self.window, |_, window, cx| {
                     window.dispatch_keystroke(keystroke, cx);
+                })
+                .unwrap();
+            self.draw();
+        }
+
+        /// Dispatches `action` to the focused window, as a menu item does.
+        fn dispatch(&mut self, action: Box<dyn gpui_kit::Action>) {
+            self.cx
+                .update_window(self.window, |_, window, cx| {
+                    window.dispatch_action(action, cx);
                 })
                 .unwrap();
             self.draw();
@@ -675,6 +686,25 @@ mod macos {
                 shot.key("cmd-w");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 4");
                 shot.move_to(point(px(640.), px(700.)), None);
+            }),
+            // Settings, opened with cmd-,: the providers, each with its kind,
+            // a switch, its details and its buttons.
+            snapshot("27-settings", |shot| {
+                shot.key("cmd-,");
+                shot.move_to(point(px(640.), px(30.)), None);
+            }),
+            // Project Settings, from the app menu: the model AI suggestions
+            // use, in a select.
+            snapshot("28-project-settings", |shot| {
+                shot.dispatch(Box::new(OpenProjectSettings));
+                shot.move_to(point(px(640.), px(30.)), None);
+            }),
+            // Its select opened: the models, as the web app lists them.
+            snapshot("29-project-settings-models", |shot| {
+                shot.dispatch(Box::new(OpenProjectSettings));
+                shot.click(point(px(807.), px(178.)));
+                shot.move_to(point(px(640.), px(30.)), None);
+                shot.settle();
             }),
         ]
     }
