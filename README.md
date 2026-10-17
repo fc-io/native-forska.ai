@@ -112,7 +112,9 @@ another), then the existing prompts and the Covidence project prompts in
 groups that open and close, each with a switch to include it. A row shows
 the prompt's heading, its answers only when they aren't the usual
 `'yes' | 'no' | 'maybe'`, the day it was saved and the start of its text in
-the buffer font, with a chevron to show it all. The prompts are a local copy
+the buffer font, with a chevron to show it all. The included prompts show
+on the 🔬 page's AI-filters level as the data sources do on theirs: a box
+each, named by its heading, with the plus button and the remove button. The prompts are a local copy
 of the server's `/api/prompts`. The AI data extraction page has no content
 yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
@@ -226,7 +228,8 @@ The shell is tested in three tiers:
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
-   data sources' boxes and the AI filter page's prompts; and in
+   data sources' and included prompts' boxes and the AI filter page's
+   prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -235,12 +238,13 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Twenty-four states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Twenty-five states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
-   on the 🔬 page; the AI filter page, closed and with a group open) are
+   on the 🔬 page; the AI filter page, closed and with a group open, and the included
+   prompts' boxes) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

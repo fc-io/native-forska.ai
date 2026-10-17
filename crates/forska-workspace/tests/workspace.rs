@@ -14,9 +14,9 @@ use forska_workspace::{
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
-        ADD_BUTTON_SIZE, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level,
-        LevelKind, LevelPage, NODE_HEIGHT, NODE_WIDTH, REMOVE_BUTTON_SIZE, SOURCE_GAP,
-        SOURCE_NAME_LINES, TREE_TITLE, TreeEvent, TreeItem,
+        ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP,
+        Level, LevelKind, LevelPage, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
+        TREE_TITLE, TreeEvent, TreeItem,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -317,6 +317,21 @@ impl Harness {
     fn ai_filters(&mut self) -> Entity<AiFilters> {
         let tree = self.tree();
         self.cx.read(|cx| tree.read(cx).ai_filters().clone())
+    }
+
+    /// Includes the prompts at `indices` in the list, as the AI filter
+    /// page's switches do.
+    fn include_prompts(&mut self, indices: &[usize]) {
+        let filters = self.ai_filters();
+        self.cx.update(|_, cx| {
+            filters.update(cx, |filters, cx| {
+                for &ix in indices {
+                    let id = filters.prompts()[ix].id.clone();
+                    filters.toggle(&id, cx);
+                }
+            })
+        });
+        self.draw();
     }
 
     /// Switches on the data sources at `indices` in the list, as the Data
@@ -1592,12 +1607,12 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     );
     assert!(!h.drawn("tree-level-0-add".into()));
     assert!(!h.drawn("tree-level-0-description".into()));
-    assert!(!h.drawn("tree-level-0-source-2".into()));
+    assert!(!h.drawn("tree-level-0-node-2".into()));
     let row = h.bounds("tree-level-0".into());
     let group = h.bounds("tree-level-0-content".into());
     let plus = h.bounds("tree-level-0-add-button".into());
-    let first = h.bounds("tree-level-0-source-0".into());
-    let second = h.bounds("tree-level-0-source-1".into());
+    let first = h.bounds("tree-level-0-node-0".into());
+    let second = h.bounds("tree-level-0-node-1".into());
     assert_eq!(row.top(), empty.top());
 
     // The boxes are the add box's size, a gap apart, left of a small plus
@@ -1608,8 +1623,8 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
         assert_eq!(node.size, size(NODE_WIDTH, NODE_HEIGHT));
         assert!((node.center().y - plus.center().y).abs() <= px(0.5));
     }
-    assert_eq!(second.left(), first.right() + SOURCE_GAP);
-    assert_eq!(plus.left(), second.right() + SOURCE_GAP);
+    assert_eq!(second.left(), first.right() + CHOSEN_GAP);
+    assert_eq!(plus.left(), second.right() + CHOSEN_GAP);
     assert_eq!((group.left(), group.right()), (first.left(), plus.right()));
     let content = h.content(&pane);
     assert!((group.center().x - content.center().x).abs() <= px(0.5));
@@ -1624,10 +1639,10 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
 
     // A box's name sits inside it; its remove button is centred on its top
     // right corner.
-    let label = h.bounds("tree-level-0-source-0-label".into());
+    let label = h.bounds("tree-level-0-node-0-label".into());
     assert!(first.left() < label.left() && label.right() < first.right());
     assert!((label.center().y - first.center().y).abs() <= px(0.5));
-    let remove = h.bounds("tree-level-0-source-0-remove".into());
+    let remove = h.bounds("tree-level-0-node-0-remove".into());
     assert_eq!(remove.size, size(REMOVE_BUTTON_SIZE, REMOVE_BUTTON_SIZE));
     assert_eq!(remove.center(), point(first.right(), first.top()));
 
@@ -1645,7 +1660,7 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     h.switch_on(&rest);
     assert_eq!(h.sources_on().len(), total);
     let boxes: Vec<_> = (0..total)
-        .map(|n| h.bounds(format!("tree-level-0-source-{n}")))
+        .map(|n| h.bounds(format!("tree-level-0-node-{n}")))
         .collect();
     for node in &boxes {
         assert!(content.left() <= node.left() && node.right() <= content.right());
@@ -1681,12 +1696,12 @@ fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
     h.switch_on(&[6, total - 1]);
     assert_eq!(h.sources_on()[0], "cov 6");
-    let line = h.bounds("tree-level-0-source-0-label".into()).size.height;
+    let line = h.bounds("tree-level-0-node-0-label".into()).size.height;
 
     // The long one stops at three lines, inside its box, and stays centred.
-    let node = h.bounds("tree-level-0-source-1".into());
-    let label = h.bounds("tree-level-0-source-1-label".into());
-    assert_eq!(label.size.height, line * SOURCE_NAME_LINES as f32);
+    let node = h.bounds("tree-level-0-node-1".into());
+    let label = h.bounds("tree-level-0-node-1-label".into());
+    assert_eq!(label.size.height, line * NODE_NAME_LINES as f32);
     assert!(node.top() < label.top() && label.bottom() < node.bottom());
     assert!(node.left() < label.left() && label.right() < node.right());
     assert!((label.center().y - node.center().y).abs() <= px(0.5));
@@ -1709,17 +1724,17 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
     }
     h.click(tab, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
-    assert!(h.drawn("tree-level-0-source-1".into()));
+    assert!(h.drawn("tree-level-0-node-1".into()));
 
     // The first box's remove button switches its source off: the box goes,
     // and the second takes its place.
-    let first = h.bounds("tree-level-0-source-0".into());
+    let first = h.bounds("tree-level-0-node-0".into());
     h.move_to(first.center(), None);
-    let remove = h.bounds("tree-level-0-source-0-remove".into()).center();
+    let remove = h.bounds("tree-level-0-node-0-remove".into()).center();
     h.click(remove, MouseButton::Left);
     assert_eq!(h.sources_on(), ["Europe PMC PubMed Mirror"]);
-    assert!(!h.drawn("tree-level-0-source-1".into()));
-    assert_eq!(h.bounds("tree-level-0-source-0".into()).size, first.size);
+    assert!(!h.drawn("tree-level-0-node-1".into()));
+    assert_eq!(h.bounds("tree-level-0-node-0".into()).size, first.size);
 
     // The plus button shows the Data Source page, where the source is off.
     let (events, _subscription) = h.tree_events();
@@ -1734,13 +1749,97 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
 
     // Removing the last box brings back the add box and the description.
     h.click(tab, MouseButton::Left);
-    let remove = h.bounds("tree-level-0-source-0-remove".into()).center();
+    let remove = h.bounds("tree-level-0-node-0-remove".into()).center();
     h.click(remove, MouseButton::Left);
     assert!(h.sources_on().is_empty());
     assert!(h.drawn("tree-level-0-add".into()));
     assert!(h.drawn("tree-level-0-description".into()));
     assert!(!h.drawn("tree-level-0-add-button".into()));
-    assert!(!h.drawn("tree-level-0-source-0".into()));
+    assert!(!h.drawn("tree-level-0-node-0".into()));
+}
+
+#[gpui_kit::test]
+fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let empty = h.bounds("tree-level-1".into());
+
+    // Two prompts included, a Covidence project prompt first: a box each,
+    // in the page's order, existing prompts first, in place of the add box
+    // and the description. A box is named by the prompt's heading, or
+    // without one by its text's first line.
+    let filters = h.ai_filters();
+    let (existing, covidence, untitled) = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        let groups = filters.groups();
+        let untitled = filters
+            .prompts()
+            .iter()
+            .find(|prompt| prompt.heading.is_none())
+            .map(|prompt| prompt.title().to_string());
+        (groups[0].1[0].0, groups[1].1[0].0, untitled)
+    });
+    assert_eq!(untitled.as_deref(), Some("Screen for relevance"));
+    h.include_prompts(&[covidence, existing]);
+    let names = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        let prompts = filters.prompts();
+        let names: Vec<_> = filters
+            .included_prompts()
+            .map(|prompt| prompt.title().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [prompts[existing].title(), prompts[covidence].title()]
+        );
+        names
+    });
+    assert_eq!(names[0], "Study Design Criteria");
+    assert!(!h.drawn("tree-level-1-add".into()));
+    assert!(!h.drawn("tree-level-1-description".into()));
+    assert!(!h.drawn("tree-level-1-node-2".into()));
+    assert_eq!(h.bounds("tree-level-1".into()).top(), empty.top());
+
+    // Laid out as the data sources' boxes are: the add box's size, and with
+    // two, the first lines up with the add box below and the plus ends
+    // where its description does. The data-sources level keeps its add box.
+    let first = h.bounds("tree-level-1-node-0".into());
+    let second = h.bounds("tree-level-1-node-1".into());
+    let plus = h.bounds("tree-level-1-add-button".into());
+    assert_eq!(first.size, size(NODE_WIDTH, NODE_HEIGHT));
+    assert_eq!(second.left(), first.right() + CHOSEN_GAP);
+    assert_eq!(plus.left(), second.right() + CHOSEN_GAP);
+    let add = h.bounds("tree-level-2-add".into());
+    let description = h.bounds("tree-level-2-description".into());
+    assert_eq!(first.left(), add.left());
+    assert_eq!(plus.right(), description.right());
+    assert!(h.drawn("tree-level-0-add".into()));
+
+    // The plus button shows the AI filter page.
+    let plus = plus.center();
+    h.click(plus, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "AI filter", "A"]));
+
+    // A box's remove button leaves its prompt out on the page too; the last
+    // one's brings back the add box and the description.
+    h.click(tab, MouseButton::Left);
+    h.move_to(first.center(), None);
+    let remove = h.bounds("tree-level-1-node-0-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    let id = |ix: usize, h: &mut Harness| h.cx.read(|cx| filters.read(cx).prompts()[ix].id.clone());
+    let (existing_id, covidence_id) = (id(existing, &mut h), id(covidence, &mut h));
+    assert!(!h.cx.read(|cx| filters.read(cx).is_included(&existing_id)));
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(&covidence_id)));
+    assert!(!h.drawn("tree-level-1-node-1".into()));
+    let remove = h.bounds("tree-level-1-node-0-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(h.cx.read(|cx| filters.read(cx).included_count()), 0);
+    assert!(h.drawn("tree-level-1-add".into()));
+    assert!(h.drawn("tree-level-1-description".into()));
+    assert!(!h.drawn("tree-level-1-add-button".into()));
 }
 
 #[gpui_kit::test]
@@ -1848,10 +1947,12 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     assert_eq!(h.bounds(format!("prompt-{first}-text")), text);
 
     // What is included outlives the page, as do the open group and the
-    // new prompt: close it and open it again.
+    // new prompt: close it and open it again, with the plus button that
+    // now follows the included prompt's box on the 🔬 page.
     h.keys("cmd-w");
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
-    h.click(add, MouseButton::Left);
+    let plus = h.bounds("tree-level-1-add-button".into()).center();
+    h.click(plus, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
     assert_eq!(h.bounds(format!("prompt-{first}-thumb")), on);
     assert_eq!(h.cx.read(|cx| filters.read(cx).included_count()), 1);
