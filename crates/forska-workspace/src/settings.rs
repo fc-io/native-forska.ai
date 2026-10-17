@@ -3,9 +3,9 @@
 //! rather than opened twice.
 //!
 //! Settings holds the providers, as the web app's `/providers` page lists
-//! them, each switched on or off. Project Settings holds the model that
-//! makes AI suggestions, picked from the models the web app's project
-//! creation page offers. Both are local for now: [`SAMPLE_PROVIDERS`] and
+//! them, each switched on or off. Project Settings holds the models that
+//! make AI suggestions and that AI filters use by default, picked from the
+//! models the web app's project creation page offers. Both are local for now: [`SAMPLE_PROVIDERS`] and
 //! [`SAMPLE_MODELS`] are copies of the server's `/api/provider-connections`
 //! and `/api/models`, and what is picked lives in entities that outlive the
 //! pages. Nothing here talks to the API.
@@ -277,11 +277,42 @@ impl SelectItem for Model {
     }
 }
 
-/// The project's settings: the model that makes AI suggestions, and the
-/// models to pick it from.
+/// What a project picks a model for, each in its own section of Project
+/// Settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelRole {
+    /// Making AI suggestions.
+    AiSuggestions,
+    /// The AI filters, by default.
+    DefaultAiFilter,
+}
+
+impl ModelRole {
+    /// In the page's order.
+    pub const ALL: [Self; 2] = [Self::AiSuggestions, Self::DefaultAiFilter];
+
+    /// The heading of its section.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::AiSuggestions => "AI suggestions",
+            Self::DefaultAiFilter => "Default AI filter model",
+        }
+    }
+
+    /// The prefix of its section's selectors.
+    fn name(self) -> &'static str {
+        match self {
+            Self::AiSuggestions => "ai-suggestions",
+            Self::DefaultAiFilter => "default-ai-filter",
+        }
+    }
+}
+
+/// The project's settings: the model for each [`ModelRole`], and the models
+/// to pick them from.
 pub struct ProjectSettings {
     models: Vec<Model>,
-    suggestion_model: Option<SharedString>,
+    picked: [Option<SharedString>; ModelRole::ALL.len()],
 }
 
 impl ProjectSettings {
@@ -303,8 +334,9 @@ impl ProjectSettings {
                 label: model.label.into(),
             })
             .collect();
+        let first = models.first().map(|model| model.id.clone());
         Self {
-            suggestion_model: models.first().map(|model| model.id.clone()),
+            picked: ModelRole::ALL.map(|_| first.clone()),
             models,
         }
     }
@@ -313,14 +345,15 @@ impl ProjectSettings {
         &self.models
     }
 
-    /// The id of the model that makes AI suggestions.
-    pub fn suggestion_model(&self) -> Option<&SharedString> {
-        self.suggestion_model.as_ref()
+    /// The id of the model picked for `role`.
+    pub fn model(&self, role: ModelRole) -> Option<&SharedString> {
+        self.picked[role as usize].as_ref()
     }
 
-    pub fn set_suggestion_model(&mut self, id: SharedString, cx: &mut Context<Self>) {
-        if self.suggestion_model.as_ref() != Some(&id) {
-            self.suggestion_model = Some(id);
+    pub fn set_model(&mut self, role: ModelRole, id: SharedString, cx: &mut Context<Self>) {
+        let picked = &mut self.picked[role as usize];
+        if picked.as_ref() != Some(&id) {
+            *picked = Some(id);
             cx.notify();
         }
     }
@@ -360,8 +393,8 @@ pub struct SettingsPage {
     focus_handle: FocusHandle,
     providers: Entity<Providers>,
     project: Entity<ProjectSettings>,
-    /// The project page's model select.
-    model_select: Option<Entity<ModelSelect>>,
+    /// The project page's model selects, one for each role.
+    model_selects: Vec<(ModelRole, Entity<ModelSelect>)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -372,11 +405,15 @@ impl SettingsPage {
             cx.observe(&providers, |_, _, cx| cx.notify()),
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
-        let model_select = (scope == SettingsScope::Project).then(|| {
+        let roles: &[ModelRole] = match scope {
+            SettingsScope::User => &[],
+            SettingsScope::Project => &ModelRole::ALL,
+        };
+        let model_selects = roles.iter().map(|&role| {
             let (models, picked) = {
                 let project = project.read(cx);
                 let picked = project
-                    .suggestion_model()
+                    .model(role)
                     .and_then(|id| project.models().iter().position(|model| &model.id == id));
                 (project.models().to_vec(), picked)
             };
@@ -396,20 +433,19 @@ impl SettingsPage {
                         return;
                     };
                     project
-                        .update(cx, |project, cx| {
-                            project.set_suggestion_model(id.clone(), cx)
-                        })
+                        .update(cx, |project, cx| project.set_model(role, id.clone(), cx))
                         .ok();
                 },
             ));
-            select
+            (role, select)
         });
+        let model_selects = model_selects.collect();
         Self {
             scope,
             focus_handle: cx.focus_handle(),
             providers,
             project,
-            model_select,
+            model_selects,
             _subscriptions: subscriptions,
         }
     }
@@ -597,16 +633,21 @@ impl SettingsPage {
             .child(div().flex().gap_1().children(buttons))
     }
 
-    /// Project Settings' AI suggestions section: the model that makes them,
-    /// picked from a select.
-    fn render_ai_suggestions(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// A Project Settings section for a model role: its heading over
+    /// "Using model:" and a select of the models.
+    fn render_model_section(
+        role: ModelRole,
+        select: &Entity<ModelSelect>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
+        let name = role.name();
         div()
-            .debug_selector(|| "ai-suggestions".into())
+            .debug_selector(move || name.into())
             .flex()
             .flex_col()
             .gap_2()
-            .child(list_page::section_heading("AI suggestions", None, colors))
+            .child(list_page::section_heading(role.title(), None, colors))
             .child(
                 div()
                     .flex()
@@ -619,22 +660,22 @@ impl SettingsPage {
                     .border_color(colors.border_variant)
                     .child(
                         div()
-                            .debug_selector(|| "ai-suggestions-label".into())
+                            .debug_selector(move || format!("{name}-label"))
                             .flex_none()
                             .text_color(colors.text)
                             .child("Using model:"),
                     )
-                    .children(self.model_select.as_ref().map(|select| {
+                    .child(
                         div()
-                            .debug_selector(|| "ai-suggestions-model".into())
+                            .debug_selector(move || format!("{name}-model"))
                             .flex_1()
                             .min_w_0()
                             .child(
                                 Select::new(select)
-                                    .accessibility_label("Using model")
+                                    .accessibility_label(format!("{}: using model", role.title()))
                                     .placeholder("Pick a model"),
-                            )
-                    })),
+                            ),
+                    ),
             )
     }
 }
@@ -663,9 +704,16 @@ impl Item for SettingsPage {
 impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let section = match self.scope {
-            SettingsScope::User => self.render_providers(cx).into_any_element(),
-            SettingsScope::Project => self.render_ai_suggestions(cx).into_any_element(),
+        let sections: Vec<AnyElement> = match self.scope {
+            SettingsScope::User => vec![self.render_providers(cx).into_any_element()],
+            SettingsScope::Project => self
+                .model_selects
+                .clone()
+                .iter()
+                .map(|(role, select)| {
+                    Self::render_model_section(*role, select, cx).into_any_element()
+                })
+                .collect(),
         };
         div()
             .id("settings-page")
@@ -679,7 +727,7 @@ impl Render for SettingsPage {
                 self.scope.title(),
                 self.scope.summary().into(),
                 None,
-                vec![section],
+                sections,
                 colors,
             ))
     }

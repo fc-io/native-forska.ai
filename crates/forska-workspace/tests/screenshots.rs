@@ -718,8 +718,8 @@ mod macos {
                 shot.key("cmd-,");
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
-            // Project Settings, from the app menu: the model AI suggestions
-            // use, in a select.
+            // Project Settings, from the app menu: the models for AI
+            // suggestions and AI filters by default, each in a select.
             snapshot("28-project-settings", |shot| {
                 shot.dispatch(Box::new(OpenProjectSettings));
                 shot.move_to(point(px(640.), px(30.)), None);
