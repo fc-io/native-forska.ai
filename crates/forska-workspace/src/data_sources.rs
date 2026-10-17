@@ -66,7 +66,7 @@ impl ImportGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::DataSource => "Data source imports",
+            Self::DataSource => "Medical databases",
             Self::Covidence => "Covidence imports",
             Self::File => "File imports",
             Self::Other => "Other imports",
@@ -74,10 +74,11 @@ impl ImportGroup {
     }
 }
 
-/// The server's import routes on 2026-10-17, as `(name, route)`.
+/// The server's import routes on 2026-10-17, as `(name, route)`. The
+/// preprint server's name is ours; the server names it by its route.
 pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
     (
-        "/api/datasources/import/europe-pmc-ppr",
+        "Europe PMC preprints",
         "/api/datasources/import/europe-pmc-ppr",
     ),
     (
