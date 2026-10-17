@@ -579,6 +579,18 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.move_to(point(px(640.), px(86.)), None);
             }),
+            // The same two, back on the 🔬 tab: a box each in place of the
+            // add box and its description, right of a small plus button. The
+            // first box is hovered, which shows its remove button: plus and
+            // boxes are centred together, so the first box spans 616 to 784
+            // across.
+            tree_snapshot("21-tree-data-sources", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.move_to(point(px(700.), px(169.)), None);
+            }),
         ]
     }
 }

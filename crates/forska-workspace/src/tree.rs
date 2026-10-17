@@ -3,14 +3,16 @@
 //!
 //! The graph is a stack of levels, rows of boxes from the top down: the
 //! data sources, then AI filters, then AI data extraction. A level with no
-//! boxes shows one to add the first. The levels are local state: nothing
-//! here talks to the API.
+//! boxes shows one to add the first; once it has boxes, a small plus button
+//! left of them adds more. The data-sources level's boxes are the sources
+//! switched on on the Data Source page, each with a button that switches it
+//! off. The levels are local state: nothing here talks to the API.
 
 use gpui_kit::component::Icon;
 use gpui_kit::*;
 
 use crate::{
-    data_sources::{self, DataSources, DataSourcesPageEvent},
+    data_sources::{self, DataSource, DataSources, DataSourcesPageEvent},
     icons,
     item::Item,
     theme,
@@ -30,17 +32,26 @@ pub const LEVELS_TOP: Pixels = px(48.);
 /// Between one level and the next.
 pub const LEVEL_GAP: Pixels = px(48.);
 /// Between the boxes of a level.
-const NODE_GAP: Pixels = px(24.);
+pub const NODE_GAP: Pixels = px(24.);
 /// A box's size, about a React Flow node's.
 pub const NODE_WIDTH: Pixels = px(168.);
 pub const NODE_HEIGHT: Pixels = px(108.);
 const NODE_RADIUS: Pixels = px(8.);
+const NODE_BORDER: Pixels = px(1.);
 /// From a level's boxes to its description on their right.
 pub const DESCRIPTION_GAP: Pixels = px(24.);
 /// The description's width: a narrow column its text wraps in.
 pub const DESCRIPTION_WIDTH: Pixels = px(250.);
 /// The add box's plus.
 const ADD_ICON_SIZE: Pixels = px(30.);
+/// The plus button that stands in for the add box once a level has boxes.
+pub const ADD_BUTTON_SIZE: Pixels = px(48.);
+const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
+/// The button that removes a box, centred on its top right corner.
+pub const REMOVE_BUTTON_SIZE: Pixels = px(20.);
+const REMOVE_ICON_SIZE: Pixels = px(14.);
+/// The hover group of a data source's box, which shows its remove button.
+const SOURCE_GROUP: &str = "tree-source";
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,7 +140,8 @@ impl Level {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeEvent {
-    /// A level's add box was clicked, or pressed with enter or space.
+    /// A level's add box or plus button was clicked, or pressed with enter
+    /// or space.
     AddDataSource,
     AddAiFilter,
     AddAiDataExtraction,
@@ -143,10 +155,14 @@ pub struct TreeItem {
     workspace: Option<WeakEntity<Workspace>>,
     /// The data sources and which are on, shared with the Data Source page.
     data_sources: Entity<DataSources>,
+    _observe_data_sources: Subscription,
 }
 
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let data_sources = cx.new(|_| DataSources::sample());
+        // The data-sources level shows the sources that are on.
+        let observe_data_sources = cx.observe(&data_sources, |_, _, cx| cx.notify());
         Self {
             focus_handle: cx.focus_handle(),
             levels: vec![
@@ -155,7 +171,8 @@ impl TreeItem {
                 Level::new(LevelKind::AiDataExtraction),
             ],
             workspace: None,
-            data_sources: cx.new(|_| DataSources::sample()),
+            data_sources,
+            _observe_data_sources: observe_data_sources,
         }
     }
 
@@ -164,18 +181,58 @@ impl TreeItem {
         &self.data_sources
     }
 
-    /// The levels, from the top.
+    /// The levels, from the top. The data-sources level's boxes are not in
+    /// it: they are the sources that are on in [`Self::data_sources`].
     pub fn levels(&self) -> &[Level] {
         &self.levels
     }
 
-    fn render_level(
-        &self,
-        ix: usize,
-        level: &Level,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn render_level(&self, ix: usize, level: &Level, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
+        let row = div()
+            .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
+            .debug_selector(move || format!("tree-level-{ix}"))
+            .role(Role::Group)
+            .aria_label(level.kind.label())
+            .aria_description(level.kind.description())
+            .flex()
+            .flex_none()
+            .justify_center()
+            .w_full();
+        let sources: Vec<DataSource> = match level.kind {
+            LevelKind::DataSources => self
+                .data_sources
+                .read(cx)
+                .enabled_sources()
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !sources.is_empty() {
+            // The plus button, then the sources' boxes, centred across the
+            // page and wrapping onto more lines when they don't fit.
+            let boxes: Vec<AnyElement> = sources
+                .into_iter()
+                .enumerate()
+                .map(|(n, source)| self.render_source_box(ix, n, source, cx).into_any_element())
+                .collect();
+            return row
+                .px(NODE_GAP)
+                .child(
+                    div()
+                        .debug_selector(move || format!("tree-level-{ix}-content"))
+                        .flex()
+                        .flex_none()
+                        .flex_wrap()
+                        .justify_center()
+                        .items_center()
+                        .max_w(relative(1.))
+                        .gap(NODE_GAP)
+                        .child(self.render_add_button(ix, level.kind, cx))
+                        .children(boxes),
+                )
+                .into_any_element();
+        }
         // The boxes and, to their right, the description in a narrow
         // wrapping column, centred together across the page.
         let boxes = div().flex().flex_none().gap(NODE_GAP);
@@ -200,26 +257,17 @@ impl TreeItem {
                     .w_full()
                     .child(level.kind.description()),
             );
-        div()
-            .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
-            .debug_selector(move || format!("tree-level-{ix}"))
-            .role(Role::Group)
-            .aria_label(level.kind.label())
-            .aria_description(level.kind.description())
-            .flex()
-            .flex_none()
-            .justify_center()
-            .w_full()
-            .child(
-                div()
-                    .debug_selector(move || format!("tree-level-{ix}-content"))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(DESCRIPTION_GAP)
-                    .child(boxes)
-                    .child(description),
-            )
+        row.child(
+            div()
+                .debug_selector(move || format!("tree-level-{ix}-content"))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(DESCRIPTION_GAP)
+                .child(boxes)
+                .child(description),
+        )
+        .into_any_element()
     }
 
     /// An empty box with a big plus and the level's add label.
@@ -230,7 +278,7 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        node_box(colors)
+        add_style(node_box(colors), colors)
             .id(ElementId::NamedInteger("tree-add".into(), ix as u64))
             .debug_selector(move || format!("tree-level-{ix}-add"))
             .role(Role::Button)
@@ -238,30 +286,10 @@ impl TreeItem {
             .focusable()
             .flex_col()
             .gap_2()
-            .border_dashed()
-            .text_color(colors.text_muted)
-            .cursor_pointer()
-            .hover(|style| {
-                style
-                    .bg(colors.node_hover_background)
-                    .border_color(colors.node_hover_border)
-                    .text_color(colors.text)
-            })
             .focus_visible(|style| style.border_color(colors.border_focused))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                cx.emit(kind.add_event());
-                // After this update: activating the page deactivates this tab.
-                if let Some(workspace) = this.workspace.clone() {
-                    let data_sources = this.data_sources.clone();
-                    window.defer(cx, move |window, cx| {
-                        workspace
-                            .update(cx, |workspace, cx| {
-                                open_level_page(workspace, kind, data_sources, window, cx)
-                            })
-                            .ok();
-                    });
-                }
-            }))
+            .on_click(
+                cx.listener(move |this, _: &ClickEvent, window, cx| this.add(kind, window, cx)),
+            )
             .child(
                 div()
                     .debug_selector(move || format!("tree-level-{ix}-add-icon"))
@@ -272,6 +300,124 @@ impl TreeItem {
                     .debug_selector(move || format!("tree-level-{ix}-add-label"))
                     .child(kind.add_label()),
             )
+    }
+
+    /// The add box shrunk to its plus, left of a level's boxes.
+    fn render_add_button(
+        &self,
+        ix: usize,
+        kind: LevelKind,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let frame = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(ADD_BUTTON_SIZE)
+            .rounded(NODE_RADIUS)
+            .border_1()
+            .border_color(colors.node_border)
+            .bg(colors.node_background);
+        add_style(frame, colors)
+            .id(ElementId::NamedInteger("tree-add-button".into(), ix as u64))
+            .debug_selector(move || format!("tree-level-{ix}-add-button"))
+            .role(Role::Button)
+            .aria_label(kind.add_label())
+            .focusable()
+            .focus_visible(|style| style.border_color(colors.border_focused))
+            .on_click(
+                cx.listener(move |this, _: &ClickEvent, window, cx| this.add(kind, window, cx)),
+            )
+            .child(Icon::default().data(icons::PLUS).size(ADD_BUTTON_ICON_SIZE))
+    }
+
+    /// A data source that is on: a box with its name, and over its top
+    /// right corner, shown on hover, a button that switches it off.
+    fn render_source_box(
+        &self,
+        ix: usize,
+        n: usize,
+        source: DataSource,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let name = source.display_name();
+        let route = source.route;
+        let data_sources = self.data_sources.downgrade();
+        node_box(colors)
+            .id(SharedString::from(format!("tree-source-{route}")))
+            .debug_selector(move || format!("tree-level-{ix}-source-{n}"))
+            .role(Role::Group)
+            .aria_label(name.clone())
+            .group(SOURCE_GROUP)
+            .relative()
+            .px_3()
+            .text_color(colors.text)
+            .hover(|style| style.border_color(colors.node_hover_border))
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-source-{n}-label"))
+                    .w_full()
+                    .text_center()
+                    .line_clamp(3)
+                    .child(name.clone()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("tree-source-remove-{route}")))
+                    .debug_selector(move || format!("tree-level-{ix}-source-{n}-remove"))
+                    .role(Role::Button)
+                    .aria_label(SharedString::from(format!("Remove {name}")))
+                    .focusable()
+                    // Placed from inside the box's border.
+                    .absolute()
+                    .top(-REMOVE_BUTTON_SIZE / 2. - NODE_BORDER)
+                    .right(-REMOVE_BUTTON_SIZE / 2. - NODE_BORDER)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(REMOVE_BUTTON_SIZE)
+                    .rounded_full()
+                    .border_1()
+                    .border_color(colors.node_hover_border)
+                    .bg(colors.elevated_surface_background)
+                    .text_color(colors.text_muted)
+                    .cursor_pointer()
+                    .opacity(0.)
+                    .group_hover(SOURCE_GROUP, |style| style.opacity(1.))
+                    .hover(|style| {
+                        style
+                            .opacity(1.)
+                            .bg(colors.node_hover_background)
+                            .text_color(colors.text)
+                    })
+                    .focus_visible(|style| style.opacity(1.).border_color(colors.border_focused))
+                    .on_click(move |_, _, cx| {
+                        data_sources
+                            .update(cx, |sources, cx| sources.disable(&route, cx))
+                            .ok();
+                    })
+                    .child(Icon::default().data(icons::CLOSE).size(REMOVE_ICON_SIZE)),
+            )
+    }
+
+    /// Reports a click on a level's add box or plus button, and opens the
+    /// level's page or shows the open one.
+    fn add(&mut self, kind: LevelKind, window: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(kind.add_event());
+        // After this update: activating the page deactivates this tab.
+        if let Some(workspace) = self.workspace.clone() {
+            let data_sources = self.data_sources.clone();
+            window.defer(cx, move |window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| {
+                        open_level_page(workspace, kind, data_sources, window, cx)
+                    })
+                    .ok();
+            });
+        }
     }
 }
 
@@ -285,10 +431,25 @@ fn node_box(colors: theme::ThemeColors) -> Div {
         .w(NODE_WIDTH)
         .h(NODE_HEIGHT)
         .rounded(NODE_RADIUS)
-        .border_1()
+        .border(NODE_BORDER)
         .border_color(colors.node_border)
         .bg(colors.node_background)
         .text_size(theme::TEXT_UI_SIZE)
+}
+
+/// An add box's or button's look: a dashed frame and a muted plus that
+/// light up on hover.
+fn add_style(frame: Div, colors: theme::ThemeColors) -> Div {
+    frame
+        .border_dashed()
+        .text_color(colors.text_muted)
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(colors.node_hover_background)
+                .border_color(colors.node_hover_border)
+                .text_color(colors.text)
+        })
 }
 
 impl EventEmitter<TreeEvent> for TreeItem {}
