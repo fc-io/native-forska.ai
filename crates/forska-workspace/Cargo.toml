@@ -66,7 +66,7 @@ embed-resource.workspace = true
 # Bundle settings for cargo-packager; see "Production builds" in README.md.
 # Paths are relative to this directory.
 [package.metadata.packager]
-product-name = "Forska"
+product-name = "forska.ai"
 identifier = "ai.forska.app"
 publisher = "forska.ai"
 authors = ["forska.ai"]

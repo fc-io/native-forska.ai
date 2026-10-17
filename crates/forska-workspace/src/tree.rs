@@ -786,23 +786,12 @@ pub fn open_level_page(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    let active = workspace.active_pane().clone();
-    let others = workspace.panes().iter().filter(|pane| **pane != active);
-    for pane in std::iter::once(&active).chain(others) {
-        let ix = pane.read(cx).items().position(|item| {
-            item.to_any_view()
-                .downcast::<LevelPage>()
-                .is_ok_and(|page| page.read(cx).kind == kind)
-        });
-        if let Some(ix) = ix {
-            pane.update(cx, |pane, cx| {
-                pane.activate_item(ix, true, true, window, cx)
-            });
-            return;
-        }
-    }
-    let page = cx.new(|cx| LevelPage::new(kind, setup, window, cx));
-    workspace.add_item_to_active_pane(Box::new(page), true, window, cx);
+    workspace.show_or_add_item(
+        |page: &LevelPage| page.kind == kind,
+        |window, cx| LevelPage::new(kind, setup, window, cx),
+        window,
+        cx,
+    );
 }
 
 /// A level's page, opened from its add box. The Data Source page lists the

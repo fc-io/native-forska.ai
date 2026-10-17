@@ -11,13 +11,18 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::{
-    actions::{pane::*, workspace::*},
+    actions::{
+        app::{OpenProjectSettings, OpenSettings},
+        pane::*,
+        workspace::*,
+    },
     dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE},
     editor::{Buffer, Editor, normalize_path},
-    item::{ItemHandle, SaveIntent},
+    item::{Item, ItemHandle, SaveIntent},
     pane::{self, Pane, SplitMode, file_names_for_prompt},
     pane_group::{PaneGroup, SplitDirection},
     panel::{Panel, PanelHandle},
+    settings::{SettingsPage, SettingsScope},
     theme, window_controls,
 };
 
@@ -151,6 +156,52 @@ impl Workspace {
 
     pub fn left_dock(&self) -> &Entity<Dock> {
         &self.left_dock
+    }
+
+    /// Shows the first item of type `T` that `matches`, looking in the
+    /// active pane first, or else adds the one `build` makes to the active
+    /// pane: how Zed opens its settings and other one-of-a-kind pages.
+    pub fn show_or_add_item<T: Item>(
+        &mut self,
+        matches: impl Fn(&T) -> bool,
+        build: impl FnOnce(&mut Window, &mut Context<T>) -> T,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let active = self.active_pane.clone();
+        let others = self.panes.iter().filter(|pane| **pane != active).cloned();
+        let panes: Vec<_> = std::iter::once(active.clone()).chain(others).collect();
+        for pane in panes {
+            let ix = pane.read(cx).items().position(|item| {
+                item.to_any_view()
+                    .downcast::<T>()
+                    .is_ok_and(|item| matches(item.read(cx)))
+            });
+            if let Some(ix) = ix {
+                pane.update(cx, |pane, cx| {
+                    pane.activate_item(ix, true, true, window, cx)
+                });
+                return;
+            }
+        }
+        let item = cx.new(|cx| build(window, cx));
+        self.add_item_to_active_pane(Box::new(item), true, window, cx);
+    }
+
+    /// Zed's Open Settings and Open Project Settings: the page for `scope`,
+    /// opened in the active pane or shown where it is open.
+    pub fn open_settings(
+        &mut self,
+        scope: SettingsScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_or_add_item(
+            |page: &SettingsPage| page.scope() == scope,
+            |_, cx| SettingsPage::new(scope, cx),
+            window,
+            cx,
+        );
     }
 
     pub fn add_item_to_active_pane(
@@ -861,6 +912,12 @@ impl Render for Workspace {
             .on_action(
                 cx.listener(|ws, _: &CloseActiveDock, window, cx| ws.close_active_dock(window, cx)),
             )
+            .on_action(cx.listener(|ws, _: &OpenSettings, window, cx| {
+                ws.open_settings(SettingsScope::User, window, cx)
+            }))
+            .on_action(cx.listener(|ws, _: &OpenProjectSettings, window, cx| {
+                ws.open_settings(SettingsScope::Project, window, cx)
+            }))
             .on_action(cx.listener(|ws, _: &NewFile, window, cx| ws.new_file(window, cx)))
             .on_action(cx.listener(|ws, _: &Open, window, cx| ws.open(window, cx)))
             .on_action(cx.listener(|ws, _: &Save, window, cx| {

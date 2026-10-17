@@ -5,8 +5,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
-    DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
+    APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
     ai_filters::{AiFilters, PREVIEW_LINES, PromptGroup, USUAL_ANSWER_TYPE},
+    app_actions::{OpenProjectSettings, OpenSettings, Quit},
     app_menus,
     data_sources::{
         DataSource, DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle,
@@ -1549,7 +1550,8 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
         cx.get_menus().expect("the test platform keeps its menus")
     });
     let names: Vec<_> = menus.iter().map(|menu| menu.name.to_string()).collect();
-    assert_eq!(names, ["Forska", "File", "View"]);
+    assert_eq!(names, ["forska.ai", "File", "View"]);
+    assert_eq!(APP_NAME, "forska.ai");
 
     // Zed's label, and nothing else in View for now.
     let action = match menus[2].items.as_slice() {
@@ -1588,6 +1590,81 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
     h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
     h.draw();
     assert!(!h.dock_open());
+}
+
+#[gpui_kit::test]
+fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A", "B"]);
+    let pane = h.active_pane();
+    let menus = h.cx.update(|_, cx| {
+        cx.set_menus(app_menus());
+        cx.get_menus().expect("the test platform keeps its menus")
+    });
+
+    // As Zed's: a Settings submenu, then Quit, named for the app.
+    let (settings, project) = match menus[0].items.as_slice() {
+        [
+            OwnedMenuItem::Submenu(submenu),
+            OwnedMenuItem::Separator,
+            OwnedMenuItem::Action { name, action, .. },
+        ] => {
+            assert_eq!(submenu.name.as_ref(), "Settings");
+            assert_eq!(name, "Quit forska.ai");
+            assert!(action.partial_eq(&Quit));
+            match submenu.items.as_slice() {
+                [
+                    OwnedMenuItem::Action {
+                        name: open,
+                        action: settings,
+                        ..
+                    },
+                    OwnedMenuItem::Action {
+                        name: open_project,
+                        action: project,
+                        ..
+                    },
+                ] => {
+                    assert_eq!(
+                        (open.as_str(), open_project.as_str()),
+                        ("Open Settings", "Open Project Settings")
+                    );
+                    assert!(settings.partial_eq(&OpenSettings));
+                    assert!(project.partial_eq(&OpenProjectSettings));
+                    (settings.boxed_clone(), project.boxed_clone())
+                }
+                items => panic!("Settings holds {} items", items.len()),
+            }
+        }
+        items => panic!("the app menu holds {} items", items.len()),
+    };
+
+    // Open Settings opens a Settings tab after the active one, active and
+    // focused, as the menu bar dispatches it to the focused window.
+    h.cx.update(|window, cx| window.dispatch_action(settings.boxed_clone(), cx));
+    h.draw();
+    assert_eq!(h.labels(&pane), strings(&["A", "B", "Settings"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Settings"));
+    assert!(h.pane_focused(&pane));
+
+    // Open Project Settings opens its own.
+    h.cx.update(|window, cx| window.dispatch_action(project.boxed_clone(), cx));
+    h.draw();
+    assert_eq!(
+        h.labels(&pane),
+        strings(&["A", "B", "Settings", "Project Settings"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+
+    // Each shows its open page rather than opening another; cmd-, opens
+    // Settings, as in Zed.
+    let a = h.tab("A").center();
+    h.click(a, MouseButton::Left);
+    h.keys("cmd-,");
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Settings"));
+    h.cx.update(|window, cx| window.dispatch_action(project.boxed_clone(), cx));
+    h.draw();
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+    assert_eq!(h.labels(&pane).len(), 4);
 }
 
 #[gpui_kit::test]

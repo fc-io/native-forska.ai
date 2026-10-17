@@ -185,5 +185,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" -- * --clobber
           else
-            gh release create "$TAG" --draft --verify-tag --generate-notes --title "Forska $TAG" -- *
+            gh release create "$TAG" --draft --verify-tag --generate-notes --title "forska.ai $TAG" -- *
           fi

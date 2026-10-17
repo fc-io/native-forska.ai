@@ -330,7 +330,7 @@ fn reads_panes_tabs_and_the_dock_from_the_tree() {
     let tree = node(
         "AXWindow",
         "AXStandardWindow",
-        "Forska",
+        "forska.ai",
         0.,
         vec![
             node("AXButton", "AXCloseButton", "", 0., vec![]),
