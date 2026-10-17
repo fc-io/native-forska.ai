@@ -218,6 +218,20 @@ impl DataSources {
         }
         cx.notify();
     }
+
+    /// Switches a source off.
+    pub fn disable(&mut self, route: &str, cx: &mut Context<Self>) {
+        if self.enabled.remove(route) {
+            cx.notify();
+        }
+    }
+
+    /// The sources that are on, in the list's order.
+    pub fn enabled_sources(&self) -> impl Iterator<Item = &DataSource> {
+        self.sources
+            .iter()
+            .filter(|source| self.is_enabled(&source.route))
+    }
 }
 
 /// What the Data Source page reports.

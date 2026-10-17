@@ -6,12 +6,15 @@ use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
     DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace, app_menus,
-    data_sources::{DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle},
+    data_sources::{
+        DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle,
+    },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     tree::{
-        DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, LevelPage,
-        NODE_HEIGHT, NODE_WIDTH, TREE_TITLE, TreeEvent, TreeItem,
+        ADD_BUTTON_SIZE, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP, Level,
+        LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_WIDTH, REMOVE_BUTTON_SIZE, TREE_TITLE,
+        TreeEvent, TreeItem,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -299,6 +302,39 @@ impl Harness {
             item.to_any_view()
                 .downcast::<TreeItem>()
                 .expect("the 🔬 tab")
+        })
+    }
+
+    /// The data sources the 🔬 tab shares with the Data Source page.
+    fn data_sources(&mut self) -> Entity<DataSources> {
+        let tree = self.tree();
+        self.cx.read(|cx| tree.read(cx).data_sources().clone())
+    }
+
+    /// Switches on the data sources at `indices` in the list, as the Data
+    /// Source page's switches do.
+    fn switch_on(&mut self, indices: &[usize]) {
+        let sources = self.data_sources();
+        self.cx.update(|_, cx| {
+            sources.update(cx, |sources, cx| {
+                for &ix in indices {
+                    let route = sources.sources()[ix].route.clone();
+                    sources.toggle(&route, cx);
+                }
+            })
+        });
+        self.draw();
+    }
+
+    /// The names of the data sources that are on.
+    fn sources_on(&mut self) -> Vec<String> {
+        let sources = self.data_sources();
+        self.cx.read(|cx| {
+            sources
+                .read(cx)
+                .enabled_sources()
+                .map(|source| source.display_name().to_string())
+                .collect()
         })
     }
 
@@ -1532,6 +1568,134 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let empty = h.bounds("tree-level-0".into());
+
+    // Two sources on, the later listed first: a box each, in the list's
+    // order, in place of the add box and the description.
+    h.switch_on(&[2, 0]);
+    assert_eq!(
+        h.sources_on(),
+        ["Europe PMC preprints", "cov | GPT 5.5 xhigh | 3"]
+    );
+    assert!(!h.drawn("tree-level-0-add".into()));
+    assert!(!h.drawn("tree-level-0-description".into()));
+    assert!(!h.drawn("tree-level-0-source-2".into()));
+    let row = h.bounds("tree-level-0".into());
+    let group = h.bounds("tree-level-0-content".into());
+    let plus = h.bounds("tree-level-0-add-button".into());
+    let first = h.bounds("tree-level-0-source-0".into());
+    let second = h.bounds("tree-level-0-source-1".into());
+    assert_eq!(row.top(), empty.top());
+
+    // The boxes are the add box's size, a gap apart, right of a small plus
+    // button; all three centred on each other vertically, and together
+    // across the page.
+    assert_eq!(plus.size, size(ADD_BUTTON_SIZE, ADD_BUTTON_SIZE));
+    for node in [first, second] {
+        assert_eq!(node.size, size(NODE_WIDTH, NODE_HEIGHT));
+        assert!((node.center().y - plus.center().y).abs() <= px(0.5));
+    }
+    assert_eq!(first.left(), plus.right() + NODE_GAP);
+    assert_eq!(second.left(), first.right() + NODE_GAP);
+    assert_eq!((group.left(), group.right()), (plus.left(), second.right()));
+    let content = h.content(&pane);
+    assert!((group.center().x - content.center().x).abs() <= px(0.5));
+
+    // A box's name sits inside it; its remove button is centred on its top
+    // right corner.
+    let label = h.bounds("tree-level-0-source-0-label".into());
+    assert!(first.left() < label.left() && label.right() < first.right());
+    assert!((label.center().y - first.center().y).abs() <= px(0.5));
+    let remove = h.bounds("tree-level-0-source-0-remove".into());
+    assert_eq!(remove.size, size(REMOVE_BUTTON_SIZE, REMOVE_BUTTON_SIZE));
+    assert_eq!(remove.center(), point(first.right(), first.top()));
+
+    // The other levels keep their add boxes, a level gap below.
+    let next = h.bounds("tree-level-1".into());
+    assert_eq!(next.top(), row.bottom() + LEVEL_GAP);
+    assert!(h.drawn("tree-level-1-add".into()));
+    assert!(h.drawn("tree-level-1-description".into()));
+
+    // All on: the boxes wrap onto more lines inside the page, and the next
+    // level moves down below them.
+    let sources = h.data_sources();
+    let total = h.cx.read(|cx| sources.read(cx).sources().len());
+    let rest: Vec<usize> = (0..total).filter(|ix| ![0, 2].contains(ix)).collect();
+    h.switch_on(&rest);
+    assert_eq!(h.sources_on().len(), total);
+    let boxes: Vec<_> = (0..total)
+        .map(|n| h.bounds(format!("tree-level-0-source-{n}")))
+        .collect();
+    for node in &boxes {
+        assert!(content.left() <= node.left() && node.right() <= content.right());
+    }
+    let last = boxes[total - 1];
+    assert!(last.top() > boxes[0].top(), "wrapped: {last:?}");
+    let row = h.bounds("tree-level-0".into());
+    assert!(row.bottom() >= last.bottom());
+    assert_eq!(
+        h.bounds("tree-level-1".into()).top(),
+        row.bottom() + LEVEL_GAP
+    );
+}
+
+#[gpui_kit::test]
+fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+
+    // Switch the two Europe PMC sources on on the Data Source page, and go
+    // back to the 🔬 tab.
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.click(add, MouseButton::Left);
+    for ix in [0, 1] {
+        let row = h.bounds(format!("data-source-{ix}")).center();
+        h.click(row, MouseButton::Left);
+    }
+    h.click(tab, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert!(h.drawn("tree-level-0-source-1".into()));
+
+    // The first box's remove button switches its source off: the box goes,
+    // and the second takes its place.
+    let first = h.bounds("tree-level-0-source-0".into());
+    h.move_to(first.center(), None);
+    let remove = h.bounds("tree-level-0-source-0-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(h.sources_on(), ["Europe PMC PubMed Mirror"]);
+    assert!(!h.drawn("tree-level-0-source-1".into()));
+    assert_eq!(h.bounds("tree-level-0-source-0".into()).size, first.size);
+
+    // The plus button shows the Data Source page, where the source is off.
+    let (events, _subscription) = h.tree_events();
+    let plus = h.bounds("tree-level-0-add-button".into()).center();
+    h.click(plus, MouseButton::Left);
+    assert_eq!(*events.borrow(), [TreeEvent::AddDataSource]);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "Data Source", "A"]));
+    let off = h.bounds("data-source-0-thumb".into());
+    let on = h.bounds("data-source-1-thumb".into());
+    assert!(off.left() < on.left(), "off, then on: {off:?}, {on:?}");
+
+    // Removing the last box brings back the add box and the description.
+    h.click(tab, MouseButton::Left);
+    let remove = h.bounds("tree-level-0-source-0-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert!(h.sources_on().is_empty());
+    assert!(h.drawn("tree-level-0-add".into()));
+    assert!(h.drawn("tree-level-0-description".into()));
+    assert!(!h.drawn("tree-level-0-add-button".into()));
+    assert!(!h.drawn("tree-level-0-source-0".into()));
+}
+
+#[gpui_kit::test]
 fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
@@ -1608,7 +1772,8 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     h.click(row, MouseButton::Left);
     h.keys("cmd-w");
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
-    h.click(add, MouseButton::Left);
+    let plus = h.bounds("tree-level-0-add-button".into()).center();
+    h.click(plus, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     assert_eq!(h.bounds("data-source-0-thumb".into()), on);
     assert_eq!(h.cx.read(|cx| sources.read(cx).enabled_count()), 1);

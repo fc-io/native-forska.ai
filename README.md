@@ -98,7 +98,11 @@ already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them (life
 sciences research, Covidence imports), each with a switch, under a header with an "Add
 Data Source" button top right; which are on is kept by the 🔬 tab, so it
-outlives the page. The list is a local copy of the server's import routes
+outlives the page. Once any are on, the data-sources level shows a box for
+each, named after it, in place of the add box and its description, with a
+small plus button on their left that opens the page too. Hovering a box
+shows a remove button over its top right corner, which switches the source
+off. The list is a local copy of the server's import routes
 (`src/data_sources.rs`), not yet fetched. The other pages have no content yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. The levels are
@@ -210,7 +214,8 @@ The shell is tested in three tiers:
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
-   scrolling, pinning, and the 🔬 tab's permanence and its add box; and in
+   scrolling, pinning, and the 🔬 tab's permanence, its add boxes and the
+   data sources' boxes; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -219,11 +224,12 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Eighteen states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Twenty-one states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
-   add box hovered) are rendered
+   add box hovered, the Data Source page with sources on, and their boxes
+   on the 🔬 page) are rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
    compared with the baselines in `crates/forska-workspace/tests/snapshots/`.
