@@ -661,8 +661,7 @@ mod macos {
                 shot.move_to(point(px(623.), px(325.)), None);
             }),
             // Three sources on and two prompts included: an arrow from each
-            // source down to its filter, the first two to the first filter
-            // and the third to the second, curving out of the middle of the
+            // source down to each filter, curving out of the middle of the
             // source's bottom and into the middle of the filter's top.
             tree_snapshot("26-tree-arrows", false, |shot| {
                 shot.click(point(px(623.), px(169.)));

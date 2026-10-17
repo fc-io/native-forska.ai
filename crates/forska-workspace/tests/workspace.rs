@@ -1843,7 +1843,7 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn arrows_run_from_each_source_to_one_filter(cx: &mut TestAppContext) {
+fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -1872,28 +1872,24 @@ fn arrows_run_from_each_source_to_one_filter(cx: &mut TestAppContext) {
     h.switch_on(&[0, 2, 3]);
     check(&mut h, &[]);
 
-    // Three sources and two filters: the first two to the first filter,
-    // the third to the second.
+    // Three sources and two filters: each source to both filters, by
+    // source, then by filter.
     let filters = h.ai_filters();
     let existing: Vec<usize> = h.cx.read(|cx| {
         let filters = filters.read(cx);
         filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
     });
     h.include_prompts(&existing[..2]);
-    check(&mut h, &[(0, 0), (1, 0), (2, 1)]);
+    check(&mut h, &[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
 
-    // One filter takes them all.
+    // One filter: each source to it.
     h.include_prompts(&existing[1..2]);
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
 
-    // As many filters as sources: one each.
+    // One source and three filters: it goes to all three.
     h.include_prompts(&existing[1..3]);
-    check(&mut h, &[(0, 0), (1, 1), (2, 2)]);
-
-    // More filters than sources: the first filters take one each and the
-    // last none, as no source goes to two.
-    h.switch_on(&[3]);
-    check(&mut h, &[(0, 0), (1, 1)]);
+    h.switch_on(&[2, 3]);
+    check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
 
     // No filters left, no arrows.
     h.include_prompts(&existing[..3]);
