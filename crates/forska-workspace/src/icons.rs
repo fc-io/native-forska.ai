@@ -1,4 +1,5 @@
-//! The few icons the shell draws, as 16px SVGs in the style of Zed's.
+//! The few icons the shell draws: 16px SVGs in the style of Zed's, and
+//! three 24px ones from Iconify where Zed has none.
 
 pub const CLOSE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
 
@@ -13,6 +14,19 @@ pub const CHEVRON_RIGHT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" wid
 pub const CHEVRON_DOWN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 6.5L8 10L11.5 6.5" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
 pub const SPLIT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.1" width="10.8" height="9.8" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M8 3.1V12.9" stroke="black" stroke-width="1.2"/></svg>"#;
+
+// The 🔬 page's row editing, which Zed has no icons for: Fluent UI System
+// Icons' `table_insert_row_24_regular` (MIT), Hugeicons' `row-insert` (MIT)
+// and Material Icons' `round-drag-handle` (Apache-2.0), from Iconify.
+
+/// The button that turns row editing on and off.
+pub const TABLE_INSERT_ROW: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="black" d="M20.25 3H3.75a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5M3 9.75A2.25 2.25 0 0 1 5.25 7.5h13.5A2.25 2.25 0 0 1 21 9.75v4.5a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 14.25zM5.25 9a.75.75 0 0 0-.75.75v4.5c0 .414.336.75.75.75H8.5V9zM14 15V9h-4v6zm1.5 0h3.25a.75.75 0 0 0 .75-.75v-4.5a.75.75 0 0 0-.75-.75H15.5zM3.75 19.5h16.5a.75.75 0 0 1 0 1.5H3.75a.75.75 0 0 1 0-1.5"/></svg>"#;
+
+/// The button between two rows that inserts one there.
+pub const ROW_INSERT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="black" stroke-width="1.5"><path d="M7 6.5c0-1.404 0-2.107.337-2.611a2 2 0 0 1 .552-.552C8.393 3 9.096 3 10.5 3h8c1.404 0 2.107 0 2.611.337a2 2 0 0 1 .552.552C22 4.393 22 5.096 22 6.5s0 2.107-.337 2.611a2 2 0 0 1-.552.552C20.607 10 19.904 10 18.5 10h-8c-1.404 0-2.107 0-2.611-.337a2 2 0 0 1-.552-.552C7 8.607 7 7.904 7 6.5Zm0 11c0-1.404 0-2.107.337-2.611a2 2 0 0 1 .552-.552C8.393 14 9.096 14 10.5 14h8c1.404 0 2.107 0 2.611.337c.218.146.406.334.552.552c.337.504.337 1.207.337 2.611s0 2.107-.337 2.611a2 2 0 0 1-.552.552C20.607 21 19.904 21 18.5 21h-8c-1.404 0-2.107 0-2.611-.337a2 2 0 0 1-.552-.552C7 19.607 7 18.904 7 17.5Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m2 9l1.533 1.586c.645.666.967 1 .967 1.414s-.322.748-.967 1.414L2 15"/></g></svg>"#;
+
+/// A row's handle, to drag it up or down.
+pub const DRAG_HANDLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="black" d="M19 9H5c-.55 0-1 .45-1 1s.45 1 1 1h14c.55 0 1-.45 1-1s-.45-1-1-1M5 15h14c.55 0 1-.45 1-1s-.45-1-1-1H5c-.55 0-1 .45-1 1s.45 1 1 1"/></svg>"#;
 
 // The Linux window controls, after Zed's `generic_*` icons.
 

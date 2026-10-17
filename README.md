@@ -260,7 +260,7 @@ The shell is tested in three tiers:
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
    data sources' and included prompts' boxes and their stacks, the arrows
-   between them and
+   between them, row editing's controls and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -270,7 +270,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Thirty-one states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Thirty-two states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -279,7 +279,7 @@ The shell is tested in three tiers:
    prompts' boxes, the arrows from sources to filters, and the boxes that
    don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open; an
-   AI filter's page) are
+   AI filter's page; the 🔬 page editing rows) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

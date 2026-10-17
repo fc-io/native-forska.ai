@@ -753,6 +753,25 @@ mod macos {
                 shot.click(point(px(623.), px(325.)));
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
+            // The sources and filters of "26-tree-arrows", with the button
+            // in the page's top right corner turned on: no arrows, plus
+            // buttons or description, and down the page's right side a
+            // button to insert a row in each gap between rows and a handle
+            // on the AI filters row.
+            tree_snapshot("32-tree-edit-rows", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.click(point(px(1248.), px(90.)));
+                shot.move_to(point(px(640.), px(700.)), None);
+            }),
         ]
     }
 }

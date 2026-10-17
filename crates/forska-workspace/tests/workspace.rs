@@ -17,10 +17,10 @@ use forska_workspace::{
     prompt_page::{PROMPT_PAGE_PREFIX, PromptPage},
     settings::{ModelRole, SettingsPage},
     tree::{
-        ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, LEVEL_GAP, LEVELS_TOP,
-        Level, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH,
-        REMOVE_BUTTON_SIZE, STACK_INSET, STACK_OFFSET, TREE_TITLE, TreeEvent, TreeItem,
-        boxes_shown,
+        ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
+        LEVEL_GAP, LEVELS_TOP, Level, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES,
+        NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, STACK_INSET,
+        STACK_OFFSET, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -2246,6 +2246,104 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     assert!(h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
     let pairs: Vec<_> = (0..shown).map(|source| (source, 0)).collect();
     check(&mut h, &pairs);
+}
+
+#[gpui_kit::test]
+fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
+    cx: &mut TestAppContext,
+) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0, 2, 3]);
+    let filters = h.ai_filters();
+    let existing: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+    });
+    h.include_prompts(&existing[..2]);
+    let tree = h.tree();
+    let editing = |h: &mut Harness| h.cx.read(|cx| tree.read(cx).is_editing_rows());
+    let edges = |h: &mut Harness| h.cx.read(|cx| tree.read(cx).edges().len());
+    let boxes = [
+        "tree-level-0-node-0",
+        "tree-level-0-node-2",
+        "tree-level-1-node-1",
+        "tree-level-2-add",
+    ];
+    let before: Vec<_> = boxes.iter().map(|b| h.bounds(b.to_string())).collect();
+    assert!(!editing(&mut h));
+    assert_eq!(edges(&mut h), 6);
+    for selector in [
+        "tree-level-0-drag-handle",
+        "tree-level-1-drag-handle",
+        "tree-level-0-insert-below",
+    ] {
+        assert!(!h.drawn(selector.into()), "{selector}");
+    }
+
+    // The button sits in the page's top right corner, over the column the
+    // row controls will take, in the space above the first row.
+    let rows: Vec<_> = (0..3)
+        .map(|ix| h.bounds(format!("tree-level-{ix}")))
+        .collect();
+    let page_top = rows[0].top() - LEVELS_TOP;
+    let page_right = rows[0].right();
+    let column = page_right - ROW_CONTROLS_INSET - ROW_CONTROL_SIZE / 2.;
+    let button = h.bounds("tree-edit-rows".into());
+    assert_eq!(
+        button.size,
+        size(EDIT_ROWS_BUTTON_SIZE, EDIT_ROWS_BUTTON_SIZE)
+    );
+    assert_eq!(button.center(), point(column, page_top + LEVELS_TOP / 2.));
+
+    h.click(button.center(), MouseButton::Left);
+    assert!(editing(&mut h));
+    // No arrows, plus buttons or descriptions, and the boxes stay put.
+    assert_eq!(edges(&mut h), 0);
+    for selector in [
+        "tree-level-0-add-button",
+        "tree-level-1-add-button",
+        "tree-level-2-description",
+    ] {
+        assert!(!h.drawn(selector.into()), "{selector}");
+    }
+    let after: Vec<_> = boxes.iter().map(|b| h.bounds(b.to_string())).collect();
+    assert_eq!(after, before);
+    // A handle on each row but the first and the last, centred on it.
+    assert!(!h.drawn("tree-level-0-drag-handle".into()));
+    assert!(!h.drawn("tree-level-2-drag-handle".into()));
+    let handle = h.bounds("tree-level-1-drag-handle".into());
+    assert_eq!(handle.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+    assert_eq!(handle.center(), point(column, rows[1].center().y));
+    // An insert button in each gap between rows, centred in it.
+    assert!(!h.drawn("tree-level-2-insert-below".into()));
+    for ix in 0..2 {
+        let insert = h.bounds(format!("tree-level-{ix}-insert-below"));
+        assert_eq!(insert.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+        let gap = (rows[ix].bottom() + rows[ix + 1].top()) / 2.;
+        assert_eq!(insert.center(), point(column, gap));
+        assert_eq!(rows[ix + 1].top() - rows[ix].bottom(), LEVEL_GAP);
+    }
+
+    // Clicked again, the page is back as it was.
+    h.click(button.center(), MouseButton::Left);
+    assert!(!editing(&mut h));
+    assert_eq!(edges(&mut h), 6);
+    for selector in [
+        "tree-level-0-add-button",
+        "tree-level-1-add-button",
+        "tree-level-2-description",
+    ] {
+        assert!(h.drawn(selector.into()), "{selector}");
+    }
+    for selector in [
+        "tree-level-1-drag-handle",
+        "tree-level-0-insert-below",
+        "tree-level-1-insert-below",
+    ] {
+        assert!(!h.drawn(selector.into()), "{selector}");
+    }
 }
 
 #[gpui_kit::test]
