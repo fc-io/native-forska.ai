@@ -239,7 +239,7 @@ mod macos {
         }
     }
 
-    /// The permanent 🌳 tab, which goes first and is active, then `others`.
+    /// The permanent 🔬 tab, which goes first and is active, then `others`.
     fn with_tree(
         others: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
         workspace: &mut Workspace,
@@ -438,7 +438,7 @@ mod macos {
         })
     }
 
-    /// The 🌳 tab before the placeholder tabs, or before the editors.
+    /// The 🔬 tab before the placeholder tabs, or before the editors.
     fn tree_snapshot(name: &'static str, with_editors: bool, steps: fn(&mut Shot)) -> Trial {
         Trial::test(name, move || {
             let mut shot = if with_editors {
@@ -451,7 +451,7 @@ mod macos {
         })
     }
 
-    /// The demo as it opens: the 🌳 tab, active, then Welcome.md and an
+    /// The demo as it opens: the 🔬 tab, active, then Welcome.md and an
     /// untitled buffer in editor tabs.
     fn demo_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
         Trial::test(name, move || {
@@ -522,7 +522,7 @@ mod macos {
                 shot.key("cmd-w");
                 shot.settle();
             }),
-            // The permanent 🌳 tab, active: the dot grid, and on the first
+            // The permanent 🔬 tab, active: the dot grid, and on the first
             // level, with no data sources, the box to add one.
             tree_snapshot("13-tree-tab", false, |_| {}),
             // Welcome.md pinned next to it: the pin in place of the close
@@ -532,7 +532,7 @@ mod macos {
                 shot.key("cmd-k");
                 shot.key("shift-enter");
             }),
-            // The menu of the tab after it, with "Pin Tab". The 🌳 tab is
+            // The menu of the tab after it, with "Pin Tab". The 🔬 tab is
             // about 60px wide, so Untitled 1 spans about 300 to 407.
             tree_snapshot("15-pin-tab-menu", false, |shot| {
                 let tab = point(px(353.), px(51.));
@@ -541,7 +541,7 @@ mod macos {
                 shot.release(tab, MouseButton::Right);
                 shot.settle();
             }),
-            // Welcome.md, the 🌳 tab's neighbour, active and held near the
+            // Welcome.md, the 🔬 tab's neighbour, active and held near the
             // right edge of its own editor: the overlay covers the editor's
             // right half, text and all.
             demo_snapshot("16-editor-drag-split-overlay", |shot| {

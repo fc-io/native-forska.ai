@@ -1,4 +1,4 @@
-//! The 🌳 tab: a permanent first tab whose page holds a node graph in the
+//! The 🔬 tab: a permanent first tab whose page holds a node graph in the
 //! manner of React Flow, on its dot-grid background in One Dark's colours.
 //!
 //! The graph is a stack of levels, rows of boxes from the top down. The
@@ -11,7 +11,7 @@ use gpui_kit::*;
 use crate::{icons, item::Item, theme};
 
 /// The tab's title.
-pub const TREE_TITLE: &str = "🌳";
+pub const TREE_TITLE: &str = "🔬";
 /// What screen readers call the tab, rather than reading out the emoji.
 pub const TREE_LABEL: &str = "Tree";
 /// The distance between dots: React Flow's `Background` default gap.
@@ -25,11 +25,11 @@ const LEVEL_GAP: Pixels = px(48.);
 /// Between the boxes of a level.
 const NODE_GAP: Pixels = px(24.);
 /// A box's size, about a React Flow node's.
-pub const NODE_WIDTH: Pixels = px(200.);
-pub const NODE_HEIGHT: Pixels = px(128.);
+pub const NODE_WIDTH: Pixels = px(168.);
+pub const NODE_HEIGHT: Pixels = px(108.);
 const NODE_RADIUS: Pixels = px(8.);
 /// The add box's plus.
-const ADD_ICON_SIZE: Pixels = px(36.);
+const ADD_ICON_SIZE: Pixels = px(30.);
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
