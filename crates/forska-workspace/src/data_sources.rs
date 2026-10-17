@@ -19,6 +19,18 @@ use crate::{icons, theme};
 pub struct DataSource {
     pub name: Option<SharedString>,
     pub route: SharedString,
+    /// The span of records the source covers, such as "2026-01-01 to
+    /// today", shown under the name instead of the route.
+    pub date_range: Option<SharedString>,
+}
+
+/// The line under a data source's name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subtitle {
+    /// The records it covers, in the UI font.
+    DateRange(SharedString),
+    /// Its route, in the buffer font.
+    Route(SharedString),
 }
 
 impl DataSource {
@@ -30,13 +42,17 @@ impl DataSource {
         }
     }
 
-    /// The route under the name, when the name doesn't already say it and
-    /// the route isn't an imported file's.
-    pub fn hint(&self) -> Option<SharedString> {
+    /// The line under the name: the date range when there is one, else the
+    /// route when the name doesn't already say it and it isn't an imported
+    /// file's.
+    pub fn subtitle(&self) -> Option<Subtitle> {
+        if let Some(range) = &self.date_range {
+            return Some(Subtitle::DateRange(range.clone()));
+        }
         let named = self.display_name() != self.route;
         let file =
             self.route.starts_with("imported-file:") || self.route.starts_with("structured-file:");
-        (named && !file).then(|| self.route.clone())
+        (named && !file).then(|| Subtitle::Route(self.route.clone()))
     }
 }
 
@@ -66,13 +82,20 @@ impl ImportGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::DataSource => "Medical databases",
+            Self::DataSource => "Life sciences research",
             Self::Covidence => "Covidence imports",
             Self::File => "File imports",
             Self::Other => "Other imports",
         }
     }
 }
+
+/// The Europe PMC sources' routes, and the records they cover.
+const EUROPE_PMC_ROUTES: [&str; 2] = [
+    "/api/datasources/import/europe-pmc-ppr",
+    "/api/datasources/import/pubmed",
+];
+pub const EUROPE_PMC_DATE_RANGE: &str = "2026-01-01 to today";
 
 /// The server's import routes on 2026-10-17, as `(name, route)`. The two
 /// Europe PMC routes' names are ours; the server names them by their routes.
@@ -152,6 +175,9 @@ impl DataSources {
                 .map(|(name, route)| DataSource {
                     name: Some((*name).into()),
                     route: (*route).into(),
+                    date_range: EUROPE_PMC_ROUTES
+                        .contains(route)
+                        .then(|| EUROPE_PMC_DATE_RANGE.into()),
                 })
                 .collect(),
         )
@@ -411,15 +437,17 @@ fn render_row(
                         .text_color(colors.text)
                         .child(source.display_name()),
                 )
-                .when_some(source.hint(), |text, hint| {
-                    text.child(
-                        div()
-                            .truncate()
-                            .font_family(theme::BUFFER_FONT_FAMILY)
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_muted)
-                            .child(hint),
-                    )
+                .when_some(source.subtitle(), |text, subtitle| {
+                    let line = div()
+                        .truncate()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted);
+                    text.child(match subtitle {
+                        Subtitle::DateRange(range) => line.child(range),
+                        Subtitle::Route(route) => {
+                            line.font_family(theme::BUFFER_FONT_FAMILY).child(route)
+                        }
+                    })
                 }),
         )
         .child(render_switch(ix, enabled, colors))
