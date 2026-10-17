@@ -309,9 +309,10 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-k cmd-w", CloseAllItemsAndPanes, pane),
         KeyBinding::new("cmd-k shift-enter", TogglePinTab, pane),
         KeyBinding::new("ctrl-0", ActivateLastItem, pane),
-        // Zed binds this in the "Editor" context; items here are not editors.
-        // Bound first so menus show Zed's pane binding, cmd-k right.
-        KeyBinding::new("cmd-\\", SplitRight, pane),
+        // Zed's "Editor" binding: it splits an editor, not the 🌳 tab or an
+        // empty pane. Bound first so menus show Zed's pane binding, cmd-k
+        // right.
+        KeyBinding::new("cmd-\\", SplitRight, Some("Editor")),
         KeyBinding::new("cmd-k up", SplitUp, pane),
         KeyBinding::new("cmd-k down", SplitDown, pane),
         KeyBinding::new("cmd-k left", SplitLeft, pane),
@@ -380,7 +381,7 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-k shift-enter", TogglePinTab, pane),
         KeyBinding::new("alt-0", ActivateLastItem, pane),
         // As on macOS: Zed's "Editor" binding, bound first.
-        KeyBinding::new("ctrl-\\", SplitRight, pane),
+        KeyBinding::new("ctrl-\\", SplitRight, Some("Editor")),
         KeyBinding::new("ctrl-k up", SplitUp, pane),
         KeyBinding::new("ctrl-k down", SplitDown, pane),
         KeyBinding::new("ctrl-k left", SplitLeft, pane),

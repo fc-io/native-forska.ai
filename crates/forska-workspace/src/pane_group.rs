@@ -398,36 +398,62 @@ struct PaneAxisChildLayout {
 }
 
 impl PaneAxisElement {
-    /// Moves the divider after member `ix` to the cursor, keeping both
-    /// neighbours at least the minimum size.
+    /// Moves the divider after member `ix` to the cursor. As in Zed, a
+    /// neighbour shrinks to the minimum size and then the divider pushes
+    /// on, shrinking the members beyond it in turn, nearest first. No
+    /// member shrinks below the minimum, and, as in Zed, a member already
+    /// under it keeps the divider after it where it is.
     fn resize(
         flexes: &RefCell<Vec<f32>>,
         axis: Axis,
         ix: usize,
         cursor: Point<Pixels>,
-        child_start: Point<Pixels>,
-        container_size: Size<Pixels>,
+        container: Bounds<Pixels>,
     ) {
         let min_size = match axis {
             Axis::Horizontal => HORIZONTAL_MIN_SIZE,
             Axis::Vertical => VERTICAL_MIN_SIZE,
         };
         let mut flexes = flexes.borrow_mut();
-        let total_flex = flexes.len() as f32;
-        let container = container_size.along(axis);
-        if container <= Pixels::ZERO || ix + 1 >= flexes.len() {
+        let len = flexes.len();
+        let total_flex = len as f32;
+        let length = container.size.along(axis);
+        if length <= Pixels::ZERO || ix + 1 >= len {
             return;
         }
-        let size_of = |flex: f32| container * (flex / total_flex);
-        let pair = size_of(flexes[ix]) + size_of(flexes[ix + 1]);
-        if pair < min_size * 2. {
+        let mut sizes: Vec<Pixels> = flexes
+            .iter()
+            .map(|flex| length * (flex / total_flex))
+            .collect();
+        if sizes[ix] < min_size - px(1.) {
             return;
         }
-        let size = (cursor - child_start)
-            .along(axis)
-            .clamp(min_size, pair - min_size);
-        flexes[ix] = size / container * total_flex;
-        flexes[ix + 1] = (pair - size) / container * total_flex;
+        // From the container's start rather than the member's, which moves
+        // when the members before it shrink.
+        let divider: Pixels = container.origin.along(axis) + sizes[..=ix].iter().copied().sum();
+        let delta = cursor.along(axis) - divider;
+        // The side the divider moves towards gives up the space, nearest
+        // member first; the member on the other side takes what it gave.
+        let (growing, shrinking): (usize, Vec<usize>) = if delta > Pixels::ZERO {
+            (ix, (ix + 1..len).collect())
+        } else {
+            (ix + 1, (0..=ix).rev().collect())
+        };
+        let mut wanted = delta.abs();
+        let mut moved = Pixels::ZERO;
+        for member in shrinking {
+            let taken = (sizes[member] - min_size).max(Pixels::ZERO).min(wanted);
+            sizes[member] -= taken;
+            moved += taken;
+            wanted -= taken;
+            if wanted <= Pixels::ZERO {
+                break;
+            }
+        }
+        sizes[growing] += moved;
+        for (flex, size) in flexes.iter_mut().zip(sizes) {
+            *flex = size / length * total_flex;
+        }
     }
 }
 
@@ -565,29 +591,33 @@ impl Element for PaneAxisElement {
             child.layout_as_root(child_size.into(), window, cx);
             child.prepaint_at(origin, window, cx);
             origin = origin.apply_along(self.axis, |value| value + length);
-
-            let handle = (ix + 1 < len).then(|| {
-                let end = child_bounds.origin.along(self.axis) + length;
-                let hitbox_bounds = Bounds {
-                    origin: child_bounds
-                        .origin
-                        .apply_along(self.axis, |_| end - HANDLE_HITBOX_SIZE / 2.),
-                    size: child_size.apply_along(self.axis, |_| HANDLE_HITBOX_SIZE),
-                };
-                let divider_bounds = Bounds {
-                    origin: child_bounds.origin.apply_along(self.axis, |_| end),
-                    size: child_size.apply_along(self.axis, |_| DIVIDER_SIZE),
-                };
-                (
-                    window.insert_hitbox(hitbox_bounds, HitboxBehavior::BlockMouse),
-                    divider_bounds,
-                )
-            });
             children.push(PaneAxisChildLayout {
                 bounds: child_bounds,
                 element: child,
-                handle,
+                handle: None,
             });
+        }
+
+        // As in Zed, the handles go in after every member, so each is on
+        // top of the panes on both sides of it: the half over the next
+        // pane would otherwise sit under that pane's tabs and content.
+        for child in children.iter_mut().take(len.saturating_sub(1)) {
+            let bounds = child.bounds;
+            let end = bounds.origin.along(self.axis) + bounds.size.along(self.axis);
+            let hitbox_bounds = Bounds {
+                origin: bounds
+                    .origin
+                    .apply_along(self.axis, |_| end - HANDLE_HITBOX_SIZE / 2.),
+                size: bounds.size.apply_along(self.axis, |_| HANDLE_HITBOX_SIZE),
+            };
+            let divider_bounds = Bounds {
+                origin: bounds.origin.apply_along(self.axis, |_| end),
+                size: bounds.size.apply_along(self.axis, |_| DIVIDER_SIZE),
+            };
+            child.handle = Some((
+                window.insert_hitbox(hitbox_bounds, HitboxBehavior::BlockMouse),
+                divider_bounds,
+            ));
         }
 
         PaneAxisLayout {
@@ -650,10 +680,9 @@ impl Element for PaneAxisElement {
                 let dragged_handle = layout.dragged_handle.clone();
                 let flexes = self.flexes.clone();
                 let axis = self.axis;
-                let child_start = child.bounds.origin;
                 move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase.bubble() && *dragged_handle.borrow() == Some(ix) {
-                        Self::resize(&flexes, axis, ix, event.position, child_start, bounds.size);
+                        Self::resize(&flexes, axis, ix, event.position, bounds);
                         cx.stop_propagation();
                         window.refresh();
                     }
