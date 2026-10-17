@@ -39,6 +39,7 @@ mod pane;
 mod pane_group;
 mod panel;
 pub mod placeholder;
+pub mod settings;
 mod tab;
 pub mod theme;
 pub mod tree;
@@ -51,7 +52,7 @@ pub use actions::{
 };
 pub use dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE};
 pub use item::{Item, ItemHandle, SaveIntent, TabContentParams, tab_details};
-pub use menus::app_menus;
+pub use menus::{APP_NAME, app_menus};
 pub use pane::{
     DROP_TARGET_SIZE, DraggedTab, Event as PaneEvent, Pane, Side, SplitMode, move_item,
 };

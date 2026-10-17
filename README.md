@@ -64,7 +64,7 @@ with Zed's default settings, and the look follows One Dark.
 ```bash
 cargo run --release -p forska-workspace
 FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬 and five placeholder tabs
-script/run-latest  # fast-forward main, build, and quit and reopen a running instance
+script/run-latest  # fast-forward main, build, and quit and reopen a running instance (on macOS as a forska.ai.app dev bundle)
 ```
 
 The demo opens on the 🔬 tab, followed by a Markdown file (`Welcome.md`,
@@ -188,9 +188,11 @@ Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
 keymap in use.
 
-On macOS the menu bar follows Zed's: Forska, File, and View, which for
-now holds only Toggle Left Dock (`⌘B`). `forska_workspace::app_menus()`
-builds it.
+On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
+holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
+each opening its page or showing the open one (they have no content yet);
+File; and View, which for now holds only Toggle Left Dock (`⌘B`).
+`forska_workspace::app_menus()` builds it.
 
 In the editor, Zed's editing keys apply per platform where gpui-component's
 editor has the action: undo and redo (`⌘Z`, `⇧⌘Z`; `Ctrl+Z`, `Ctrl+Y` and
@@ -321,18 +323,18 @@ Production bundles use the `dist` profile (`release` plus fat LTO, one codegen
 unit and stripped symbols) and are packaged with
 [cargo-packager](https://github.com/crabnebula-dev/cargo-packager). Every crate
 with a `[package.metadata.packager]` table is an app: `forska-workspace`
-ships as "Forska" (`ai.forska.app`) and `forska-app` as "Forska Review"
+ships as "forska.ai" (`ai.forska.app`) and `forska-app` as "Forska Review"
 (`ai.forska.review`). The bundle scripts build every app, or only the packages
 you name (`script/bundle-mac forska-workspace`), and put the results in
 `target/packages/`, named after the product and version.
 
 Install the packager once: `cargo install cargo-packager --version 0.11.8 --locked`.
 
-| OS | Command | Result in `target/packages/`, for "Forska" 0.1.0 |
+| OS | Command | Result in `target/packages/`, for "forska.ai" 0.1.0 |
 | --- | --- | --- |
-| macOS, Apple Silicon (11.0+) | `script/bundle-mac` | `Forska.app`, `Forska-0.1.0-macos-aarch64.dmg` |
-| Linux x86_64 (glibc 2.35+) | `script/bundle-linux` | `Forska-0.1.0-linux-x86_64.AppImage`, `forska_0.1.0_amd64.deb`, `Forska-0.1.0-linux-x86_64.tar.gz` |
-| Windows x86_64 | `script/bundle-windows` (Git Bash) | `Forska-0.1.0-windows-x86_64-setup.exe` (NSIS), `Forska-0.1.0-windows-x86_64.msi` |
+| macOS, Apple Silicon (11.0+) | `script/bundle-mac` | `forska.ai.app`, `forska.ai-0.1.0-macos-aarch64.dmg` |
+| Linux x86_64 (glibc 2.35+) | `script/bundle-linux` | `forska.ai-0.1.0-linux-x86_64.AppImage`, `forska_0.1.0_amd64.deb`, `forska.ai-0.1.0-linux-x86_64.tar.gz` |
+| Windows x86_64 | `script/bundle-windows` (Git Bash) | `forska.ai-0.1.0-windows-x86_64-setup.exe` (NSIS), `forska.ai-0.1.0-windows-x86_64.msi` |
 
 - **macOS**: needs only Xcode's command line tools. The app is ad-hoc signed
   unless the signing variables below are set.
@@ -363,7 +365,7 @@ format in `resources/icons/`.
 2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The Release workflow (`.github/workflows/release.yml`) builds on macOS,
    Windows and Linux runners and collects every bundle, plus
-   `SHA256SUMS.txt`, into a **draft** GitHub Release named "Forska v0.1.0".
+   `SHA256SUMS.txt`, into a **draft** GitHub Release named "forska.ai v0.1.0".
    Check it on the Releases page, then publish it.
 
 To build all three without releasing, run `gh workflow run release.yml`;
@@ -379,12 +381,12 @@ Builds made on your own machine run normally; downloaded ones are flagged:
 - **macOS**: Gatekeeper blocks a downloaded app ("Apple could not verify…").
   Open it once, then choose System Settings → Privacy & Security → Open
   Anyway. Or remove the quarantine flag:
-  `xattr -dr com.apple.quarantine /Applications/Forska.app`.
+  `xattr -dr com.apple.quarantine /Applications/forska.ai.app`.
 - **Windows**: SmartScreen shows "Windows protected your PC". Choose More
   info → Run anyway. The installer is per-user and needs no admin rights.
 - **Linux**: nothing is signed or checked. Use `chmod +x
-  Forska-0.1.0-linux-x86_64.AppImage` and run it, or `sudo apt install
-  ./forska_0.1.0_amd64.deb`, or `tar -xzf Forska-0.1.0-linux-x86_64.tar.gz
+  forska.ai-0.1.0-linux-x86_64.AppImage` and run it, or `sudo apt install
+  ./forska_0.1.0_amd64.deb`, or `tar -xzf forska.ai-0.1.0-linux-x86_64.tar.gz
   -C ~/.local --strip-components=1`.
 
 ### Signing

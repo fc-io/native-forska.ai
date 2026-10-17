@@ -9,6 +9,10 @@
 # Unsaved edits in it are lost. The new instance runs in its own session, so
 # it outlives the shell that started it; its output goes to
 # run-latest.log in the target directory.
+#
+# On macOS it runs from a dev bundle, release/<product-name>.app, since the
+# menu bar names an app after its bundle, or else after its binary: so the
+# app menu reads "forska.ai", as the packaged app's does, with its icon.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,11 +47,42 @@ if pkill -x forska-workspace; then
 fi
 
 target=${CARGO_TARGET_DIR:-target}
+binary=$target/release/forska-workspace
+if [ "$(uname -s)" = Darwin ]; then
+  manifest=crates/forska-workspace/Cargo.toml
+  field() { sed -n "s/^$1 = \"\(.*\)\"$/\1/p" "$manifest" | head -n 1; }
+  product=$(field product-name)
+  app=$target/release/$product.app
+  rm -rf "$app"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+  # A copy-on-write clone where the file system has them.
+  cp -c "$binary" "$app/Contents/MacOS/forska-workspace" 2>/dev/null \
+    || cp "$binary" "$app/Contents/MacOS/forska-workspace"
+  cp resources/icons/icon.icns "$app/Contents/Resources/icon.icns"
+  cat >"$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>$product</string>
+  <key>CFBundleDisplayName</key><string>$product</string>
+  <key>CFBundleIdentifier</key><string>$(field identifier).dev</string>
+  <key>CFBundleExecutable</key><string>forska-workspace</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+  binary=$app/Contents/MacOS/forska-workspace
+fi
 log=$target/run-latest.log
 python3 -c '
 import subprocess, sys
 with open(sys.argv[2], "w") as log:
     subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL, stdout=log,
                      stderr=subprocess.STDOUT, start_new_session=True)
-' "$target/release/forska-workspace" "$log"
+' "$binary" "$log"
 echo "run-latest: forska-workspace $(git rev-parse --short HEAD) is open; log in $log"

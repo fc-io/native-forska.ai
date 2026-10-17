@@ -20,6 +20,12 @@ pub mod app {
         [
             /// Quits the app. Zed's `zed::Quit`; the app handles it.
             Quit,
+            /// Opens the settings page, or shows the open one. Zed's
+            /// `zed::OpenSettings`.
+            OpenSettings,
+            /// Opens the project settings page, or shows the open one.
+            /// Zed's `zed::OpenProjectSettings`.
+            OpenProjectSettings,
         ]
     );
 }
@@ -292,6 +298,7 @@ fn macos_bindings() -> Vec<KeyBinding> {
     let ws = Some("Workspace");
     let mut bindings = vec![
         KeyBinding::new("cmd-q", app::Quit, None),
+        KeyBinding::new("cmd-,", app::OpenSettings, None),
         KeyBinding::new("cmd-o", Open, None),
         KeyBinding::new("cmd-shift-w", CloseWindow, None),
         KeyBinding::new("alt-cmd-left", ActivatePreviousItem, pane),
@@ -358,6 +365,7 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
     let ws = Some("Workspace");
     let mut bindings = vec![
         KeyBinding::new("ctrl-q", app::Quit, None),
+        KeyBinding::new("ctrl-,", app::OpenSettings, None),
         // Zed's `workspace::OpenFiles`, which opens files only, as `Open`
         // does here.
         KeyBinding::new("ctrl-o", Open, None),
