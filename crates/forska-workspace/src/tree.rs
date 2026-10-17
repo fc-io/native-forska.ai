@@ -29,6 +29,8 @@ const NODE_GAP: Pixels = px(24.);
 pub const NODE_WIDTH: Pixels = px(168.);
 pub const NODE_HEIGHT: Pixels = px(108.);
 const NODE_RADIUS: Pixels = px(8.);
+/// From a level's boxes to its description on their right.
+pub const DESCRIPTION_GAP: Pixels = px(24.);
 /// The add box's plus.
 const ADD_ICON_SIZE: Pixels = px(30.);
 
@@ -59,6 +61,15 @@ impl LevelKind {
             Self::DataSources => "Add Data Source",
             Self::AiFilters => "Add AI filter",
             Self::AiDataExtraction => "Add AI data extraction",
+        }
+    }
+
+    /// What the level is for, shown to the right of its boxes.
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::DataSources => "The records to review, such as database exports",
+            Self::AiFilters => "Screen the records with AI against your criteria",
+            Self::AiDataExtraction => "Extract data from the included studies with AI",
         }
     }
 
@@ -131,25 +142,42 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let row = div()
-            .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
-            .debug_selector(move || format!("tree-level-{ix}"))
-            .role(Role::Group)
-            .aria_label(level.kind.label())
-            .flex()
-            .flex_none()
-            .justify_center()
-            .gap(NODE_GAP)
-            .w_full();
-        if level.nodes.is_empty() {
-            row.child(self.render_add_box(ix, level.kind, cx))
+        // The boxes stay centred across the page; the description floats
+        // to their right, outside the layout, on one line.
+        let boxes = div().relative().flex().gap(NODE_GAP);
+        let boxes = if level.nodes.is_empty() {
+            boxes.child(self.render_add_box(ix, level.kind, cx))
         } else {
-            row.children(level.nodes.iter().map(|node| {
+            boxes.children(level.nodes.iter().map(|node| {
                 node_box(colors)
                     .text_color(colors.text)
                     .child(node.label.clone())
             }))
-        }
+        };
+        let description = div()
+            .debug_selector(move || format!("tree-level-{ix}-description"))
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(relative(1.))
+            .ml(DESCRIPTION_GAP)
+            .flex()
+            .items_center()
+            .whitespace_nowrap()
+            .text_size(theme::TEXT_UI_SIZE)
+            .text_color(colors.text_muted)
+            .child(level.kind.description());
+        div()
+            .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
+            .debug_selector(move || format!("tree-level-{ix}"))
+            .role(Role::Group)
+            .aria_label(level.kind.label())
+            .aria_description(level.kind.description())
+            .flex()
+            .flex_none()
+            .justify_center()
+            .w_full()
+            .child(boxes.child(description))
     }
 
     /// An empty box with a big plus and the level's add label.
