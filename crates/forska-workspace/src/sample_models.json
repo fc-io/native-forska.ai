@@ -1,0 +1,132 @@
+{
+  "data": [
+    {
+      "id": "7af9ae2e-3f3d-4af7-8b3d-14a700d5664d",
+      "label": "deepseek-ai/DeepSeek-V4-Flash-0731 (thinking: xhigh)",
+      "name": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "provider": "sglang",
+      "modelName": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "version": "reasoning-xhigh--thinking-enabled"
+    },
+    {
+      "id": "27a89dfa-7f0c-4ba0-9f6e-72b77056741c",
+      "label": "Claude Opus 5.5 (effort: high)",
+      "name": "Claude Opus 5.5 (effort: high)",
+      "provider": "claude-code",
+      "modelName": "claude-opus-5-5",
+      "version": "high"
+    },
+    {
+      "id": "8d56ea61-e386-4bc6-af39-22d4722b010f",
+      "label": "Claude Sonnet 5.5 (effort: high)",
+      "name": "Claude Sonnet 5.5 (effort: high)",
+      "provider": "claude-code",
+      "modelName": "claude-sonnet-5-5",
+      "version": "high"
+    },
+    {
+      "id": "2368c5db-4532-4685-844a-290cdfe0e4a7",
+      "label": "qwen2.5-1.5b-instruct",
+      "name": "qwen2.5-1.5b-instruct",
+      "provider": "llmstudio",
+      "modelName": "qwen2.5-1.5b-instruct",
+      "version": null
+    },
+    {
+      "id": "ba1de2d1-989f-44db-9aa7-6604d6e0770f",
+      "label": "text-embedding-nomic-embed-text-v1.5",
+      "name": "text-embedding-nomic-embed-text-v1.5",
+      "provider": "llmstudio",
+      "modelName": "text-embedding-nomic-embed-text-v1.5",
+      "version": null
+    },
+    {
+      "id": "34845c51-fe02-49bc-bf82-beacf1c737bc",
+      "label": "qwen2.5:1.5b",
+      "name": "qwen2.5:1.5b",
+      "provider": "ollama",
+      "modelName": "qwen2.5:1.5b",
+      "version": null
+    },
+    {
+      "id": "d7f6e7fa-6a91-48af-a8cb-fff5fa454be2",
+      "label": "qwen2.5-1.5b-instruct",
+      "name": "qwen2.5-1.5b-instruct",
+      "provider": "llamacpp",
+      "modelName": "qwen2.5-1.5b-instruct",
+      "version": null
+    },
+    {
+      "id": "4bb1b34b-45fa-42be-88d4-e1da370cee35",
+      "label": "Claude Opus 4.7 (thinking: max)",
+      "name": "Claude Opus 4.7 (thinking: max)",
+      "provider": "anthropic",
+      "modelName": "claude-opus-4-7",
+      "version": "max"
+    },
+    {
+      "id": "codex:gpt-6.1-sol",
+      "label": "Codex: GPT-6.1-Sol (thinking: auto)",
+      "name": "GPT-6.1-Sol (thinking: auto)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": null
+    },
+    {
+      "id": "codex:gpt-6.1-sol:low",
+      "label": "Codex: GPT-6.1-Sol (thinking: low)",
+      "name": "GPT-6.1-Sol (thinking: low)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": "low"
+    },
+    {
+      "id": "codex:gpt-6.1-sol:medium",
+      "label": "Codex: GPT-6.1-Sol (thinking: medium)",
+      "name": "GPT-6.1-Sol (thinking: medium)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": "medium"
+    },
+    {
+      "id": "codex:gpt-6.1-sol:high",
+      "label": "Codex: GPT-6.1-Sol (thinking: high)",
+      "name": "GPT-6.1-Sol (thinking: high)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": "high"
+    },
+    {
+      "id": "codex:gpt-6.1-sol:xhigh",
+      "label": "Codex: GPT-6.1-Sol (thinking: xhigh)",
+      "name": "GPT-6.1-Sol (thinking: xhigh)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": "xhigh"
+    },
+    {
+      "id": "codex:gpt-6.1-sol:max",
+      "label": "Codex: GPT-6.1-Sol (thinking: max)",
+      "name": "GPT-6.1-Sol (thinking: max)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": "max"
+    },
+    {
+      "id": "codex:gpt-6.1-sol:ultra",
+      "label": "Codex: GPT-6.1-Sol (thinking: ultra)",
+      "name": "GPT-6.1-Sol (thinking: ultra)",
+      "provider": "codex",
+      "modelName": "gpt-6.1-sol",
+      "version": "ultra"
+    },
+    {
+      "id": "codex:gpt-6-astra:xhigh",
+      "label": "Codex: GPT-6-Astra (thinking: xhigh)",
+      "name": "GPT-6-Astra (thinking: xhigh)",
+      "provider": "codex",
+      "modelName": "gpt-6-astra",
+      "version": "xhigh"
+    }
+  ]
+}

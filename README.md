@@ -190,9 +190,20 @@ keymap in use.
 
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
-each opening its page or showing the open one (they have no content yet);
-File; and View, which for now holds only Toggle Left Dock (`⌘B`).
-`forska_workspace::app_menus()` builds it.
+each opening its page or showing the open one; File; and View, which for
+now holds only Toggle Left Dock (`⌘B`). `forska_workspace::app_menus()`
+builds it.
+
+The Settings page (`src/settings.rs`) lists the providers as the web app's
+`/providers` page does: each with its kind, a switch to turn it on or off,
+its details (base URL, auth, the prompts in progress limit, secret, worker
+URLs, last check and, for SGLang and vLLM, the worker mode) and its Open,
+Test, Sync Models and Remove buttons, under a Providers heading with "Add
+Provider" on its right. The Project Settings page has an AI suggestions
+section: "Using model:" and a select of the models, in the order of the web
+app's project creation page. Both are local copies of the server's
+`/api/provider-connections` and `/api/models`; what is picked outlives the
+pages, and the buttons don't act yet.
 
 In the editor, Zed's editing keys apply per platform where gpui-component's
 editor has the action: undo and redo (`⌘Z`, `⇧⌘Z`; `Ctrl+Z`, `Ctrl+Y` and
@@ -246,13 +257,14 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Twenty-six states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Twenty-nine states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
    on the 🔬 page; the AI filter page, closed and with a group open, the included
-   prompts' boxes, and the arrows from sources to filters) are
+   prompts' boxes, and the arrows from sources to filters; the Settings
+   page, and the Project Settings page with its select closed and open) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

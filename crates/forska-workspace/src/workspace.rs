@@ -198,7 +198,7 @@ impl Workspace {
     ) {
         self.show_or_add_item(
             |page: &SettingsPage| page.scope() == scope,
-            |_, cx| SettingsPage::new(scope, cx),
+            |window, cx| SettingsPage::new(scope, window, cx),
             window,
             cx,
         );

@@ -1,0 +1,200 @@
+{
+  "data": {
+    "catalog": [
+      {
+        "kind": "openai",
+        "label": "OpenAI API"
+      },
+      {
+        "kind": "codex",
+        "label": "Codex App"
+      },
+      {
+        "kind": "claude-code",
+        "label": "Claude Code"
+      },
+      {
+        "kind": "docling",
+        "label": "Docling Serve"
+      },
+      {
+        "kind": "mineru",
+        "label": "MinerU"
+      },
+      {
+        "kind": "anthropic",
+        "label": "Anthropic"
+      },
+      {
+        "kind": "google",
+        "label": "Google"
+      },
+      {
+        "kind": "openrouter",
+        "label": "OpenRouter"
+      },
+      {
+        "kind": "ollama",
+        "label": "Ollama"
+      },
+      {
+        "kind": "llmstudio",
+        "label": "LM Studio"
+      },
+      {
+        "kind": "llamacpp",
+        "label": "llama.cpp / llama-server"
+      },
+      {
+        "kind": "sglang",
+        "label": "SGLang"
+      },
+      {
+        "kind": "vllm",
+        "label": "vLLM"
+      }
+    ],
+    "connections": [
+      {
+        "id": "b3e9bda3-c2ba-43b3-9ca5-22b8d766a8f8",
+        "label": "Anthropic",
+        "providerKind": "anthropic",
+        "enabled": true,
+        "authMode": "api-key",
+        "hasSecret": true,
+        "baseURL": "https://api.anthropic.com/v1",
+        "maxInflightRequests": 97,
+        "effectiveMaxInflightRequests": 97,
+        "lastCheckedAt": "2026-04-24T19:32:59.417Z",
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "manual"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      },
+      {
+        "id": "b642c9e9-7921-4fb8-b911-f4e8f39337cd",
+        "label": "Codex App",
+        "providerKind": "codex",
+        "enabled": true,
+        "authMode": "codex-cli",
+        "hasSecret": false,
+        "baseURL": null,
+        "maxInflightRequests": 35,
+        "effectiveMaxInflightRequests": 35,
+        "lastCheckedAt": null,
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "manual"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      },
+      {
+        "id": "6b812b6e-ab93-423b-a058-d5d5e05bdb5f",
+        "label": "Arrhenius DeepSeek-V4-Flash-0731",
+        "providerKind": "sglang",
+        "enabled": true,
+        "authMode": "none",
+        "hasSecret": false,
+        "baseURL": "http://127.0.0.1:30001/v1",
+        "maxInflightRequests": 390,
+        "effectiveMaxInflightRequests": 390,
+        "lastCheckedAt": "2026-09-10T19:50:05.732Z",
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "runtime"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      },
+      {
+        "id": "58cab8d6-2b56-455a-b6d1-35be1066da37",
+        "label": "Claude Code",
+        "providerKind": "claude-code",
+        "enabled": true,
+        "authMode": "claude-cli",
+        "hasSecret": false,
+        "baseURL": null,
+        "maxInflightRequests": null,
+        "effectiveMaxInflightRequests": 4,
+        "lastCheckedAt": "2026-10-16T07:13:09.745Z",
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "manual"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      },
+      {
+        "id": "542b2dc0-23ff-4363-9331-b2cc0aecb20a",
+        "label": "llama.cpp (Qwen2.5-1.5B Q4_K_M)",
+        "providerKind": "llamacpp",
+        "enabled": true,
+        "authMode": "none",
+        "hasSecret": false,
+        "baseURL": "http://127.0.0.1:8080",
+        "maxInflightRequests": 4,
+        "effectiveMaxInflightRequests": 4,
+        "lastCheckedAt": "2026-10-17T11:40:55.226Z",
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "manual"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      },
+      {
+        "id": "549631ef-8d35-40c8-a7a8-456b89ee95cf",
+        "label": "LM Studio (Qwen2.5-1.5B Q4_K_M)",
+        "providerKind": "llmstudio",
+        "enabled": true,
+        "authMode": "none",
+        "hasSecret": false,
+        "baseURL": "http://127.0.0.1:1234/v1",
+        "maxInflightRequests": 4,
+        "effectiveMaxInflightRequests": 4,
+        "lastCheckedAt": "2026-10-17T11:43:20.456Z",
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "manual"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      },
+      {
+        "id": "99e39cea-0fd4-4530-ae17-ab01ec6b0379",
+        "label": "Ollama (qwen2.5:1.5b)",
+        "providerKind": "ollama",
+        "enabled": true,
+        "authMode": "none",
+        "hasSecret": false,
+        "baseURL": "http://127.0.0.1:11434/v1",
+        "maxInflightRequests": 4,
+        "effectiveMaxInflightRequests": 4,
+        "lastCheckedAt": "2026-10-17T12:18:12.046Z",
+        "lastError": null,
+        "config": {
+          "workerUrlMode": "manual"
+        },
+        "workerState": {
+          "effectiveWorkerUrls": [],
+          "workerSource": "none"
+        }
+      }
+    ]
+  }
+}
