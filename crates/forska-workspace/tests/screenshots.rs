@@ -169,7 +169,8 @@ mod macos {
     use gpui_kit::{
         AnyWindowHandle, AppContext, Bounds, Context, HeadlessAppContext, InputEvent, Keystroke,
         Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-        Window, WindowBounds, WindowOptions, assets::Assets, point, px, size,
+        ScrollDelta, ScrollWheelEvent, TouchPhase, Window, WindowBounds, WindowOptions,
+        assets::Assets, point, px, size,
     };
     use libtest_mimic::Trial;
 
@@ -401,6 +402,16 @@ mod macos {
                 position,
                 modifiers: Modifiers::default(),
                 click_count: 1,
+            });
+        }
+
+        fn scroll(&mut self, position: Point<Pixels>, delta: Point<Pixels>) {
+            self.move_to(position, None);
+            self.event(ScrollWheelEvent {
+                position,
+                delta: ScrollDelta::Pixels(delta),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
             });
         }
 
@@ -811,6 +822,19 @@ mod macos {
                 shot.click(point(px(1248.), px(90.)));
                 shot.click(point(px(1208.), px(403.)));
                 shot.drag_to(point(px(1208.), px(480.)), point(px(1208.), px(300.)));
+            }),
+            // Three rows inserted under the data sources, more than the
+            // page holds, scrolled to the end: the last row as far above
+            // the page's bottom as the first sits below its top, the dots
+            // scrolled with the rows, and insert buttons in the half gaps
+            // between the inserted rows.
+            tree_snapshot("35-tree-scrolled", false, |shot| {
+                shot.click(point(px(1248.), px(90.)));
+                shot.click(point(px(1208.), px(246.)));
+                shot.click(point(px(1208.), px(234.)));
+                shot.click(point(px(1208.), px(234.)));
+                shot.scroll(point(px(640.), px(400.)), point(px(0.), px(-10000.)));
+                shot.move_to(point(px(100.), px(700.)), None);
             }),
         ]
     }

@@ -30,15 +30,17 @@
 //! two add boxes, one for an AI filter and one for AI data extraction, which
 //! don't do anything yet. Above and below its boxes it has as much band as
 //! there is page between it and the rows next to it, half the gap between
-//! two rows, and its handle stands where the insert button was: there is no
-//! insert button next to it. Right of its handle, in a column of its own so
-//! that the handles and insert buttons line up, is a button that removes it
-//! again. The rows the tree starts with can't be removed.
+//! two rows, and its handle stands where the insert button was. The insert
+//! buttons in the gaps above and below it, half a gap high, overlap its
+//! band. Right of its handle, in a column of its own so that the handles and
+//! insert buttons line up, is a button that removes it again. The rows the
+//! tree starts with can't be removed.
 //!
 //! Dragged by its handle, a row trades places with each row whose middle
 //! the pointer passes, as it goes, but it never passes the first row or the
 //! last. The rows belong to the project: a split's clone of the page shows
-//! the same ones.
+//! the same ones. When they don't fit, the page scrolls, its dots and the
+//! button that edits the rows with it.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -372,6 +374,8 @@ pub struct TreeItem {
     editing_rows: bool,
     /// The id of the row being dragged by its handle on this page.
     dragged: Option<usize>,
+    /// Where the levels are scrolled to.
+    scroll: ScrollHandle,
     /// The arrows the last frame drew.
     edges: Rc<RefCell<Vec<Edge>>>,
     _observe_setup: [Subscription; 3],
@@ -466,6 +470,7 @@ impl TreeItem {
             setup,
             editing_rows: false,
             dragged: None,
+            scroll: ScrollHandle::new(),
             edges: Rc::default(),
             _observe_setup: observe_setup,
         }
@@ -610,7 +615,6 @@ impl TreeItem {
         // The first and last rows stay put, so a row in between moves only
         // when there is another to trade places with.
         let draggable = ix != 0 && ix != last && levels.len() > 3;
-        let insertable = ix != last && level.kind.is_some() && levels[ix + 1].kind.is_some();
         let target = level.id;
         row.when(self.editing_rows && draggable, |row| {
             row.on_drag_move(
@@ -619,8 +623,10 @@ impl TreeItem {
             .when(self.dragged == Some(level.id), |row| row.opacity(0.5))
             .child(self.render_drag_handle(ix, level, cx))
         })
-        .when(self.editing_rows && insertable, |row| {
-            row.child(self.render_insert_button(ix, level, cx))
+        // The button in the gap above the row is the row's, not the one
+        // above's, so that it is painted over the band of an inserted row.
+        .when(self.editing_rows && ix > 0, |row| {
+            row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
         })
         .when(self.editing_rows && level.inserted, |row| {
             row.child(self.render_remove_row_button(ix, level, cx))
@@ -746,19 +752,21 @@ impl TreeItem {
         )
     }
 
-    /// While editing rows, a button in the gap under a row, in the column
-    /// of handles, that inserts a row there: an add button's dashed frame,
-    /// centred in the gap.
+    /// While editing rows, a button in the gap under the row at `ix`,
+    /// `gap` high, in the column of handles, that inserts a row there: an
+    /// add button's dashed frame, centred in the gap. Next to an inserted
+    /// row, whose band leaves half a gap, it overlaps the band.
     fn render_insert_button(
         &self,
         ix: usize,
         level: &Level,
+        gap: Pixels,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let frame = div()
             .absolute()
-            .bottom(-(LEVEL_GAP + ROW_CONTROL_SIZE) / 2.)
+            .top(-(gap + ROW_CONTROL_SIZE) / 2.)
             .right(ROW_HANDLES_INSET)
             .flex()
             .items_center()
@@ -1327,64 +1335,90 @@ impl Render for TreeItem {
             .collect();
         let drawn = self.edges.clone();
         let show_edges = !self.editing_rows;
+        let scroll = self.scroll.clone();
         div()
             .id("tree-item")
             .track_focus(&self.focus_handle)
             .size_full()
             .bg(colors.editor_background)
             .child(
+                // The grid, which scrolls with the levels.
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, _| paint_dot_grid(bounds, dot_color, window),
-                )
-                .size_full(),
-            )
-            .child(
-                // The arrows, over the grid and under the boxes, hidden while
-                // editing rows.
-                canvas(
-                    |_, _, _| {},
-                    move |_, _, window, _| {
-                        let edges = if show_edges {
-                            anchors.borrow().edges()
-                        } else {
-                            Vec::new()
-                        };
-                        for edge in &edges {
-                            paint_edge(edge, edge_color, window);
-                        }
-                        *drawn.borrow_mut() = edges;
+                    move |bounds, _, window, _| {
+                        paint_dot_grid(bounds, scroll.offset(), dot_color, window)
                     },
                 )
-                .absolute()
-                .top_0()
-                .left_0()
                 .size_full(),
             )
             .child(
-                // The levels, stacked over the grid.
+                // The levels, stacked over the grid, with as much page under
+                // the last as over the first, scrolling when they don't fit.
+                // The button that edits the rows scrolls with them.
                 div()
+                    .id("tree-levels")
+                    .debug_selector(|| "tree-levels".into())
+                    .track_scroll(&self.scroll)
+                    .overflow_y_scroll()
                     .absolute()
                     .top_0()
                     .left_0()
                     .size_full()
                     .flex()
                     .flex_col()
-                    .pt(LEVELS_TOP)
-                    .children(levels),
+                    .child(
+                        // The arrows, under the boxes, hidden while editing
+                        // rows. In the scrolling levels, so that the page's
+                        // edge clips them as it does the boxes.
+                        canvas(
+                            |_, _, _| {},
+                            move |_, _, window, _| {
+                                let edges = if show_edges {
+                                    anchors.borrow().edges()
+                                } else {
+                                    Vec::new()
+                                };
+                                for edge in &edges {
+                                    paint_edge(edge, edge_color, window);
+                                }
+                                *drawn.borrow_mut() = edges;
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
+                    .child(
+                        // Padded in a column of its own: GPUI would count
+                        // the scrolling element's top padding twice in how
+                        // far it scrolls.
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_none()
+                            .w_full()
+                            .pt(LEVELS_TOP)
+                            .pb(LEVELS_TOP)
+                            .children(levels),
+                    )
+                    .child(self.render_edit_rows_button(cx)),
             )
-            .child(self.render_edit_rows_button(cx))
     }
 }
 
 /// React Flow's dots background: a dot every [`GRID_GAP`] across and down,
-/// the first half a gap in from the top-left corner, on whole pixels.
-fn paint_dot_grid(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+/// half a gap in from the top-left corner of the page scrolled by `offset`,
+/// on whole pixels.
+fn paint_dot_grid(bounds: Bounds<Pixels>, offset: Point<Pixels>, color: Hsla, window: &mut Window) {
     let radius = DOT_SIZE / 2.;
-    let start = |edge: Pixels| (edge + GRID_GAP / 2.).round();
-    let mut y = start(bounds.top());
+    let gap = f32::from(GRID_GAP);
+    let start = |edge: Pixels, offset: Pixels| {
+        (edge + px((gap / 2. + f32::from(offset)).rem_euclid(gap))).round()
+    };
+    let mut y = start(bounds.top(), offset.y);
     while y < bounds.bottom() {
-        let mut x = start(bounds.left());
+        let mut x = start(bounds.left(), offset.x);
         while x < bounds.right() {
             let dot = Bounds::new(point(x - radius, y - radius), size(DOT_SIZE, DOT_SIZE));
             window.paint_quad(fill(dot, color).corner_radii(radius));
