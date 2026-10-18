@@ -73,6 +73,9 @@ pub struct ThemeColors {
     /// The fill of a box's remove button: solid and darker than the box, so
     /// it stands out over the box's corner.
     pub node_remove_background: Hsla,
+    /// The band of a row inserted on the 🔬 page: One Dark's darker
+    /// background, from Atom's original, under the editor's.
+    pub inserted_row_background: Hsla,
     /// The 🔬 page's arrows from the data sources to the AI filters, React
     /// Flow's edges: the placeholder grey, lighter than the dot grid.
     pub edge: Hsla,
@@ -125,6 +128,7 @@ impl ThemeColors {
             node_border: border,
             node_hover_border: rgba(0x878a98ff).into(),
             node_remove_background: rgba(0x181a1fff).into(),
+            inserted_row_background: rgba(0x21252bff).into(),
             edge: rgba(0x878a98ff).into(),
             element_background: rgba(0x2e343eff).into(),
             switch_on_background: rgba(0x74ade8ff).into(),

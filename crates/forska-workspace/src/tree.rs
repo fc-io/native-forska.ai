@@ -23,8 +23,21 @@
 //! arrows, the plus buttons and the descriptions are hidden, leaving the
 //! boxes where they were, and a column of controls runs down the page's
 //! right side: between each two rows a button that inserts one there, and
-//! on each row but the first and the last a handle to drag it by. The
-//! controls don't do anything yet.
+//! on each row but the first and the last a handle to drag it by.
+//!
+//! An inserted row is a band of darker background across the page holding
+//! two add boxes, one for an AI filter and one for AI data extraction, which
+//! don't do anything yet. Above and below its boxes it has as much band as
+//! there is page between it and the rows next to it, half the gap between
+//! two rows, and its handle stands where the insert button was: there is no
+//! insert button next to it. Right of its handle, in a column of its own so
+//! that the handles and insert buttons line up, is a button that removes it
+//! again. The rows the tree starts with can't be removed.
+//!
+//! Dragged by its handle, a row trades places with each row whose middle
+//! the pointer passes, as it goes, but it never passes the first row or the
+//! last. The rows belong to the project: a split's clone of the page shows
+//! the same ones.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -104,10 +117,21 @@ pub const ARROW_WIDTH: Pixels = px(10.);
 pub const ROW_CONTROLS_INSET: Pixels = px(16.);
 pub const ROW_CONTROL_SIZE: Pixels = px(32.);
 const ROW_CONTROL_ICON_SIZE: Pixels = px(20.);
+const ROW_CONTROL_RADIUS: Pixels = px(6.);
+/// Between the column of handles and insert buttons and, at the page's
+/// edge, the column of remove buttons.
+pub const ROW_CONTROL_GAP: Pixels = px(8.);
+/// From the page's right edge to the column of handles and insert buttons.
+pub const ROW_HANDLES_INSET: Pixels = px(56.);
+/// An inserted row's band: as much of it above and below its boxes as
+/// there is page between it and the rows next to it.
+pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
 /// The button that turns row editing on and off, Zed's `IconButton` as in
-/// the tab bar: centred over the column of controls, and in the space
+/// the tab bar: centred over the column of remove buttons, and in the space
 /// above the first row.
 pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
+/// What screen readers call an inserted row.
+pub const INSERTED_ROW_LABEL: &str = "New row";
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,16 +217,150 @@ pub struct Node {
 /// A row of the tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Level {
-    pub kind: LevelKind,
+    /// The row's own, which stays with it as rows move.
+    pub id: usize,
+    /// What its boxes stand for: none yet on an inserted row, which offers
+    /// to add an AI filter or AI data extraction.
+    pub kind: Option<LevelKind>,
     pub nodes: Vec<Node>,
+    /// Whether it was inserted while editing rows, and so can be removed.
+    pub inserted: bool,
 }
 
 impl Level {
-    pub fn new(kind: LevelKind) -> Self {
-        Self {
+    /// The row's name, which screen readers read.
+    pub fn label(&self) -> &'static str {
+        self.kind.map_or(INSERTED_ROW_LABEL, LevelKind::label)
+    }
+}
+
+/// The tree's rows, from the top. The project's, so every page showing its
+/// tree shows the same rows.
+pub struct Levels {
+    levels: Vec<Level>,
+    next_id: usize,
+}
+
+impl Levels {
+    /// The rows the tree starts with, which stay first, in the middle and
+    /// last: data sources, AI filters and AI data extraction.
+    pub fn new() -> Self {
+        let mut levels = Self {
+            levels: Vec::new(),
+            next_id: 0,
+        };
+        for kind in [
+            LevelKind::DataSources,
+            LevelKind::AiFilters,
+            LevelKind::AiDataExtraction,
+        ] {
+            let level = levels.level(Some(kind), false);
+            levels.levels.push(level);
+        }
+        levels
+    }
+
+    fn level(&mut self, kind: Option<LevelKind>, inserted: bool) -> Level {
+        self.next_id += 1;
+        Level {
+            id: self.next_id,
             kind,
             nodes: Vec::new(),
+            inserted,
         }
+    }
+
+    pub fn levels(&self) -> &[Level] {
+        &self.levels
+    }
+
+    fn index_of(&self, id: usize) -> Option<usize> {
+        self.levels.iter().position(|level| level.id == id)
+    }
+
+    /// Inserts a row, with no kind yet, at `ix`, between the first row and
+    /// the last.
+    pub fn insert(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if (1..self.levels.len()).contains(&ix) {
+            let level = self.level(None, true);
+            self.levels.insert(ix, level);
+            cx.notify();
+        }
+    }
+
+    /// Removes the row `id` if it was inserted.
+    pub fn remove(&mut self, id: usize, cx: &mut Context<Self>) {
+        if let Some(ix) = self.index_of(id)
+            && self.levels[ix].inserted
+        {
+            self.levels.remove(ix);
+            cx.notify();
+        }
+    }
+
+    /// Moves the row at `from` to `to`, shifting the rows between: neither
+    /// can be the first row or the last.
+    pub fn move_level(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        let middle = 1..self.levels.len().saturating_sub(1);
+        if from != to && middle.contains(&from) && middle.contains(&to) {
+            let level = self.levels.remove(from);
+            self.levels.insert(to, level);
+            cx.notify();
+        }
+    }
+}
+
+impl Default for Levels {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What a row's handle drags: the row, by its id, on the page it is on.
+#[derive(Clone)]
+pub struct DraggedRow {
+    tree: EntityId,
+    id: usize,
+    label: SharedString,
+}
+
+impl Render for DraggedRow {
+    /// The handle's size, so that it stays where the pointer took it, with
+    /// the row's name to its left.
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        div().relative().size(ROW_CONTROL_SIZE).child(
+            div()
+                .absolute()
+                .top_0()
+                .right_0()
+                .h(ROW_CONTROL_SIZE)
+                .flex()
+                .items_center()
+                .pl_3()
+                .rounded(ROW_CONTROL_RADIUS)
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.elevated_surface_background)
+                .shadow_md()
+                .font_family(theme::UI_FONT_FAMILY)
+                .text_size(theme::TEXT_UI_SIZE)
+                .text_color(colors.text)
+                .whitespace_nowrap()
+                .child(self.label.clone())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(ROW_CONTROL_SIZE - px(2.))
+                        .child(
+                            Icon::default()
+                                .data(icons::DRAG_HANDLE)
+                                .size(ROW_CONTROL_ICON_SIZE),
+                        ),
+                ),
+        )
     }
 }
 
@@ -220,7 +378,6 @@ pub enum TreeEvent {
 /// pane closes once its tabs do.
 pub struct TreeItem {
     focus_handle: FocusHandle,
-    levels: Vec<Level>,
     /// False for a split's clone.
     permanent: bool,
     /// The workspace the tab is in, where the add boxes open their pages.
@@ -230,9 +387,11 @@ pub struct TreeItem {
     /// Whether the rows are being edited: the page's own state, which a
     /// split's clone starts without.
     editing_rows: bool,
+    /// The id of the row being dragged by its handle on this page.
+    dragged: Option<usize>,
     /// The arrows the last frame drew.
     edges: Rc<RefCell<Vec<Edge>>>,
-    _observe_setup: [Subscription; 2],
+    _observe_setup: [Subscription; 3],
 }
 
 /// An arrow from a data source's box to an AI filter's, in window
@@ -288,48 +447,42 @@ struct Chosen {
     name: SharedString,
 }
 
-/// What a project is set up with on the level pages: its data sources and
-/// its AI filters' prompts. The 🔬 tab owns it, so it outlives the pages.
+/// What a project is set up with: the tree's rows, and on the level pages
+/// its data sources and its AI filters' prompts. The 🔬 tab owns it, so it
+/// outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
+    pub levels: Entity<Levels>,
     pub data_sources: Entity<DataSources>,
     pub ai_filters: Entity<AiFilters>,
 }
 
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let levels = vec![
-            Level::new(LevelKind::DataSources),
-            Level::new(LevelKind::AiFilters),
-            Level::new(LevelKind::AiDataExtraction),
-        ];
         let setup = ProjectSetup {
+            levels: cx.new(|_| Levels::new()),
             data_sources: cx.new(|_| DataSources::sample()),
             ai_filters: cx.new(|_| AiFilters::sample()),
         };
-        Self::on_setup(levels, setup, true, cx)
+        Self::on_setup(setup, true, cx)
     }
 
     /// A page showing `setup`, which a split's clone shares with the page
     /// it was cloned from.
-    fn on_setup(
-        levels: Vec<Level>,
-        setup: ProjectSetup,
-        permanent: bool,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn on_setup(setup: ProjectSetup, permanent: bool, cx: &mut Context<Self>) -> Self {
         // The levels show what is chosen on their pages.
         let observe_setup = [
+            cx.observe(&setup.levels, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
         ];
         Self {
             focus_handle: cx.focus_handle(),
-            levels,
             permanent,
             workspace: None,
             setup,
             editing_rows: false,
+            dragged: None,
             edges: Rc::default(),
             _observe_setup: observe_setup,
         }
@@ -367,34 +520,144 @@ impl TreeItem {
     /// are not in it: they are the sources that are on in
     /// [`Self::data_sources`] and the prompts included in
     /// [`Self::ai_filters`].
-    pub fn levels(&self) -> &[Level] {
-        &self.levels
+    pub fn levels<'a>(&self, cx: &'a App) -> &'a [Level] {
+        self.setup.levels.read(cx).levels()
+    }
+
+    /// Inserts a row under the row at `ix`, as the insert button in the gap
+    /// under it does.
+    pub fn insert_level_below(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.insert(ix + 1, cx));
+    }
+
+    /// Removes the inserted row `id`, as its remove button does.
+    pub fn remove_level(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.remove(id, cx));
+    }
+
+    /// While a row is dragged, moves it into the place of the row `target`,
+    /// whose row was last drawn in `bounds`, when the pointer is past the
+    /// target's middle in the direction it is moving from: above it for a
+    /// row from below, below it for a row from above.
+    fn drag_row_over(
+        &mut self,
+        target: usize,
+        event: &DragMoveEvent<DraggedRow>,
+        cx: &mut Context<Self>,
+    ) {
+        let dragged = event.drag(cx).clone();
+        if dragged.tree != cx.entity_id() {
+            return;
+        }
+        if self.dragged != Some(dragged.id) {
+            self.dragged = Some(dragged.id);
+            cx.notify();
+        }
+        let y = event.event.position.y;
+        let middle = event.bounds.center().y;
+        self.setup.levels.update(cx, |levels, cx| {
+            let (Some(from), Some(to)) = (levels.index_of(dragged.id), levels.index_of(target))
+            else {
+                return;
+            };
+            if (to < from && y < middle) || (to > from && y > middle) {
+                levels.move_level(from, to, cx);
+            }
+        });
     }
 
     fn render_level(
         &self,
         ix: usize,
-        level: &Level,
+        levels: &[Level],
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = theme::colors(cx);
+        let level = &levels[ix];
+        let last = levels.len() - 1;
+        // Next to an inserted row, its band makes up half the gap.
+        let top = if ix == 0 {
+            px(0.)
+        } else if level.kind.is_none() || levels[ix - 1].kind.is_none() {
+            INSERTED_ROW_MARGIN
+        } else {
+            LEVEL_GAP
+        };
         let row = div()
-            .id(ElementId::NamedInteger("tree-level".into(), ix as u64))
+            .id(ElementId::NamedInteger(
+                "tree-level".into(),
+                level.id as u64,
+            ))
             .debug_selector(move || format!("tree-level-{ix}"))
             .role(Role::Group)
-            .aria_label(level.kind.label())
-            .aria_description(level.kind.description())
+            .aria_label(level.label())
+            .when_some(level.kind, |row, kind| {
+                row.aria_description(kind.description())
+            })
             .relative()
             .flex()
             .flex_none()
             .justify_center()
-            .w_full();
-        let chosen = self.chosen(level.kind, cx);
-        let row = if !chosen.is_empty() {
+            .w_full()
+            .mt(top);
+        let row = match level.kind {
+            Some(kind) => self.render_level_content(row, ix, kind, anchors, cx),
+            None => row
+                .bg(colors.inserted_row_background)
+                .py(INSERTED_ROW_MARGIN)
+                .child(
+                    // Where a level's first two boxes are, with the place
+                    // of its plus after them.
+                    div()
+                        .debug_selector(move || format!("tree-level-{ix}-content"))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(CHOSEN_GAP)
+                        .child(self.render_choice_box(ix, LevelKind::AiFilters, cx))
+                        .child(self.render_choice_box(ix, LevelKind::AiDataExtraction, cx))
+                        .child(div().flex_none().size(ADD_BUTTON_SIZE)),
+                ),
+        };
+        let draggable = ix != 0 && ix != last;
+        let insertable = ix != last && level.kind.is_some() && levels[ix + 1].kind.is_some();
+        let target = level.id;
+        row.when(self.editing_rows && draggable, |row| {
+            row.on_drag_move(
+                cx.listener(move |this, event, _, cx| this.drag_row_over(target, event, cx)),
+            )
+            .when(self.dragged == Some(level.id), |row| row.opacity(0.5))
+            .child(self.render_drag_handle(ix, level, cx))
+        })
+        .when(self.editing_rows && insertable, |row| {
+            row.child(self.render_insert_button(ix, level, cx))
+        })
+        .when(self.editing_rows && level.inserted, |row| {
+            row.child(self.render_remove_row_button(ix, level, cx))
+        })
+        .into_any_element()
+    }
+
+    /// A level's boxes: what its page has chosen, or its add box and
+    /// description.
+    fn render_level_content(
+        &self,
+        row: Stateful<Div>,
+        ix: usize,
+        kind: LevelKind,
+        anchors: &Rc<RefCell<Anchors>>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colors = theme::colors(cx);
+        let chosen = self.chosen(kind, cx);
+        if !chosen.is_empty() {
             // How many boxes fit beside the plus depends on the row's width,
             // which is only known once it is laid out: the row is built then.
-            let kind = level.kind;
             let anchors = anchors.clone();
             let tree = cx.entity();
             let line = container_query(move |size, _, cx| {
@@ -402,60 +665,57 @@ impl TreeItem {
                     this.render_chosen_line(ix, kind, chosen, size, anchors, cx)
                 })
             });
-            row.px(NODE_GAP).child(line.h(NODE_HEIGHT))
-        } else {
-            // The boxes and, to their right, the description in a narrow
-            // wrapping column, centred together across the page.
-            let boxes = div().flex().flex_none().gap(NODE_GAP);
-            let boxes = if level.nodes.is_empty() {
-                boxes.child(self.render_add_box(ix, level.kind, cx))
-            } else {
-                boxes.children(level.nodes.iter().map(|node| {
-                    node_box(colors)
-                        .text_color(colors.text)
-                        .child(node.label.clone())
-                }))
-            };
-            // Hidden while editing rows, its place kept so the add box
-            // stays where it was.
-            let description =
-                div()
-                    .flex_none()
-                    .w(DESCRIPTION_WIDTH)
-                    .when(!self.editing_rows, |this| {
-                        this.debug_selector(move || format!("tree-level-{ix}-description"))
-                            .text_size(theme::TEXT_UI_SIZE)
-                            .text_color(colors.text_muted)
-                            .child(
-                                div()
-                                    .debug_selector(move || {
-                                        format!("tree-level-{ix}-description-text")
-                                    })
-                                    .w_full()
-                                    .child(level.kind.description()),
-                            )
-                    });
-            row.child(
-                div()
-                    .debug_selector(move || format!("tree-level-{ix}-content"))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(DESCRIPTION_GAP)
-                    .child(boxes)
-                    .child(description),
-            )
+            return row.px(NODE_GAP).child(line.h(NODE_HEIGHT));
+        }
+        // The add box and, to its right, the description in a narrow
+        // wrapping column, centred together across the page. The
+        // description is hidden while editing rows, its place kept so the
+        // add box stays where it was.
+        let description = div()
+            .flex_none()
+            .w(DESCRIPTION_WIDTH)
+            .when(!self.editing_rows, |this| {
+                this.debug_selector(move || format!("tree-level-{ix}-description"))
+                    .text_size(theme::TEXT_UI_SIZE)
+                    .text_color(colors.text_muted)
+                    .child(
+                        div()
+                            .debug_selector(move || format!("tree-level-{ix}-description-text"))
+                            .w_full()
+                            .child(kind.description()),
+                    )
+            });
+        row.child(
+            div()
+                .debug_selector(move || format!("tree-level-{ix}-content"))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(DESCRIPTION_GAP)
+                .child(self.render_add_box(ix, kind, cx))
+                .child(description),
+        )
+    }
+
+    /// One of an inserted row's two add boxes, which say what the row can
+    /// hold. They don't do anything yet.
+    fn render_choice_box(
+        &self,
+        ix: usize,
+        kind: LevelKind,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let slug = match kind {
+            LevelKind::DataSources => "data-source",
+            LevelKind::AiFilters => "ai-filter",
+            LevelKind::AiDataExtraction => "ai-data-extraction",
         };
-        let last = self.levels.len() - 1;
-        row.when(self.editing_rows, |row| {
-            row.when(ix != 0 && ix != last, |row| {
-                row.child(self.render_drag_handle(ix, level.kind, cx))
-            })
-            .when(ix != last, |row| {
-                row.child(self.render_insert_button(ix, level.kind, cx))
-            })
-        })
-        .into_any_element()
+        add_box(
+            theme::colors(cx),
+            SharedString::from(format!("tree-choice-{ix}-{slug}")).into(),
+            format!("tree-level-{ix}-add-{slug}"),
+            kind.add_label(),
+        )
     }
 
     /// While editing rows, a handle at the right end of a row to drag it
@@ -463,82 +723,131 @@ impl TreeItem {
     fn render_drag_handle(
         &self,
         ix: usize,
-        kind: LevelKind,
+        level: &Level,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .right(ROW_CONTROLS_INSET)
-            .flex()
-            .items_center()
-            .child(
-                // Filled, so the dots don't show between the handle's bars.
-                div()
-                    .id(ElementId::NamedInteger("tree-drag-row".into(), ix as u64))
-                    .debug_selector(move || format!("tree-level-{ix}-drag-handle"))
-                    .role(Role::Button)
-                    .aria_label(SharedString::from(format!("Move {} row", kind.label())))
-                    .focusable()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(ROW_CONTROL_SIZE)
-                    .rounded(px(6.))
-                    .bg(colors.node_background)
-                    .text_color(colors.text_muted)
-                    .cursor_grab()
-                    .hover(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
-                    .focus_visible(|style| {
-                        style.bg(colors.ghost_element_hover).text_color(colors.text)
-                    })
-                    .child(
-                        Icon::default()
-                            .data(icons::DRAG_HANDLE)
-                            .size(ROW_CONTROL_ICON_SIZE),
-                    ),
-            )
+        let dragged = DraggedRow {
+            tree: cx.entity_id(),
+            id: level.id,
+            label: level.label().into(),
+        };
+        row_control_slot(ROW_HANDLES_INSET).child(
+            // Filled, so the dots don't show between the handle's bars.
+            div()
+                .id(ElementId::NamedInteger(
+                    "tree-drag-row".into(),
+                    level.id as u64,
+                ))
+                .debug_selector(move || format!("tree-level-{ix}-drag-handle"))
+                .role(Role::Button)
+                .aria_label(SharedString::from(format!("Move {}", row_name(level))))
+                .focusable()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(ROW_CONTROL_SIZE)
+                .rounded(ROW_CONTROL_RADIUS)
+                .bg(control_background(level, colors))
+                .text_color(colors.text_muted)
+                .cursor_grab()
+                .hover(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
+                .focus_visible(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
+                .on_drag(dragged, |row, _, _, cx| cx.new(|_| row.clone()))
+                .child(
+                    Icon::default()
+                        .data(icons::DRAG_HANDLE)
+                        .size(ROW_CONTROL_ICON_SIZE),
+                ),
+        )
     }
 
-    /// While editing rows, a button in the gap under a row, at the right end
-    /// of the page, that inserts a row there: an add button's dashed frame,
+    /// While editing rows, a button in the gap under a row, in the column
+    /// of handles, that inserts a row there: an add button's dashed frame,
     /// centred in the gap.
     fn render_insert_button(
         &self,
         ix: usize,
-        kind: LevelKind,
+        level: &Level,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let frame = div()
             .absolute()
             .bottom(-(LEVEL_GAP + ROW_CONTROL_SIZE) / 2.)
-            .right(ROW_CONTROLS_INSET)
+            .right(ROW_HANDLES_INSET)
             .flex()
             .items_center()
             .justify_center()
             .size(ROW_CONTROL_SIZE)
-            .rounded(px(6.))
+            .rounded(ROW_CONTROL_RADIUS)
             .border_1()
             .border_color(colors.node_border)
             .bg(colors.node_background);
         add_style(frame, colors)
-            .id(ElementId::NamedInteger("tree-insert-row".into(), ix as u64))
+            .id(ElementId::NamedInteger(
+                "tree-insert-row".into(),
+                level.id as u64,
+            ))
             .debug_selector(move || format!("tree-level-{ix}-insert-below"))
             .role(Role::Button)
             .aria_label(SharedString::from(format!(
                 "Insert row below {}",
-                kind.label()
+                level.label()
             )))
             .focusable()
             .focus_visible(|style| style.border_color(colors.border_focused))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                // The button gives way to the new row's handle: the page
+                // keeps the focus.
+                window.focus(&this.focus_handle, cx);
+                this.insert_level_below(ix, cx)
+            }))
             .child(
                 Icon::default()
                     .data(icons::ROW_INSERT)
                     .size(ROW_CONTROL_ICON_SIZE),
             )
+    }
+
+    /// While editing rows, a button right of an inserted row's handle, at
+    /// the page's edge, that removes the row.
+    fn render_remove_row_button(
+        &self,
+        ix: usize,
+        level: &Level,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let id = level.id;
+        row_control_slot(ROW_CONTROLS_INSET).child(
+            div()
+                .id(ElementId::NamedInteger("tree-remove-row".into(), id as u64))
+                .debug_selector(move || format!("tree-level-{ix}-remove-row"))
+                .role(Role::Button)
+                .aria_label(SharedString::from(format!("Remove {}", row_name(level))))
+                .focusable()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(ROW_CONTROL_SIZE)
+                .rounded(ROW_CONTROL_RADIUS)
+                .bg(control_background(level, colors))
+                .text_color(colors.text_muted)
+                .cursor_pointer()
+                .hover(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
+                .focus_visible(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    // The page keeps the focus as the button goes.
+                    window.focus(&this.focus_handle, cx);
+                    this.remove_level(id, cx)
+                }))
+                .child(
+                    Icon::default()
+                        .data(icons::CLOSE)
+                        .size(ROW_CONTROL_ICON_SIZE),
+                ),
+        )
     }
 
     /// The button in the page's top right corner that turns row editing on
@@ -629,36 +938,21 @@ impl TreeItem {
             )
     }
 
-    /// An empty box with a big plus and the level's add label.
+    /// An empty box with a big plus and the level's add label, which opens
+    /// the level's page.
     fn render_add_box(
         &self,
         ix: usize,
         kind: LevelKind,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let colors = theme::colors(cx);
-        add_style(node_box(colors), colors)
-            .id(ElementId::NamedInteger("tree-add".into(), ix as u64))
-            .debug_selector(move || format!("tree-level-{ix}-add"))
-            .role(Role::Button)
-            .aria_label(kind.add_label())
-            .focusable()
-            .flex_col()
-            .gap_2()
-            .focus_visible(|style| style.border_color(colors.border_focused))
-            .on_click(
-                cx.listener(move |this, _: &ClickEvent, window, cx| this.add(kind, window, cx)),
-            )
-            .child(
-                div()
-                    .debug_selector(move || format!("tree-level-{ix}-add-icon"))
-                    .child(Icon::default().data(icons::PLUS).size(ADD_ICON_SIZE)),
-            )
-            .child(
-                div()
-                    .debug_selector(move || format!("tree-level-{ix}-add-label"))
-                    .child(kind.add_label()),
-            )
+        add_box(
+            theme::colors(cx),
+            ElementId::NamedInteger("tree-add".into(), ix as u64),
+            format!("tree-level-{ix}-add"),
+            kind.add_label(),
+        )
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(kind, window, cx)))
     }
 
     /// The add box shrunk to its plus, right of a level's boxes.
@@ -917,6 +1211,62 @@ fn node_box(colors: theme::ThemeColors) -> Div {
         .text_size(theme::TEXT_UI_SIZE)
 }
 
+/// An add box, `selector` naming it and, suffixed, its plus and label:
+/// a dashed box with a big plus over `label`.
+fn add_box(
+    colors: theme::ThemeColors,
+    id: ElementId,
+    selector: String,
+    label: &'static str,
+) -> Stateful<Div> {
+    let (icon, text) = (format!("{selector}-icon"), format!("{selector}-label"));
+    add_style(node_box(colors), colors)
+        .id(id)
+        .debug_selector(move || selector)
+        .role(Role::Button)
+        .aria_label(label)
+        .focusable()
+        .flex_col()
+        .gap_2()
+        .focus_visible(|style| style.border_color(colors.border_focused))
+        .child(
+            div()
+                .debug_selector(move || icon)
+                .child(Icon::default().data(icons::PLUS).size(ADD_ICON_SIZE)),
+        )
+        .child(div().debug_selector(move || text).child(label))
+}
+
+/// Where a row's control sits: centred on the row, `right` in from the
+/// page's edge.
+fn row_control_slot(right: Pixels) -> Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .right(right)
+        .flex()
+        .items_center()
+}
+
+/// The fill of a row's controls: the row's background, so that the dots
+/// don't show through them.
+fn control_background(level: &Level, colors: theme::ThemeColors) -> Hsla {
+    if level.kind.is_none() {
+        colors.inserted_row_background
+    } else {
+        colors.node_background
+    }
+}
+
+/// How a row's controls name it: "AI filters row", or "new row".
+fn row_name(level: &Level) -> String {
+    match level.kind {
+        Some(kind) => format!("{} row", kind.label()),
+        None => "new row".into(),
+    }
+}
+
 /// An add box's or button's look: a dashed frame and a muted plus that
 /// light up on hover.
 fn add_style(frame: Div, colors: theme::ThemeColors) -> Div {
@@ -960,8 +1310,8 @@ impl Item for TreeItem {
     /// A second page on the same setup, as Zed's split opens a second
     /// editor on the same buffer.
     fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (levels, setup) = (self.levels.clone(), self.setup.clone());
-        Some(cx.new(|cx| Self::on_setup(levels, setup, false, cx)))
+        let setup = self.setup.clone();
+        Some(cx.new(|cx| Self::on_setup(setup, false, cx)))
     }
 
     fn added_to_workspace(
@@ -983,11 +1333,13 @@ impl Render for TreeItem {
         // whole page before it paints any of it, so the arrows, painted
         // before the boxes, already know where the boxes are.
         let anchors = Rc::new(RefCell::new(Anchors::default()));
-        let levels: Vec<_> = self
-            .levels
-            .iter()
-            .enumerate()
-            .map(|(ix, level)| self.render_level(ix, level, &anchors, cx))
+        // A drag that ended, wherever it was dropped, leaves no row dimmed.
+        if !cx.has_active_drag() {
+            self.dragged = None;
+        }
+        let rows = self.levels(cx).to_vec();
+        let levels: Vec<_> = (0..rows.len())
+            .map(|ix| self.render_level(ix, &rows, &anchors, cx))
             .collect();
         let drawn = self.edges.clone();
         let show_edges = !self.editing_rows;
@@ -1034,7 +1386,6 @@ impl Render for TreeItem {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .gap(LEVEL_GAP)
                     .pt(LEVELS_TOP)
                     .children(levels),
             )
