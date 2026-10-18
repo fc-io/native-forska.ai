@@ -796,7 +796,7 @@ mod macos {
             // A row inserted under the AI filters, dragged by its handle up
             // past the AI filters' middle and not yet dropped: it has
             // traded places with them, dimmed, and the pointer carries its
-            // name.
+            // handle.
             tree_snapshot("34-tree-drag-row", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
