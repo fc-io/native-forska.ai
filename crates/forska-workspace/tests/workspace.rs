@@ -16,7 +16,7 @@ use forska_workspace::{
     placeholder::{PlaceholderItem, PlaceholderPanel},
     prompt_page::{PROMPT_PAGE_PREFIX, PromptPage},
     row_names,
-    row_settings::{ROW_SETTINGS_TITLE, RowSettingsPage},
+    row_settings::{ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
@@ -340,16 +340,30 @@ impl Harness {
     /// Includes the prompts at `indices` in the list, as the AI filter
     /// page's switches do.
     fn include_prompts(&mut self, indices: &[usize]) {
-        let filters = self.ai_filters();
+        let (filters, row) = (self.ai_filters(), self.filters_row());
         self.cx.update(|_, cx| {
             filters.update(cx, |filters, cx| {
                 for &ix in indices {
                     let id = filters.prompts()[ix].id.clone();
-                    filters.toggle(&id, cx);
+                    filters.toggle(row, &id, cx);
                 }
             })
         });
         self.draw();
+    }
+
+    /// The id of the AI filters row the tree starts with, whose prompts
+    /// [`Self::include_prompts`] includes.
+    fn filters_row(&mut self) -> usize {
+        let tree = self.tree();
+        self.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels
+                .iter()
+                .find(|level| level.kind == Some(LevelKind::AiFilters))
+                .expect("an AI filters row")
+                .id
+        })
     }
 
     /// Switches on the data sources at `indices` in the list, as the Data
@@ -2136,6 +2150,7 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
+    let filter_row = h.filters_row();
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -2162,7 +2177,7 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
         let filters = filters.read(cx);
         let prompts = filters.prompts();
         let names: Vec<_> = filters
-            .included_prompts()
+            .included_prompts(filter_row)
             .map(|prompt| prompt.title().to_string())
             .collect();
         assert_eq!(
@@ -2206,12 +2221,18 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     h.click(remove, MouseButton::Left);
     let id = |ix: usize, h: &mut Harness| h.cx.read(|cx| filters.read(cx).prompts()[ix].id.clone());
     let (existing_id, covidence_id) = (id(existing, &mut h), id(covidence, &mut h));
-    assert!(!h.cx.read(|cx| filters.read(cx).is_included(&existing_id)));
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(&covidence_id)));
+    assert!(
+        !h.cx
+            .read(|cx| filters.read(cx).is_included(filter_row, &existing_id))
+    );
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &covidence_id)));
     assert!(!h.drawn("tree-level-1-node-1".into()));
     let remove = h.bounds("tree-level-1-node-0-remove".into()).center();
     h.click(remove, MouseButton::Left);
-    assert_eq!(h.cx.read(|cx| filters.read(cx).included_count()), 0);
+    assert_eq!(
+        h.cx.read(|cx| filters.read(cx).included_count(filter_row)),
+        0
+    );
     assert!(h.drawn("tree-level-1-add".into()));
     assert!(h.drawn("tree-level-1-description".into()));
     assert!(!h.drawn("tree-level-1-add-button".into()));
@@ -2856,6 +2877,151 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    let (tree, filters) = (h.tree(), h.ai_filters());
+    let kinds = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels.iter().map(|level| level.kind).collect::<Vec<_>>()
+        })
+    };
+    let ids = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels.iter().map(|level| level.id).collect::<Vec<_>>()
+        })
+    };
+    let settings = |h: &mut Harness, ix: usize| {
+        h.click(tab, MouseButton::Left);
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.click(actions, MouseButton::Left);
+        h.keys("down down down enter");
+    };
+    let picked = |h: &mut Harness| {
+        let page = h.cx.read(|cx| {
+            pane.read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<RowSettingsPage>().ok())
+                .expect("a Row Settings page")
+        });
+        h.cx.read(|cx| {
+            let select = page.read(cx).row_type().read(cx);
+            select.selected_value().map(|value| value.to_string())
+        })
+    };
+    let pick = |h: &mut Harness, keys: &str| {
+        let select = h.bounds("row-settings-type-field".into()).center();
+        h.click(select, MouseButton::Left);
+        h.keys(keys);
+    };
+    let prompt_id =
+        |h: &mut Harness, ix: usize| h.cx.read(|cx| filters.read(cx).prompts()[ix].id.clone());
+    let included = |h: &mut Harness, row: usize, ix: usize| {
+        let id = prompt_id(h, ix);
+        h.cx.read(|cx| filters.read(cx).is_included(row, &id))
+    };
+    let started = ids(&mut h);
+    // The first two existing prompts, in the group that opens first.
+    let existing: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .take(2)
+            .collect()
+    });
+    assert_eq!(
+        ROW_TYPES.map(LevelKind::page_title),
+        ["AI filter", "AI data extraction"]
+    );
+
+    // The data sources' row has a name but no type to pick.
+    settings(&mut h, 0);
+    assert!(h.drawn("row-settings-name".into()));
+    assert!(!h.drawn("row-settings-type".into()));
+    assert!(!h.drawn("prompt-drafts".into()));
+
+    // The AI filters row's type is AI filter, under which its page shows
+    // what its AI filter page does: a prompt to write, the saved prompts by
+    // group, and "Add Prompt" top right.
+    settings(&mut h, 1);
+    let name = h.bounds("row-settings-name".into());
+    let row_type = h.bounds("row-settings-type".into());
+    assert!(name.bottom() < row_type.top());
+    assert_eq!(picked(&mut h).as_deref(), Some("AI filter"));
+    for selector in [
+        "prompt-drafts",
+        "prompt-group-0-heading",
+        "add-prompt-button",
+    ] {
+        assert!(h.drawn(selector.into()), "{selector}");
+    }
+    assert!(h.bounds("prompt-drafts".into()).top() > row_type.bottom());
+    // Its switches include prompts in the row, whose boxes show on the 🔬
+    // page, with arrows from the sources.
+    let group = h.bounds("prompt-group-0-heading".into()).center();
+    h.click(group, MouseButton::Left);
+    let prompt = h.bounds(format!("prompt-{}", existing[0])).center();
+    h.click(prompt, MouseButton::Left);
+    assert!(included(&mut h, started[1], existing[0]));
+    h.click(tab, MouseButton::Left);
+    assert!(h.drawn("tree-level-1-node-0".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
+
+    // Picked, AI data extraction makes it a data extraction row: the AI
+    // filter's part goes, and so does its box on the 🔬 page, though the
+    // prompt stays the row's.
+    settings(&mut h, 1);
+    pick(&mut h, "down enter");
+    assert_eq!(picked(&mut h).as_deref(), Some("AI data extraction"));
+    assert_eq!(kinds(&mut h)[1], Some(LevelKind::AiDataExtraction));
+    assert!(!h.drawn("prompt-drafts".into()));
+    assert!(!h.drawn("add-prompt-button".into()));
+    h.click(tab, MouseButton::Left);
+    assert!(!h.drawn("tree-level-1-node-0".into()));
+    assert!(h.drawn("tree-level-1-add".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 0);
+    assert!(included(&mut h, started[1], existing[0]));
+
+    // A new row has no type until one is picked. Made an AI filter, it has
+    // its own prompts, none of the other row's, and the arrows run to it,
+    // just under the sources.
+    let actions = h.bounds("tree-level-0-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    let new = ids(&mut h)[1];
+    settings(&mut h, 1);
+    assert_eq!(picked(&mut h), None);
+    assert!(!h.drawn("prompt-drafts".into()));
+    pick(&mut h, "down enter");
+    assert_eq!(picked(&mut h).as_deref(), Some("AI filter"));
+    assert_eq!(
+        kinds(&mut h),
+        [
+            Some(LevelKind::DataSources),
+            Some(LevelKind::AiFilters),
+            Some(LevelKind::AiDataExtraction),
+            Some(LevelKind::AiDataExtraction),
+        ]
+    );
+    assert!(!included(&mut h, new, existing[0]));
+    let prompt = h.bounds(format!("prompt-{}", existing[1])).center();
+    h.click(prompt, MouseButton::Left);
+    assert!(included(&mut h, new, existing[1]));
+    assert!(!included(&mut h, started[1], existing[1]));
+    h.click(tab, MouseButton::Left);
+    assert!(h.drawn("tree-level-1-node-0".into()));
+    assert!(!h.drawn("tree-level-1-node-1".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
+}
+
+#[gpui_kit::test]
 fn a_new_rows_band_fades_away_once_editing_ends(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
@@ -3109,6 +3275,7 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
+    let filter_row = h.filters_row();
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -3205,11 +3372,14 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     // it among the prompts and its page open, and puts it back.
     let button = h.bounds("prompt-page-include".into()).center();
     h.click(button, MouseButton::Left);
-    assert!(!h.cx.read(|cx| filters.read(cx).is_included(&prompt.id)));
+    assert!(
+        !h.cx
+            .read(|cx| filters.read(cx).is_included(filter_row, &prompt.id))
+    );
     assert!(h.cx.read(|cx| filters.read(cx).prompt(&prompt.id).is_some()));
     assert_eq!(h.labels(&pane).len(), 3);
     h.click(button, MouseButton::Left);
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(&prompt.id)));
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &prompt.id)));
 
     // On the 🔬 page, a box's remove button leaves its prompt out without
     // opening its page.
@@ -3220,7 +3390,10 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     h.click(remove, MouseButton::Left);
     let covidence_id =
         h.cx.read(|cx| filters.read(cx).prompts()[covidence].id.clone());
-    assert!(!h.cx.read(|cx| filters.read(cx).is_included(&covidence_id)));
+    assert!(
+        !h.cx
+            .read(|cx| filters.read(cx).is_included(filter_row, &covidence_id))
+    );
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert_eq!(h.labels(&pane).len(), 3);
 }
@@ -3228,6 +3401,7 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
+    let filter_row = h.filters_row();
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -3318,14 +3492,14 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     let on = h.bounds(format!("prompt-{first}-thumb"));
     assert!(on.left() > off.left(), "{off:?} → {on:?}");
     let id = h.cx.read(|cx| filters.read(cx).prompts()[first].id.clone());
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(&id)));
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &id)));
 
     // The chevron shows the whole prompt, and doesn't switch it.
     let expand = h.bounds(format!("prompt-{first}-expand")).center();
     h.click(expand, MouseButton::Left);
     let whole = h.bounds(format!("prompt-{first}-text"));
     assert!(whole.size.height > text.size.height * 2., "{whole:?}");
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(&id)));
+    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &id)));
     h.click(expand, MouseButton::Left);
     assert_eq!(h.bounds(format!("prompt-{first}-text")), text);
 
@@ -3338,7 +3512,10 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     h.click(plus, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
     assert_eq!(h.bounds(format!("prompt-{first}-thumb")), on);
-    assert_eq!(h.cx.read(|cx| filters.read(cx).included_count()), 1);
+    assert_eq!(
+        h.cx.read(|cx| filters.read(cx).included_count(filter_row)),
+        1
+    );
     assert_eq!(typed(&mut h), "Population Criteria");
 }
 

@@ -4,9 +4,11 @@
 //!
 //! The list is local for now: [`SAMPLE_PROMPTS`] is a copy of the server's
 //! `/api/prompts`, and what is included lives in an [`AiFilters`] entity that
-//! the 🔬 tab owns, so it outlives the AI filter page.
+//! the 🔬 tab owns, so it outlives the AI filter page. The prompts are the
+//! project's; which are included is each AI filter row's own, by the row's
+//! id, as each row screens records against its own criteria.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use gpui_kit::component::Icon;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
@@ -152,11 +154,12 @@ pub struct PromptDraft {
     pub text: Entity<TextareaState>,
 }
 
-/// The saved prompts and which are included, the groups that are open, the
-/// prompts shown whole, and the new prompts being written.
+/// The saved prompts and which each row includes, the groups that are open,
+/// the prompts shown whole, and the new prompts being written.
 pub struct AiFilters {
     prompts: Vec<Prompt>,
-    included: HashSet<SharedString>,
+    /// By the id of the row that includes them.
+    included: HashMap<usize, HashSet<SharedString>>,
     open_groups: HashSet<PromptGroup>,
     expanded: HashSet<SharedString>,
     drafts: Vec<PromptDraft>,
@@ -166,7 +169,7 @@ impl AiFilters {
     pub fn new(prompts: Vec<Prompt>) -> Self {
         Self {
             prompts,
-            included: HashSet::default(),
+            included: HashMap::default(),
             open_groups: HashSet::default(),
             expanded: HashSet::default(),
             drafts: Vec::new(),
@@ -201,20 +204,24 @@ impl AiFilters {
             .collect()
     }
 
-    pub fn is_included(&self, id: &str) -> bool {
-        self.included.contains(id)
+    /// Whether the row `row` includes the prompt `id`.
+    pub fn is_included(&self, row: usize, id: &str) -> bool {
+        self.included
+            .get(&row)
+            .is_some_and(|included| included.contains(id))
     }
 
-    pub fn included_count(&self) -> usize {
-        self.included.len()
+    /// How many prompts the row `row` includes.
+    pub fn included_count(&self, row: usize) -> usize {
+        self.included.get(&row).map_or(0, HashSet::len)
     }
 
-    /// The prompts that are included, in the page's order: by group, then
-    /// newest first.
-    pub fn included_prompts(&self) -> impl Iterator<Item = &Prompt> {
+    /// The prompts the row `row` includes, in the page's order: by group,
+    /// then newest first.
+    pub fn included_prompts(&self, row: usize) -> impl Iterator<Item = &Prompt> {
         PromptGroup::ORDER.into_iter().flat_map(move |group| {
             self.prompts.iter().filter(move |prompt| {
-                PromptGroup::of(prompt) == group && self.is_included(&prompt.id)
+                PromptGroup::of(prompt) == group && self.is_included(row, &prompt.id)
             })
         })
     }
@@ -246,23 +253,29 @@ impl AiFilters {
         }
     }
 
-    /// Includes a prompt.
-    pub fn include(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if self.included.insert(id.clone()) {
+    /// Includes a prompt in the row `row`.
+    pub fn include(&mut self, row: usize, id: &SharedString, cx: &mut Context<Self>) {
+        if self.included.entry(row).or_default().insert(id.clone()) {
             cx.notify();
         }
     }
 
-    /// Leaves a prompt out.
-    pub fn exclude(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self.included.remove(id) {
+    /// Leaves a prompt out of the row `row`.
+    pub fn exclude(&mut self, row: usize, id: &str, cx: &mut Context<Self>) {
+        if self
+            .included
+            .get_mut(&row)
+            .is_some_and(|included| included.remove(id))
+        {
             cx.notify();
         }
     }
 
-    pub fn toggle(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if !self.included.remove(id) {
-            self.included.insert(id.clone());
+    /// Includes a prompt in the row `row`, or leaves it out.
+    pub fn toggle(&mut self, row: usize, id: &SharedString, cx: &mut Context<Self>) {
+        let included = self.included.entry(row).or_default();
+        if !included.remove(id) {
+            included.insert(id.clone());
         }
         cx.notify();
     }
@@ -329,41 +342,56 @@ impl AiFilters {
     }
 }
 
-/// The AI filter page's content: a header with the "Add Prompt" button top
-/// right, the new prompts being written, then the saved prompts by group,
-/// each with a switch to include it.
+/// The AI filter page of the row `row`: a header with the "Add Prompt"
+/// button top right, then [`render_sections`].
 pub fn render_page<V: 'static>(
     filters: &Entity<AiFilters>,
+    row: usize,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
     let colors = theme::colors(cx);
+    list_page::render_page(
+        "ai-filters",
+        "AI filters",
+        summary(filters, row, cx),
+        Some(add_prompt_button(filters, colors).into_any_element()),
+        render_sections(filters, row, cx),
+        colors,
+    )
+}
+
+/// How many prompts the row `row` includes, of how many: "2 of 51
+/// included".
+pub fn summary(filters: &Entity<AiFilters>, row: usize, cx: &App) -> String {
     let model = filters.read(cx);
-    let summary = format!(
+    format!(
         "{} of {} included",
-        model.included_count(),
+        model.included_count(row),
         model.prompts().len()
-    );
-    let mut groups = vec![render_drafts(filters, model, colors).into_any_element()];
-    groups.extend(
-        model.groups().into_iter().map(|(group, rows)| {
-            render_group(filters, model, group, rows, colors).into_any_element()
-        }),
-    );
+    )
+}
+
+/// The button that adds a new prompt to write.
+pub fn add_prompt_button(filters: &Entity<AiFilters>, colors: theme::ThemeColors) -> Stateful<Div> {
     let weak = filters.downgrade();
-    let button = list_page::header_button("add-prompt-button", "Add Prompt", colors).on_click(
+    list_page::header_button("add-prompt-button", "Add Prompt", colors).on_click(
         move |_, window, cx| {
             weak.update(cx, |filters, cx| filters.add_draft(window, cx))
                 .ok();
         },
-    );
-    list_page::render_page(
-        "ai-filters",
-        "AI filters",
-        summary,
-        Some(button.into_any_element()),
-        groups,
-        colors,
     )
+}
+
+/// The new prompts being written, then the saved prompts by group, each
+/// with a switch that includes it in the row `row`.
+pub fn render_sections(filters: &Entity<AiFilters>, row: usize, cx: &App) -> Vec<AnyElement> {
+    let colors = theme::colors(cx);
+    let model = filters.read(cx);
+    let mut sections = vec![render_drafts(filters, model, colors).into_any_element()];
+    sections.extend(model.groups().into_iter().map(|(group, rows)| {
+        render_group(filters, model, row, group, rows, colors).into_any_element()
+    }));
+    sections
 }
 
 /// The prompts being written, each a heading, an answer type and the
@@ -454,6 +482,7 @@ fn render_drafts(
 fn render_group(
     filters: &Entity<AiFilters>,
     model: &AiFilters,
+    row: usize,
     group: PromptGroup,
     rows: Vec<(usize, &Prompt)>,
     colors: theme::ThemeColors,
@@ -461,7 +490,7 @@ fn render_group(
     let open = model.is_open(group);
     let on = rows
         .iter()
-        .filter(|(_, prompt)| model.is_included(&prompt.id))
+        .filter(|(_, prompt)| model.is_included(row, &prompt.id))
         .count();
     let total = rows.len();
     let last = total.saturating_sub(1);
@@ -510,7 +539,7 @@ fn render_group(
                 .into_iter()
                 .enumerate()
                 .map(|(position, (ix, prompt))| {
-                    render_row(filters, model, ix, prompt, position == last, colors)
+                    render_row(filters, model, row, ix, prompt, position == last, colors)
                         .into_any_element()
                 })
                 .collect();
@@ -526,12 +555,13 @@ fn render_group(
 fn render_row(
     filters: &Entity<AiFilters>,
     model: &AiFilters,
+    row: usize,
     ix: usize,
     prompt: &Prompt,
     last: bool,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
-    let included = model.is_included(&prompt.id);
+    let included = model.is_included(row, &prompt.id);
     let expanded = model.is_expanded(&prompt.id);
     let (toggle, expand) = (filters.downgrade(), filters.downgrade());
     let (id, expand_id) = (prompt.id.clone(), prompt.id.clone());
@@ -554,7 +584,7 @@ fn render_row(
     .items_start()
     .on_click(move |_, _, cx| {
         toggle
-            .update(cx, |filters, cx| filters.toggle(&id, cx))
+            .update(cx, |filters, cx| filters.toggle(row, &id, cx))
             .ok();
     })
     .child(

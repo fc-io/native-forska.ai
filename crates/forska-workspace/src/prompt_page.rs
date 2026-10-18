@@ -1,6 +1,6 @@
 //! An AI filter's page, opened from its box on the 🔬 page: "AI filter:
 //! <name>", with what is known about its prompt, the prompt to edit, and a
-//! button that takes it out of the project's AI filters or puts it back.
+//! button that takes it out of its row's AI filters or puts it back.
 //! Leaving a prompt out keeps it among the saved prompts. Edits are saved
 //! as a file is in Zed: ⌘S or Save, a dot on the tab while there are
 //! some, and a prompt to save them on closing. They stay in [`AiFilters`]:
@@ -23,6 +23,8 @@ pub const PROMPT_PAGE_PREFIX: &str = "AI filter: ";
 
 pub struct PromptPage {
     id: SharedString,
+    /// The id of the AI filter row whose box opened the page.
+    row: usize,
     filters: Entity<AiFilters>,
     focus_handle: FocusHandle,
     heading: Entity<InputState>,
@@ -34,6 +36,7 @@ pub struct PromptPage {
 impl PromptPage {
     pub fn new(
         id: SharedString,
+        row: usize,
         filters: Entity<AiFilters>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -73,6 +76,7 @@ impl PromptPage {
         ];
         Self {
             id,
+            row,
             filters,
             focus_handle: cx.focus_handle(),
             heading,
@@ -85,6 +89,11 @@ impl PromptPage {
     /// The id of the prompt the page shows.
     pub fn id(&self) -> &SharedString {
         &self.id
+    }
+
+    /// The id of the row whose AI filters it is in or out of.
+    pub fn row(&self) -> usize {
+        self.row
     }
 
     pub fn heading(&self) -> &Entity<InputState> {
@@ -154,14 +163,14 @@ impl PromptPage {
         cx.notify();
     }
 
-    /// Takes the prompt out of the project's AI filters, or puts it back.
+    /// Takes the prompt out of its row's AI filters, or puts it back.
     pub fn toggle_included(&mut self, cx: &mut Context<Self>) {
-        let id = self.id.clone();
+        let (id, row) = (self.id.clone(), self.row);
         self.filters.update(cx, |filters, cx| {
-            if filters.is_included(&id) {
-                filters.exclude(&id, cx)
+            if filters.is_included(row, &id) {
+                filters.exclude(row, &id, cx)
             } else {
-                filters.include(&id, cx)
+                filters.include(row, &id, cx)
             }
         });
     }
@@ -322,8 +331,8 @@ impl Item for PromptPage {
     }
 
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (id, filters) = (self.id.clone(), self.filters.clone());
-        Some(cx.new(|cx| Self::new(id, filters, window, cx)))
+        let (id, row, filters) = (self.id.clone(), self.row, self.filters.clone());
+        Some(cx.new(|cx| Self::new(id, row, filters, window, cx)))
     }
 
     fn is_dirty(&self, cx: &App) -> bool {
@@ -348,11 +357,11 @@ impl Render for PromptPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.tab_content_text(cx);
-        let included = self.filters.read(cx).is_included(&self.id);
+        let included = self.filters.read(cx).is_included(self.row, &self.id);
         let summary = if included {
-            "in this project's AI filters"
+            "in this row's AI filters"
         } else {
-            "not in this project's AI filters"
+            "not in this row's AI filters"
         };
         let button = list_page::text_button(
             "prompt-page-include",
