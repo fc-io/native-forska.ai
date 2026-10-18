@@ -51,7 +51,9 @@
 //! At each row's right end, under the button that edits the rows and where
 //! an inserted row's remove button is while editing, a "…" button opens a
 //! menu of the row's actions. Row editing's controls take its place. The
-//! menu's one item, "Row Settings", shows the Row Settings page.
+//! menu's one item, "Row Settings", shows the Row Settings page. While the
+//! pointer is over the button or its menu is open, the row has the band of
+//! an inserted row, half way to the rows next to it, under the arrows.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -394,6 +396,12 @@ pub struct TreeItem {
     scroll: ScrollHandle,
     /// The arrows the last frame drew.
     edges: Rc<RefCell<Vec<Edge>>>,
+    /// The ids of the row whose "…" button the pointer is over and of the
+    /// row whose menu is open, either of which highlights its row.
+    actions_hovered: Option<usize>,
+    actions_menu: Option<usize>,
+    /// The band the last frame drew behind the highlighted row.
+    highlight: Rc<RefCell<Option<Bounds<Pixels>>>>,
     _observe_setup: [Subscription; 4],
 }
 
@@ -551,6 +559,9 @@ impl TreeItem {
             dragged: None,
             scroll: ScrollHandle::new(),
             edges: Rc::default(),
+            actions_hovered: None,
+            actions_menu: None,
+            highlight: Rc::default(),
             _observe_setup: observe_setup,
         }
     }
@@ -561,16 +572,36 @@ impl TreeItem {
         self.edges.borrow().clone()
     }
 
+    /// The id of the row highlighted because the pointer is over its "…"
+    /// button or its menu is open: the open menu's row, if there is one.
+    pub fn highlighted_row(&self) -> Option<usize> {
+        self.actions_menu.or(self.actions_hovered)
+    }
+
+    /// The band the page last drew behind the highlighted row, in window
+    /// coordinates: none for an inserted row, which has its band already.
+    pub fn row_highlight(&self) -> Option<Bounds<Pixels>> {
+        *self.highlight.borrow()
+    }
+
     /// Whether the rows are being edited.
     pub fn is_editing_rows(&self) -> bool {
         self.editing_rows
     }
 
     /// Turns row editing on or off, as the button in the page's top right
-    /// corner does.
+    /// corner does. Its controls take the place of the "…" buttons.
     pub fn toggle_editing_rows(&mut self, cx: &mut Context<Self>) {
         self.editing_rows = !self.editing_rows;
+        self.clear_row_highlight();
         cx.notify();
+    }
+
+    /// Forgets the "…" button hovered and the menu open, as the buttons go.
+    /// One that goes from under the pointer reports no hover end.
+    fn clear_row_highlight(&mut self) {
+        self.actions_hovered = None;
+        self.actions_menu = None;
     }
 
     /// The data sources and which are on.
@@ -914,7 +945,8 @@ impl TreeItem {
     /// Unless the rows are being edited, a button at the right end of every
     /// row, where an inserted row's remove button is while they are, for a
     /// menu of the row's actions, opening under it towards the page: "Row
-    /// Settings", which shows the Row Settings page.
+    /// Settings", which shows the Row Settings page. While the pointer is
+    /// over it or its menu is open, its row is highlighted.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -922,6 +954,24 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
+        let id = level.id;
+        // Set while true, and cleared only by the row that set it, as the
+        // next row's button may report its start before this one its end.
+        let track = |state: fn(&mut Self) -> &mut Option<usize>| {
+            cx.listener(move |this: &mut Self, on: &bool, _, cx| {
+                let state = state(this);
+                if *on {
+                    *state = Some(id);
+                } else if *state == Some(id) {
+                    *state = None;
+                }
+                cx.notify();
+            })
+        };
+        let (on_hover, on_open_change) = (
+            track(|this| &mut this.actions_hovered),
+            track(|this| &mut this.actions_menu),
+        );
         let button = row_control(level, colors)
             .id(ElementId::NamedInteger(
                 "tree-row-actions".into(),
@@ -935,6 +985,7 @@ impl TreeItem {
             )))
             .focusable()
             .cursor_pointer()
+            .on_hover(on_hover)
             .child(
                 Icon::default()
                     .data(icons::ELLIPSIS)
@@ -946,25 +997,23 @@ impl TreeItem {
                 base: button,
                 open: false,
             }
-            .dropdown_menu_with_anchor(
-                Anchor::TopRight,
-                move |menu: PopupMenu, _, _| {
-                    let workspace = workspace.clone();
-                    menu.item(
-                        menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
-                            move |_, window, cx| {
-                                if let Some(workspace) =
-                                    workspace.as_ref().and_then(WeakEntity::upgrade)
-                                {
-                                    workspace.update(cx, |workspace, cx| {
-                                        open_row_settings(workspace, window, cx)
-                                    });
-                                }
-                            },
-                        ),
-                    )
-                },
-            ),
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
+                let workspace = workspace.clone();
+                menu.item(
+                    menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
+                        move |_, window, cx| {
+                            if let Some(workspace) =
+                                workspace.as_ref().and_then(WeakEntity::upgrade)
+                            {
+                                workspace.update(cx, |workspace, cx| {
+                                    open_row_settings(workspace, window, cx)
+                                });
+                            }
+                        },
+                    ),
+                )
+            })
+            .on_open_change(on_open_change),
         )
     }
 
@@ -1523,6 +1572,11 @@ impl Item for TreeItem {
     ) {
         self.workspace = Some(workspace.weak_handle());
     }
+
+    fn deactivated(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.clear_row_highlight();
+        cx.notify();
+    }
 }
 
 impl Render for TreeItem {
@@ -1544,6 +1598,14 @@ impl Render for TreeItem {
             .collect();
         let drawn = self.edges.clone();
         let show_edges = !self.editing_rows;
+        // The highlighted row's band, painted under the arrows, from where
+        // the rows were laid out. An inserted row has its band already.
+        let row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
+        let highlighted = self
+            .highlighted_row()
+            .and_then(|id| rows.iter().position(|level| level.id == id))
+            .filter(|&ix| rows[ix].kind.is_some());
+        let (highlight, highlight_color) = (self.highlight.clone(), colors.inserted_row_background);
         let scroll = self.scroll.clone();
         div()
             .id("tree-item")
@@ -1577,11 +1639,18 @@ impl Render for TreeItem {
                     .flex_col()
                     .child(
                         // The arrows, under the boxes, hidden while editing
-                        // rows. In the scrolling levels, so that the page's
-                        // edge clips them as it does the boxes.
-                        canvas(
-                            |_, _, _| {},
+                        // rows, over the highlighted row's band. In the
+                        // scrolling levels, so that the page's edge clips
+                        // them as it does the boxes.
+                        canvas(|_, _, _| {}, {
+                            let row_bounds = row_bounds.clone();
                             move |_, _, window, _| {
+                                let band =
+                                    highlighted.and_then(|ix| row_band(&row_bounds.borrow(), ix));
+                                if let Some(band) = band {
+                                    window.paint_quad(fill(band, highlight_color));
+                                }
+                                *highlight.borrow_mut() = band;
                                 let edges = if show_edges {
                                     anchors.borrow().edges()
                                 } else {
@@ -1591,8 +1660,8 @@ impl Render for TreeItem {
                                     paint_edge(edge, edge_color, window);
                                 }
                                 *drawn.borrow_mut() = edges;
-                            },
-                        )
+                            }
+                        })
                         .absolute()
                         .top_0()
                         .left_0()
@@ -1609,12 +1678,34 @@ impl Render for TreeItem {
                             .w_full()
                             .pt(LEVELS_TOP)
                             .pb(LEVELS_TOP)
+                            .on_children_prepainted(move |bounds, _, _| {
+                                *row_bounds.borrow_mut() = bounds
+                            })
                             .children(levels),
                     )
                     .children(self.render_run_button(cx))
                     .child(self.render_edit_rows_button(cx)),
             )
     }
+}
+
+/// The band behind the row at `ix` of the rows laid out in `rows`: across
+/// the page, and half way to the rows above and below it, or to the page's
+/// ends, [`LEVELS_TOP`] beyond the first row and the last. Between two of
+/// the rows the tree starts with, that is as much band as an inserted row
+/// has around its boxes.
+fn row_band(rows: &[Bounds<Pixels>], ix: usize) -> Option<Bounds<Pixels>> {
+    let row = rows.get(ix)?;
+    let above = ix
+        .checked_sub(1)
+        .map_or(LEVELS_TOP, |prev| row.top() - rows[prev].bottom());
+    let below = rows
+        .get(ix + 1)
+        .map_or(LEVELS_TOP, |next| next.top() - row.bottom());
+    Some(Bounds::from_corners(
+        point(row.left(), row.top() - above / 2.),
+        point(row.right(), row.bottom() + below / 2.),
+    ))
 }
 
 /// React Flow's dots background: a dot every [`GRID_GAP`] across and down,

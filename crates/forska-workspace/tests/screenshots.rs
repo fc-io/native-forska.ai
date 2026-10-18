@@ -855,9 +855,26 @@ mod macos {
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
             // The AI filters row's "…" button clicked: pressed, with its
-            // menu under it, "Row Settings".
+            // menu under it, "Row Settings", and the row highlighted.
             tree_snapshot("37-tree-row-actions-menu", false, |shot| {
                 shot.click(point(px(1248.), px(324.)));
+                shot.settle();
+            }),
+            // The sources and filters of "26-tree-arrows", the pointer over
+            // the AI filters row's "…" button: the row's band, under the
+            // arrows, half way to the rows above and below.
+            tree_snapshot("38-tree-row-highlight", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.move_to(point(px(1248.), px(324.)), None);
                 shot.settle();
             }),
         ]
