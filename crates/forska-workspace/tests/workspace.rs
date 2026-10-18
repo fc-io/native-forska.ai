@@ -2586,29 +2586,25 @@ fn the_play_button_runs_and_pauses_once_there_is_something_to_run(cx: &mut TestA
 }
 
 #[gpui_kit::test]
-fn every_row_has_an_actions_button_at_its_left_end(cx: &mut TestAppContext) {
+fn every_row_has_an_actions_button_at_its_right_end(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // Centred on the row, as far in from the page's left edge as the
-    // remove buttons are from its right.
+    // Centred on the row, in the column of remove buttons at the page's
+    // edge, under the button that edits the rows.
     let assert_actions = |h: &mut Harness, rows: usize| {
+        let edit = h.bounds("tree-edit-rows".into());
         for ix in 0..rows {
             let row = h.bounds(format!("tree-level-{ix}"));
+            let (_, edge) = control_columns(row.right());
             let actions = h.bounds(format!("tree-level-{ix}-actions"));
             assert_eq!(actions.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
-            assert_eq!(
-                actions.center(),
-                point(
-                    row.left() + ROW_CONTROLS_INSET + ROW_CONTROL_SIZE / 2.,
-                    row.center().y
-                )
-            );
+            assert_eq!(actions.center(), point(edge, row.center().y));
+            assert_eq!(actions.center().x, edit.center().x);
         }
     };
     assert_actions(&mut h, 3);
-
-    // In the column of the play button, once there is something to run.
+    // With boxes and plus buttons on the rows too.
     h.switch_on(&[0]);
     let filters = h.ai_filters();
     let first: Vec<usize> = h.cx.read(|cx| {
@@ -2622,26 +2618,21 @@ fn every_row_has_an_actions_button_at_its_left_end(cx: &mut TestAppContext) {
     });
     h.include_prompts(&first);
     assert_actions(&mut h, 3);
-    let play = h.bounds("tree-run".into());
-    assert_eq!(
-        h.bounds("tree-level-0-actions".into()).center().x,
-        play.center().x
-    );
 
-    // While editing rows too, and on an inserted row it mirrors the row's
-    // remove button.
+    // Row editing's controls take their place.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
-    assert_actions(&mut h, 3);
+    for ix in 0..3 {
+        assert!(!h.drawn(format!("tree-level-{ix}-actions")));
+    }
     let insert = h.bounds("tree-level-0-insert-below".into()).center();
     h.click(insert, MouseButton::Left);
-    assert_actions(&mut h, 4);
-    let row = h.bounds("tree-level-1".into());
-    let actions = h.bounds("tree-level-1-actions".into());
     let remove = h.bounds("tree-level-1-remove-row".into());
-    assert_eq!(actions.size, remove.size);
-    assert_eq!(actions.top(), remove.top());
-    assert_eq!(actions.left() - row.left(), row.right() - remove.right());
+
+    // Back, an inserted row has one too, where its remove button was.
+    h.click(edit, MouseButton::Left);
+    assert_actions(&mut h, 4);
+    assert_eq!(h.bounds("tree-level-1-actions".into()), remove);
 }
 
 #[gpui_kit::test]
