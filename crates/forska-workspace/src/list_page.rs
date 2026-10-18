@@ -17,13 +17,13 @@ const SWITCH_WIDTH: Pixels = px(36.);
 const SWITCH_HEIGHT: Pixels = px(20.);
 const SWITCH_THUMB: Pixels = px(16.);
 
-/// A page: the header, with any `button` top right, then `groups` in a
-/// column that scrolls. `name` prefixes the parts' selectors:
-/// "{name}-header", "{name}-summary" and "{name}-list".
+/// A page: the header, with any `summary` after the title and any `button`
+/// top right, then `groups` in a column that scrolls. `name` prefixes the
+/// parts' selectors: "{name}-header", "{name}-summary" and "{name}-list".
 pub fn render_page(
     name: &'static str,
     title: impl Into<SharedString>,
-    summary: String,
+    summary: Option<String>,
     button: Option<AnyElement>,
     groups: Vec<AnyElement>,
     colors: theme::ThemeColors,
@@ -52,13 +52,13 @@ pub fn render_page(
                         .items_center()
                         .gap_2()
                         .child(div().text_color(colors.text).child(title.into()))
-                        .child(
+                        .children(summary.map(|summary| {
                             div()
                                 .debug_selector(move || format!("{name}-summary"))
                                 .text_size(theme::TEXT_UI_SM_SIZE)
                                 .text_color(colors.text_muted)
-                                .child(summary),
-                        ),
+                                .child(summary)
+                        })),
                 )
                 .children(button),
         )

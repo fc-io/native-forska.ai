@@ -389,7 +389,7 @@ impl Render for PromptPage {
             .child(list_page::render_page(
                 "prompt-page",
                 title,
-                summary.into(),
+                Some(summary.into()),
                 Some(button),
                 sections,
                 colors,

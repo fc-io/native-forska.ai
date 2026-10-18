@@ -2951,6 +2951,8 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     // what its AI filter page does: a prompt to write, the saved prompts by
     // group, and "Add Prompt" top right.
     settings(&mut h, 1);
+    // The title alone heads the page, with no summary after it.
+    assert!(!h.drawn("row-settings-summary".into()));
     let name = h.bounds("row-settings-name".into());
     let row_type = h.bounds("row-settings-type".into());
     assert!(name.bottom() < row_type.top());
