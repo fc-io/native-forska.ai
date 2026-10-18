@@ -321,46 +321,28 @@ impl Default for Levels {
 pub struct DraggedRow {
     tree: EntityId,
     id: usize,
-    label: SharedString,
 }
 
 impl Render for DraggedRow {
-    /// The handle's size, so that it stays where the pointer took it, with
-    /// the row's name to its left.
+    /// The handle, lifted: where the pointer took it, raised over the page.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        div().relative().size(ROW_CONTROL_SIZE).child(
-            div()
-                .absolute()
-                .top_0()
-                .right_0()
-                .h(ROW_CONTROL_SIZE)
-                .flex()
-                .items_center()
-                .pl_3()
-                .rounded(ROW_CONTROL_RADIUS)
-                .border_1()
-                .border_color(colors.border)
-                .bg(colors.elevated_surface_background)
-                .shadow_md()
-                .font_family(theme::UI_FONT_FAMILY)
-                .text_size(theme::TEXT_UI_SIZE)
-                .text_color(colors.text)
-                .whitespace_nowrap()
-                .child(self.label.clone())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(ROW_CONTROL_SIZE - px(2.))
-                        .child(
-                            Icon::default()
-                                .data(icons::DRAG_HANDLE)
-                                .size(ROW_CONTROL_ICON_SIZE),
-                        ),
-                ),
-        )
+        div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(ROW_CONTROL_SIZE)
+            .rounded(ROW_CONTROL_RADIUS)
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.elevated_surface_background)
+            .shadow_md()
+            .text_color(colors.text)
+            .child(
+                Icon::default()
+                    .data(icons::DRAG_HANDLE)
+                    .size(ROW_CONTROL_ICON_SIZE),
+            )
     }
 }
 
@@ -730,7 +712,6 @@ impl TreeItem {
         let dragged = DraggedRow {
             tree: cx.entity_id(),
             id: level.id,
-            label: level.label().into(),
         };
         row_control_slot(ROW_HANDLES_INSET).child(
             // Filled, so the dots don't show between the handle's bars.
