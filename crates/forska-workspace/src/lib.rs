@@ -40,6 +40,7 @@ mod pane_group;
 mod panel;
 pub mod placeholder;
 pub mod prompt_page;
+pub mod row_settings;
 pub mod settings;
 mod tab;
 pub mod theme;

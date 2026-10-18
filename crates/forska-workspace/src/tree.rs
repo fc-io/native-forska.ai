@@ -49,14 +49,17 @@
 //! runs yet: it is the button's state only.
 //!
 //! At each row's right end, under the button that edits the rows and where
-//! an inserted row's remove button is while editing, a "…" button is for a
-//! menu of the row's actions. Row editing's controls take its place. There
-//! is no menu yet.
+//! an inserted row's remove button is while editing, a "…" button opens a
+//! menu of the row's actions. Row editing's controls take its place. The
+//! menu's one item, "Row Settings", shows the Row Settings page.
 
 use std::{cell::RefCell, rc::Rc};
 
-use gpui_kit::base::Selectable as _;
-use gpui_kit::component::Icon;
+use gpui_kit::base::Selectable;
+use gpui_kit::component::{
+    Icon,
+    menu::{DropdownMenu, PopupMenu},
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -65,7 +68,9 @@ use crate::{
     data_sources::{self, DataSources, DataSourcesPageEvent},
     icons,
     item::Item,
+    pane::menu_entry,
     prompt_page::PromptPage,
+    row_settings::{ROW_SETTINGS_TITLE, open_row_settings},
     tab::TabBarButton,
     theme,
     workspace::Workspace,
@@ -908,7 +913,8 @@ impl TreeItem {
 
     /// Unless the rows are being edited, a button at the right end of every
     /// row, where an inserted row's remove button is while they are, for a
-    /// menu of the row's actions. The menu isn't there yet.
+    /// menu of the row's actions, opening under it towards the page: "Row
+    /// Settings", which shows the Row Settings page.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -916,25 +922,49 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
+        let button = row_control(level, colors)
+            .id(ElementId::NamedInteger(
+                "tree-row-actions".into(),
+                level.id as u64,
+            ))
+            .debug_selector(move || format!("tree-level-{ix}-actions"))
+            .role(Role::Button)
+            .aria_label(SharedString::from(format!(
+                "Actions for {}",
+                row_name(level)
+            )))
+            .focusable()
+            .cursor_pointer()
+            .child(
+                Icon::default()
+                    .data(icons::ELLIPSIS)
+                    .size(ROW_CONTROL_ICON_SIZE),
+            );
+        let (workspace, focus) = (self.workspace.clone(), self.focus_handle.clone());
         row_control_slot().right(ROW_CONTROLS_INSET).child(
-            row_control(level, colors)
-                .id(ElementId::NamedInteger(
-                    "tree-row-actions".into(),
-                    level.id as u64,
-                ))
-                .debug_selector(move || format!("tree-level-{ix}-actions"))
-                .role(Role::Button)
-                .aria_label(SharedString::from(format!(
-                    "Actions for {}",
-                    row_name(level)
-                )))
-                .focusable()
-                .cursor_pointer()
-                .child(
-                    Icon::default()
-                        .data(icons::ELLIPSIS)
-                        .size(ROW_CONTROL_ICON_SIZE),
-                ),
+            RowActionsButton {
+                base: button,
+                open: false,
+            }
+            .dropdown_menu_with_anchor(
+                Anchor::TopRight,
+                move |menu: PopupMenu, _, _| {
+                    let workspace = workspace.clone();
+                    menu.item(
+                        menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
+                            move |_, window, cx| {
+                                if let Some(workspace) =
+                                    workspace.as_ref().and_then(WeakEntity::upgrade)
+                                {
+                                    workspace.update(cx, |workspace, cx| {
+                                        open_row_settings(workspace, window, cx)
+                                    });
+                                }
+                            },
+                        ),
+                    )
+                },
+            ),
         )
     }
 
@@ -1358,6 +1388,51 @@ fn add_box(
 /// placed in from.
 fn row_control_slot() -> Div {
     div().absolute().top_0().bottom_0().flex().items_center()
+}
+
+/// A row's "…" button, which shows pressed while its menu is open.
+#[derive(IntoElement)]
+struct RowActionsButton {
+    base: Stateful<Div>,
+    open: bool,
+}
+
+impl InteractiveElement for RowActionsButton {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for RowActionsButton {}
+
+impl Styled for RowActionsButton {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.base.style()
+    }
+}
+
+impl Selectable for RowActionsButton {
+    fn selected(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.open
+    }
+}
+
+impl DropdownMenu for RowActionsButton {}
+
+impl RenderOnce for RowActionsButton {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        self.base.when(self.open, |button| {
+            button
+                .bg(colors.ghost_element_active)
+                .text_color(colors.text)
+        })
+    }
 }
 
 /// A row's control: a muted icon on the row's background that lights up on

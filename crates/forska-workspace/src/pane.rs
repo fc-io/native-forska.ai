@@ -1587,7 +1587,7 @@ pub(crate) fn binding_label(binding: &KeyBinding) -> String {
 /// A menu row with the label and, like Zed's, the action's whole key
 /// binding on the right (see [`binding_label`]). gpui-component's own rows
 /// show only a binding's first keystroke.
-fn menu_entry(
+pub(crate) fn menu_entry(
     label: &'static str,
     action: Option<Box<dyn Action>>,
     focus: FocusHandle,
