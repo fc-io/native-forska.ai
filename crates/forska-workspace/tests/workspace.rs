@@ -2652,11 +2652,11 @@ fn a_rows_actions_menu_shows_the_row_settings_page(cx: &mut TestAppContext) {
         })
     };
 
-    // "Row Settings", the first item of a row's menu, opens the page after
-    // the 🔬 tab, active and focused.
+    // "Row Settings", the last item of a row's menu, after the separator,
+    // opens the page after the 🔬 tab, active and focused.
     let actions = h.bounds("tree-level-1-actions".into()).center();
     h.click(actions, MouseButton::Left);
-    h.keys("down enter");
+    h.keys("down down down enter");
     assert_eq!(ROW_SETTINGS_TITLE, "Row Settings");
     assert_eq!(
         h.labels(&pane),
@@ -2669,10 +2669,67 @@ fn a_rows_actions_menu_shows_the_row_settings_page(cx: &mut TestAppContext) {
     h.click(tab, MouseButton::Left);
     let actions = h.bounds("tree-level-0-actions".into()).center();
     h.click(actions, MouseButton::Left);
-    h.keys("down enter");
+    h.keys("down down down enter");
     assert_eq!(h.labels(&pane).len(), 3);
     assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
     assert!(page_focused(&mut h));
+}
+
+#[gpui_kit::test]
+fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let levels = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels
+                .iter()
+                .map(|level| (level.kind, level.inserted))
+                .collect::<Vec<_>>()
+        })
+    };
+    let (sources, filters, extraction, new) = (
+        (Some(LevelKind::DataSources), false),
+        (Some(LevelKind::AiFilters), false),
+        (Some(LevelKind::AiDataExtraction), false),
+        (None, true),
+    );
+    let pick = |h: &mut Harness, ix: usize, keys: &str| {
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.click(actions, MouseButton::Left);
+        h.keys(keys);
+    };
+
+    // No row goes below the last: past "Add Row Above", the keys skip its
+    // disabled "Add Row Below" for "Row Settings".
+    pick(&mut h, 2, "down down enter");
+    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    h.click(tab, MouseButton::Left);
+    assert_eq!(levels(&mut h), [sources, filters, extraction]);
+
+    // "Add Row Above", the menu's first item, inserts a row as the insert
+    // button above the row does, without turning row editing on.
+    pick(&mut h, 2, "down enter");
+    assert_eq!(levels(&mut h), [sources, filters, new, extraction]);
+    h.cx.read(|cx| assert!(!tree.read(cx).is_editing_rows()));
+    assert!(h.pane_focused(&pane));
+    // "Add Row Below", the second, inserts one below it.
+    pick(&mut h, 1, "down down enter");
+    assert_eq!(levels(&mut h), [sources, filters, new, new, extraction]);
+
+    // No row goes above the first: there "Add Row Above" is disabled, and
+    // does nothing even when picked with the keys, which the first down
+    // selects; the next goes to "Add Row Below".
+    pick(&mut h, 0, "down enter");
+    assert_eq!(levels(&mut h), [sources, filters, new, new, extraction]);
+    pick(&mut h, 0, "down down enter");
+    assert_eq!(
+        levels(&mut h),
+        [sources, new, filters, new, new, extraction]
+    );
 }
 
 #[gpui_kit::test]
@@ -2732,7 +2789,7 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     // Opening the Row Settings page from the menu leaves no row highlighted
     // when the 🔬 tab is back.
     h.click(actions, MouseButton::Left);
-    h.keys("down enter");
+    h.keys("down down down enter");
     assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
     h.click(tab, MouseButton::Left);
     assert_eq!(highlighted(&mut h), None);

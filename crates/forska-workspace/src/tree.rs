@@ -51,7 +51,9 @@
 //! At each row's right end, under the button that edits the rows and where
 //! an inserted row's remove button is while editing, a "…" button opens a
 //! menu of the row's actions. Row editing's controls take its place. The
-//! menu's one item, "Row Settings", shows the Row Settings page. While the
+//! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
+//! buttons do, but not above the first row or below the last, and its "Row
+//! Settings" shows the Row Settings page. While the
 //! pointer is over the button or its menu is open, the row has the band of
 //! an inserted row, half way to the rows next to it, under the arrows.
 
@@ -306,6 +308,14 @@ impl Levels {
             let level = self.level(None, true);
             self.levels.insert(ix, level);
             cx.notify();
+        }
+    }
+
+    /// Inserts a row, with no kind yet, above or below the row `id`, as its
+    /// "…" menu does: between the first row and the last.
+    pub fn insert_next_to(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
+        if let Some(ix) = self.index_of(id) {
+            self.insert(ix + usize::from(below), cx);
         }
     }
 
@@ -944,9 +954,11 @@ impl TreeItem {
 
     /// Unless the rows are being edited, a button at the right end of every
     /// row, where an inserted row's remove button is while they are, for a
-    /// menu of the row's actions, opening under it towards the page: "Row
-    /// Settings", which shows the Row Settings page. While the pointer is
-    /// over it or its menu is open, its row is highlighted.
+    /// menu of the row's actions, opening under it towards the page: "Add
+    /// Row Above" and "Add Row Below", disabled above the first row and
+    /// below the last, then "Row Settings", which shows the Row Settings
+    /// page. While the pointer is over it or its menu is open, its row is
+    /// highlighted.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -992,26 +1004,40 @@ impl TreeItem {
                     .size(ROW_CONTROL_ICON_SIZE),
             );
         let (workspace, focus) = (self.workspace.clone(), self.focus_handle.clone());
+        let levels = self.setup.levels.clone();
+        // No row goes above the first or below the last.
+        let last = levels.read(cx).levels().len() - 1;
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
                 base: button,
                 open: false,
             }
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
+                let add = |label, below: bool| {
+                    let levels = levels.clone();
+                    menu_entry(label, None, focus.clone())
+                        .disabled(if below { ix == last } else { ix == 0 })
+                        .on_click(move |_, _, cx| {
+                            levels.update(cx, |levels, cx| levels.insert_next_to(id, below, cx))
+                        })
+                };
                 let workspace = workspace.clone();
-                menu.item(
-                    menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
-                        move |_, window, cx| {
-                            if let Some(workspace) =
-                                workspace.as_ref().and_then(WeakEntity::upgrade)
-                            {
-                                workspace.update(cx, |workspace, cx| {
-                                    open_row_settings(workspace, window, cx)
-                                });
-                            }
-                        },
-                    ),
-                )
+                menu.item(add("Add Row Above", false))
+                    .item(add("Add Row Below", true))
+                    .separator()
+                    .item(
+                        menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
+                            move |_, window, cx| {
+                                if let Some(workspace) =
+                                    workspace.as_ref().and_then(WeakEntity::upgrade)
+                                {
+                                    workspace.update(cx, |workspace, cx| {
+                                        open_row_settings(workspace, window, cx)
+                                    });
+                                }
+                            },
+                        ),
+                    )
             })
             .on_open_change(on_open_change),
         )
