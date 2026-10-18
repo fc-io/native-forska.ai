@@ -27,8 +27,9 @@ use forska_workspace::{
 };
 use gpui_kit::{
     AppContext, Axis, Bounds, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point, Subscription,
-    TestAppContext, VisualTestContext, WindowBounds, WindowOptions, point, px, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point, ScrollDelta,
+    ScrollWheelEvent, Subscription, TestAppContext, TouchPhase, VisualTestContext, WindowBounds,
+    WindowOptions, point, px, size,
 };
 
 struct Harness {
@@ -127,6 +128,16 @@ impl Harness {
 
     fn tab(&mut self, label: &str) -> Bounds<Pixels> {
         self.bounds(format!("tab-{label}"))
+    }
+
+    fn scroll(&mut self, position: Point<Pixels>, delta: Point<Pixels>) {
+        self.move_to(position, None);
+        self.event(ScrollWheelEvent {
+            position,
+            delta: ScrollDelta::Pixels(delta),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+        });
     }
 
     fn content(&mut self, pane: &Entity<Pane>) -> Bounds<Pixels> {
@@ -2443,8 +2454,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
         h.bounds("tree-level-2-node-1".into()).left()
     );
     // Its handle stands where the insert button was, in the column of
-    // handles, and its remove button right of it, at the page's edge. There
-    // is no insert button next to it.
+    // handles, and its remove button right of it, at the page's edge.
     let handle = h.bounds("tree-level-1-drag-handle".into());
     assert_eq!(handle.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
     assert_eq!(handle.center(), point(column, rows[1].center().y));
@@ -2452,8 +2462,45 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     assert_eq!(remove.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
     assert_eq!(remove.center(), point(edge, rows[1].center().y));
     assert_eq!(remove.left() - handle.right(), ROW_CONTROL_GAP);
-    assert!(!h.drawn("tree-level-0-insert-below".into()));
-    assert!(!h.drawn("tree-level-1-insert-below".into()));
+    // Insert buttons stand in the half gaps above and below it, centred
+    // in them, overlapping its band.
+    for ix in 0..2 {
+        let insert = h.bounds(format!("tree-level-{ix}-insert-below"));
+        let gap = (rows[ix].bottom() + rows[ix + 1].top()) / 2.;
+        assert_eq!(insert.center(), point(column, gap));
+    }
+
+    // One of them inserts another row next to it, half a gap from it, with
+    // an insert button between the two.
+    let above = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(above, MouseButton::Left);
+    assert_eq!(
+        levels(&mut h),
+        [
+            started[0],
+            (None, true),
+            (None, true),
+            started[1],
+            started[2]
+        ]
+    );
+    let (first, second) = (
+        h.bounds("tree-level-1".into()),
+        h.bounds("tree-level-2".into()),
+    );
+    assert_eq!(second.top() - first.bottom(), INSERTED_ROW_MARGIN);
+    let between = h.bounds("tree-level-1-insert-below".into());
+    assert_eq!(
+        between.center(),
+        point(column, (first.bottom() + second.top()) / 2.)
+    );
+    let remove_first = h.bounds("tree-level-1-remove-row".into()).center();
+    h.click(remove_first, MouseButton::Left);
+    assert_eq!(
+        levels(&mut h),
+        [started[0], (None, true), started[1], started[2]]
+    );
+    assert_eq!(h.bounds("tree-level-1".into()), rows[1]);
     // The AI filters row, now with a row to trade places with, has a
     // handle in the same column, and no remove button.
     let filters_handle = h.bounds("tree-level-2-drag-handle".into());
@@ -2470,6 +2517,43 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     assert!(h.drawn("tree-level-0-insert-below".into()));
     assert!(!h.drawn("tree-level-3".into()));
     assert!(!h.drawn("tree-level-1-drag-handle".into()));
+}
+
+#[gpui_kit::test]
+fn the_tree_page_scrolls_when_its_rows_dont_fit(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let button = h.bounds("tree-edit-rows".into());
+    h.click(button.center(), MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+
+    // Rows inserted until the last no longer fits on the page.
+    let mut count = 3;
+    while h.bounds(format!("tree-level-{}", count - 1)).bottom() <= page.bottom() {
+        assert!(count < 20, "the rows never overflow the page");
+        let insert = h.bounds("tree-level-0-insert-below".into()).center();
+        h.click(insert, MouseButton::Left);
+        count += 1;
+    }
+    let last = format!("tree-level-{}", count - 1);
+    let first = h.bounds("tree-level-0".into());
+    let overflow = h.bounds(last.clone()).bottom() + LEVELS_TOP - page.bottom();
+    assert!(overflow > px(0.));
+
+    // Scrolled to the end, the last row is as far above the page's bottom
+    // as the first was below its top; the rows and the button that edits
+    // them have moved up as far.
+    h.scroll(page.center(), point(px(0.), px(-10000.)));
+    assert_eq!(h.bounds(last).bottom(), page.bottom() - LEVELS_TOP);
+    let scrolled = h.bounds("tree-level-0".into());
+    assert_eq!(scrolled.top(), first.top() - overflow);
+    let moved = h.bounds("tree-edit-rows".into());
+    assert_eq!(moved.top(), button.top() - overflow);
+
+    // And back.
+    h.scroll(page.center(), point(px(0.), px(10000.)));
+    assert_eq!(h.bounds("tree-level-0".into()), first);
 }
 
 #[gpui_kit::test]
