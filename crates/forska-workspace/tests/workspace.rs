@@ -1805,9 +1805,10 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
 
     // Project Settings has an AI suggestions section and, under it, a
-    // Default AI filter model section, each "Using model:" and a select of
-    // the models in the web app's order, all but Codex's by name and then
-    // Codex's, the first picked.
+    // Default AI filter model section and a Default AI data extraction
+    // model section, each "Using model:" and a select of the models in the
+    // web app's order, all but Codex's by name and then Codex's, the first
+    // picked.
     h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
     h.draw();
     assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
@@ -1825,7 +1826,11 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     });
     assert_eq!(
         ModelRole::ALL.map(ModelRole::title),
-        ["AI suggestions", "Default AI filter model"]
+        [
+            "AI suggestions",
+            "Default AI filter model",
+            "Default AI data extraction model"
+        ]
     );
     assert_eq!(labels.len(), 16);
     assert_eq!(labels[0], "Claude Opus 4.7 (thinking: max)");
@@ -1833,7 +1838,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     assert_eq!(codex, Some(8));
     assert!(labels[8..].iter().all(|label| label.starts_with("Codex:")));
     let first_id = h.cx.read(|cx| project.read(cx).models()[0].id.clone());
-    assert_eq!(picked, [Some(first_id.clone()), Some(first_id.clone())]);
+    assert_eq!(picked, ModelRole::ALL.map(|_| Some(first_id.clone())));
     let label = h.bounds("ai-suggestions-label".into());
     let select = h.bounds("ai-suggestions-model".into());
     assert!(label.right() < select.left());
@@ -1841,11 +1846,16 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     let suggestions = h.bounds("ai-suggestions".into());
     let filter = h.bounds("default-ai-filter".into());
     let filter_select = h.bounds("default-ai-filter-model".into());
+    let extraction = h.bounds("default-ai-data-extraction".into());
+    let extraction_select = h.bounds("default-ai-data-extraction-model".into());
     assert!(suggestions.bottom() < filter.top());
-    assert_eq!(
-        (filter_select.left(), filter_select.right()),
-        (select.left(), select.right())
-    );
+    assert!(filter.bottom() < extraction.top());
+    for other in [filter_select, extraction_select] {
+        assert_eq!(
+            (other.left(), other.right()),
+            (select.left(), select.right())
+        );
+    }
 
     // Picking another model in a select sets it for that section only, and
     // it outlives the page.
@@ -1856,18 +1866,23 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     h.click(select.center(), MouseButton::Left);
     h.keys("down");
     h.keys("enter");
+    h.click(extraction_select.center(), MouseButton::Left);
+    h.keys("down");
+    h.keys("down");
+    h.keys("down");
+    h.keys("enter");
     let model =
         |ix: usize, h: &mut Harness| h.cx.read(|cx| project.read(cx).models()[ix].id.clone());
-    let (second, third) = (model(1, &mut h), model(2, &mut h));
+    let expected = [1, 2, 3].map(|ix| Some(model(ix, &mut h)));
     let picked = |h: &mut Harness| {
         h.cx.read(|cx| ModelRole::ALL.map(|role| project.read(cx).model(role).cloned()))
     };
-    assert_eq!(picked(&mut h), [Some(second.clone()), Some(third.clone())]);
+    assert_eq!(picked(&mut h), expected);
     h.keys("cmd-w");
     h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
     h.draw();
     assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
-    assert_eq!(picked(&mut h), [Some(second), Some(third)]);
+    assert_eq!(picked(&mut h), expected);
 }
 
 #[gpui_kit::test]
