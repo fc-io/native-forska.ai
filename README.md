@@ -141,7 +141,12 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 "Add Row Below" insert a row as the insert buttons do (not above the first row
 or below the last), and "Row Settings" opens the row's Row Settings page
 (`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
-with the row's name to change. Every row is named when it is made: its number
+with the row's name to change and, on every row but the data sources', a select
+of its type, AI filter or AI data extraction, which makes it one. An AI filter
+row's page then shows what its AI filter page does: the new prompts to write,
+the saved prompts with their switches, and "Add Prompt". Each AI filter row
+includes its own prompts, from the project's, and the arrows run from the data
+sources to the AI filter row just under them. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
 university picked at random from the lists in `src/row_names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known
@@ -278,7 +283,7 @@ The shell is tested in three tiers:
    dragging rows, scrolling, the play button, the rows' actions
    buttons, the row they highlight, the rows their menus add, new rows'
    bands fading, the rows' names and the Row Settings page that renames
-   them, and
+   them and picks their type, each AI filter row's own prompts, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed

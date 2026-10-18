@@ -164,7 +164,7 @@ mod macos {
         data_sources::DataSource,
         editor::{Buffer, Editor},
         placeholder::{PlaceholderItem, PlaceholderPanel},
-        tree::TreeItem,
+        tree::{LevelKind, TreeItem},
     };
     use gpui_kit::{
         AnyWindowHandle, AppContext, Bounds, Context, HeadlessAppContext, InputEvent, Keystroke,
@@ -345,13 +345,20 @@ mod macos {
                     .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
                     .expect("the 🔬 tab");
                 let filters = tree.read(cx).ai_filters().clone();
+                let row = tree
+                    .read(cx)
+                    .levels(cx)
+                    .iter()
+                    .find(|level| level.kind == Some(LevelKind::AiFilters))
+                    .expect("an AI filters row")
+                    .id;
                 filters.update(cx, |filters, cx| {
                     let ids: Vec<_> = filters.prompts()[..count]
                         .iter()
                         .map(|prompt| prompt.id.clone())
                         .collect();
                     for id in ids {
-                        filters.toggle(&id, cx);
+                        filters.toggle(row, &id, cx);
                     }
                 });
             });

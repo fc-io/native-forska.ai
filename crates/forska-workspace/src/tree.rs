@@ -8,8 +8,8 @@
 //! those that don't fit stack under the last one that does, which says how
 //! many more there are. The boxes are what the level's page has chosen:
 //! on the data-sources level the sources switched on on the Data Source
-//! page, on the AI-filters level the prompts included on the AI filter page,
-//! named by their headings. Each has a button that takes it out again. The
+//! page, on an AI-filters level the prompts the row includes on its AI
+//! filter page, named by their headings: each AI filter row has its own. Each has a button that takes it out again. The
 //! levels are local state: nothing here talks to the API.
 //!
 //! Arrows run from each data source down to each AI filter, as every filter
@@ -57,7 +57,9 @@
 //! menu of the row's actions. Row editing's controls take its place. The
 //! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
 //! buttons do, but not above the first row or below the last, and its "Row
-//! Settings" shows the row's Row Settings page. While the pointer is over
+//! Settings" shows the row's Row Settings page, which names the row and,
+//! but on the data sources' row, makes it an AI filter or AI data
+//! extraction row. While the pointer is over
 //! the button or its menu is open, the row has the band of a new row, under
 //! the arrows.
 //!
@@ -247,6 +249,18 @@ impl LevelKind {
     }
 }
 
+/// A row with a kind, as its parts are drawn: where it is, its id and what
+/// its boxes stand for.
+#[derive(Clone, Copy, Debug)]
+struct RowRef {
+    ix: usize,
+    id: usize,
+    kind: LevelKind,
+    /// Whether it is just under the data sources' row, so that arrows run
+    /// to its boxes.
+    under_sources: bool,
+}
+
 /// A box on a level.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
@@ -323,6 +337,19 @@ impl Levels {
     /// The row `id`, if it is still there.
     pub fn level_by_id(&self, id: usize) -> Option<&Level> {
         self.levels.iter().find(|level| level.id == id)
+    }
+
+    /// Makes the row `id` an AI filter or an AI data extraction row, as its
+    /// Row Settings page does. The first row stays the data sources'.
+    pub fn set_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
+        if kind != LevelKind::DataSources
+            && let Some(ix) = self.index_of(id)
+            && ix != 0
+            && self.levels[ix].kind != Some(kind)
+        {
+            self.levels[ix].kind = Some(kind);
+            cx.notify();
+        }
     }
 
     /// Names the row `id` `name`.
@@ -556,13 +583,15 @@ pub struct ProjectSetup {
 /// sources' records.
 pub struct Run {
     running: bool,
+    levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
     ai_filters: Entity<AiFilters>,
-    _observe: [Subscription; 2],
+    _observe: [Subscription; 3],
 }
 
 impl Run {
     pub fn new(
+        levels: Entity<Levels>,
         data_sources: Entity<DataSources>,
         ai_filters: Entity<AiFilters>,
         cx: &mut Context<Self>,
@@ -578,23 +607,28 @@ impl Run {
         Self {
             running: false,
             _observe: [
+                cx.observe(&levels, move |this, _, cx| stop_when_empty(this, cx)),
                 cx.observe(&data_sources, move |this, _, cx| stop_when_empty(this, cx)),
                 cx.observe(&ai_filters, move |this, _, cx| stop_when_empty(this, cx)),
             ],
+            levels,
             data_sources,
             ai_filters,
         }
     }
 
     /// Whether there is something to run: a data source that is on and an
-    /// AI filter that is included.
+    /// AI filter row that includes a prompt.
     pub fn can_run(&self, cx: &App) -> bool {
+        let filters = self.ai_filters.read(cx);
         self.data_sources
             .read(cx)
             .enabled_sources()
             .next()
             .is_some()
-            && self.ai_filters.read(cx).included_prompts().next().is_some()
+            && self.levels.read(cx).levels().iter().any(|level| {
+                level.kind == Some(LevelKind::AiFilters) && filters.included_count(level.id) > 0
+            })
     }
 
     pub fn is_running(&self) -> bool {
@@ -612,11 +646,13 @@ impl Run {
 
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let levels = cx.new(|_| Levels::new());
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_filters = cx.new(|_| AiFilters::sample());
         let setup = ProjectSetup {
-            levels: cx.new(|_| Levels::new()),
-            run: cx.new(|cx| Run::new(data_sources.clone(), ai_filters.clone(), cx)),
+            run: cx
+                .new(|cx| Run::new(levels.clone(), data_sources.clone(), ai_filters.clone(), cx)),
+            levels,
             data_sources,
             ai_filters,
         };
@@ -839,7 +875,15 @@ impl TreeItem {
             .mt(top);
         let band = self.new_row_opacity(level.id, cx);
         let row = match level.kind {
-            Some(kind) => self.render_level_content(row, ix, kind, anchors, cx),
+            Some(kind) => {
+                let at = RowRef {
+                    ix,
+                    id: level.id,
+                    kind,
+                    under_sources: ix > 0 && levels[ix - 1].kind == Some(LevelKind::DataSources),
+                };
+                self.render_level_content(row, at, anchors, cx)
+            }
             None => row
                 .when(band > 0., |row| {
                     row.bg(colors.inserted_row_background.opacity(band))
@@ -889,13 +933,13 @@ impl TreeItem {
     fn render_level_content(
         &self,
         row: Stateful<Div>,
-        ix: usize,
-        kind: LevelKind,
+        at: RowRef,
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let chosen = self.chosen(kind, cx);
+        let RowRef { ix, kind, .. } = at;
+        let chosen = self.chosen(at, cx);
         if !chosen.is_empty() {
             // How many boxes fit beside the plus depends on the row's width,
             // which is only known once it is laid out: the row is built then.
@@ -903,7 +947,7 @@ impl TreeItem {
             let tree = cx.entity();
             let line = container_query(move |size, _, cx| {
                 tree.update(cx, |this, cx| {
-                    this.render_chosen_line(ix, kind, chosen, size, anchors, cx)
+                    this.render_chosen_line(at, chosen, size, anchors, cx)
                 })
             });
             return row.px(NODE_GAP).child(line.h(NODE_HEIGHT));
@@ -933,7 +977,7 @@ impl TreeItem {
                 .flex_none()
                 .items_center()
                 .gap(DESCRIPTION_GAP)
-                .child(self.render_add_box(ix, kind, cx))
+                .child(self.render_add_box(at, cx))
                 .child(description),
         )
     }
@@ -1131,9 +1175,9 @@ impl TreeItem {
                     .size(ROW_CONTROL_ICON_SIZE),
             );
         let (workspace, focus) = (self.workspace.clone(), self.focus_handle.clone());
-        let (tree, levels) = (cx.weak_entity(), self.setup.levels.clone());
+        let (tree, setup) = (cx.weak_entity(), self.setup.clone());
         // No row goes above the first or below the last.
-        let last = levels.read(cx).levels().len() - 1;
+        let last = setup.levels.read(cx).levels().len() - 1;
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
                 base: button,
@@ -1149,7 +1193,7 @@ impl TreeItem {
                                 .ok();
                         })
                 };
-                let (workspace, levels) = (workspace.clone(), levels.clone());
+                let (workspace, setup) = (workspace.clone(), setup.clone());
                 menu.item(add("Add Row Above", false))
                     .item(add("Add Row Below", true))
                     .separator()
@@ -1159,9 +1203,9 @@ impl TreeItem {
                                 if let Some(workspace) =
                                     workspace.as_ref().and_then(WeakEntity::upgrade)
                                 {
-                                    let levels = levels.clone();
+                                    let setup = setup.clone();
                                     workspace.update(cx, |workspace, cx| {
-                                        open_row_settings(workspace, levels, id, window, cx)
+                                        open_row_settings(workspace, setup, id, window, cx)
                                     });
                                 }
                             },
@@ -1233,13 +1277,13 @@ impl TreeItem {
     /// rows the plus is hidden, its place kept so the boxes stay put.
     fn render_chosen_line(
         &self,
-        ix: usize,
-        kind: LevelKind,
+        at: RowRef,
         chosen: Vec<Chosen>,
         size: Size<Pixels>,
         anchors: Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Div {
+        let RowRef { ix, kind, .. } = at;
         let shown = boxes_shown(chosen.len(), size.width);
         let stacked = chosen.len() - shown;
         let record = move |bounds: Vec<Bounds<Pixels>>, _: &mut Window, _: &mut App| {
@@ -1252,8 +1296,8 @@ impl TreeItem {
             let mut anchors = anchors.borrow_mut();
             match kind {
                 LevelKind::DataSources => anchors.sources = boxes,
-                LevelKind::AiFilters => anchors.filters = boxes,
-                LevelKind::AiDataExtraction => {}
+                LevelKind::AiFilters if at.under_sources => anchors.filters = boxes,
+                LevelKind::AiFilters | LevelKind::AiDataExtraction => {}
             }
         };
         let boxes: Vec<AnyElement> = chosen
@@ -1262,7 +1306,7 @@ impl TreeItem {
             .enumerate()
             .map(|(n, chosen)| {
                 let more = (n + 1 == shown && stacked > 0).then_some(stacked);
-                self.render_chosen_box(ix, n, kind, chosen, more, cx)
+                self.render_chosen_box(at, n, chosen, more, cx)
                     .into_any_element()
             })
             .collect();
@@ -1284,35 +1328,27 @@ impl TreeItem {
                     .child(if self.editing_rows {
                         div().flex_none().size(ADD_BUTTON_SIZE).into_any_element()
                     } else {
-                        self.render_add_button(ix, kind, cx).into_any_element()
+                        self.render_add_button(at, cx).into_any_element()
                     }),
             )
     }
 
     /// An empty box with a big plus and the level's add label, which opens
     /// the level's page.
-    fn render_add_box(
-        &self,
-        ix: usize,
-        kind: LevelKind,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn render_add_box(&self, at: RowRef, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let RowRef { ix, kind, .. } = at;
         add_box(
             theme::colors(cx),
             ElementId::NamedInteger("tree-add".into(), ix as u64),
             format!("tree-level-{ix}-add"),
             kind.add_label(),
         )
-        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(kind, window, cx)))
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(at, window, cx)))
     }
 
     /// The add box shrunk to its plus, right of a level's boxes.
-    fn render_add_button(
-        &self,
-        ix: usize,
-        kind: LevelKind,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn render_add_button(&self, at: RowRef, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let RowRef { ix, kind, .. } = at;
         let colors = theme::colors(cx);
         let frame = div()
             .flex()
@@ -1331,17 +1367,15 @@ impl TreeItem {
             .aria_label(kind.add_label())
             .focusable()
             .focus_visible(|style| style.border_color(colors.border_focused))
-            .on_click(
-                cx.listener(move |this, _: &ClickEvent, window, cx| this.add(kind, window, cx)),
-            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(at, window, cx)))
             .child(Icon::default().data(icons::PLUS).size(ADD_BUTTON_ICON_SIZE))
     }
 
     /// What a level's page has chosen, in the page's order: the data
-    /// sources that are on, by name, or the prompts that are included, by
+    /// sources that are on, by name, or the prompts the row includes, by
     /// heading.
-    fn chosen(&self, kind: LevelKind, cx: &App) -> Vec<Chosen> {
-        match kind {
+    fn chosen(&self, at: RowRef, cx: &App) -> Vec<Chosen> {
+        match at.kind {
             LevelKind::DataSources => self
                 .setup
                 .data_sources
@@ -1356,7 +1390,7 @@ impl TreeItem {
                 .setup
                 .ai_filters
                 .read(cx)
-                .included_prompts()
+                .included_prompts(at.id)
                 .map(|prompt| Chosen {
                     key: prompt.id.clone(),
                     name: prompt.title(),
@@ -1367,9 +1401,9 @@ impl TreeItem {
     }
 
     /// Takes a box's choice back on its level's page: switches the source
-    /// off, or leaves the prompt out.
-    fn unchoose(&mut self, kind: LevelKind, key: &SharedString, cx: &mut Context<Self>) {
-        match kind {
+    /// off, or leaves the prompt out of the row.
+    fn unchoose(&mut self, at: RowRef, key: &SharedString, cx: &mut Context<Self>) {
+        match at.kind {
             LevelKind::DataSources => self
                 .setup
                 .data_sources
@@ -1377,7 +1411,7 @@ impl TreeItem {
             LevelKind::AiFilters => self
                 .setup
                 .ai_filters
-                .update(cx, |filters, cx| filters.exclude(key, cx)),
+                .update(cx, |filters, cx| filters.exclude(at.id, key, cx)),
             LevelKind::AiDataExtraction => {}
         }
     }
@@ -1388,13 +1422,13 @@ impl TreeItem {
     /// stands for them, and it says how many there are under its name.
     fn render_chosen_box(
         &self,
-        ix: usize,
+        at: RowRef,
         n: usize,
-        kind: LevelKind,
         chosen: Chosen,
         more: Option<usize>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let RowRef { ix, kind, .. } = at;
         let colors = theme::colors(cx);
         let Chosen { key, name } = chosen;
         // An AI filter's box opens its page.
@@ -1435,7 +1469,7 @@ impl TreeItem {
                             .cursor_pointer()
                             .focus_visible(|style| style.border_color(colors.border_focused))
                             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                this.open_prompt(open.clone(), window, cx)
+                                this.open_prompt(at.id, open.clone(), window, cx)
                             }))
                     })
                     .when_some(more.clone(), |this, more| this.aria_description(more))
@@ -1494,14 +1528,21 @@ impl TreeItem {
                         // The box under the button would take the click
                         // too, and open its page.
                         cx.stop_propagation();
-                        this.unchoose(kind, &key, cx)
+                        this.unchoose(at, &key, cx)
                     }))
                     .child(Icon::default().data(icons::CLOSE).size(REMOVE_ICON_SIZE)),
             )
     }
 
-    /// Opens the page of the prompt whose id is `id`, or shows the open one.
-    fn open_prompt(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the page of the prompt whose id is `id` in the row `row`, or
+    /// shows the open one.
+    fn open_prompt(
+        &mut self,
+        row: usize,
+        id: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // After this update: activating the page deactivates this tab.
         if let Some(workspace) = self.workspace.clone() {
             let filters = self.setup.ai_filters.clone();
@@ -1510,8 +1551,8 @@ impl TreeItem {
                     .update(cx, |workspace, cx| {
                         let shown = id.clone();
                         workspace.show_or_add_item(
-                            move |page: &PromptPage| *page.id() == shown,
-                            move |window, cx| PromptPage::new(id, filters, window, cx),
+                            move |page: &PromptPage| *page.id() == shown && page.row() == row,
+                            move |window, cx| PromptPage::new(id, row, filters, window, cx),
                             window,
                             cx,
                         )
@@ -1522,16 +1563,16 @@ impl TreeItem {
     }
 
     /// Reports a click on a level's add box or plus button, and opens the
-    /// level's page or shows the open one.
-    fn add(&mut self, kind: LevelKind, window: &mut Window, cx: &mut Context<Self>) {
-        cx.emit(kind.add_event());
+    /// row's level page or shows the open one.
+    fn add(&mut self, at: RowRef, window: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(at.kind.add_event());
         // After this update: activating the page deactivates this tab.
         if let Some(workspace) = self.workspace.clone() {
             let setup = self.setup.clone();
             window.defer(cx, move |window, cx| {
                 workspace
                     .update(cx, |workspace, cx| {
-                        open_level_page(workspace, kind, setup, window, cx)
+                        open_level_page(workspace, at.kind, at.id, setup, window, cx)
                     })
                     .ok();
             });
@@ -1763,14 +1804,9 @@ impl Render for TreeItem {
             .map(|ix| self.render_level(ix, &rows, &anchors, cx))
             .collect();
         let drawn = self.edges.clone();
-        // Arrows run from one row to the next only: not across a row
-        // inserted between the data sources and the AI filters.
-        let row_of = |kind| rows.iter().position(|level| level.kind == Some(kind));
-        let adjacent = matches!(
-            (row_of(LevelKind::DataSources), row_of(LevelKind::AiFilters)),
-            (Some(sources), Some(filters)) if sources + 1 == filters
-        );
-        let show_edges = !self.editing_rows && adjacent;
+        // Arrows run from the data sources only to an AI filter row just
+        // under them (see `RowRef::under_sources`), not across another row.
+        let show_edges = !self.editing_rows;
         // The highlighted row's band, painted under the arrows, from where
         // the rows were laid out.
         let row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
@@ -1942,28 +1978,33 @@ fn control_offset(drop: Pixels) -> Pixels {
     }
 }
 
-/// Shows the page of `kind`, as its add box does: the open one, in the
-/// active pane first, else a new one after the active pane's active tab.
+/// Shows the page of `kind` for the row `row`, as its add box does: the
+/// open one, in the active pane first, else a new one after the active
+/// pane's active tab.
 pub fn open_level_page(
     workspace: &mut Workspace,
     kind: LevelKind,
+    row: usize,
     setup: ProjectSetup,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
     workspace.show_or_add_item(
-        |page: &LevelPage| page.kind == kind,
-        |window, cx| LevelPage::new(kind, setup, window, cx),
+        |page: &LevelPage| page.kind == kind && page.row == row,
+        |window, cx| LevelPage::new(kind, row, setup, window, cx),
         window,
         cx,
     );
 }
 
 /// A level's page, opened from its add box. The Data Source page lists the
-/// data sources to switch on, and the AI filter page the prompts to include
-/// and new ones to write; the AI data extraction page has no content yet.
+/// data sources to switch on, and the AI filter page the prompts the row
+/// includes and new ones to write; the AI data extraction page has no
+/// content yet.
 pub struct LevelPage {
     kind: LevelKind,
+    /// The id of the row whose add box opened it.
+    row: usize,
     setup: ProjectSetup,
     focus_handle: FocusHandle,
     _observe: [Subscription; 2],
@@ -1972,6 +2013,7 @@ pub struct LevelPage {
 impl LevelPage {
     pub fn new(
         kind: LevelKind,
+        row: usize,
         setup: ProjectSetup,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1983,6 +2025,7 @@ impl LevelPage {
         }
         Self {
             kind,
+            row,
             _observe: [
                 cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
                 cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
@@ -1994,6 +2037,11 @@ impl LevelPage {
 
     pub fn kind(&self) -> LevelKind {
         self.kind
+    }
+
+    /// The id of the row the page is for.
+    pub fn row(&self) -> usize {
+        self.row
     }
 }
 
@@ -2015,8 +2063,8 @@ impl Item for LevelPage {
     }
 
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (kind, setup) = (self.kind, self.setup.clone());
-        Some(cx.new(|cx| Self::new(kind, setup, window, cx)))
+        let (kind, row, setup) = (self.kind, self.row, self.setup.clone());
+        Some(cx.new(|cx| Self::new(kind, row, setup, window, cx)))
     }
 }
 
@@ -2031,7 +2079,11 @@ impl Render for LevelPage {
             LevelKind::DataSources => {
                 page.child(data_sources::render_page(&self.setup.data_sources, cx))
             }
-            LevelKind::AiFilters => page.child(ai_filters::render_page(&self.setup.ai_filters, cx)),
+            LevelKind::AiFilters => page.child(ai_filters::render_page(
+                &self.setup.ai_filters,
+                self.row,
+                cx,
+            )),
             LevelKind::AiDataExtraction => page,
         }
     }
