@@ -730,7 +730,8 @@ mod macos {
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
             // Project Settings, from the app menu: the models for AI
-            // suggestions and AI filters by default, each in a select.
+            // suggestions and, by default, AI filters and AI data
+            // extraction, each in a select.
             snapshot("28-project-settings", |shot| {
                 shot.dispatch(Box::new(OpenProjectSettings));
                 shot.move_to(point(px(640.), px(30.)), None);
