@@ -18,9 +18,10 @@ use forska_workspace::{
     settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
-        LEVEL_GAP, LEVELS_TOP, Level, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES,
-        NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, STACK_INSET,
-        STACK_OFFSET, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
+        INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT,
+        NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_GAP, ROW_CONTROL_SIZE,
+        ROW_CONTROLS_INSET, ROW_HANDLES_INSET, STACK_INSET, STACK_OFFSET, TREE_TITLE, TreeEvent,
+        TreeItem, boxes_shown,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1330,6 +1331,16 @@ fn a_split_from_the_tree_tab_clones_it_pinned(cx: &mut TestAppContext) {
         assert_eq!(clone.data_sources(), original.data_sources());
         assert_eq!(clone.ai_filters(), original.ai_filters());
     });
+    // The rows are the project's: a row inserted on one page shows on both.
+    original.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
+    h.cx.read(|cx| {
+        assert_eq!(clone.read(cx).levels(cx).len(), 4);
+        assert_eq!(clone.read(cx).levels(cx), original.read(cx).levels(cx));
+    });
+    original.update_in(&mut h.cx, |tree, _, cx| {
+        let id = tree.levels(cx)[1].id;
+        tree.remove_level(id, cx)
+    });
     assert!(h.drawn(format!("pane-{}-split-button", second.entity_id())));
 
     // So does the split button's menu.
@@ -1374,13 +1385,19 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
 
     // Three empty levels: data sources, AI filters, AI data extraction.
     let tree = h.tree();
-    let levels = h.cx.read(|cx| tree.read(cx).levels().to_vec());
+    let levels: Vec<_> = h.cx.read(|cx| {
+        let levels = tree.read(cx).levels(cx);
+        levels
+            .iter()
+            .map(|level| (level.kind, level.inserted))
+            .collect()
+    });
     let kinds = [
         LevelKind::DataSources,
         LevelKind::AiFilters,
         LevelKind::AiDataExtraction,
     ];
-    assert_eq!(levels, kinds.map(Level::new));
+    assert_eq!(levels, kinds.map(|kind| (Some(kind), false)));
     assert_eq!(
         kinds.map(LevelKind::add_label),
         ["Add Data Source", "Add AI filter", "Add AI data extraction"]
@@ -2282,20 +2299,19 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
         assert!(!h.drawn(selector.into()), "{selector}");
     }
 
-    // The button sits in the page's top right corner, over the column the
-    // row controls will take, in the space above the first row.
+    // The button sits in the page's top right corner, over the column of
+    // remove buttons, in the space above the first row.
     let rows: Vec<_> = (0..3)
         .map(|ix| h.bounds(format!("tree-level-{ix}")))
         .collect();
     let page_top = rows[0].top() - LEVELS_TOP;
-    let page_right = rows[0].right();
-    let column = page_right - ROW_CONTROLS_INSET - ROW_CONTROL_SIZE / 2.;
+    let (column, edge) = control_columns(rows[0].right());
     let button = h.bounds("tree-edit-rows".into());
     assert_eq!(
         button.size,
         size(EDIT_ROWS_BUTTON_SIZE, EDIT_ROWS_BUTTON_SIZE)
     );
-    assert_eq!(button.center(), point(column, page_top + LEVELS_TOP / 2.));
+    assert_eq!(button.center(), point(edge, page_top + LEVELS_TOP / 2.));
 
     h.click(button.center(), MouseButton::Left);
     assert!(editing(&mut h));
@@ -2344,6 +2360,167 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     ] {
         assert!(!h.drawn(selector.into()), "{selector}");
     }
+}
+
+/// The x of the middle of the column of handles and insert buttons, and of
+/// the column of remove buttons at the edge of a page whose right is
+/// `right`.
+fn control_columns(right: Pixels) -> (Pixels, Pixels) {
+    let half = ROW_CONTROL_SIZE / 2.;
+    (
+        right - ROW_HANDLES_INSET - half,
+        right - ROW_CONTROLS_INSET - half,
+    )
+}
+
+#[gpui_kit::test]
+fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0, 2, 3]);
+    let filters = h.ai_filters();
+    let existing: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+    });
+    h.include_prompts(&existing[..2]);
+    let tree = h.tree();
+    let levels = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels
+                .iter()
+                .map(|level| (level.kind, level.inserted))
+                .collect::<Vec<_>>()
+        })
+    };
+    let started = [
+        (Some(LevelKind::DataSources), false),
+        (Some(LevelKind::AiFilters), false),
+        (Some(LevelKind::AiDataExtraction), false),
+    ];
+    let button = h.bounds("tree-edit-rows".into()).center();
+    h.click(button, MouseButton::Left);
+    let filter_boxes = h.bounds("tree-level-1-node-0".into());
+    // The rows the tree started with have no remove buttons.
+    for ix in 0..3 {
+        assert!(!h.drawn(format!("tree-level-{ix}-remove-row")));
+    }
+
+    // The insert button in the gap under the data sources inserts a row
+    // there, with no kind yet.
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_eq!(
+        levels(&mut h),
+        [started[0], (None, true), started[1], started[2]]
+    );
+    // The page keeps the focus as the button goes.
+    let pane = h.active_pane();
+    assert!(h.pane_focused(&pane));
+    let rows: Vec<_> = (0..4)
+        .map(|ix| h.bounds(format!("tree-level-{ix}")))
+        .collect();
+    let (column, edge) = control_columns(rows[0].right());
+    // Its band spans the page, half a gap from the rows next to it, with
+    // as much band above and below its boxes.
+    assert_eq!(rows[1].left(), rows[0].left());
+    assert_eq!(rows[1].right(), rows[0].right());
+    assert_eq!(rows[1].top() - rows[0].bottom(), INSERTED_ROW_MARGIN);
+    assert_eq!(rows[2].top() - rows[1].bottom(), INSERTED_ROW_MARGIN);
+    assert_eq!(rows[3].top() - rows[2].bottom(), LEVEL_GAP);
+    let filter = h.bounds("tree-level-1-add-ai-filter".into());
+    let extraction = h.bounds("tree-level-1-add-ai-data-extraction".into());
+    for add in [filter, extraction] {
+        assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
+        assert_eq!(add.top() - rows[1].top(), INSERTED_ROW_MARGIN);
+        assert_eq!(rows[1].bottom() - add.bottom(), INSERTED_ROW_MARGIN);
+    }
+    // Its two add boxes stand where the AI filters' boxes do below it.
+    assert_eq!(filter.left(), h.bounds("tree-level-2-node-0".into()).left());
+    assert_eq!(
+        extraction.left(),
+        h.bounds("tree-level-2-node-1".into()).left()
+    );
+    // Its handle stands where the insert button was, in the column of
+    // handles, and its remove button right of it, at the page's edge. There
+    // is no insert button next to it.
+    let handle = h.bounds("tree-level-1-drag-handle".into());
+    assert_eq!(handle.center(), point(column, rows[1].center().y));
+    let remove = h.bounds("tree-level-1-remove-row".into());
+    assert_eq!(remove.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+    assert_eq!(remove.center(), point(edge, rows[1].center().y));
+    assert_eq!(remove.left() - handle.right(), ROW_CONTROL_GAP);
+    assert!(!h.drawn("tree-level-0-insert-below".into()));
+    assert!(!h.drawn("tree-level-1-insert-below".into()));
+    // The AI filters row keeps its handle in the same column, and has no
+    // remove button.
+    let filters_handle = h.bounds("tree-level-2-drag-handle".into());
+    assert_eq!(filters_handle.center().x, column);
+    assert!(!h.drawn("tree-level-2-remove-row".into()));
+    let below = h.bounds("tree-level-2-insert-below".into());
+    assert_eq!(below.center().x, column);
+
+    // Removed, the page is as it was.
+    h.click(remove.center(), MouseButton::Left);
+    assert_eq!(levels(&mut h), started);
+    assert!(h.pane_focused(&pane));
+    assert_eq!(h.bounds("tree-level-1-node-0".into()), filter_boxes);
+    assert!(h.drawn("tree-level-0-insert-below".into()));
+    assert!(!h.drawn("tree-level-3".into()));
+}
+
+#[gpui_kit::test]
+fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let button = h.bounds("tree-edit-rows".into()).center();
+    h.click(button, MouseButton::Left);
+    let insert = h.bounds("tree-level-1-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    let tree = h.tree();
+    let ids = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels.iter().map(|level| level.id).collect::<Vec<_>>()
+        })
+    };
+    let [sources, filters, inserted, extraction] = ids(&mut h)[..] else {
+        panic!("four rows");
+    };
+    let drag = |h: &mut Harness, ix: usize, to: Pixels| {
+        let handle = h.bounds(format!("tree-level-{ix}-drag-handle")).center();
+        h.drag(handle, point(handle.x, to));
+    };
+
+    // Dragged up past the middle of the AI filters row, the inserted row
+    // trades places with it.
+    let row = h.bounds("tree-level-1".into());
+    drag(&mut h, 2, row.center().y - px(10.));
+    assert_eq!(ids(&mut h), [sources, inserted, filters, extraction]);
+
+    // Not past the first row: dragged to the top, it stays second.
+    let top = h.bounds("tree-level-0".into()).top();
+    drag(&mut h, 1, top + px(5.));
+    assert_eq!(ids(&mut h), [sources, inserted, filters, extraction]);
+
+    // Nor past the last: dragged to the bottom, it passes the AI filters
+    // row and stops above AI data extraction.
+    let bottom = h.bounds("tree-level-3".into()).bottom();
+    drag(&mut h, 1, bottom - px(5.));
+    assert_eq!(ids(&mut h), [sources, filters, inserted, extraction]);
+
+    // Short of a row's middle, it stays where it is.
+    let row = h.bounds("tree-level-1".into());
+    drag(&mut h, 2, row.center().y + px(10.));
+    assert_eq!(ids(&mut h), [sources, filters, inserted, extraction]);
+
+    // The AI filters row drags too.
+    let row = h.bounds("tree-level-2".into());
+    drag(&mut h, 1, row.center().y + px(10.));
+    assert_eq!(ids(&mut h), [sources, inserted, filters, extraction]);
 }
 
 #[gpui_kit::test]

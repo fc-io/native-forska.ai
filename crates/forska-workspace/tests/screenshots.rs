@@ -772,6 +772,46 @@ mod macos {
                 shot.click(point(px(1248.), px(90.)));
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
+            // "32-tree-edit-rows" with the insert button under the data
+            // sources clicked: a row there, in a darker band with as much
+            // band above and below its add boxes, for an AI filter and AI
+            // data extraction, as there is page between it and the rows
+            // next to it; its handle where the insert button was, and its
+            // remove button right of that.
+            tree_snapshot("33-tree-inserted-row", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.click(point(px(1248.), px(90.)));
+                shot.click(point(px(1208.), px(246.)));
+                shot.move_to(point(px(640.), px(780.)), None);
+            }),
+            // A row inserted under the AI filters, dragged by its handle up
+            // past the AI filters' middle and not yet dropped: it has
+            // traded places with them, dimmed, and the pointer carries its
+            // name.
+            tree_snapshot("34-tree-drag-row", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.click(point(px(1248.), px(90.)));
+                shot.click(point(px(1208.), px(403.)));
+                shot.drag_to(point(px(1208.), px(480.)), point(px(1208.), px(300.)));
+            }),
         ]
     }
 }
