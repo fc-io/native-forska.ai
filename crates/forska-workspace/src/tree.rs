@@ -48,9 +48,10 @@
 //! run is the project's too, and stops when nothing is left to run. Nothing
 //! runs yet: it is the button's state only.
 //!
-//! At each row's left end, under the play button and mirroring an inserted
-//! row's remove button at the right end, a "…" button is for a menu of the
-//! row's actions. There is no menu yet.
+//! At each row's right end, under the button that edits the rows and where
+//! an inserted row's remove button is while editing, a "…" button is for a
+//! menu of the row's actions. Row editing's controls take its place. There
+//! is no menu yet.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -694,23 +695,25 @@ impl TreeItem {
         // when there is another to trade places with.
         let draggable = ix != 0 && ix != last && levels.len() > 3;
         let target = level.id;
-        row.child(self.render_row_actions_button(ix, level, cx))
-            .when(self.editing_rows && draggable, |row| {
-                row.on_drag_move(
-                    cx.listener(move |this, event, _, cx| this.drag_row_over(target, event, cx)),
-                )
-                .when(self.dragged == Some(level.id), |row| row.opacity(0.5))
-                .child(self.render_drag_handle(ix, level, cx))
-            })
-            // The button in the gap above the row is the row's, not the one
-            // above's, so that it is painted over the band of an inserted row.
-            .when(self.editing_rows && ix > 0, |row| {
-                row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
-            })
-            .when(self.editing_rows && level.inserted, |row| {
-                row.child(self.render_remove_row_button(ix, level, cx))
-            })
-            .into_any_element()
+        row.when(!self.editing_rows, |row| {
+            row.child(self.render_row_actions_button(ix, level, cx))
+        })
+        .when(self.editing_rows && draggable, |row| {
+            row.on_drag_move(
+                cx.listener(move |this, event, _, cx| this.drag_row_over(target, event, cx)),
+            )
+            .when(self.dragged == Some(level.id), |row| row.opacity(0.5))
+            .child(self.render_drag_handle(ix, level, cx))
+        })
+        // The button in the gap above the row is the row's, not the one
+        // above's, so that it is painted over the band of an inserted row.
+        .when(self.editing_rows && ix > 0, |row| {
+            row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
+        })
+        .when(self.editing_rows && level.inserted, |row| {
+            row.child(self.render_remove_row_button(ix, level, cx))
+        })
+        .into_any_element()
     }
 
     /// A level's boxes: what its page has chosen, or its add box and
@@ -903,9 +906,9 @@ impl TreeItem {
         )
     }
 
-    /// A button at the left end of every row, mirroring the remove button
-    /// at the right end of an inserted one, for a menu of the row's
-    /// actions. The menu isn't there yet.
+    /// Unless the rows are being edited, a button at the right end of every
+    /// row, where an inserted row's remove button is while they are, for a
+    /// menu of the row's actions. The menu isn't there yet.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -913,7 +916,7 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        row_control_slot().left(ROW_CONTROLS_INSET).child(
+        row_control_slot().right(ROW_CONTROLS_INSET).child(
             row_control(level, colors)
                 .id(ElementId::NamedInteger(
                     "tree-row-actions".into(),
