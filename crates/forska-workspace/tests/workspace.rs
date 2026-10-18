@@ -2586,6 +2586,65 @@ fn the_play_button_runs_and_pauses_once_there_is_something_to_run(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn every_row_has_an_actions_button_at_its_left_end(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // Centred on the row, as far in from the page's left edge as the
+    // remove buttons are from its right.
+    let assert_actions = |h: &mut Harness, rows: usize| {
+        for ix in 0..rows {
+            let row = h.bounds(format!("tree-level-{ix}"));
+            let actions = h.bounds(format!("tree-level-{ix}-actions"));
+            assert_eq!(actions.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+            assert_eq!(
+                actions.center(),
+                point(
+                    row.left() + ROW_CONTROLS_INSET + ROW_CONTROL_SIZE / 2.,
+                    row.center().y
+                )
+            );
+        }
+    };
+    assert_actions(&mut h, 3);
+
+    // In the column of the play button, once there is something to run.
+    h.switch_on(&[0]);
+    let filters = h.ai_filters();
+    let first: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .take(1)
+            .collect()
+    });
+    h.include_prompts(&first);
+    assert_actions(&mut h, 3);
+    let play = h.bounds("tree-run".into());
+    assert_eq!(
+        h.bounds("tree-level-0-actions".into()).center().x,
+        play.center().x
+    );
+
+    // While editing rows too, and on an inserted row it mirrors the row's
+    // remove button.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    assert_actions(&mut h, 3);
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_actions(&mut h, 4);
+    let row = h.bounds("tree-level-1".into());
+    let actions = h.bounds("tree-level-1-actions".into());
+    let remove = h.bounds("tree-level-1-remove-row".into());
+    assert_eq!(actions.size, remove.size);
+    assert_eq!(actions.top(), remove.top());
+    assert_eq!(actions.left() - row.left(), row.right() - remove.right());
+}
+
+#[gpui_kit::test]
 fn the_tree_page_scrolls_when_its_rows_dont_fit(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
