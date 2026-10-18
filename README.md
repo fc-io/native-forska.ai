@@ -137,8 +137,9 @@ frame. The AI data extraction page has no content
 yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. At
-each row's right end, a "…" button opens the row's menu, whose "Row Settings"
-opens the Row Settings page (`src/row_settings.rs`), or shows it where it is
+each row's right end, a "…" button opens the row's menu: "Add Row Above" and
+"Add Row Below" insert a row as the insert buttons do (not above the first row
+or below the last), and "Row Settings" opens the Row Settings page (`src/row_settings.rs`), or shows it where it is
 open; the page has no content yet. While the pointer is over the button or
 its menu is open, the row has the band of an inserted row. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
@@ -266,8 +267,8 @@ The shell is tested in three tiers:
    data sources' and included prompts' boxes and their stacks, the arrows
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the rows' actions
-   buttons, the row they highlight and the Row Settings page they
-   open, and
+   buttons, the row they highlight, the rows their menus add and the
+   Row Settings page they open, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
