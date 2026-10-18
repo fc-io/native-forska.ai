@@ -16,7 +16,8 @@
 //! screens every source's records, drawn as React Flow's default edges: a
 //! Bézier curve from the middle of the source's bottom to the middle of the
 //! filter's top, ending in a filled arrowhead. The boxes are laid out first and the arrows drawn from where
-//! they ended up, under the boxes, in the same frame.
+//! they ended up, under the boxes, in the same frame. They run from one row
+//! to the next only: a row inserted between the two leaves none.
 //!
 //! A button in the page's top right corner turns row editing on, to add
 //! AI filter and data extraction rows and reorder them. While it is on, the
@@ -26,11 +27,14 @@
 //! on each row but the first and the last a handle to drag it by, once
 //! there are two such rows to trade places.
 //!
-//! An inserted row is a band of darker background across the page holding
-//! two add boxes, one for an AI filter and one for AI data extraction, which
-//! don't do anything yet. Above and below its boxes it has as much band as
-//! there is page between it and the rows next to it, half the gap between
-//! two rows, and its handle stands where the insert button was. The insert
+//! An inserted row holds two add boxes, one for an AI filter and one for AI
+//! data extraction, which don't do anything yet. While it is new it is a
+//! band of darker background across the page: above and below its boxes it
+//! has as much band as there is page between it and the rows next to it,
+//! half the gap between two rows. The band marks what is new only: it shows
+//! while the rows are being edited, and fades away, easing in and out, once
+//! editing is turned off, not to show again; a row inserted from a "…" menu
+//! fades at once. Its handle stands where the insert button was. The insert
 //! buttons in the gaps above and below it, half a gap high, overlap its
 //! band. Right of its handle, in a column of its own so that the handles and
 //! insert buttons line up, is a button that removes it again. The rows the
@@ -53,11 +57,20 @@
 //! menu of the row's actions. Row editing's controls take its place. The
 //! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
 //! buttons do, but not above the first row or below the last, and its "Row
-//! Settings" shows the Row Settings page. While the
-//! pointer is over the button or its menu is open, the row has the band of
-//! an inserted row, half way to the rows next to it, under the arrows.
+//! Settings" shows the row's Row Settings page. While the pointer is over
+//! the button or its menu is open, the row has the band of a new row, under
+//! the arrows.
+//!
+//! Every row has a name, which its Row Settings page changes: at first its
+//! number in the order the rows were made, the first inserted row being 4,
+//! then a vitamin and a university picked at random (see [`row_names`]).
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gpui_kit::base::Selectable;
 use gpui_kit::component::{
@@ -74,6 +87,7 @@ use crate::{
     item::Item,
     pane::menu_entry,
     prompt_page::PromptPage,
+    row_names,
     row_settings::{ROW_SETTINGS_TITLE, open_row_settings},
     tab::TabBarButton,
     theme,
@@ -155,6 +169,8 @@ pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
 pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
+/// How long a new row's band takes to fade away, easing in and out.
+pub const NEW_ROW_FADE: Duration = Duration::from_millis(1200);
 
 /// What a level's boxes stand for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,6 +264,10 @@ pub struct Level {
     pub nodes: Vec<Node>,
     /// Whether it was inserted while editing rows, and so can be removed.
     pub inserted: bool,
+    /// What the user calls it, which they can change on its Row Settings
+    /// page: at first its number, in the order the rows were made, then a
+    /// vitamin and a university picked at random (see [`row_names`]).
+    pub name: SharedString,
 }
 
 impl Level {
@@ -283,6 +303,8 @@ impl Levels {
         levels
     }
 
+    /// A new row: its id, which is its number in the order the rows were
+    /// made, and a name to go with it.
     fn level(&mut self, kind: Option<LevelKind>, inserted: bool) -> Level {
         self.next_id += 1;
         Level {
@@ -290,6 +312,7 @@ impl Levels {
             kind,
             nodes: Vec::new(),
             inserted,
+            name: row_names::generate(self.next_id),
         }
     }
 
@@ -297,26 +320,48 @@ impl Levels {
         &self.levels
     }
 
+    /// The row `id`, if it is still there.
+    pub fn level_by_id(&self, id: usize) -> Option<&Level> {
+        self.levels.iter().find(|level| level.id == id)
+    }
+
+    /// Names the row `id` `name`.
+    pub fn rename(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
+        if let Some(ix) = self.index_of(id)
+            && self.levels[ix].name != name
+        {
+            self.levels[ix].name = name;
+            cx.notify();
+        }
+    }
+
     fn index_of(&self, id: usize) -> Option<usize> {
         self.levels.iter().position(|level| level.id == id)
     }
 
     /// Inserts a row, with no kind yet, at `ix`, between the first row and
-    /// the last.
-    pub fn insert(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if (1..self.levels.len()).contains(&ix) {
-            let level = self.level(None, true);
-            self.levels.insert(ix, level);
-            cx.notify();
+    /// the last, and returns its id.
+    pub fn insert(&mut self, ix: usize, cx: &mut Context<Self>) -> Option<usize> {
+        if !(1..self.levels.len()).contains(&ix) {
+            return None;
         }
+        let level = self.level(None, true);
+        let id = level.id;
+        self.levels.insert(ix, level);
+        cx.notify();
+        Some(id)
     }
 
     /// Inserts a row, with no kind yet, above or below the row `id`, as its
-    /// "…" menu does: between the first row and the last.
-    pub fn insert_next_to(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
-        if let Some(ix) = self.index_of(id) {
-            self.insert(ix + usize::from(below), cx);
-        }
+    /// "…" menu does: between the first row and the last. Returns its id.
+    pub fn insert_next_to(
+        &mut self,
+        id: usize,
+        below: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let ix = self.index_of(id)?;
+        self.insert(ix + usize::from(below), cx)
     }
 
     /// Removes the row `id` if it was inserted.
@@ -412,7 +457,35 @@ pub struct TreeItem {
     actions_menu: Option<usize>,
     /// The band the last frame drew behind the highlighted row.
     highlight: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    /// The rows inserted on this page that its band still marks new, by
+    /// id.
+    new_rows: HashMap<usize, NewRow>,
     _observe_setup: [Subscription; 4],
+}
+
+/// How an inserted row's band marks it new.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NewRow {
+    /// In full, while the rows are being edited.
+    Held,
+    /// Fading away since the instant given.
+    Fading(Instant),
+}
+
+impl NewRow {
+    /// How strongly the band shows at `now`: 1 in full, to 0 once it has
+    /// faded, or at once when motion is reduced.
+    fn opacity(self, now: Instant, reduce_motion: bool) -> f32 {
+        match self {
+            Self::Held => 1.,
+            Self::Fading(_) if reduce_motion => 0.,
+            Self::Fading(start) => {
+                let elapsed = now.saturating_duration_since(start);
+                let progress = elapsed.as_secs_f32() / NEW_ROW_FADE.as_secs_f32();
+                1. - ease_in_out(progress.min(1.))
+            }
+        }
+    }
 }
 
 /// An arrow from a data source's box to an AI filter's, in window
@@ -572,6 +645,7 @@ impl TreeItem {
             actions_hovered: None,
             actions_menu: None,
             highlight: Rc::default(),
+            new_rows: HashMap::new(),
             _observe_setup: observe_setup,
         }
     }
@@ -589,7 +663,7 @@ impl TreeItem {
     }
 
     /// The band the page last drew behind the highlighted row, in window
-    /// coordinates: none for an inserted row, which has its band already.
+    /// coordinates.
     pub fn row_highlight(&self) -> Option<Bounds<Pixels>> {
         *self.highlight.borrow()
     }
@@ -600,11 +674,44 @@ impl TreeItem {
     }
 
     /// Turns row editing on or off, as the button in the page's top right
-    /// corner does. Its controls take the place of the "…" buttons.
+    /// corner does. Its controls take the place of the "…" buttons. Turned
+    /// off, the bands of the rows inserted while it was on fade away.
     pub fn toggle_editing_rows(&mut self, cx: &mut Context<Self>) {
         self.editing_rows = !self.editing_rows;
         self.clear_row_highlight();
+        if !self.editing_rows {
+            let now = cx.background_executor().now();
+            for new in self.new_rows.values_mut() {
+                if *new == NewRow::Held {
+                    *new = NewRow::Fading(now);
+                }
+            }
+        }
         cx.notify();
+    }
+
+    /// Marks the row `id`, just inserted on this page, new: its band shows
+    /// in full while the rows are being edited, and otherwise fades away
+    /// from now.
+    fn mark_new(&mut self, id: Option<usize>, cx: &mut Context<Self>) {
+        if let Some(id) = id {
+            let new = if self.editing_rows {
+                NewRow::Held
+            } else {
+                NewRow::Fading(cx.background_executor().now())
+            };
+            self.new_rows.insert(id, new);
+            cx.notify();
+        }
+    }
+
+    /// How strongly the band of the row `id` shows: 1 while it is new and
+    /// the rows are being edited, then fading to 0, at which it stays, as
+    /// for every row not inserted on this page.
+    pub fn new_row_opacity(&self, id: usize, cx: &App) -> f32 {
+        self.new_rows.get(&id).map_or(0., |new| {
+            new.opacity(cx.background_executor().now(), cx.reduce_motion())
+        })
     }
 
     /// Forgets the "…" button hovered and the menu open, as the buttons go.
@@ -640,9 +747,21 @@ impl TreeItem {
     /// Inserts a row under the row at `ix`, as the insert button in the gap
     /// under it does.
     pub fn insert_level_below(&mut self, ix: usize, cx: &mut Context<Self>) {
-        self.setup
+        let id = self
+            .setup
             .levels
             .update(cx, |levels, cx| levels.insert(ix + 1, cx));
+        self.mark_new(id, cx);
+    }
+
+    /// Inserts a row above or below the row `id`, as its "…" menu's "Add
+    /// Row Above" and "Add Row Below" do.
+    pub fn insert_level_next_to(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
+        let id = self
+            .setup
+            .levels
+            .update(cx, |levels, cx| levels.insert_next_to(id, below, cx));
+        self.mark_new(id, cx);
     }
 
     /// Removes the inserted row `id`, as its remove button does.
@@ -718,10 +837,13 @@ impl TreeItem {
             .justify_center()
             .w_full()
             .mt(top);
+        let band = self.new_row_opacity(level.id, cx);
         let row = match level.kind {
             Some(kind) => self.render_level_content(row, ix, kind, anchors, cx),
             None => row
-                .bg(colors.inserted_row_background)
+                .when(band > 0., |row| {
+                    row.bg(colors.inserted_row_background.opacity(band))
+                })
                 .py(INSERTED_ROW_MARGIN)
                 .child(
                     // Where a level's first two boxes are, with the place
@@ -852,7 +974,7 @@ impl TreeItem {
         };
         row_control_slot().right(ROW_HANDLES_INSET).child(
             // Filled, so the dots don't show between the handle's bars.
-            row_control(level, colors)
+            row_control(self.control_fill(level, cx), colors)
                 .id(ElementId::NamedInteger(
                     "tree-drag-row".into(),
                     level.id as u64,
@@ -932,7 +1054,7 @@ impl TreeItem {
         let colors = theme::colors(cx);
         let id = level.id;
         row_control_slot().right(ROW_CONTROLS_INSET).child(
-            row_control(level, colors)
+            row_control(self.control_fill(level, cx), colors)
                 .id(ElementId::NamedInteger("tree-remove-row".into(), id as u64))
                 .debug_selector(move || format!("tree-level-{ix}-remove-row"))
                 .role(Role::Button)
@@ -950,6 +1072,11 @@ impl TreeItem {
                         .size(ROW_CONTROL_ICON_SIZE),
                 ),
         )
+    }
+
+    /// The fill of the row `level`'s controls.
+    fn control_fill(&self, level: &Level, cx: &App) -> Hsla {
+        control_background(self.new_row_opacity(level.id, cx), theme::colors(cx))
     }
 
     /// Unless the rows are being edited, a button at the right end of every
@@ -984,7 +1111,7 @@ impl TreeItem {
             track(|this| &mut this.actions_hovered),
             track(|this| &mut this.actions_menu),
         );
-        let button = row_control(level, colors)
+        let button = row_control(self.control_fill(level, cx), colors)
             .id(ElementId::NamedInteger(
                 "tree-row-actions".into(),
                 level.id as u64,
@@ -1004,7 +1131,7 @@ impl TreeItem {
                     .size(ROW_CONTROL_ICON_SIZE),
             );
         let (workspace, focus) = (self.workspace.clone(), self.focus_handle.clone());
-        let levels = self.setup.levels.clone();
+        let (tree, levels) = (cx.weak_entity(), self.setup.levels.clone());
         // No row goes above the first or below the last.
         let last = levels.read(cx).levels().len() - 1;
         row_control_slot().right(ROW_CONTROLS_INSET).child(
@@ -1014,14 +1141,15 @@ impl TreeItem {
             }
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
                 let add = |label, below: bool| {
-                    let levels = levels.clone();
+                    let tree = tree.clone();
                     menu_entry(label, None, focus.clone())
                         .disabled(if below { ix == last } else { ix == 0 })
                         .on_click(move |_, _, cx| {
-                            levels.update(cx, |levels, cx| levels.insert_next_to(id, below, cx))
+                            tree.update(cx, |tree, cx| tree.insert_level_next_to(id, below, cx))
+                                .ok();
                         })
                 };
-                let workspace = workspace.clone();
+                let (workspace, levels) = (workspace.clone(), levels.clone());
                 menu.item(add("Add Row Above", false))
                     .item(add("Add Row Below", true))
                     .separator()
@@ -1031,8 +1159,9 @@ impl TreeItem {
                                 if let Some(workspace) =
                                     workspace.as_ref().and_then(WeakEntity::upgrade)
                                 {
+                                    let levels = levels.clone();
                                     workspace.update(cx, |workspace, cx| {
-                                        open_row_settings(workspace, window, cx)
+                                        open_row_settings(workspace, levels, id, window, cx)
                                     });
                                 }
                             },
@@ -1510,29 +1639,27 @@ impl RenderOnce for RowActionsButton {
     }
 }
 
-/// A row's control: a muted icon on the row's background that lights up on
-/// hover and focus.
-fn row_control(level: &Level, colors: theme::ThemeColors) -> Div {
+/// A row's control: a muted icon on `fill`, the row's background, that
+/// lights up on hover and focus.
+fn row_control(fill: Hsla, colors: theme::ThemeColors) -> Div {
     div()
         .flex()
         .items_center()
         .justify_center()
         .size(ROW_CONTROL_SIZE)
         .rounded(ROW_CONTROL_RADIUS)
-        .bg(control_background(level, colors))
+        .bg(fill)
         .text_color(colors.text_muted)
         .hover(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
         .focus_visible(|style| style.bg(colors.ghost_element_hover).text_color(colors.text))
 }
 
 /// The fill of a row's controls: the row's background, so that the dots
-/// don't show through them.
-fn control_background(level: &Level, colors: theme::ThemeColors) -> Hsla {
-    if level.kind.is_none() {
-        colors.inserted_row_background
-    } else {
-        colors.node_background
-    }
+/// don't show through them, with its band as strongly as it shows.
+fn control_background(band: f32, colors: theme::ThemeColors) -> Hsla {
+    colors
+        .node_background
+        .blend(colors.inserted_row_background.opacity(band))
 }
 
 /// How a row's controls name it: "AI filters row", or "new row".
@@ -1606,7 +1733,7 @@ impl Item for TreeItem {
 }
 
 impl Render for TreeItem {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let dot_color = colors.border;
         let edge_color = colors.edge;
@@ -1619,18 +1746,38 @@ impl Render for TreeItem {
             self.dragged = None;
         }
         let rows = self.levels(cx).to_vec();
+        // New rows' bands that have faded, or whose rows are gone, are
+        // forgotten; while one fades, the page is drawn again each frame.
+        let (now, reduce_motion) = (cx.background_executor().now(), cx.reduce_motion());
+        self.new_rows.retain(|id, new| {
+            new.opacity(now, reduce_motion) > 0. && rows.iter().any(|level| level.id == *id)
+        });
+        if self
+            .new_rows
+            .values()
+            .any(|new| matches!(new, NewRow::Fading(_)))
+        {
+            window.request_animation_frame();
+        }
         let levels: Vec<_> = (0..rows.len())
             .map(|ix| self.render_level(ix, &rows, &anchors, cx))
             .collect();
         let drawn = self.edges.clone();
-        let show_edges = !self.editing_rows;
+        // Arrows run from one row to the next only: not across a row
+        // inserted between the data sources and the AI filters.
+        let row_of = |kind| rows.iter().position(|level| level.kind == Some(kind));
+        let adjacent = matches!(
+            (row_of(LevelKind::DataSources), row_of(LevelKind::AiFilters)),
+            (Some(sources), Some(filters)) if sources + 1 == filters
+        );
+        let show_edges = !self.editing_rows && adjacent;
         // The highlighted row's band, painted under the arrows, from where
-        // the rows were laid out. An inserted row has its band already.
+        // the rows were laid out.
         let row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
         let highlighted = self
             .highlighted_row()
             .and_then(|id| rows.iter().position(|level| level.id == id))
-            .filter(|&ix| rows[ix].kind.is_some());
+            .map(|ix| (ix, rows[ix].kind.is_none()));
         let (highlight, highlight_color) = (self.highlight.clone(), colors.inserted_row_background);
         let scroll = self.scroll.clone();
         div()
@@ -1671,8 +1818,10 @@ impl Render for TreeItem {
                         canvas(|_, _, _| {}, {
                             let row_bounds = row_bounds.clone();
                             move |_, _, window, _| {
-                                let band =
-                                    highlighted.and_then(|ix| row_band(&row_bounds.borrow(), ix));
+                                let band = highlighted.and_then(|(ix, inserted)| {
+                                    let row = *row_bounds.borrow().get(ix)?;
+                                    Some(row_band(row, inserted))
+                                });
                                 if let Some(band) = band {
                                     window.paint_quad(fill(band, highlight_color));
                                 }
@@ -1715,23 +1864,17 @@ impl Render for TreeItem {
     }
 }
 
-/// The band behind the row at `ix` of the rows laid out in `rows`: across
-/// the page, and half way to the rows above and below it, or to the page's
-/// ends, [`LEVELS_TOP`] beyond the first row and the last. Between two of
-/// the rows the tree starts with, that is as much band as an inserted row
-/// has around its boxes.
-fn row_band(rows: &[Bounds<Pixels>], ix: usize) -> Option<Bounds<Pixels>> {
-    let row = rows.get(ix)?;
-    let above = ix
-        .checked_sub(1)
-        .map_or(LEVELS_TOP, |prev| row.top() - rows[prev].bottom());
-    let below = rows
-        .get(ix + 1)
-        .map_or(LEVELS_TOP, |next| next.top() - row.bottom());
-    Some(Bounds::from_corners(
-        point(row.left(), row.top() - above / 2.),
-        point(row.right(), row.bottom() + below / 2.),
-    ))
+/// The band behind a row laid out in `row`: an inserted row's, across the
+/// page with [`INSERTED_ROW_MARGIN`] above and below its boxes. An inserted
+/// row has that margin inside it.
+fn row_band(row: Bounds<Pixels>, inserted: bool) -> Bounds<Pixels> {
+    if inserted {
+        return row;
+    }
+    Bounds::from_corners(
+        point(row.left(), row.top() - INSERTED_ROW_MARGIN),
+        point(row.right(), row.bottom() + INSERTED_ROW_MARGIN),
+    )
 }
 
 /// React Flow's dots background: a dot every [`GRID_GAP`] across and down,

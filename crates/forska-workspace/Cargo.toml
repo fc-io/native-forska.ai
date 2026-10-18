@@ -28,6 +28,8 @@ gpui-kit = { workspace = true, features = [
     "tree-sitter-toml",
     "tree-sitter-yaml",
 ] }
+# Picks the vitamin and university in a new row's name.
+fastrand = "2.5"
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 serde.workspace = true
 serde_json.workspace = true

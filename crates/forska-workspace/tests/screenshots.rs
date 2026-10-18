@@ -877,6 +877,42 @@ mod macos {
                 shot.move_to(point(px(1248.), px(324.)), None);
                 shot.settle();
             }),
+            // "33-tree-inserted-row" with row editing turned off again and the
+            // inserted row's band faded away, as it marks the row new only:
+            // its "…" button where its remove button was.
+            tree_snapshot("39-tree-inserted-row-faded", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(485.), px(384.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.click(point(px(1248.), px(90.)));
+                shot.click(point(px(1208.), px(246.)));
+                shot.click(point(px(1248.), px(90.)));
+                shot.move_to(point(px(640.), px(780.)), None);
+                for _ in 0..3 {
+                    shot.settle();
+                }
+            }),
+            // The AI filters row's Row Settings page, from its "…" menu: the
+            // row's name to change, picked at random by a seeded generator.
+            Trial::test("40-row-settings", || {
+                fastrand::seed(4);
+                let mut shot =
+                    Shot::with_items(|ws, window, cx| with_tree(placeholders, ws, window, cx));
+                shot.click(point(px(1248.), px(324.)));
+                shot.settle();
+                for key in ["down", "down", "down", "enter"] {
+                    shot.key(key);
+                }
+                shot.settle();
+                shot.check("40-row-settings")
+            }),
         ]
     }
 }

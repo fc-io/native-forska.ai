@@ -1,0 +1,54 @@
+# The universities a row's generated name picks from: 50 of them, mostly
+# known for medicine, with some famous for other things too. A name is at
+# most 10 letters, and only the first part of one such as "Karolinska
+# Institutet". One per line.
+Karolinska
+Cambridge
+Oxford
+Harvard
+Hopkins
+Stanford
+Yale
+Princeton
+Columbia
+Cornell
+Duke
+Emory
+Vanderbilt
+Baylor
+Mayo
+Dartmouth
+Pittsburgh
+Caltech
+Toronto
+McGill
+Uppsala
+Lund
+Gothenburg
+Copenhagen
+Oslo
+Helsinki
+Heidelberg
+Charité
+Sorbonne
+Pasteur
+Leiden
+Erasmus
+Maastricht
+Leuven
+Zurich
+Basel
+Geneva
+Vienna
+Padua
+Bologna
+Salamanca
+Edinburgh
+Glasgow
+Imperial
+Melbourne
+Sydney
+Otago
+Tokyo
+Kyoto
+Yonsei
