@@ -756,8 +756,8 @@ mod macos {
             // The sources and filters of "26-tree-arrows", with the button
             // in the page's top right corner turned on: no arrows, plus
             // buttons or description, and down the page's right side a
-            // button to insert a row in each gap between rows and a handle
-            // on the AI filters row.
+            // button to insert a row in each gap between rows. No handles:
+            // with three rows, none can move.
             tree_snapshot("32-tree-edit-rows", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));

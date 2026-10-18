@@ -2326,12 +2326,11 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     }
     let after: Vec<_> = boxes.iter().map(|b| h.bounds(b.to_string())).collect();
     assert_eq!(after, before);
-    // A handle on each row but the first and the last, centred on it.
-    assert!(!h.drawn("tree-level-0-drag-handle".into()));
-    assert!(!h.drawn("tree-level-2-drag-handle".into()));
-    let handle = h.bounds("tree-level-1-drag-handle".into());
-    assert_eq!(handle.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
-    assert_eq!(handle.center(), point(column, rows[1].center().y));
+    // No handles: the first and last rows stay put, and the AI filters row
+    // has no other row between them to trade places with.
+    for ix in 0..3 {
+        assert!(!h.drawn(format!("tree-level-{ix}-drag-handle")));
+    }
     // An insert button in each gap between rows, centred in it.
     assert!(!h.drawn("tree-level-2-insert-below".into()));
     for ix in 0..2 {
@@ -2447,6 +2446,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     // handles, and its remove button right of it, at the page's edge. There
     // is no insert button next to it.
     let handle = h.bounds("tree-level-1-drag-handle".into());
+    assert_eq!(handle.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
     assert_eq!(handle.center(), point(column, rows[1].center().y));
     let remove = h.bounds("tree-level-1-remove-row".into());
     assert_eq!(remove.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
@@ -2454,8 +2454,8 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     assert_eq!(remove.left() - handle.right(), ROW_CONTROL_GAP);
     assert!(!h.drawn("tree-level-0-insert-below".into()));
     assert!(!h.drawn("tree-level-1-insert-below".into()));
-    // The AI filters row keeps its handle in the same column, and has no
-    // remove button.
+    // The AI filters row, now with a row to trade places with, has a
+    // handle in the same column, and no remove button.
     let filters_handle = h.bounds("tree-level-2-drag-handle".into());
     assert_eq!(filters_handle.center().x, column);
     assert!(!h.drawn("tree-level-2-remove-row".into()));
@@ -2469,6 +2469,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     assert_eq!(h.bounds("tree-level-1-node-0".into()), filter_boxes);
     assert!(h.drawn("tree-level-0-insert-below".into()));
     assert!(!h.drawn("tree-level-3".into()));
+    assert!(!h.drawn("tree-level-1-drag-handle".into()));
 }
 
 #[gpui_kit::test]

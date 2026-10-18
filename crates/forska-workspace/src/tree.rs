@@ -23,7 +23,8 @@
 //! arrows, the plus buttons and the descriptions are hidden, leaving the
 //! boxes where they were, and a column of controls runs down the page's
 //! right side: between each two rows a button that inserts one there, and
-//! on each row but the first and the last a handle to drag it by.
+//! on each row but the first and the last a handle to drag it by, once
+//! there are two such rows to trade places.
 //!
 //! An inserted row is a band of darker background across the page holding
 //! two add boxes, one for an AI filter and one for AI data extraction, which
@@ -606,7 +607,9 @@ impl TreeItem {
                         .child(div().flex_none().size(ADD_BUTTON_SIZE)),
                 ),
         };
-        let draggable = ix != 0 && ix != last;
+        // The first and last rows stay put, so a row in between moves only
+        // when there is another to trade places with.
+        let draggable = ix != 0 && ix != last && levels.len() > 3;
         let insertable = ix != last && level.kind.is_some() && levels[ix + 1].kind.is_some();
         let target = level.id;
         row.when(self.editing_rows && draggable, |row| {
