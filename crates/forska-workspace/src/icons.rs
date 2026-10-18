@@ -18,7 +18,10 @@ pub const PLAY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" h
 
 pub const PAUSE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5" y="4" width="2" height="8" rx="0.5" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/><rect x="9" y="4" width="2" height="8" rx="0.5" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/></svg>"#;
 
-pub const SPLIT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.1" width="10.8" height="9.8" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M8 3.1V12.9" stroke="black" stroke-width="1.2"/></svg>"#;
+/// Three dots: a button for a menu of actions, after Zed's `ellipsis`.
+pub const ELLIPSIS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3.5" cy="8" r="1.1" fill="black"/><circle cx="8" cy="8" r="1.1" fill="black"/><circle cx="12.5" cy="8" r="1.1" fill="black"/></svg>"#;
+
+pub const SPLIT:&[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.1" width="10.8" height="9.8" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M8 3.1V12.9" stroke="black" stroke-width="1.2"/></svg>"#;
 
 // The 🔬 page's row editing, which Zed has no icons for: Fluent UI System
 // Icons' `table_insert_row_24_regular` (MIT), Hugeicons' `row-insert` (MIT)

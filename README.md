@@ -261,7 +261,8 @@ The shell is tested in three tiers:
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
    data sources' and included prompts' boxes and their stacks, the arrows
    between them, row editing's controls, inserting, removing and
-   dragging rows, scrolling, the play button, and
+   dragging rows, scrolling, the play button, the rows' actions
+   buttons, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
