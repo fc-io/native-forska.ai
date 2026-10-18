@@ -40,7 +40,13 @@
 //! the pointer passes, as it goes, but it never passes the first row or the
 //! last. The rows belong to the project: a split's clone of the page shows
 //! the same ones. When they don't fit, the page scrolls, its dots and the
-//! button that edits the rows with it.
+//! buttons in its top corners with it.
+//!
+//! Once a data source is on and an AI filter included, a play button in the
+//! page's top left corner, the size of the one that edits the rows, runs
+//! the tree, and while it runs, a pause button in its place pauses it. The
+//! run is the project's too, and stops when nothing is left to run. Nothing
+//! runs yet: it is the button's state only.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -131,7 +137,7 @@ pub const ROW_HANDLES_INSET: Pixels = px(56.);
 pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
 /// The button that turns row editing on and off, Zed's `IconButton` as in
 /// the tab bar: centred over the column of remove buttons, and in the space
-/// above the first row.
+/// above the first row. The play button mirrors it in the top left corner.
 pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
@@ -378,7 +384,7 @@ pub struct TreeItem {
     scroll: ScrollHandle,
     /// The arrows the last frame drew.
     edges: Rc<RefCell<Vec<Edge>>>,
-    _observe_setup: [Subscription; 3],
+    _observe_setup: [Subscription; 4],
 }
 
 /// An arrow from a data source's box to an AI filter's, in window
@@ -434,22 +440,84 @@ struct Chosen {
     name: SharedString,
 }
 
-/// What a project is set up with: the tree's rows, and on the level pages
-/// its data sources and its AI filters' prompts. The 🔬 tab owns it, so it
-/// outlives the pages.
+/// What a project is set up with: the tree's rows, whether it runs, and on
+/// the level pages its data sources and its AI filters' prompts. The 🔬 tab
+/// owns it, so it outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
     pub levels: Entity<Levels>,
+    pub run: Entity<Run>,
     pub data_sources: Entity<DataSources>,
     pub ai_filters: Entity<AiFilters>,
 }
 
+/// Whether the project's tree runs, its AI filters screening its data
+/// sources' records.
+pub struct Run {
+    running: bool,
+    data_sources: Entity<DataSources>,
+    ai_filters: Entity<AiFilters>,
+    _observe: [Subscription; 2],
+}
+
+impl Run {
+    pub fn new(
+        data_sources: Entity<DataSources>,
+        ai_filters: Entity<AiFilters>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // A run stops when its last source is switched off or its last
+        // filter left out.
+        let stop_when_empty = |this: &mut Self, cx: &mut Context<Self>| {
+            if this.running && !this.can_run(cx) {
+                this.running = false;
+                cx.notify();
+            }
+        };
+        Self {
+            running: false,
+            _observe: [
+                cx.observe(&data_sources, move |this, _, cx| stop_when_empty(this, cx)),
+                cx.observe(&ai_filters, move |this, _, cx| stop_when_empty(this, cx)),
+            ],
+            data_sources,
+            ai_filters,
+        }
+    }
+
+    /// Whether there is something to run: a data source that is on and an
+    /// AI filter that is included.
+    pub fn can_run(&self, cx: &App) -> bool {
+        self.data_sources
+            .read(cx)
+            .enabled_sources()
+            .next()
+            .is_some()
+            && self.ai_filters.read(cx).included_prompts().next().is_some()
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// Runs the tree, if there is something to run, or pauses it.
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        if self.running || self.can_run(cx) {
+            self.running = !self.running;
+            cx.notify();
+        }
+    }
+}
+
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let data_sources = cx.new(|_| DataSources::sample());
+        let ai_filters = cx.new(|_| AiFilters::sample());
         let setup = ProjectSetup {
             levels: cx.new(|_| Levels::new()),
-            data_sources: cx.new(|_| DataSources::sample()),
-            ai_filters: cx.new(|_| AiFilters::sample()),
+            run: cx.new(|cx| Run::new(data_sources.clone(), ai_filters.clone(), cx)),
+            data_sources,
+            ai_filters,
         };
         Self::on_setup(setup, true, cx)
     }
@@ -460,6 +528,7 @@ impl TreeItem {
         // The levels show what is chosen on their pages.
         let observe_setup = [
             cx.observe(&setup.levels, |_, _, cx| cx.notify()),
+            cx.observe(&setup.run, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
         ];
@@ -497,6 +566,11 @@ impl TreeItem {
     /// The data sources and which are on.
     pub fn data_sources(&self) -> &Entity<DataSources> {
         &self.setup.data_sources
+    }
+
+    /// Whether the tree runs.
+    pub fn run(&self) -> &Entity<Run> {
+        &self.setup.run
     }
 
     /// The prompts and which are included.
@@ -865,6 +939,35 @@ impl TreeItem {
                         cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_editing_rows(cx)),
                     ),
             )
+    }
+
+    /// The play button in the page's top left corner, the size of the one
+    /// that edits the rows and as far in, or while the tree runs, the pause
+    /// button: shown once there is something to run.
+    fn render_run_button(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let run = self.setup.run.clone();
+        let (can_run, running) = {
+            let run = run.read(cx);
+            (run.can_run(cx), run.is_running())
+        };
+        can_run.then(|| {
+            let (icon, label) = if running {
+                (icons::PAUSE, "Pause")
+            } else {
+                (icons::PLAY, "Play")
+            };
+            div()
+                .absolute()
+                .top((LEVELS_TOP - EDIT_ROWS_BUTTON_SIZE) / 2.)
+                .left(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
+                .child(
+                    TabBarButton::new("tree-run", icon)
+                        .debug_selector(|| "tree-run".into())
+                        .role(Role::Button)
+                        .aria_label(label)
+                        .on_click(move |_, _, cx| run.update(cx, |run, cx| run.toggle(cx))),
+                )
+        })
     }
 
     /// A level's chosen boxes, then its plus button, on one line centred
@@ -1354,7 +1457,7 @@ impl Render for TreeItem {
             .child(
                 // The levels, stacked over the grid, with as much page under
                 // the last as over the first, scrolling when they don't fit.
-                // The button that edits the rows scrolls with them.
+                // The buttons in its top corners scroll with them.
                 div()
                     .id("tree-levels")
                     .debug_selector(|| "tree-levels".into())
@@ -1402,6 +1505,7 @@ impl Render for TreeItem {
                             .pb(LEVELS_TOP)
                             .children(levels),
                     )
+                    .children(self.render_run_button(cx))
                     .child(self.render_edit_rows_button(cx)),
             )
     }

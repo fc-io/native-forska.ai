@@ -2520,6 +2520,57 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
 }
 
 #[gpui_kit::test]
+fn the_play_button_runs_and_pauses_once_there_is_something_to_run(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let run = h.cx.read(|cx| tree.read(cx).run().clone());
+    let running = |h: &mut Harness| h.cx.read(|cx| run.read(cx).is_running());
+    let filters = h.ai_filters();
+    let existing: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+    });
+
+    // Nothing to run without both a data source and an AI filter.
+    assert!(!h.drawn("tree-run".into()));
+    h.switch_on(&[0]);
+    assert!(!h.drawn("tree-run".into()));
+    h.switch_on(&[0]);
+    h.include_prompts(&existing[..1]);
+    assert!(!h.drawn("tree-run".into()));
+
+    // With both, the play button shows in the page's top left corner, the
+    // size of the button that edits the rows and as far in from its edge.
+    h.switch_on(&[0]);
+    let row = h.bounds("tree-level-0".into());
+    let play = h.bounds("tree-run".into());
+    let edit = h.bounds("tree-edit-rows".into());
+    assert_eq!(play.size, edit.size);
+    assert_eq!(play.top(), edit.top());
+    assert_eq!(play.left() - row.left(), row.right() - edit.right());
+    assert!(!running(&mut h));
+
+    // Clicked, it runs, and the pause button in its place pauses.
+    h.click(play.center(), MouseButton::Left);
+    assert!(running(&mut h));
+    assert_eq!(h.bounds("tree-run".into()), play);
+    h.click(play.center(), MouseButton::Left);
+    assert!(!running(&mut h));
+
+    // A run stops, and the button goes, when the last filter is left out.
+    h.click(play.center(), MouseButton::Left);
+    assert!(running(&mut h));
+    h.include_prompts(&existing[..1]);
+    assert!(!running(&mut h));
+    assert!(!h.drawn("tree-run".into()));
+    h.include_prompts(&existing[..1]);
+    assert!(h.drawn("tree-run".into()));
+    assert!(!running(&mut h));
+}
+
+#[gpui_kit::test]
 fn the_tree_page_scrolls_when_its_rows_dont_fit(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
