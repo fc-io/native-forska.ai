@@ -267,7 +267,7 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
     list_page::render_page(
         "data-sources",
         "Data sources",
-        summary,
+        Some(summary),
         Some(button.into_any_element()),
         groups,
         colors,

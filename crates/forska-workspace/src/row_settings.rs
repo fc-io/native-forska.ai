@@ -258,26 +258,24 @@ impl Render for RowSettingsPage {
         let colors = theme::colors(cx);
         let title = self.tab_content_text(cx);
         let filters = &self.setup.ai_filters;
-        let (summary, button, sections) =
-            match self.level(cx).map(|level| (level.label(), level.kind)) {
-                None => ("The row was removed".into(), None, Vec::new()),
-                Some((label, kind)) => {
-                    let mut sections = vec![self.render_name(colors).into_any_element()];
-                    if kind != Some(LevelKind::DataSources) {
-                        sections.push(self.render_type(colors).into_any_element());
-                    }
-                    let mut summary = format!("{label} row");
-                    let mut button = None;
-                    if kind == Some(LevelKind::AiFilters) {
-                        summary =
-                            format!("{summary}, {}", ai_filters::summary(filters, self.row, cx));
-                        button =
-                            Some(ai_filters::add_prompt_button(filters, colors).into_any_element());
-                        sections.extend(ai_filters::render_sections(filters, self.row, cx));
-                    }
-                    (summary, button, sections)
+        // The title alone heads the page: the row's name, or that it was
+        // removed.
+        let (button, sections) = match self.level(cx).map(|level| level.kind) {
+            None => (None, Vec::new()),
+            Some(kind) => {
+                let mut sections = vec![self.render_name(colors).into_any_element()];
+                if kind != Some(LevelKind::DataSources) {
+                    sections.push(self.render_type(colors).into_any_element());
                 }
-            };
+                let mut button = None;
+                if kind == Some(LevelKind::AiFilters) {
+                    button =
+                        Some(ai_filters::add_prompt_button(filters, colors).into_any_element());
+                    sections.extend(ai_filters::render_sections(filters, self.row, cx));
+                }
+                (button, sections)
+            }
+        };
         div()
             .id("row-settings-page")
             .track_focus(&self.focus_handle)
@@ -285,7 +283,7 @@ impl Render for RowSettingsPage {
             .child(list_page::render_page(
                 "row-settings",
                 title,
-                summary,
+                None,
                 button,
                 sections,
                 colors,

@@ -353,7 +353,7 @@ pub fn render_page<V: 'static>(
     list_page::render_page(
         "ai-filters",
         "AI filters",
-        summary(filters, row, cx),
+        Some(summary(filters, row, cx)),
         Some(add_prompt_button(filters, colors).into_any_element()),
         render_sections(filters, row, cx),
         colors,
@@ -362,7 +362,7 @@ pub fn render_page<V: 'static>(
 
 /// How many prompts the row `row` includes, of how many: "2 of 51
 /// included".
-pub fn summary(filters: &Entity<AiFilters>, row: usize, cx: &App) -> String {
+fn summary(filters: &Entity<AiFilters>, row: usize, cx: &App) -> String {
     let model = filters.read(cx);
     format!(
         "{} of {} included",

@@ -734,7 +734,7 @@ impl Render for SettingsPage {
                     SettingsScope::Project => "project-settings",
                 },
                 self.scope.title(),
-                self.scope.summary().into(),
+                Some(self.scope.summary().into()),
                 None,
                 sections,
                 colors,
