@@ -2676,6 +2676,109 @@ fn a_rows_actions_menu_shows_the_row_settings_page(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    let tree = h.tree();
+    let highlight = |h: &mut Harness| h.cx.read(|cx| tree.read(cx).row_highlight());
+    let highlighted = |h: &mut Harness| h.cx.read(|cx| tree.read(cx).highlighted_row());
+    let ids: Vec<usize> = h.cx.read(|cx| {
+        tree.read(cx)
+            .levels(cx)
+            .iter()
+            .map(|level| level.id)
+            .collect()
+    });
+    let rows: Vec<_> = (0..3)
+        .map(|ix| h.bounds(format!("tree-level-{ix}")))
+        .collect();
+    let away = point(rows[0].center().x, rows[2].bottom() + LEVEL_GAP);
+    assert_eq!(highlight(&mut h), None);
+
+    // Over its "…" button, a row has the band of an inserted row: across
+    // the page and half way to the rows above and below, with the arrows
+    // over it.
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.move_to(actions, None);
+    assert_eq!(highlighted(&mut h), Some(ids[1]));
+    let band = highlight(&mut h).expect("a band");
+    assert_eq!(band.left(), rows[1].left());
+    assert_eq!(band.right(), rows[1].right());
+    assert_eq!(rows[1].top() - band.top(), INSERTED_ROW_MARGIN);
+    assert_eq!(band.bottom() - rows[1].bottom(), INSERTED_ROW_MARGIN);
+    h.move_to(away, None);
+    assert_eq!(highlight(&mut h), None);
+
+    // The first row's reaches as far into the space above it.
+    let first = h.bounds("tree-level-0-actions".into()).center();
+    h.move_to(first, None);
+    let band = highlight(&mut h).expect("a band");
+    assert_eq!(rows[0].top() - band.top(), INSERTED_ROW_MARGIN);
+    assert_eq!(band.bottom() - rows[0].bottom(), INSERTED_ROW_MARGIN);
+
+    // While its menu is open, wherever the pointer goes.
+    h.click(actions, MouseButton::Left);
+    h.move_to(first, None);
+    assert_eq!(highlighted(&mut h), Some(ids[1]));
+    h.move_to(away, None);
+    assert_eq!(highlighted(&mut h), Some(ids[1]));
+    h.keys("escape");
+    assert_eq!(highlighted(&mut h), None);
+    assert_eq!(highlight(&mut h), None);
+
+    // Opening the Row Settings page from the menu leaves no row highlighted
+    // when the 🔬 tab is back.
+    h.click(actions, MouseButton::Left);
+    h.keys("down enter");
+    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    h.click(tab, MouseButton::Left);
+    assert_eq!(highlighted(&mut h), None);
+    assert_eq!(highlight(&mut h), None);
+
+    // Nor does another tab activated from elsewhere while the pointer is
+    // over a "…" button, which goes from under it with no hover end.
+    h.move_to(actions, None);
+    assert_eq!(highlighted(&mut h), Some(ids[1]));
+    let activate = |h: &mut Harness, ix: usize| {
+        let pane = pane.clone();
+        h.cx.update(|window, cx| {
+            pane.update(cx, |pane, cx| {
+                pane.activate_item(ix, true, true, window, cx)
+            })
+        });
+        h.draw();
+    };
+    activate(&mut h, 2);
+    h.move_to(away, None);
+    activate(&mut h, 0);
+    assert_eq!(highlighted(&mut h), None);
+    assert_eq!(highlight(&mut h), None);
+
+    // An inserted row has its band already.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    h.click(edit, MouseButton::Left);
+    let inserted = h.bounds("tree-level-1-actions".into()).center();
+    h.move_to(inserted, None);
+    assert!(highlighted(&mut h).is_some());
+    assert_eq!(highlight(&mut h), None);
+    // Next to it, the band reaches half way to it, short of its band.
+    let filters = h.bounds("tree-level-2-actions".into()).center();
+    h.move_to(filters, None);
+    let band = highlight(&mut h).expect("a band");
+    let (above, row) = (
+        h.bounds("tree-level-1".into()),
+        h.bounds("tree-level-2".into()),
+    );
+    assert_eq!(band.top(), (above.bottom() + row.top()) / 2.);
+}
+
+#[gpui_kit::test]
 fn the_tree_page_scrolls_when_its_rows_dont_fit(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
