@@ -15,6 +15,7 @@ use forska_workspace::{
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     prompt_page::{PROMPT_PAGE_PREFIX, PromptPage},
+    row_settings::{ROW_SETTINGS_TITLE, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
@@ -26,10 +27,10 @@ use forska_workspace::{
     workspace_actions::ToggleLeftDock,
 };
 use gpui_kit::{
-    AppContext, Axis, Bounds, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point, ScrollDelta,
-    ScrollWheelEvent, Subscription, TestAppContext, TouchPhase, VisualTestContext, WindowBounds,
-    WindowOptions, point, px, size,
+    AppContext, Axis, Bounds, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point,
+    ScrollDelta, ScrollWheelEvent, Subscription, TestAppContext, TouchPhase, VisualTestContext,
+    WindowBounds, WindowOptions, point, px, size,
 };
 
 struct Harness {
@@ -2633,6 +2634,45 @@ fn every_row_has_an_actions_button_at_its_right_end(cx: &mut TestAppContext) {
     h.click(edit, MouseButton::Left);
     assert_actions(&mut h, 4);
     assert_eq!(h.bounds("tree-level-1-actions".into()), remove);
+}
+
+#[gpui_kit::test]
+fn a_rows_actions_menu_shows_the_row_settings_page(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let page_focused = |h: &mut Harness| {
+        h.cx.update(|window, cx| {
+            pane.read(cx).active_item().is_some_and(|item| {
+                item.to_any_view()
+                    .downcast::<RowSettingsPage>()
+                    .is_ok_and(|page| page.read(cx).focus_handle(cx).is_focused(window))
+            })
+        })
+    };
+
+    // "Row Settings", the first item of a row's menu, opens the page after
+    // the 🔬 tab, active and focused.
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down enter");
+    assert_eq!(ROW_SETTINGS_TITLE, "Row Settings");
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, ROW_SETTINGS_TITLE, "A"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    assert!(page_focused(&mut h));
+
+    // Another row's menu shows it rather than opening another.
+    h.click(tab, MouseButton::Left);
+    let actions = h.bounds("tree-level-0-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down enter");
+    assert_eq!(h.labels(&pane).len(), 3);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    assert!(page_focused(&mut h));
 }
 
 #[gpui_kit::test]

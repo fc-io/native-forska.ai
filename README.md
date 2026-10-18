@@ -136,7 +136,10 @@ first and the arrows drawn under them from where they ended up, in the same
 frame. The AI data extraction page has no content
 yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
-level is for; boxes and description are centred together across the page. The levels are
+level is for; boxes and description are centred together across the page. At
+each row's right end, a "…" button opens the row's menu, whose "Row Settings"
+opens the Row Settings page (`src/row_settings.rs`), or shows it where it is
+open; the page has no content yet. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
 ### The editor
@@ -262,7 +265,7 @@ The shell is tested in three tiers:
    data sources' and included prompts' boxes and their stacks, the arrows
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the rows' actions
-   buttons, and
+   buttons and the Row Settings page they open, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -272,7 +275,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Thirty-six states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Thirty-seven states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -282,7 +285,7 @@ The shell is tested in three tiers:
    don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open; an
    AI filter's page; the 🔬 page editing rows, with a row inserted,
-   with a row being dragged, and scrolled; and running) are
+   with a row being dragged, and scrolled; running; and a row's "…" menu) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
