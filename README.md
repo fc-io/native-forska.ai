@@ -139,9 +139,18 @@ each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. At
 each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 "Add Row Below" insert a row as the insert buttons do (not above the first row
-or below the last), and "Row Settings" opens the Row Settings page (`src/row_settings.rs`), or shows it where it is
-open; the page has no content yet. While the pointer is over the button or
-its menu is open, the row has the band of an inserted row. The levels are
+or below the last), and "Row Settings" opens the row's Row Settings page
+(`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
+with the row's name to change. Every row is named when it is made: its number
+in the order the rows were made (the first inserted row is 4), a vitamin and a
+university picked at random from the lists in `src/row_names/` (the 13
+essential vitamins by their chemical names, and 50 universities, mostly known
+for medicine), such as "4 Ascorbic Karolinska". A darker band marks a new row
+only: it shows on a row inserted while editing rows, and fades away, easing in
+and out, once editing is turned off; a row inserted from a "…" menu fades at
+once. While the pointer is over a "…" button or its menu is open, the row has
+the same band. Arrows run from one row to the next only, so a row inserted
+between the data sources and the AI filters leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
 ### The editor
@@ -267,8 +276,9 @@ The shell is tested in three tiers:
    data sources' and included prompts' boxes and their stacks, the arrows
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the rows' actions
-   buttons, the row they highlight, the rows their menus add and the
-   Row Settings page they open, and
+   buttons, the row they highlight, the rows their menus add, new rows'
+   bands fading, the rows' names and the Row Settings page that renames
+   them, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -278,7 +288,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Thirty-eight states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Forty states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -288,7 +298,8 @@ The shell is tested in three tiers:
    don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open; an
    AI filter's page; the 🔬 page editing rows, with a row inserted,
-   with a row being dragged, and scrolled; running; a row's "…" menu; and a row highlighted) are
+   with a row being dragged, and scrolled; running; a row's "…" menu; a row highlighted; an inserted row once its band
+   has faded; and a row's Row Settings page) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

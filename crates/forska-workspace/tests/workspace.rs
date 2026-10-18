@@ -15,14 +15,15 @@ use forska_workspace::{
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     prompt_page::{PROMPT_PAGE_PREFIX, PromptPage},
+    row_names,
     row_settings::{ROW_SETTINGS_TITLE, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
-        INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NODE_GAP, NODE_HEIGHT,
-        NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_GAP, ROW_CONTROL_SIZE,
-        ROW_CONTROLS_INSET, ROW_HANDLES_INSET, STACK_INSET, STACK_OFFSET, TREE_TITLE, TreeEvent,
-        TreeItem, boxes_shown,
+        INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
+        NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_GAP,
+        ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, STACK_INSET, STACK_OFFSET,
+        TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -2290,6 +2291,19 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     assert!(h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
     let pairs: Vec<_> = (0..shown).map(|source| (source, 0)).collect();
     check(&mut h, &pairs);
+
+    // Arrows run from one row to the next only: none across a row inserted
+    // between the sources and the filters, back once it is removed.
+    let actions = h.bounds("tree-level-0-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    check(&mut h, &[]);
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    let remove = h.bounds("tree-level-1-remove-row".into()).center();
+    h.click(remove, MouseButton::Left);
+    h.click(edit, MouseButton::Left);
+    check(&mut h, &pairs);
 }
 
 #[gpui_kit::test]
@@ -2637,42 +2651,150 @@ fn every_row_has_an_actions_button_at_its_right_end(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_rows_actions_menu_shows_the_row_settings_page(cx: &mut TestAppContext) {
+fn every_row_is_named_by_its_number_a_vitamin_and_a_university(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let names = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            tree.read(cx)
+                .levels(cx)
+                .iter()
+                .map(|level| level.name.to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+    let assert_name = |name: &str, number: usize| {
+        let parts: Vec<_> = name.split(' ').collect();
+        assert_eq!(parts.len(), 3, "{name}");
+        assert_eq!(parts[0], number.to_string(), "{name}");
+        assert!(row_names::VITAMINS.contains(&parts[1]), "{name}");
+        assert!(row_names::UNIVERSITIES.contains(&parts[2]), "{name}");
+    };
+
+    // The rows the tree starts with are the first three made.
+    let started = names(&mut h);
+    for (ix, name) in started.iter().enumerate() {
+        assert_name(name, ix + 1);
+    }
+    // The first inserted is the fourth, wherever it goes, and the next the
+    // fifth.
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    let actions = h.bounds("tree-level-0-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    let named = names(&mut h);
+    assert_eq!(named.len(), 5);
+    assert_eq!(
+        [&named[0], &named[2], &named[4]],
+        [&started[0], &started[1], &started[2]]
+    );
+    assert_name(&named[1], 5);
+    assert_name(&named[3], 4);
+}
+
+#[gpui_kit::test]
+fn a_rows_actions_menu_shows_its_row_settings_page_to_rename_it(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    let page_focused = |h: &mut Harness| {
-        h.cx.update(|window, cx| {
-            pane.read(cx).active_item().is_some_and(|item| {
-                item.to_any_view()
-                    .downcast::<RowSettingsPage>()
-                    .is_ok_and(|page| page.read(cx).focus_handle(cx).is_focused(window))
-            })
+    let tree = h.tree();
+    let levels = h.cx.read(|cx| tree.read(cx).levels(cx).to_vec());
+    let name = |h: &mut Harness, id: usize| {
+        h.cx.read(|cx| {
+            let level = tree
+                .read(cx)
+                .levels(cx)
+                .iter()
+                .find(|l| l.id == id)
+                .cloned();
+            level.map(|level| level.name.to_string())
         })
+    };
+    let page = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            pane.read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<RowSettingsPage>().ok())
+                .expect("a Row Settings page")
+        })
+    };
+    let page_focused = |h: &mut Harness| {
+        let page = page(h);
+        h.cx.update(|window, cx| page.read(cx).focus_handle(cx).is_focused(window))
+    };
+    let settings = |h: &mut Harness, ix: usize| {
+        h.click(tab, MouseButton::Left);
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.click(actions, MouseButton::Left);
+        h.keys("down down down enter");
     };
 
     // "Row Settings", the last item of a row's menu, after the separator,
-    // opens the page after the 🔬 tab, active and focused.
-    let actions = h.bounds("tree-level-1-actions".into()).center();
-    h.click(actions, MouseButton::Left);
-    h.keys("down down down enter");
+    // opens the row's page after the 🔬 tab, active and focused, its title
+    // the row's name.
     assert_eq!(ROW_SETTINGS_TITLE, "Row Settings");
-    assert_eq!(
-        h.labels(&pane),
-        strings(&[TREE_TITLE, ROW_SETTINGS_TITLE, "A"])
-    );
-    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    settings(&mut h, 1);
+    let filters_title = format!("Row Settings: {}", levels[1].name);
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &filters_title, "A"]));
+    let filters_page = page(&mut h);
+    assert_eq!(h.cx.read(|cx| filters_page.read(cx).row()), levels[1].id);
     assert!(page_focused(&mut h));
+    let input = h.cx.read(|cx| filters_page.read(cx).name().clone());
+    let field = h.cx.read(|cx| input.read(cx).value().to_string());
+    assert_eq!(field, levels[1].name.as_ref());
 
-    // Another row's menu shows it rather than opening another.
+    // Another row's opens its own page; the first row's again shows its
+    // page rather than opening another.
+    settings(&mut h, 0);
+    let sources_title = format!("Row Settings: {}", levels[0].name);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some(sources_title.as_str())
+    );
+    assert_eq!(h.labels(&pane).len(), 4);
+    settings(&mut h, 1);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some(filters_title.as_str())
+    );
+    assert_eq!(h.labels(&pane).len(), 4);
+
+    // Typing renames the row, and its tab's title follows.
+    h.cx.update(|window, cx| {
+        input.update(cx, |input, cx| input.set_value("", window, cx));
+        window.focus(&input.read(cx).focus_handle(cx), cx);
+    });
+    h.draw();
+    h.cx.simulate_input("Screening");
+    h.draw();
+    assert_eq!(name(&mut h, levels[1].id).as_deref(), Some("Screening"));
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Row Settings: Screening")
+    );
+
+    // An inserted row's page, once the row is removed, says so.
     h.click(tab, MouseButton::Left);
     let actions = h.bounds("tree-level-0-actions".into()).center();
     h.click(actions, MouseButton::Left);
-    h.keys("down down down enter");
-    assert_eq!(h.labels(&pane).len(), 3);
-    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
-    assert!(page_focused(&mut h));
+    h.keys("down down enter");
+    settings(&mut h, 1);
+    let title = h.active_label(&pane).unwrap();
+    assert!(title.starts_with("Row Settings: 4 "), "{title}");
+    h.click(tab, MouseButton::Left);
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    let remove = h.bounds("tree-level-1-remove-row".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert!(
+        h.labels(&pane)
+            .contains(&"Row Settings: removed".to_string())
+    );
 }
 
 #[gpui_kit::test]
@@ -2706,7 +2828,8 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
     // No row goes below the last: past "Add Row Above", the keys skip its
     // disabled "Add Row Below" for "Row Settings".
     pick(&mut h, 2, "down down enter");
-    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    let title = h.active_label(&pane).unwrap();
+    assert!(title.starts_with(ROW_SETTINGS_TITLE), "{title}");
     h.click(tab, MouseButton::Left);
     assert_eq!(levels(&mut h), [sources, filters, extraction]);
 
@@ -2730,6 +2853,67 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
         levels(&mut h),
         [sources, new, filters, new, new, extraction]
     );
+}
+
+#[gpui_kit::test]
+fn a_new_rows_band_fades_away_once_editing_ends(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let id_at = |h: &mut Harness, ix: usize| h.cx.read(|cx| tree.read(cx).levels(cx)[ix].id);
+    let band = |h: &mut Harness, id: usize| h.cx.read(|cx| tree.read(cx).new_row_opacity(id, cx));
+    let wait = |h: &mut Harness, time: std::time::Duration| {
+        h.cx.executor().advance_clock(time);
+        h.draw();
+    };
+    let assert_band = |h: &mut Harness, id: usize, expected: f32| {
+        let band = band(h, id);
+        assert!((band - expected).abs() < 1e-3, "{band} vs {expected}");
+    };
+    let edit = h.bounds("tree-edit-rows".into()).center();
+
+    // A row inserted while editing rows has its band in full for as long
+    // as editing lasts. The rows the tree starts with have none.
+    h.click(edit, MouseButton::Left);
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    let new = id_at(&mut h, 1);
+    assert_band(&mut h, new, 1.);
+    let first = id_at(&mut h, 0);
+    assert_band(&mut h, first, 0.);
+    wait(&mut h, NEW_ROW_FADE * 2);
+    assert_band(&mut h, new, 1.);
+
+    // Turned off, the band fades away, easing in and out: slowly at first,
+    // half gone at half the time, and slowly at the end.
+    h.click(edit, MouseButton::Left);
+    assert_band(&mut h, new, 1.);
+    wait(&mut h, NEW_ROW_FADE / 4);
+    assert_band(&mut h, new, 0.875);
+    wait(&mut h, NEW_ROW_FADE / 4);
+    assert_band(&mut h, new, 0.5);
+    wait(&mut h, NEW_ROW_FADE / 4);
+    assert_band(&mut h, new, 0.125);
+    wait(&mut h, NEW_ROW_FADE / 4);
+    assert_band(&mut h, new, 0.);
+    // It doesn't show again, editing or not.
+    h.click(edit, MouseButton::Left);
+    assert_band(&mut h, new, 0.);
+    h.click(edit, MouseButton::Left);
+    assert_band(&mut h, new, 0.);
+
+    // A row inserted from a "…" menu fades away at once.
+    let actions = h.bounds("tree-level-0-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    let menu_new = id_at(&mut h, 1);
+    assert_ne!(menu_new, new);
+    assert_band(&mut h, menu_new, 1.);
+    wait(&mut h, NEW_ROW_FADE / 2);
+    assert_band(&mut h, menu_new, 0.5);
+    wait(&mut h, NEW_ROW_FADE / 2);
+    assert_band(&mut h, menu_new, 0.);
 }
 
 #[gpui_kit::test]
@@ -2790,7 +2974,8 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     // when the 🔬 tab is back.
     h.click(actions, MouseButton::Left);
     h.keys("down down down enter");
-    assert_eq!(h.active_label(&pane).as_deref(), Some(ROW_SETTINGS_TITLE));
+    let title = h.active_label(&pane).unwrap();
+    assert!(title.starts_with(ROW_SETTINGS_TITLE), "{title}");
     h.click(tab, MouseButton::Left);
     assert_eq!(highlighted(&mut h), None);
     assert_eq!(highlight(&mut h), None);
@@ -2814,25 +2999,22 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     assert_eq!(highlighted(&mut h), None);
     assert_eq!(highlight(&mut h), None);
 
-    // An inserted row has its band already.
+    // An inserted row's band, once it no longer marks the row new, is the
+    // same: its boxes have the margin inside the row.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
     let insert = h.bounds("tree-level-0-insert-below".into()).center();
     h.click(insert, MouseButton::Left);
     h.click(edit, MouseButton::Left);
+    h.cx.executor().advance_clock(NEW_ROW_FADE);
+    h.draw();
     let inserted = h.bounds("tree-level-1-actions".into()).center();
     h.move_to(inserted, None);
-    assert!(highlighted(&mut h).is_some());
-    assert_eq!(highlight(&mut h), None);
-    // Next to it, the band reaches half way to it, short of its band.
-    let filters = h.bounds("tree-level-2-actions".into()).center();
-    h.move_to(filters, None);
-    let band = highlight(&mut h).expect("a band");
-    let (above, row) = (
-        h.bounds("tree-level-1".into()),
-        h.bounds("tree-level-2".into()),
-    );
-    assert_eq!(band.top(), (above.bottom() + row.top()) / 2.);
+    let row = h.bounds("tree-level-1".into());
+    let boxes = h.bounds("tree-level-1-content".into());
+    assert_eq!(highlight(&mut h), Some(row));
+    assert_eq!(boxes.top() - row.top(), INSERTED_ROW_MARGIN);
+    assert_eq!(row.bottom() - boxes.bottom(), INSERTED_ROW_MARGIN);
 }
 
 #[gpui_kit::test]

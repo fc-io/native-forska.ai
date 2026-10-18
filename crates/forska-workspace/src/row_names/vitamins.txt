@@ -1,0 +1,17 @@
+# The vitamins a row's generated name picks from: the 13 essential to the
+# human body, by their chemical names rather than their letters, without
+# "acid": vitamin A, the eight B vitamins (B1, B2, B3, B5, B6, B7, B9 and
+# B12), then C, D, E and K. One per line.
+Retinol
+Thiamine
+Riboflavin
+Niacin
+Pantothenic
+Pyridoxine
+Biotin
+Folate
+Cobalamin
+Ascorbic
+Calciferol
+Tocopherol
+Phylloquinone
