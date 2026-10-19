@@ -157,7 +157,13 @@ under the data sources'. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
 university picked at random from the lists in `src/row_names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known
-for medicine), such as "4 Ascorbic Karolinska". A darker band marks a new row
+for medicine), such as "4 Ascorbic Karolinska". The name shows in the row's
+top left corner, level with the top of its boxes, cut short with an ellipsis
+where it would run under them. Right of the play button, or of its place, the
+page shows the project's revision, "Revision: 3 1f0c7a2", its number and hash in
+One Dark's yellow: each box added or taken away (a data source switched on or
+off, a prompt included in a row or left out, a row removed with its boxes)
+moves the number one up and picks a new hash at random. A darker band marks a new row
 only: it shows on a row inserted while editing rows, and fades away, easing in
 and out, once editing is turned off; a row inserted from a "…" menu fades at
 once. While the pointer is over a "…" button or its menu is open, the row has
@@ -289,8 +295,9 @@ The shell is tested in three tiers:
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the descriptions a narrow page hides, the rows' actions
    buttons, the row they highlight, the rows their menus add, new rows'
-   bands fading, the rows' names and the Row Settings page that renames
-   them and picks their type, each AI filter row's own prompts, and
+   bands fading, the rows' names, shown in their top left corners, and the
+   Row Settings page that renames them and picks their type, the revision
+   that each box added or taken away moves on, each AI filter row's own prompts, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -310,7 +317,8 @@ The shell is tested in three tiers:
    don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open; an
    AI filter's page; the 🔬 page editing rows, with a row inserted,
-   with a row being dragged, and scrolled; running; a row's "…" menu; a row highlighted; an inserted row once its band
+   with a row being dragged, and scrolled; running, the revision right of
+   the play button; a row's "…" menu; a row highlighted; an inserted row once its band
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; and arrows down three
    rows) are

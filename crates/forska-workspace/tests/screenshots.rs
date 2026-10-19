@@ -239,6 +239,8 @@ mod macos {
     }
 
     /// The permanent 🔬 tab, which goes first and is active, then `others`.
+    /// The rows' names and the revisions' hashes are picked at random, by a
+    /// generator seeded here so they come out the same each time.
     fn with_tree(
         others: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
         workspace: &mut Workspace,
@@ -246,6 +248,7 @@ mod macos {
         cx: &mut Context<Workspace>,
     ) {
         others(workspace, window, cx);
+        fastrand::seed(4);
         let tree = cx.new(TreeItem::new);
         workspace.add_item_to_active_pane(Box::new(tree), false, window, cx);
     }
@@ -928,18 +931,14 @@ mod macos {
                 }
             }),
             // The AI filters row's Row Settings page, from its "…" menu: the
-            // row's name to change, picked at random by a seeded generator.
-            Trial::test("40-row-settings", || {
-                fastrand::seed(4);
-                let mut shot =
-                    Shot::with_items(|ws, window, cx| with_tree(placeholders, ws, window, cx));
+            // row's name to change.
+            tree_snapshot("40-row-settings", false, |shot| {
                 shot.click(point(px(1248.), px(324.)));
                 shot.settle();
                 for key in ["down", "down", "down", "enter"] {
                     shot.key(key);
                 }
                 shot.settle();
-                shot.check("40-row-settings")
             }),
             // The 🔬 tab split right: two panes of about 520px, too narrow
             // for each level's description to clear its "…" button, so the
