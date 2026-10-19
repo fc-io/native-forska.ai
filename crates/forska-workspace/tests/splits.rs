@@ -34,9 +34,10 @@ struct Harness {
 }
 
 impl Harness {
-    /// The demo as `main.rs` opens it: Welcome.md and an untitled Notes
-    /// buffer in editor tabs, then the 🔬 tab, which goes first and is
-    /// active and focused. The dock is closed so panes start at the left.
+    /// The demo as `main.rs` opens it, plus a second editor tab to move
+    /// between panes: Welcome.md and an untitled Notes buffer, then the 🔬
+    /// tab, which goes first and is active and focused. The dock is closed
+    /// so panes start at the left.
     fn demo(cx: &mut TestAppContext) -> Self {
         cx.update(|cx| {
             gpui_kit::init(cx);

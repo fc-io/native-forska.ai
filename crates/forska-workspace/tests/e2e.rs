@@ -62,8 +62,8 @@ const INITIAL_TABS: [&str; 6] = [
 /// The 🔬 page's box for adding a data source, as screen readers read it.
 const ADD_DATA_SOURCE: &str = "Add Data Source";
 /// The tabs of the default demo: the 🔬 tab, which is active, then a
-/// Markdown file and an untitled buffer titled by its first line.
-const EDITOR_TABS: [&str; 3] = [TREE, "Welcome.md", "Notes"];
+/// Markdown file.
+const EDITOR_TABS: [&str; 2] = [TREE, "Welcome.md"];
 /// The dock's width as it opens: Zed's project panel default.
 const DOCK_WIDTH: f64 = 240.;
 /// How long a step may take to show in the accessibility tree.
@@ -219,14 +219,14 @@ fn drag_the_dock_edge_to_resize_it() {
 #[ignore = "drives the real app: needs Accessibility permission and the keyboard"]
 fn type_into_the_editor() {
     let mut app = App::launch_editors("type_into_the_editor");
-    // The demo opens on the 🔬 tab; a click on the untitled buffer's tab
+    // The demo opens on the 🔬 tab; a click on the Markdown file's tab
     // shows and focuses it.
-    input::click(app.ui().tab("Notes").frame.center());
-    let ui = app.wait("the untitled buffer", |ui| {
-        ui.editors.iter().any(|editor| editor.label == "Notes")
+    input::click(app.ui().tab("Welcome.md").frame.center());
+    let ui = app.wait("the Markdown file", |ui| {
+        ui.editors.iter().any(|editor| editor.label == "Welcome.md")
     });
     let before = ui
-        .editor("Notes")
+        .editor("Welcome.md")
         .value
         .expect("the editor exposes its text");
 
@@ -243,13 +243,14 @@ fn type_into_the_editor() {
     }
     let ui = app.wait("the typed text in the editor", |ui| {
         ui.editors.iter().any(|editor| {
-            editor.label == "Notes" && editor.value.as_deref() == Some(&format!("{before}hello"))
+            editor.label == "Welcome.md"
+                && editor.value.as_deref() == Some(&format!("{before}hello"))
         })
     });
     assert_eq!(
         ui.titles(),
         [EDITOR_TABS],
-        "the title is still the first line"
+        "the title is still the file name"
     );
 }
 
@@ -820,7 +821,7 @@ impl App {
         })
     }
 
-    /// Launches the default demo: the 🔬 tab, two editor tabs and the dock.
+    /// Launches the default demo: the 🔬 tab, an editor tab and the dock.
     fn launch_editors(name: &'static str) -> Self {
         Self::start(name, None, |ui| {
             ui.titles() == [EDITOR_TABS] && ui.dock.is_some() && ui.selected(0) == Some(TREE)
