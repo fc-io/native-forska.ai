@@ -32,7 +32,8 @@
 //! there are two such rows to trade places.
 //!
 //! An inserted row holds two add boxes, one for an AI filter and one for AI
-//! data extraction, which don't do anything yet. While it is new it is a
+//! data extraction. A click on one makes the row that type and shows its Row
+//! Settings page, with the type picked. While it is new it is a
 //! band of darker background across the page: above and below its boxes it
 //! has as much band as there is page between it and the rows next to it,
 //! half the gap between two rows. The band marks what is new only: it shows
@@ -922,8 +923,13 @@ impl TreeItem {
                         .flex_none()
                         .items_center()
                         .gap(CHOSEN_GAP)
-                        .child(self.render_choice_box(ix, LevelKind::AiFilters, cx))
-                        .child(self.render_choice_box(ix, LevelKind::AiDataExtraction, cx))
+                        .child(self.render_choice_box(ix, level.id, LevelKind::AiFilters, cx))
+                        .child(self.render_choice_box(
+                            ix,
+                            level.id,
+                            LevelKind::AiDataExtraction,
+                            cx,
+                        ))
                         .child(div().flex_none().size(ADD_BUTTON_SIZE)),
                 ),
         };
@@ -1007,10 +1013,11 @@ impl TreeItem {
     }
 
     /// One of an inserted row's two add boxes, which say what the row can
-    /// hold. They don't do anything yet.
+    /// hold. A click makes the row one and shows its Row Settings page.
     fn render_choice_box(
         &self,
         ix: usize,
+        id: usize,
         kind: LevelKind,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -1025,6 +1032,9 @@ impl TreeItem {
             format!("tree-level-{ix}-add-{slug}"),
             kind.add_label(),
         )
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.choose_kind(id, kind, window, cx)
+        }))
     }
 
     /// While editing rows, a handle at the right end of a row to drag it
@@ -1593,6 +1603,31 @@ impl TreeItem {
                 })
                 .ok();
         });
+    }
+
+    /// Makes the inserted row `id` a `kind` row, as its Row Settings page
+    /// does, and shows that page, the type picked.
+    fn choose_kind(
+        &mut self,
+        id: usize,
+        kind: LevelKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.set_kind(id, kind, cx));
+        // After this update: activating the page deactivates this tab.
+        if let Some(workspace) = self.workspace.clone() {
+            let setup = self.setup.clone();
+            window.defer(cx, move |window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| {
+                        open_row_settings(workspace, setup, id, window, cx)
+                    })
+                    .ok();
+            });
+        }
     }
 
     /// Reports a click on a level's add box or plus button, and opens the

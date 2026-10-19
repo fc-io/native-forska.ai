@@ -3024,6 +3024,73 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let level = |h: &mut Harness, ix: usize| h.cx.read(|cx| tree.read(cx).levels(cx)[ix].clone());
+    let page = |h: &mut Harness| {
+        let page = h.cx.read(|cx| {
+            pane.read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<RowSettingsPage>().ok())
+                .expect("a Row Settings page")
+        });
+        h.cx.read(|cx| {
+            let page = page.read(cx);
+            let select = page.row_type().read(cx);
+            let picked = select.selected_value().map(|value| value.to_string());
+            (page.row(), picked)
+        })
+    };
+    // "Add Row Below" on the data sources' row inserts a row under it.
+    let insert = |h: &mut Harness| {
+        h.click(tab, MouseButton::Left);
+        let actions = h.bounds("tree-level-0-actions".into()).center();
+        h.click(actions, MouseButton::Left);
+        h.keys("down down enter");
+        let new = level(h, 1);
+        assert_eq!(new.kind, None);
+        new
+    };
+
+    // A click on "Add AI filter" makes the new row an AI filter row and
+    // shows its Row Settings page, AI filter picked, with its prompts.
+    let new = insert(&mut h);
+    let add = h.bounds("tree-level-1-add-ai-filter".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiFilters));
+    let title = format!("{ROW_SETTINGS_TITLE}: {}", new.name);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
+    assert_eq!(page(&mut h), (new.id, Some("AI filter".into())));
+    assert!(h.drawn("prompt-drafts".into()));
+    // On the 🔬 page, the row now has the AI filters' add box.
+    h.click(tab, MouseButton::Left);
+    assert!(h.drawn("tree-level-1-add".into()));
+    assert!(!h.drawn("tree-level-1-add-ai-filter".into()));
+
+    // With the new row's page already open, "Add AI data extraction"
+    // shows it, AI data extraction picked.
+    let new = insert(&mut h);
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down down enter");
+    assert_eq!(page(&mut h), (new.id, None));
+    let open = h.labels(&pane).len();
+    h.click(tab, MouseButton::Left);
+    let add = h
+        .bounds("tree-level-1-add-ai-data-extraction".into())
+        .center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiDataExtraction));
+    assert_eq!(h.labels(&pane).len(), open);
+    assert_eq!(page(&mut h), (new.id, Some("AI data extraction".into())));
+    assert!(!h.drawn("prompt-drafts".into()));
+}
+
+#[gpui_kit::test]
 fn a_new_rows_band_fades_away_once_editing_ends(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();

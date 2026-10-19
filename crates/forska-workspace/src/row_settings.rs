@@ -1,12 +1,13 @@
 //! A 🔬 row's Row Settings page, which the "Row Settings" item of the row's
-//! "…" menu opens, or shows where it is open: "Row Settings: <name>", with
-//! the row's name to change and, on every row but the data sources', its
-//! type: AI filter or AI data extraction. An AI filter row's page then shows
-//! what its AI filter page does: the new prompts being written and the
-//! saved prompts, each with a switch that includes it in the row, and "Add
-//! Prompt" top right. Changes are the row's at once, and the tab's title
-//! follows its name. Once the row is removed, the page is "Row Settings:
-//! removed", with nothing to change.
+//! "…" menu opens, or shows where it is open, as does a click on one of an
+//! inserted row's add boxes, once it has made the row that type: "Row
+//! Settings: <name>", with the row's name to change and, on every row but
+//! the data sources', its type: AI filter or AI data extraction. An AI
+//! filter row's page then shows what its AI filter page does: the new
+//! prompts being written and the saved prompts, each with a switch that
+//! includes it in the row, and "Add Prompt" top right. Changes are the row's
+//! at once, and the tab's title follows its name. Once the row is removed,
+//! the page is "Row Settings: removed", with nothing to change.
 
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -99,8 +100,8 @@ impl RowSettingsPage {
                         .update(cx, |levels, cx| levels.set_kind(row, kind, cx));
                 },
             ),
-            // A change elsewhere, as on a split's clone of the page, shows
-            // here too.
+            // A change elsewhere, as on a split's clone of the page or an add
+            // box on the 🔬 page, shows here too.
             cx.observe_in(&levels, window, move |this, levels, window, cx| {
                 if let Some((value, picked)) = level(&levels, cx) {
                     if value != this.name.read(cx).value() {
@@ -108,6 +109,9 @@ impl RowSettingsPage {
                             .update(cx, |name, cx| name.set_value(value, window, cx));
                     }
                     if this.row_type.read(cx).selected_index(cx) != picked {
+                        if picked == type_index(Some(LevelKind::AiFilters)) {
+                            ensure_draft(&this.setup, window, cx);
+                        }
                         this.row_type.update(cx, |select, cx| {
                             select.set_selected_index(picked, window, cx)
                         });
