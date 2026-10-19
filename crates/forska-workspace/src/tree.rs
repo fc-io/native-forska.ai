@@ -130,8 +130,16 @@ pub const TREE_LABEL: &str = "Tree";
 const GRID_GAP: Pixels = px(20.);
 /// The dots' diameter.
 const DOT_SIZE: Pixels = px(2.);
-/// From the top of the page to the first level.
-pub const LEVELS_TOP: Pixels = px(48.);
+/// The strip along the top of the page whose corners hold the play button,
+/// with the revision right of it, and the button that edits the rows, each
+/// centred in it.
+pub const TOP_BAR_HEIGHT: Pixels = px(48.);
+/// From the top of the page to the first level: the strip, then as much
+/// page as a highlighted row's band reaches above its boxes, half a gap
+/// ([`INSERTED_ROW_MARGIN`]), so that the first row's band keeps clear of
+/// the buttons and the revision, as far below them as they are below the
+/// top. The same under the last level.
+pub const LEVELS_TOP: Pixels = px(72.);
 /// Between one level and the next.
 pub const LEVEL_GAP: Pixels = px(48.);
 /// Between the boxes of a level.
@@ -193,8 +201,8 @@ pub const ROW_HANDLES_INSET: Pixels = px(56.);
 /// there is page between it and the rows next to it.
 pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
 /// The button that turns row editing on and off, Zed's `IconButton` as in
-/// the tab bar: centred over the column of remove buttons, and in the space
-/// above the first row. The play button mirrors it in the top left corner.
+/// the tab bar: centred over the column of remove buttons, and in the strip
+/// above the rows. The play button mirrors it in the top left corner.
 pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
 /// Between the play button, or its place, and the revision right of it.
 pub const REVISION_GAP: Pixels = px(8.);
@@ -1507,7 +1515,7 @@ impl TreeItem {
         let editing = self.editing_rows;
         div()
             .absolute()
-            .top((LEVELS_TOP - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .top((TOP_BAR_HEIGHT - EDIT_ROWS_BUTTON_SIZE) / 2.)
             .right(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
             .child(
                 TabBarButton::new("tree-edit-rows", icons::TABLE_INSERT_ROW)
@@ -1564,7 +1572,7 @@ impl TreeItem {
         };
         div()
             .absolute()
-            .top((LEVELS_TOP - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .top((TOP_BAR_HEIGHT - EDIT_ROWS_BUTTON_SIZE) / 2.)
             .left(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
             .h(EDIT_ROWS_BUTTON_SIZE)
             .flex()
