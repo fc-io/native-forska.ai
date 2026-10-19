@@ -2626,9 +2626,16 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
     let button = h.bounds("tree-edit-rows".into()).center();
     h.click(button, MouseButton::Left);
     let filter_boxes = h.bounds("tree-level-1-node-0".into());
-    // The rows the tree started with have no remove buttons.
-    for ix in 0..3 {
-        assert!(!h.drawn(format!("tree-level-{ix}-remove-row")));
+    // Every row but the data sources' has a remove button, at the page's
+    // edge, the rows the tree started with too.
+    assert!(!h.drawn("tree-level-0-remove-row".into()));
+    for ix in 1..3 {
+        let row = h.bounds(format!("tree-level-{ix}"));
+        let remove = h.bounds(format!("tree-level-{ix}-remove-row"));
+        assert_eq!(
+            remove.center(),
+            point(control_columns(row.right()).1, row.center().y)
+        );
     }
 
     // The insert button in the gap under the data sources inserts a row
@@ -2715,10 +2722,12 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
     );
     assert_eq!(h.bounds("tree-level-1".into()), rows[1]);
     // The AI filters row, now with a row to trade places with, has a
-    // handle in the same column, and no remove button.
+    // handle in the same column, and its remove button in the same column
+    // as the inserted row's.
     let filters_handle = h.bounds("tree-level-2-drag-handle".into());
     assert_eq!(filters_handle.center().x, column);
-    assert!(!h.drawn("tree-level-2-remove-row".into()));
+    let filters_remove = h.bounds("tree-level-2-remove-row".into());
+    assert_eq!(filters_remove.center().x, remove.center().x);
     let below = h.bounds("tree-level-2-insert-below".into());
     assert_eq!(below.center().x, column);
 
@@ -3521,6 +3530,45 @@ fn the_tree_page_scrolls_when_its_rows_dont_fit(cx: &mut TestAppContext) {
     // And back.
     h.scroll(page.center(), point(px(0.), px(10000.)));
     assert_eq!(h.bounds("tree-level-0".into()), first);
+}
+
+#[gpui_kit::test]
+fn editing_rows_removes_any_row_but_the_data_sources(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let kinds = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels.iter().map(|level| level.kind).collect::<Vec<_>>()
+        })
+    };
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+
+    // The AI filters row, one the tree starts with, goes, the page keeping
+    // the focus. The AI analysis row, then the only one under the data
+    // sources', stays: it has no remove button.
+    let remove = h.bounds("tree-level-1-remove-row".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(
+        kinds(&mut h),
+        [Some(LevelKind::DataSources), Some(LevelKind::AiAnalysis)]
+    );
+    assert!(h.pane_focused(&pane));
+    assert!(!h.drawn("tree-level-0-remove-row".into()));
+    assert!(!h.drawn("tree-level-1-remove-row".into()));
+
+    // With a row inserted above it, it can go too, the last row.
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert!(h.drawn("tree-level-1-remove-row".into()));
+    let remove = h.bounds("tree-level-2-remove-row".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(kinds(&mut h), [Some(LevelKind::DataSources), None]);
+    assert!(!h.drawn("tree-level-1-remove-row".into()));
 }
 
 #[gpui_kit::test]
