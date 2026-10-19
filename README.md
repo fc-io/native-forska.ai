@@ -152,7 +152,9 @@ picked. An AI filter
 row's page then shows what its AI filter page does: the new prompts to write,
 with "Add Prompt", and the saved prompts with their switches. Each AI filter row
 includes its own prompts, from the project's, and the arrows run from the data
-sources to the AI filter row just under them. Every row is named when it is made: its number
+sources to the AI filter row just under them. Last in the menu, on every row
+but the data sources', "Remove Row" removes the row, unless it is the only one
+under the data sources'. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
 university picked at random from the lists in `src/row_names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known

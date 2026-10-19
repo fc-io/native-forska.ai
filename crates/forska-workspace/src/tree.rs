@@ -43,8 +43,9 @@
 //! fades at once. Its handle stands where the insert button was. The insert
 //! buttons in the gaps above and below it, half a gap high, overlap its
 //! band. Right of its handle, in a column of its own so that the handles and
-//! insert buttons line up, is a button that removes it again. The rows the
-//! tree starts with can't be removed.
+//! insert buttons line up, is a button that removes it again, unless it is
+//! the only row under the data sources'. The rows the tree starts with have
+//! no such button.
 //!
 //! Dragged by its handle, a row trades places with each row whose middle
 //! the pointer passes, as it goes, but it never passes the first row or the
@@ -65,9 +66,10 @@
 //! buttons do, but not above the first row or below the last, and its "Row
 //! Settings" shows the row's Row Settings page, which names the row and,
 //! but on the data sources' row, makes it an AI filter or AI analysis
-//! row. While the pointer is over
-//! the button or its menu is open, the row has the band of a new row, under
-//! the arrows.
+//! row. Last, on every row but the data sources', "Remove Row" removes it,
+//! unless it is the only row under the data sources'. While the pointer is
+//! over the button or its menu is open, the row has the band of a new row,
+//! under the arrows.
 //!
 //! Every row has a name, which its Row Settings page changes: at first its
 //! number in the order the rows were made, the first inserted row being 4,
@@ -280,7 +282,8 @@ pub struct Level {
     /// to add an AI filter or AI analysis.
     pub kind: Option<LevelKind>,
     pub nodes: Vec<Node>,
-    /// Whether it was inserted while editing rows, and so can be removed.
+    /// Whether it was inserted, and so has a remove button while the rows
+    /// are being edited.
     pub inserted: bool,
     /// What the user calls it, which they can change on its Row Settings
     /// page: at first its number, in the order the rows were made, then a
@@ -395,10 +398,17 @@ impl Levels {
         self.insert(ix + usize::from(below), cx)
     }
 
-    /// Removes the row `id` if it was inserted.
+    /// Whether the row `id` can be removed: any row but the first, the data
+    /// sources', while another stays under it.
+    pub fn can_remove(&self, id: usize) -> bool {
+        self.index_of(id)
+            .is_some_and(|ix| ix != 0 && self.levels.len() > 2)
+    }
+
+    /// Removes the row `id`, if it can be.
     pub fn remove(&mut self, id: usize, cx: &mut Context<Self>) {
-        if let Some(ix) = self.index_of(id)
-            && self.levels[ix].inserted
+        if self.can_remove(id)
+            && let Some(ix) = self.index_of(id)
         {
             self.levels.remove(ix);
             cx.notify();
@@ -824,11 +834,14 @@ impl TreeItem {
         self.mark_new(id, cx);
     }
 
-    /// Removes the inserted row `id`, as its remove button does.
+    /// Removes the row `id`, as an inserted row's remove button and a row's
+    /// "Remove Row" do.
     pub fn remove_level(&mut self, id: usize, cx: &mut Context<Self>) {
         self.setup
             .levels
             .update(cx, |levels, cx| levels.remove(id, cx));
+        // Its "…" button goes, and the rows under it move up.
+        self.clear_row_highlight();
     }
 
     /// While a row is dragged, moves it into the place of the row `target`,
@@ -946,9 +959,12 @@ impl TreeItem {
         .when(self.editing_rows && ix > 0, |row| {
             row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
         })
-        .when(self.editing_rows && level.inserted, |row| {
-            row.child(self.render_remove_row_button(ix, level, cx))
-        })
+        // An inserted row is never the first, but may be the only one
+        // under it, which stays.
+        .when(
+            self.editing_rows && level.inserted && levels.len() > 2,
+            |row| row.child(self.render_remove_row_button(ix, level, cx)),
+        )
         .into_any_element()
     }
 
@@ -1177,8 +1193,9 @@ impl TreeItem {
     /// menu of the row's actions, opening under it towards the page: "Add
     /// Row Above" and "Add Row Below", disabled above the first row and
     /// below the last, then "Row Settings", which shows the Row Settings
-    /// page. While the pointer is over it or its menu is open, its row is
-    /// highlighted.
+    /// page, and on every row but the first, "Remove Row", disabled on the
+    /// only row under it. While the pointer is over it or its menu is open,
+    /// its row is highlighted.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -1225,8 +1242,11 @@ impl TreeItem {
             );
         let (workspace, focus) = (self.workspace.clone(), self.focus_handle.clone());
         let (tree, setup) = (cx.weak_entity(), self.setup.clone());
-        // No row goes above the first or below the last.
-        let last = setup.levels.read(cx).levels().len() - 1;
+        // No row goes above the first or below the last, and the first
+        // stays, with a row under it.
+        let levels = setup.levels.read(cx);
+        let last = levels.levels().len() - 1;
+        let removable = levels.can_remove(id);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
                 base: button,
@@ -1243,6 +1263,20 @@ impl TreeItem {
                         })
                 };
                 let (workspace, setup) = (workspace.clone(), setup.clone());
+                let remove = {
+                    let tree = tree.clone();
+                    menu_entry("Remove Row", None, focus.clone())
+                        .disabled(!removable)
+                        .on_click(move |_, window, cx| {
+                            tree.update(cx, |tree, cx| {
+                                // The page keeps the focus as the "…"
+                                // button, which had it, goes.
+                                window.focus(&tree.focus_handle, cx);
+                                tree.remove_level(id, cx)
+                            })
+                            .ok();
+                        })
+                };
                 menu.item(add("Add Row Above", false))
                     .item(add("Add Row Below", true))
                     .separator()
@@ -1260,6 +1294,7 @@ impl TreeItem {
                             },
                         ),
                     )
+                    .when(ix != 0, |menu| menu.separator().item(remove))
             })
             .on_open_change(on_open_change),
         )
