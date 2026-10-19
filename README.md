@@ -68,8 +68,7 @@ script/run-latest  # fast-forward main, build, and quit and reopen a running ins
 ```
 
 The demo opens on the 🔬 tab, followed by a Markdown file (`Welcome.md`,
-written to a `forska-demo` directory under the temporary directory) and an
-untitled buffer.
+written to a `forska-demo` directory under the temporary directory).
 
 ### Pinned tabs and the 🔬 tab
 
@@ -297,7 +296,7 @@ The shell is tested in three tiers:
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
    split views of one buffer, opening files and the Linux and Windows keys;
-   and in the demo's layout of editors and the 🔬 tab, every way to split:
+   and in the demo's layout plus an untitled editor tab, every way to split:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.

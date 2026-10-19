@@ -225,8 +225,7 @@ mod macos {
         }
     }
 
-    /// The demo's editors in its order: Welcome.md, then an untitled buffer
-    /// titled by its first line.
+    /// The demo's editor: Welcome.md.
     fn demo_editors(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
         let welcome = cx.new(|cx| {
             Buffer::new(
@@ -235,11 +234,8 @@ mod macos {
                 cx,
             )
         });
-        let notes = cx.new(|cx| Buffer::new("Notes\n", None, cx));
-        for buffer in [welcome, notes] {
-            let editor = cx.new(|cx| Editor::new(buffer, window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
-        }
+        let editor = cx.new(|cx| Editor::new(welcome, window, cx));
+        workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
     }
 
     /// The permanent 🔬 tab, which goes first and is active, then `others`.
@@ -564,8 +560,8 @@ mod macos {
         })
     }
 
-    /// The demo as it opens: the 🔬 tab, active, then Welcome.md and an
-    /// untitled buffer in editor tabs.
+    /// The demo as it opens: the 🔬 tab, active, then Welcome.md in an
+    /// editor tab.
     fn demo_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
         Trial::test(name, move || {
             let mut shot =

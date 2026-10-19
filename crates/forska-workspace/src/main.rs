@@ -1,5 +1,5 @@
 //! Opens a workspace with a placeholder panel, the 🔬 tab, and a Markdown
-//! file and an untitled buffer in editor tabs. `FORSKA_WORKSPACE_DEMO=placeholders`
+//! file in an editor tab. `FORSKA_WORKSPACE_DEMO=placeholders`
 //! opens five placeholder tabs after the 🔬 one instead, the layout the
 //! shell's end-to-end tests drive.
 
@@ -22,10 +22,6 @@ use gpui_kit::*;
 
 /// The Markdown file the demo opens.
 const WELCOME: &str = include_str!("../assets/demo/Welcome.md");
-/// The untitled buffer's text. Zed titles an untitled buffer by its first
-/// line.
-const NOTES: &str =
-    "Notes\n\nAn untitled buffer: its tab shows its first line until you save it.\n";
 
 fn main() {
     gpui_kit::application().run(|cx| {
@@ -60,7 +56,7 @@ fn main() {
                 let mut workspace = Workspace::new(window, cx);
                 // The 🔬 tab is permanent, so it goes first whenever it is
                 // added: before the placeholders, which the end-to-end tests
-                // expect to open on the last of; after the editors, so the
+                // expect to open on the last of; after the editor, so the
                 // demo opens on it.
                 let tree = |cx: &mut Context<Workspace>| Box::new(cx.new(TreeItem::new));
                 if placeholders {
@@ -76,11 +72,8 @@ fn main() {
                     });
                     let (text, path) = welcome_file();
                     let welcome = cx.new(|cx| Buffer::new(&text, Some(path), cx));
-                    let notes = cx.new(|cx| Buffer::new(NOTES, None, cx));
-                    for buffer in [welcome, notes] {
-                        let editor = cx.new(|cx| Editor::new(buffer, window, cx));
-                        workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
-                    }
+                    let editor = cx.new(|cx| Editor::new(welcome, window, cx));
+                    workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
                     workspace.add_item_to_active_pane(tree(cx), false, window, cx);
                 }
                 workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
