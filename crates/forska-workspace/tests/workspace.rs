@@ -2812,7 +2812,7 @@ fn a_rows_actions_menu_shows_its_row_settings_page_to_rename_it(cx: &mut TestApp
         h.keys("down down down enter");
     };
 
-    // "Row Settings", the last item of a row's menu, after the separator,
+    // "Row Settings", the item of a row's menu after the separator,
     // opens the row's page after the 🔬 tab, active and focused, its title
     // the row's name.
     assert_eq!(ROW_SETTINGS_TITLE, "Row Settings");
@@ -2928,6 +2928,72 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
     assert_eq!(levels(&mut h), [sources, filters, new, new, analysis]);
     pick(&mut h, 0, "down down enter");
     assert_eq!(levels(&mut h), [sources, new, filters, new, new, analysis]);
+}
+
+#[gpui_kit::test]
+fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let levels = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let levels = tree.read(cx).levels(cx);
+            levels
+                .iter()
+                .map(|level| (level.kind, level.inserted))
+                .collect::<Vec<_>>()
+        })
+    };
+    let (sources, filters, analysis, new) = (
+        (Some(LevelKind::DataSources), false),
+        (Some(LevelKind::AiFilters), false),
+        (Some(LevelKind::AiAnalysis), false),
+        (None, true),
+    );
+    let pick = |h: &mut Harness, ix: usize, keys: &str| {
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.click(actions, MouseButton::Left);
+        h.keys(keys);
+    };
+
+    // The data sources' row has no "Remove Row": up from the top, the keys
+    // pick its menu's last item, "Row Settings".
+    pick(&mut h, 0, "up enter");
+    let title = h.active_label(&pane).unwrap();
+    assert!(title.starts_with(ROW_SETTINGS_TITLE), "{title}");
+    h.click(tab, MouseButton::Left);
+    assert_eq!(levels(&mut h), [sources, filters, analysis]);
+
+    // On every other row it is the last item. It removes a row the tree
+    // started with as well as an inserted one, the last row too, without
+    // turning row editing on, the page keeping the focus.
+    pick(&mut h, 0, "down down enter");
+    assert_eq!(levels(&mut h), [sources, new, filters, analysis]);
+    pick(&mut h, 2, "up enter");
+    assert_eq!(levels(&mut h), [sources, new, analysis]);
+    h.cx.read(|cx| {
+        let tree = tree.read(cx);
+        assert!(!tree.is_editing_rows());
+        assert_eq!(tree.highlighted_row(), None);
+    });
+    assert!(h.pane_focused(&pane));
+    pick(&mut h, 2, "up enter");
+    assert_eq!(levels(&mut h), [sources, new]);
+
+    // The only row under the data sources' stays: its "Remove Row" is
+    // disabled, and while the rows are edited it has no remove button.
+    pick(&mut h, 1, "up enter");
+    h.click(tab, MouseButton::Left);
+    assert_eq!(levels(&mut h), [sources, new]);
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    assert!(!h.drawn("tree-level-1-remove-row".into()));
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert!(h.drawn("tree-level-1-remove-row".into()));
+    assert!(h.drawn("tree-level-2-remove-row".into()));
 }
 
 #[gpui_kit::test]

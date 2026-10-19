@@ -855,7 +855,8 @@ mod macos {
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
             // The AI filters row's "…" button clicked: pressed, with its
-            // menu under it, "Row Settings", and the row highlighted.
+            // menu under it, "Row Settings" and "Remove Row", and the row
+            // highlighted.
             tree_snapshot("37-tree-row-actions-menu", false, |shot| {
                 shot.click(point(px(1248.), px(324.)));
                 shot.settle();
