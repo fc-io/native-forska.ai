@@ -3,10 +3,12 @@
 //! prompts and the Covidence project prompts, each included or not.
 //!
 //! The list is local for now: [`SAMPLE_PROMPTS`] is a copy of the server's
-//! `/api/prompts`, and what is included lives in an [`AiFilters`] entity that
+//! `/api/prompts`, and what is included lives in a [`Prompts`] entity that
 //! the 🔬 tab owns, so it outlives the AI filter page. The prompts are the
 //! project's; which are included is each AI filter row's own, by the row's
-//! id, as each row screens records against its own criteria.
+//! id, as each row screens records against its own criteria. AI data
+//! extraction rows have prompts of their own in a second [`Prompts`], none
+//! yet.
 
 use std::collections::{HashMap, HashSet};
 
@@ -154,9 +156,10 @@ pub struct PromptDraft {
     pub text: Entity<TextareaState>,
 }
 
-/// The saved prompts and which each row includes, the groups that are open,
-/// the prompts shown whole, and the new prompts being written.
-pub struct AiFilters {
+/// The saved prompts of one kind, AI filter or AI data extraction, and
+/// which each row includes, the groups that are open, the prompts shown
+/// whole, and the new prompts being written.
+pub struct Prompts {
     prompts: Vec<Prompt>,
     /// By the id of the row that includes them.
     included: HashMap<usize, HashSet<SharedString>>,
@@ -165,7 +168,7 @@ pub struct AiFilters {
     drafts: Vec<PromptDraft>,
 }
 
-impl AiFilters {
+impl Prompts {
     pub fn new(prompts: Vec<Prompt>) -> Self {
         Self {
             prompts,
@@ -185,6 +188,12 @@ impl AiFilters {
 
     pub fn prompts(&self) -> &[Prompt] {
         &self.prompts
+    }
+
+    /// Adds a saved prompt, first, as the newest.
+    pub fn add(&mut self, prompt: Prompt, cx: &mut Context<Self>) {
+        self.prompts.insert(0, prompt);
+        cx.notify();
     }
 
     /// The non-empty groups in the web app's order, each with its prompts
@@ -345,7 +354,7 @@ impl AiFilters {
 /// The AI filter page of the row `row`: a header with the "Add Prompt"
 /// button top right, then [`render_sections`].
 pub fn render_page<V: 'static>(
-    filters: &Entity<AiFilters>,
+    filters: &Entity<Prompts>,
     row: usize,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
@@ -362,7 +371,7 @@ pub fn render_page<V: 'static>(
 
 /// How many prompts the row `row` includes, of how many: "2 of 51
 /// included".
-fn summary(filters: &Entity<AiFilters>, row: usize, cx: &App) -> String {
+fn summary(filters: &Entity<Prompts>, row: usize, cx: &App) -> String {
     let model = filters.read(cx);
     format!(
         "{} of {} included",
@@ -372,7 +381,7 @@ fn summary(filters: &Entity<AiFilters>, row: usize, cx: &App) -> String {
 }
 
 /// The button that adds a new prompt to write.
-pub fn add_prompt_button(filters: &Entity<AiFilters>, colors: theme::ThemeColors) -> Stateful<Div> {
+pub fn add_prompt_button(filters: &Entity<Prompts>, colors: theme::ThemeColors) -> Stateful<Div> {
     let weak = filters.downgrade();
     list_page::header_button("add-prompt-button", "Add Prompt", colors).on_click(
         move |_, window, cx| {
@@ -384,7 +393,7 @@ pub fn add_prompt_button(filters: &Entity<AiFilters>, colors: theme::ThemeColors
 
 /// The new prompts being written, then the saved prompts by group, each
 /// with a switch that includes it in the row `row`.
-pub fn render_sections(filters: &Entity<AiFilters>, row: usize, cx: &App) -> Vec<AnyElement> {
+pub fn render_sections(filters: &Entity<Prompts>, row: usize, cx: &App) -> Vec<AnyElement> {
     let colors = theme::colors(cx);
     let model = filters.read(cx);
     let mut sections = vec![render_drafts(filters, model, colors).into_any_element()];
@@ -397,8 +406,8 @@ pub fn render_sections(filters: &Entity<AiFilters>, row: usize, cx: &App) -> Vec
 /// The prompts being written, each a heading, an answer type and the
 /// prompt in a card, with a button to remove all but the last one.
 fn render_drafts(
-    filters: &Entity<AiFilters>,
-    model: &AiFilters,
+    filters: &Entity<Prompts>,
+    model: &Prompts,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
     let removable = model.drafts().len() > 1;
@@ -480,8 +489,8 @@ fn render_drafts(
 /// A group: a heading that opens and closes it, as the web app's are
 /// closed at first, and when open its prompts.
 fn render_group(
-    filters: &Entity<AiFilters>,
-    model: &AiFilters,
+    filters: &Entity<Prompts>,
+    model: &Prompts,
     row: usize,
     group: PromptGroup,
     rows: Vec<(usize, &Prompt)>,
@@ -553,8 +562,8 @@ fn render_group(
 /// lines or, expanded, all of it; on the right, a button to expand it and
 /// the switch that includes it.
 fn render_row(
-    filters: &Entity<AiFilters>,
-    model: &AiFilters,
+    filters: &Entity<Prompts>,
+    model: &Prompts,
     row: usize,
     ix: usize,
     prompt: &Prompt,
