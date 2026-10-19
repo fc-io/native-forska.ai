@@ -63,9 +63,9 @@
 //! an inserted row's remove button is while editing, a "…" button opens a
 //! menu of the row's actions. Row editing's controls take its place. The
 //! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
-//! buttons do, but not above the first row or below the last, and its "Row
-//! Settings" shows the row's Row Settings page, which names the row and,
-//! but on the data sources' row, makes it an AI filter or AI analysis
+//! buttons do, and below the last row too, but not above the first, and its
+//! "Row Settings" shows the row's Row Settings page, which names the row
+//! and, but on the data sources' row, makes it an AI filter or AI analysis
 //! row. Last, on every row but the data sources', "Remove Row" removes it,
 //! unless it is the only row under the data sources'. While the pointer is
 //! over the button or its menu is open, the row has the band of a new row,
@@ -373,10 +373,10 @@ impl Levels {
         self.levels.iter().position(|level| level.id == id)
     }
 
-    /// Inserts a row, with no kind yet, at `ix`, between the first row and
-    /// the last, and returns its id.
+    /// Inserts a row, with no kind yet, at `ix`, anywhere under the first
+    /// row, and returns its id.
     pub fn insert(&mut self, ix: usize, cx: &mut Context<Self>) -> Option<usize> {
-        if !(1..self.levels.len()).contains(&ix) {
+        if !(1..=self.levels.len()).contains(&ix) {
             return None;
         }
         let level = self.level(None, true);
@@ -387,7 +387,7 @@ impl Levels {
     }
 
     /// Inserts a row, with no kind yet, above or below the row `id`, as its
-    /// "…" menu does: between the first row and the last. Returns its id.
+    /// "…" menu does: anywhere but above the first row. Returns its id.
     pub fn insert_next_to(
         &mut self,
         id: usize,
@@ -1242,11 +1242,9 @@ impl TreeItem {
             );
         let (workspace, focus) = (self.workspace.clone(), self.focus_handle.clone());
         let (tree, setup) = (cx.weak_entity(), self.setup.clone());
-        // No row goes above the first or below the last, and the first
-        // stays, with a row under it.
-        let levels = setup.levels.read(cx);
-        let last = levels.levels().len() - 1;
-        let removable = levels.can_remove(id);
+        // No row goes above the first, and the first stays, with a row
+        // under it.
+        let removable = setup.levels.read(cx).can_remove(id);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
                 base: button,
@@ -1256,7 +1254,7 @@ impl TreeItem {
                 let add = |label, below: bool| {
                     let tree = tree.clone();
                     menu_entry(label, None, focus.clone())
-                        .disabled(if below { ix == last } else { ix == 0 })
+                        .disabled(!below && ix == 0)
                         .on_click(move |_, _, cx| {
                             tree.update(cx, |tree, cx| tree.insert_level_next_to(id, below, cx))
                                 .ok();
