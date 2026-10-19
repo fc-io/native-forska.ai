@@ -147,7 +147,7 @@ impl Editor {
 
 /// Brings `state` to `text`, the buffer's text after `edits`, keeping its
 /// selection on the same text and its scroll position where they were.
-fn apply_buffer_edits(
+pub(crate) fn apply_buffer_edits(
     state: &mut EditorState,
     text: &gpui_kit::component::input::Rope,
     edits: &[Edit],
@@ -310,44 +310,56 @@ fn one_dark_editor_style(cx: &App) -> InputEditorStyle {
 
 impl Render for Editor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
-        let mut key_context = KeyContext::new_with_defaults();
-        key_context.add("Editor");
-        key_context.set("mode", "full");
-        let state = self.state.clone();
-        div()
-            .id("editor")
-            .key_context(key_context)
-            .relative()
-            .size_full()
-            .bg(colors.editor_background)
-            // gpui-component sets its style while it lays the editor out;
-            // this replaces it before the editor prepaints, which is when
-            // the editor reads it.
-            .child(
-                canvas(
-                    move |_, _, cx| {
-                        let style = one_dark_editor_style(cx);
-                        state.update(cx, |state, _| state.set_editor_style(style));
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_0(),
-            )
-            .child(
-                CodeEditor::new(&self.state)
-                    .appearance(false)
-                    .bordered(false)
-                    .size_full()
-                    .font_family(theme::BUFFER_FONT_FAMILY)
-                    .text_size(theme::BUFFER_FONT_SIZE)
-                    .line_height(relative(theme::BUFFER_LINE_HEIGHT))
-                    // A multi-line text area named after the file, for
-                    // screen readers and the end-to-end tests.
-                    .aria_label(self.buffer.read(cx).title()),
-            )
+        // A multi-line text area named after the file, for screen readers
+        // and the end-to-end tests.
+        let label = self.buffer.read(cx).title();
+        render_code_editor(&self.state, label, cx)
     }
+}
+
+/// `state` in gpui-component's code editor, in the buffer font and One
+/// Dark's editor colors, with Zed's editor keys: what an editor tab shows.
+/// Screen readers call the text area `label`.
+pub(crate) fn render_code_editor(
+    state: &Entity<EditorState>,
+    label: SharedString,
+    cx: &App,
+) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    let mut key_context = KeyContext::new_with_defaults();
+    key_context.add("Editor");
+    key_context.set("mode", "full");
+    let style_state = state.clone();
+    div()
+        .id("editor")
+        .key_context(key_context)
+        .relative()
+        .size_full()
+        .bg(colors.editor_background)
+        // gpui-component sets its style while it lays the editor out; this
+        // replaces it before the editor prepaints, which is when the editor
+        // reads it.
+        .child(
+            canvas(
+                move |_, _, cx| {
+                    let style = one_dark_editor_style(cx);
+                    style_state.update(cx, |state, _| state.set_editor_style(style));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_0(),
+        )
+        .child(
+            CodeEditor::new(state)
+                .appearance(false)
+                .bordered(false)
+                .size_full()
+                .font_family(theme::BUFFER_FONT_FAMILY)
+                .text_size(theme::BUFFER_FONT_SIZE)
+                .line_height(relative(theme::BUFFER_LINE_HEIGHT))
+                .aria_label(label),
+        )
 }
 
 /// The last `count` components of `path`, joined with the platform's

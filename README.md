@@ -171,19 +171,35 @@ come the records the row received and forwarded ("Total records received:",
 receives), faked for now: each data source's box sends 100 000, an AI filter
 row forwards one in 1 000 and an AI analysis row all it receives. Where a line
 would run under the boxes, its label goes first, then its value is cut short
-with an ellipsis. Once the play button has first been clicked, the page
-shows the project's revision right of it, or of its place, and never hides it
-again: "Revision: 3 1f0c7a2", its number in One Dark's blue, its hash in its
-yellow. From then on each box added or taken away (a data source switched on or
-off, a prompt included in a row or left out, a row removed with its boxes)
-moves the number one up and picks a new hash at random; until then there is no
-revision to show. A darker band marks a new row
+with an ellipsis. Once there is something to run, a play button in the page's
+top left corner runs the tree (its state only, for now), and a pause button
+pauses it. Any change to the layout pauses it, wherever it is made, and only
+the play button starts it again; with nothing to run, or while a JSON page
+holds text that doesn't apply, it is a disabled stop sign. Once the play
+button has first been clicked, the page shows the project's revision right of
+it, or of its place, and never hides it again: "Revision: 3 1f0c7a2", its
+number in One Dark's blue, its hash in its yellow. The first click makes revision 1, of the layout it runs; from then on
+each click that runs a layout other than the revision's moves the number one
+up and picks a new hash at random, and changes in between make none. A darker
+band marks a new row
 only: it shows on a row inserted while editing rows, and fades away, easing in
 and out, once editing is turned off; a row inserted from a "…" menu fades at
 once. While the pointer is over a "…" button or its menu is open, the row has
 the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI filters leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
+
+Left of the button that edits the rows, a `{}` button ("Show JSON") opens the
+tree's layout as JSON in a "Tree JSON" tab (`src/tree_json.rs`), or shows it
+where it is open: the rows from the top, each with its id, name and kind
+(`data_sources`, `ai_filter`, `ai_analysis`, or `null` for a new row), with
+the routes of the data sources that are on and the ids of the prompts each AI
+row includes. A change to the rows writes it anew on every JSON page, a split's
+too, keeping each cursor on its text. Editing the JSON edits the rows: each
+edit that leaves a layout applies at once, and the text stays as typed; one
+that doesn't, JSON that doesn't parse or doesn't fit the schema, changes
+nothing, and the page says why under the text. Routes and ids that aren't the
+project's are left out of the layout, for now. The page has nothing to save.
 
 ### The editor
 
@@ -312,8 +328,11 @@ The shell is tested in three tiers:
    bands fading, the rows' names, shown in their top left corners while
    their "…" buttons are hovered, and the Row Settings page that renames them
    and picks their type, the revision, shown once the tree has first run,
-   that each box added or taken away moves on from then, each AI filter row's
-   own prompts, and
+   that moves on only when a new layout is played, the pause each change to
+   the layout makes, the JSON page that the `{}` button opens, which follows
+   the rows across a split and whose edits apply, or with JSON that isn't a
+   layout, change nothing and leave nothing to run, each AI filter row's own
+   prompts, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -323,7 +342,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Forty-four states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Forty-six states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -337,8 +356,9 @@ The shell is tested in three tiers:
    the play button; a row's "…" menu; a row highlighted; an inserted row once its band
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; arrows down three
-   rows; the play button as a stop sign, with nothing to run; and the Data
-   Source page's "Add Data Source" menu) are
+   rows; the play button as a stop sign, with nothing to run; the Data
+   Source page's "Add Data Source" menu; and the JSON page beside the 🔬
+   page, as it opens and with JSON that doesn't apply) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
