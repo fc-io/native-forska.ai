@@ -2930,6 +2930,14 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
+    // A long name for the data sources' row, to be cut short beside its
+    // boxes.
+    let tree = h.tree();
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        let id = tree.levels(cx)[0].id;
+        tree.rename_level(id, "1 Pyridoxine Karolinska Institutet".into(), cx)
+    });
+    h.draw();
     let away = h.bounds("tree-level-0".into()).center();
     let hover = |h: &mut Harness, ix: usize| {
         let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
@@ -2958,6 +2966,12 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
             assert_eq!(name.left(), row.left() + ROW_CONTROLS_INSET, "row {ix}");
             assert_eq!(name.top(), h.bounds(first_box).top(), "row {ix}");
             assert!(name.right() + ROW_NAME_GAP <= content.left(), "row {ix}");
+            // "Row Name:" first, then the name.
+            let label = h.bounds(format!("tree-level-{ix}-name-label"));
+            let value = h.bounds(format!("tree-level-{ix}-name-value"));
+            assert_eq!(label.left(), name.left(), "row {ix}");
+            assert!(label.right() < value.left(), "row {ix}");
+            assert!(value.right() <= name.right(), "row {ix}");
         }
     };
     assert_names(&mut h, 3);
@@ -2992,28 +3006,38 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
         row.top() + INSERTED_ROW_MARGIN
     );
 
-    // Beside a line full of boxes, it is cut short to stay clear of them.
+    // Beside a line of boxes, it is cut short to stay clear of them.
     let sources = h.data_sources();
-    h.cx.update(|_, cx| {
-        sources.update(cx, |sources, cx| {
-            for n in 1..=6 {
-                let route = format!("covidence:{n}");
-                sources.add(
-                    DataSource {
-                        name: Some(format!("Source {n}").into()),
-                        route: route.clone().into(),
-                        date_range: None,
-                    },
-                    cx,
-                );
-                sources.toggle(&route.into(), cx);
-            }
-        })
-    });
-    h.draw();
+    let add_sources = |h: &mut Harness, numbers: std::ops::RangeInclusive<usize>| {
+        h.cx.update(|_, cx| {
+            sources.update(cx, |sources, cx| {
+                for n in numbers.clone() {
+                    let route = format!("covidence:{n}");
+                    sources.add(
+                        DataSource {
+                            name: Some(format!("Source {n}").into()),
+                            route: route.clone().into(),
+                            date_range: None,
+                        },
+                        cx,
+                    );
+                    sources.toggle(&route.into(), cx);
+                }
+            })
+        });
+        h.draw();
+    };
+    add_sources(&mut h, 1..=4);
     assert_names(&mut h, 4);
     hover(&mut h, 0);
     assert!(h.bounds("tree-level-0-name".into()).size.width < full);
+    assert!(h.drawn("tree-level-0-name-label".into()));
+
+    // Beside a line full of them, with no room for "Row Name:" and a few
+    // letters of the name, it is hidden.
+    add_sources(&mut h, 5..=6);
+    hover(&mut h, 0);
+    assert!(!h.drawn("tree-level-0-name".into()));
 
     // With less room than that, it is hidden rather than cut down to a
     // letter or two.
@@ -3022,7 +3046,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
         row_name_width(RowContent::Add, page),
         Some((page - RowContent::Add.width(page)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP)
     );
-    let narrow = (1..1200)
+    let narrow = (1..2000)
         .rev()
         .map(|width| px(width as f32))
         .find(|&width| row_name_width(RowContent::Chosen(6), width).is_none())

@@ -90,8 +90,8 @@
 //! Every row has a name, which its Row Settings page changes: at first its
 //! number in the order the rows were made, the first inserted row being 4,
 //! then a vitamin and a university picked at random (see [`row_names`]).
-//! It shows while the pointer is over the row's "…" button or its menu is
-//! open, in the row's top left corner, level with the top of its boxes and
+//! It shows, after a muted "Row Name:", while the pointer is over the row's
+//! "…" button or its menu is open, in the row's top left corner, level with the top of its boxes and
 //! as far in from the page's edge as the "…" button: on one line, cut
 //! short with an ellipsis where it would run under the row's boxes, and
 //! hidden where too little of it would show.
@@ -211,9 +211,11 @@ pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
 pub const REVISION_GAP: Pixels = px(8.);
 /// Between a row's name and its boxes, at the least.
 pub const ROW_NAME_GAP: Pixels = px(16.);
-/// The least room a row's name shows in: with less, it is hidden rather
-/// than cut down to a letter or two.
-pub const ROW_NAME_MIN_WIDTH: Pixels = px(48.);
+/// The least room a row's name shows in, after its "Row Name:" label: with
+/// less, it is hidden rather than cut down to a letter or two.
+pub const ROW_NAME_MIN_WIDTH: Pixels = px(96.);
+/// What a row's name follows, as "Revision:" does the revision.
+pub const ROW_NAME_LABEL: &str = "Row Name:";
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
 /// How long a new row's band takes to fade away, easing in and out.
@@ -1054,6 +1056,13 @@ impl TreeItem {
         self.setup
             .levels
             .update(cx, |levels, cx| levels.set_kind(id, kind, cx));
+    }
+
+    /// Names the row `id` `name`, as its Row Settings page does.
+    pub fn rename_level(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.rename(id, name, cx));
     }
 
     /// Removes the row `id`, as an inserted row's remove button and a row's
@@ -2051,9 +2060,9 @@ pub fn row_name_width(content: RowContent, width: Pixels) -> Option<Pixels> {
     (room >= ROW_NAME_MIN_WIDTH).then_some(room)
 }
 
-/// The name of the row at `ix`, as far in from the page's edge as the "…"
-/// button: on one line at most `width` wide, cut short with an ellipsis,
-/// or none without the room for it.
+/// The name of the row at `ix` after a muted "Row Name:", as far in from
+/// the page's edge as the "…" button: on one line at most `width` wide, the
+/// name cut short with an ellipsis, or none without the room for it.
 fn render_row_name(
     ix: usize,
     name: SharedString,
@@ -2067,11 +2076,25 @@ fn render_row_name(
             this.child(
                 div()
                     .debug_selector(move || format!("tree-level-{ix}-name"))
+                    .flex()
+                    .gap_1()
                     .max_w(width)
-                    .truncate()
                     .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_muted)
-                    .child(name),
+                    .child(
+                        div()
+                            .debug_selector(move || format!("tree-level-{ix}-name-label"))
+                            .flex_none()
+                            .text_color(colors.text_muted)
+                            .child(ROW_NAME_LABEL),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(move || format!("tree-level-{ix}-name-value"))
+                            .min_w_0()
+                            .truncate()
+                            .text_color(colors.text)
+                            .child(name),
+                    ),
             )
         })
 }

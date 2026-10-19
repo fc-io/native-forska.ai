@@ -163,10 +163,10 @@ under the data sources'. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
 university picked at random from the lists in `src/row_names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known
-for medicine), such as "4 Ascorbic Karolinska". The name shows while the
-pointer is over the row's "…" button or its menu is open, in the row's top
-left corner, level with the top of its boxes, cut short with an ellipsis where
-it would run under them. Once the play button has first been clicked, the page
+for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
+"Row Name:", while the pointer is over the row's "…" button or its menu is
+open, in the row's top left corner, level with the top of its boxes, cut short
+with an ellipsis where it would run under them. Once the play button has first been clicked, the page
 shows the project's revision right of it, or of its place, and never hides it
 again: "Revision: 3 1f0c7a2", its number in One Dark's blue, its hash in its
 yellow. From then on each box added or taken away (a data source switched on or
