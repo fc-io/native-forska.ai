@@ -2213,7 +2213,7 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     h.click(tab, MouseButton::Left);
     let empty = h.bounds("tree-level-1".into());
 
-    // Two prompts included, a Covidence project prompt first: a box each,
+    // Two prompts included, a prompt for systematic reviews first: a box each,
     // in the page's order, existing prompts first, in place of the add box
     // and the description. A box is named by the prompt's heading, or
     // without one by its text's first line.
@@ -3708,11 +3708,15 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     );
     assert_eq!((unusual, usual), (7, 68));
     assert_eq!(PromptGroup::Existing.label(), "Prompts");
-    assert_eq!(PromptGroup::Covidence.label(), "Covidence project prompts");
+    assert_eq!(
+        PromptGroup::Covidence.label(),
+        "Prompts for Systematic reviews"
+    );
 
     // Under the header, "Add Prompt" sits right of the "New prompt"
     // heading, over one new prompt to write, which can't be removed. Then
-    // the groups: the prompts open, the Covidence project prompts closed.
+    // the groups: the prompts open, the prompts for systematic reviews
+    // closed.
     let content = h.content(&pane);
     let header = h.bounds("ai-filters-header".into());
     let drafts = h.bounds("prompt-drafts".into());
