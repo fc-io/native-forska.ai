@@ -2753,7 +2753,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn the_play_button_runs_and_pauses_once_there_is_something_to_run(cx: &mut TestAppContext) {
+fn the_play_button_runs_and_pauses_and_stays_as_a_stop_sign_once_shown(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -2792,15 +2792,38 @@ fn the_play_button_runs_and_pauses_once_there_is_something_to_run(cx: &mut TestA
     h.click(play.center(), MouseButton::Left);
     assert!(!running(&mut h));
 
-    // A run stops, and the button goes, when the last filter is left out.
+    // A run stops when the last filter is left out, but the button stays,
+    // a stop sign in its place that does nothing, until there is something
+    // to run again.
     h.click(play.center(), MouseButton::Left);
     assert!(running(&mut h));
     h.include_prompts(&existing[..1]);
     assert!(!running(&mut h));
     assert!(!h.drawn("tree-run".into()));
+    assert_eq!(h.bounds("tree-run-stopped".into()), play);
+    h.click(play.center(), MouseButton::Left);
+    assert!(!running(&mut h));
     h.include_prompts(&existing[..1]);
     assert!(h.drawn("tree-run".into()));
+    assert!(!h.drawn("tree-run-stopped".into()));
     assert!(!running(&mut h));
+
+    // The filters run only connected to the sources, on the row just under
+    // them: a row inserted between leaves nothing to run.
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
+    h.draw();
+    assert!(h.drawn("tree-run-stopped".into()));
+    h.cx.read(|cx| assert!(!run.read(cx).can_run(cx)));
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        let id = tree.levels(cx)[1].id;
+        tree.remove_level(id, cx)
+    });
+    h.draw();
+    assert!(h.drawn("tree-run".into()));
+
+    // Nor do they with the last source switched off.
+    h.switch_on(&[0]);
+    assert!(h.drawn("tree-run-stopped".into()));
 }
 
 #[gpui_kit::test]
@@ -3103,11 +3126,11 @@ fn the_revision_shows_and_ticks_once_the_play_button_is_first_clicked(cx: &mut T
     assert_revision(&mut h, 4);
 
     // The last data source switched off takes the last box away. With
-    // nothing to run, the play button goes, but the revision stays, where
-    // it was.
+    // nothing to run, the play button is a stop sign, and the revision
+    // stays where it was.
     h.switch_on(&[0]);
     assert_revision(&mut h, 5);
-    assert!(!h.drawn("tree-run".into()));
+    assert!(h.drawn("tree-run-stopped".into()));
     assert_eq!(h.bounds("tree-revision".into()).left(), shown.left());
 }
 
