@@ -2556,16 +2556,18 @@ impl Item for LevelPage {
 }
 
 impl Render for LevelPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = div()
             .id("level-page")
             .track_focus(&self.focus_handle)
             .size_full()
             .bg(theme::colors(cx).editor_background);
         match self.kind {
-            LevelKind::DataSources => {
-                page.child(data_sources::render_page(&self.setup.data_sources, cx))
-            }
+            LevelKind::DataSources => page.child(data_sources::render_page(
+                &self.setup.data_sources,
+                window,
+                cx,
+            )),
             LevelKind::AiFilters => page.child(ai_filters::render_page(
                 &self.setup.ai_filters,
                 self.row,

@@ -10,7 +10,8 @@ use forska_workspace::{
     app_actions::{OpenProjectSettings, OpenSettings, Quit},
     app_menus,
     data_sources::{
-        DataSource, DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE, ImportGroup, Subtitle,
+        ADD_MENU_CLOSE_DELAY, DataSource, DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE,
+        ImportGroup, NewDataSource, Subtitle,
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
@@ -4295,23 +4296,139 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     assert_eq!(h.bounds("data-source-0-thumb".into()), on);
     assert_eq!(h.cx.read(|cx| sources.read(cx).enabled_count()), 1);
+}
 
-    // The button reports a click and changes nothing else yet.
+#[gpui_kit::test]
+fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     let page = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<LevelPage>().ok())
             .expect("the Data Source page")
     });
-    let clicks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let picked = Rc::new(RefCell::new(Vec::new()));
     let _subscription = h.cx.update(|_, cx| {
-        let clicks = clicks.clone();
+        let picked = picked.clone();
         cx.subscribe(&page, move |_, event: &DataSourcesPageEvent, _| {
-            clicks.borrow_mut().push(*event)
+            picked.borrow_mut().push(*event)
         })
     });
-    let labels = h.labels(&pane);
+    let button = h.bounds("add-data-source-button".into());
+    let menu_shown = |h: &mut Harness| h.drawn("add-data-source-menu".into());
+    let entry = |h: &mut Harness, ix: usize| h.bounds(format!("add-data-source-menu-{ix}"));
+    let wait = |h: &mut Harness, time| {
+        h.cx.executor().advance_clock(time);
+        h.draw();
+    };
+
+    // The Europe PMC sources, then the kinds of source to add.
+    let sources = h.data_sources();
+    let labels: Vec<String> = h.cx.read(|cx| {
+        sources
+            .read(cx)
+            .add_menu_entries()
+            .iter()
+            .map(|entry| entry.label().to_string())
+            .collect()
+    });
+    assert_eq!(
+        labels,
+        [
+            "Europe PMC preprints",
+            "Europe PMC PubMed Mirror",
+            "Covidence Export",
+            "Custom Databases",
+            "APIs",
+            "Websites",
+            "Local Data",
+            "Other Forska Projects",
+            "New…",
+        ]
+    );
+
+    // Hovering the button opens the menu under it, right-aligned, with
+    // the entries in that order and separators after the sources and
+    // before "New…".
+    assert!(!menu_shown(&mut h));
+    h.move_to(button.center(), None);
+    let menu = h.bounds("add-data-source-menu".into());
+    assert!(
+        menu.top() > button.bottom() && menu.top() - button.bottom() <= px(8.),
+        "{button:?} {menu:?}"
+    );
+    assert!((menu.right() - button.right()).abs() <= px(1.), "{menu:?}");
+    let tops: Vec<Pixels> = (0..labels.len())
+        .map(|ix| entry(&mut h, ix).top())
+        .collect();
+    assert!(tops.is_sorted(), "{tops:?}");
+    let step = tops[3] - tops[2];
+    assert!(
+        tops[2] - tops[1] > step && tops[8] - tops[7] > step,
+        "{tops:?}"
+    );
+
+    // It stays open as the pointer crosses the gap to it and moves down it,
+    // and closes a moment after the pointer leaves both.
+    let gap = point(button.center().x, (button.bottom() + menu.top()) / 2.);
+    h.move_to(gap, None);
+    wait(&mut h, ADD_MENU_CLOSE_DELAY / 2);
+    let websites = entry(&mut h, 5).center();
+    h.move_to(websites, None);
+    wait(&mut h, ADD_MENU_CLOSE_DELAY * 2);
+    assert!(menu_shown(&mut h));
+    let away = point(menu.left() - px(100.), menu.bottom() + px(50.));
+    h.move_to(away, None);
+    assert!(menu_shown(&mut h));
+    wait(&mut h, ADD_MENU_CLOSE_DELAY);
+    assert!(!menu_shown(&mut h));
+
+    // A source's entry switches it on and closes the menu.
+    h.move_to(button.center(), None);
+    let preprints = entry(&mut h, 0).center();
+    h.click(preprints, MouseButton::Left);
+    assert!(!menu_shown(&mut h));
+    assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
+
+    // A kind of source is reported, and changes nothing else yet.
+    let tabs = h.labels(&pane);
+    h.move_to(button.center(), None);
+    let covidence = entry(&mut h, 2).center();
+    h.click(covidence, MouseButton::Left);
+    assert!(!menu_shown(&mut h));
+    assert_eq!(
+        *picked.borrow(),
+        [DataSourcesPageEvent::Add(NewDataSource::CovidenceExport)]
+    );
+    assert_eq!(h.labels(&pane), tabs);
+
+    // A click on the button keeps the menu open after the pointer leaves,
+    // and focuses it, so the keys pick from it too.
     h.click(button.center(), MouseButton::Left);
-    assert_eq!(*clicks.borrow(), [DataSourcesPageEvent::AddDataSource]);
-    assert_eq!(h.labels(&pane), labels);
+    h.move_to(away, None);
+    wait(&mut h, ADD_MENU_CLOSE_DELAY * 2);
+    assert!(menu_shown(&mut h));
+    h.keys("down down enter");
+    assert!(!menu_shown(&mut h));
+    assert_eq!(
+        h.sources_on(),
+        ["Europe PMC preprints", "Europe PMC PubMed Mirror"]
+    );
+
+    // Escape closes it, and so does another click on the button, while the
+    // pointer stays on the button.
+    h.click(button.center(), MouseButton::Left);
+    h.keys("escape");
+    assert!(!menu_shown(&mut h));
+    h.click(button.center(), MouseButton::Left);
+    assert!(menu_shown(&mut h));
+    h.click(button.center(), MouseButton::Left);
+    assert!(!menu_shown(&mut h));
+    assert_eq!(picked.borrow().len(), 1);
 }

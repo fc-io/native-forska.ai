@@ -971,6 +971,15 @@ mod macos {
                 shot.include_prompts(1);
                 shot.move_to(point(px(100.), px(780.)), None);
             }),
+            // The Data Source page with the pointer on its "Add Data Source"
+            // button, which spans about 1123 to 1264 across and 75 to 98
+            // down: its menu under it, right-aligned, the Europe PMC sources
+            // first.
+            tree_snapshot("44-data-source-add-menu", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.move_to(point(px(1194.), px(86.)), None);
+                shot.settle();
+            }),
         ]
     }
 }

@@ -99,7 +99,13 @@ already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them (life
 sciences research, Covidence imports), each with a switch, under a header with an "Add
 Data Source" button top right; which are on is kept by the 🔬 tab, so it
-outlives the page. Once any are on, the data-sources level shows a box for
+outlives the page. Hovering the button opens its menu: the Europe PMC
+sources, checked while on, which an entry switches on and off, then the
+kinds of source to add (Covidence Export, Custom Databases, APIs, Websites,
+Local Data, Other Forska Projects, New…), which nothing handles yet. The
+menu stays open while the pointer is over the button or the menu, and
+closes a moment after it leaves both; a click on the button, or enter or
+space, keeps it open and focuses it for the keys. Once any are on, the data-sources level shows a box for
 each, named after it, in place of the add box and its description, with a
 small plus button on their right that opens the page too, spaced so that
 two boxes and the plus line up with the add box and description below. The
@@ -312,7 +318,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Forty-three states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Forty-four states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -326,7 +332,8 @@ The shell is tested in three tiers:
    the play button; a row's "…" menu; a row highlighted; an inserted row once its band
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; arrows down three
-   rows; and the play button as a stop sign, with nothing to run) are
+   rows; the play button as a stop sign, with nothing to run; and the Data
+   Source page's "Add Data Source" menu) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
