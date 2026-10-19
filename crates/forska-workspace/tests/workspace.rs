@@ -2983,7 +2983,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
         h.cx.read(|cx| filters.read(cx).is_included(row, &id))
     };
     let started = ids(&mut h);
-    // The first two existing prompts, in the group that opens first.
+    // The first two saved prompts, in the group that is open at first.
     let existing: Vec<usize> = h.cx.read(|cx| {
         let filters = filters.read(cx);
         filters.groups()[0]
@@ -3005,8 +3005,8 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     assert!(!h.drawn("prompt-drafts".into()));
 
     // The AI filters row's type is AI filter, under which its page shows
-    // what its AI filter page does: a prompt to write, the saved prompts by
-    // group, and "Add Prompt" top right.
+    // what its AI filter page does: a prompt to write, with "Add Prompt"
+    // right of its heading, and the saved prompts by group, the first open.
     settings(&mut h, 1);
     // The title alone heads the page, with no summary after it.
     assert!(!h.drawn("row-settings-summary".into()));
@@ -3021,11 +3021,15 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     ] {
         assert!(h.drawn(selector.into()), "{selector}");
     }
-    assert!(h.bounds("prompt-drafts".into()).top() > row_type.bottom());
+    let drafts = h.bounds("prompt-drafts".into());
+    let button = h.bounds("add-prompt-button".into());
+    assert!(drafts.top() > row_type.bottom());
+    assert_eq!(
+        (button.top(), button.right()),
+        (drafts.top(), drafts.right())
+    );
     // Its switches include prompts in the row, whose boxes show on the 🔬
     // page, with arrows from the sources.
-    let group = h.bounds("prompt-group-0-heading".into()).center();
-    h.click(group, MouseButton::Left);
     let prompt = h.bounds(format!("prompt-{}", existing[0])).center();
     h.click(prompt, MouseButton::Left);
     assert!(included(&mut h, started[1], existing[0]));
@@ -3635,18 +3639,25 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
         [(PromptGroup::Existing, 26), (PromptGroup::Covidence, 50)]
     );
     assert_eq!((unusual, usual), (7, 68));
+    assert_eq!(PromptGroup::Existing.label(), "Prompts");
     assert_eq!(PromptGroup::Covidence.label(), "Covidence project prompts");
 
-    // The header holds the "Add Prompt" button top right. Below it, one new
-    // prompt to write, which can't be removed, and the groups, closed.
+    // Under the header, "Add Prompt" sits right of the "New prompt"
+    // heading, over one new prompt to write, which can't be removed. Then
+    // the groups: the prompts open, the Covidence project prompts closed.
     let content = h.content(&pane);
     let header = h.bounds("ai-filters-header".into());
+    let drafts = h.bounds("prompt-drafts".into());
     let button = h.bounds("add-prompt-button".into());
     assert_eq!(header.top(), content.top());
-    assert!((content.right() - button.right()) <= px(24.), "{button:?}");
-    assert!(h.drawn("prompt-draft-0".into()));
+    assert!(button.top() > header.bottom(), "{button:?}");
+    assert_eq!(
+        (button.top(), button.right()),
+        (drafts.top(), drafts.right())
+    );
+    assert!(button.bottom() < h.bounds("prompt-draft-0".into()).top());
     assert!(!h.drawn("prompt-draft-0-remove".into()));
-    assert!(!h.drawn(format!("prompt-{first}")));
+    assert!(h.drawn(format!("prompt-{first}")));
 
     // The new prompt takes typing.
     let heading = h.bounds("prompt-draft-0-heading".into()).center();
@@ -3671,10 +3682,8 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     assert_eq!(typed(&mut h), "Population Criteria");
     assert!(!h.drawn("prompt-draft-0-remove".into()));
 
-    // Opening a group shows its prompts: the heading over the start of the
-    // text, at most three lines of it. The other group stays closed.
-    let group = h.bounds("prompt-group-0-heading".into()).center();
-    h.click(group, MouseButton::Left);
+    // The open group shows its prompts: the heading over the start of the
+    // text, at most three lines of it.
     let row = h.bounds(format!("prompt-{first}"));
     let title = h.bounds(format!("prompt-{first}-heading"));
     let text = h.bounds(format!("prompt-{first}-text"));
@@ -3701,9 +3710,9 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     h.click(expand, MouseButton::Left);
     assert_eq!(h.bounds(format!("prompt-{first}-text")), text);
 
-    // What is included outlives the page, as do the open group and the
-    // new prompt: close it and open it again, with the plus button that
-    // now follows the included prompt's box on the 🔬 page.
+    // What is included outlives the page, as does the new prompt: close it
+    // and open it again, with the plus button that now follows the
+    // included prompt's box on the 🔬 page.
     h.keys("cmd-w");
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     let plus = h.bounds("tree-level-1-add-button".into()).center();
@@ -3715,6 +3724,16 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
         1
     );
     assert_eq!(typed(&mut h), "Population Criteria");
+
+    // Its heading closes the group, which stays closed when the page opens
+    // again.
+    let group = h.bounds("prompt-group-0-heading".into()).center();
+    h.click(group, MouseButton::Left);
+    assert!(!h.drawn(format!("prompt-{first}")));
+    h.keys("cmd-w");
+    h.click(plus, MouseButton::Left);
+    assert!(h.drawn("prompt-group-0-heading".into()));
+    assert!(!h.drawn(format!("prompt-{first}")));
 }
 
 #[gpui_kit::test]

@@ -143,7 +143,7 @@ impl PromptGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Existing => "Existing prompts",
+            Self::Existing => "Prompts",
             Self::Covidence => "Covidence project prompts",
         }
     }
@@ -173,13 +173,14 @@ impl Prompts {
         Self {
             prompts,
             included: HashMap::default(),
-            open_groups: HashSet::default(),
+            open_groups: HashSet::from([PromptGroup::Existing]),
             expanded: HashSet::default(),
             drafts: Vec::new(),
         }
     }
 
-    /// [`SAMPLE_PROMPTS`], none included, the groups closed.
+    /// [`SAMPLE_PROMPTS`], none included, the prompts open and the
+    /// Covidence project prompts closed.
     pub fn sample() -> Self {
         let prompts: ApiPrompts =
             serde_json::from_str(SAMPLE_PROMPTS).expect("the sample prompts parse");
@@ -351,8 +352,7 @@ impl Prompts {
     }
 }
 
-/// The AI filter page of the row `row`: a header with the "Add Prompt"
-/// button top right, then [`render_sections`].
+/// The AI filter page of the row `row`: a header, then [`render_sections`].
 pub fn render_page<V: 'static>(
     filters: &Entity<Prompts>,
     row: usize,
@@ -363,7 +363,7 @@ pub fn render_page<V: 'static>(
         "ai-filters",
         "AI filters",
         Some(summary(filters, row, cx)),
-        Some(add_prompt_button(filters, colors).into_any_element()),
+        None,
         render_sections(filters, row, cx),
         colors,
     )
@@ -381,7 +381,7 @@ fn summary(filters: &Entity<Prompts>, row: usize, cx: &App) -> String {
 }
 
 /// The button that adds a new prompt to write.
-pub fn add_prompt_button(filters: &Entity<Prompts>, colors: theme::ThemeColors) -> Stateful<Div> {
+fn add_prompt_button(filters: &Entity<Prompts>, colors: theme::ThemeColors) -> Stateful<Div> {
     let weak = filters.downgrade();
     list_page::header_button("add-prompt-button", "Add Prompt", colors).on_click(
         move |_, window, cx| {
@@ -391,8 +391,9 @@ pub fn add_prompt_button(filters: &Entity<Prompts>, colors: theme::ThemeColors) 
     )
 }
 
-/// The new prompts being written, then the saved prompts by group, each
-/// with a switch that includes it in the row `row`.
+/// The new prompts being written, under a heading with the "Add Prompt"
+/// button on its right, then the saved prompts by group, each with a
+/// switch that includes it in the row `row`.
 pub fn render_sections(filters: &Entity<Prompts>, row: usize, cx: &App) -> Vec<AnyElement> {
     let colors = theme::colors(cx);
     let model = filters.read(cx);
@@ -403,8 +404,9 @@ pub fn render_sections(filters: &Entity<Prompts>, row: usize, cx: &App) -> Vec<A
     sections
 }
 
-/// The prompts being written, each a heading, an answer type and the
-/// prompt in a card, with a button to remove all but the last one.
+/// The prompts being written under "New prompt" and, on its right, the
+/// button that adds another; each a heading, an answer type and the prompt
+/// in a card, with a button to remove all but the last one.
 fn render_drafts(
     filters: &Entity<Prompts>,
     model: &Prompts,
@@ -477,17 +479,23 @@ fn render_drafts(
         .gap_2()
         .child(
             div()
-                .px_1()
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_muted)
-                .font_weight(FontWeight::SEMIBOLD)
-                .child("New prompts"),
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("New prompt"),
+                )
+                .child(add_prompt_button(filters, colors)),
         )
         .children(cards)
 }
 
-/// A group: a heading that opens and closes it, as the web app's are
-/// closed at first, and when open its prompts.
+/// A group: a heading that opens and closes it, and when open its prompts.
 fn render_group(
     filters: &Entity<Prompts>,
     model: &Prompts,

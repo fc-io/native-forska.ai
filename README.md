@@ -113,9 +113,10 @@ shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
 (`src/data_sources.rs`), not yet fetched. The AI filter page offers the
 prompts as the same web page does (`src/ai_filters.rs`): new prompts to
-write (a heading, the answers and the prompt; "Add Prompt" top right adds
-another), then the existing prompts and the Covidence project prompts in
-groups that open and close, each with a switch to include it. A row shows
+write (a heading, the answers and the prompt; "Add Prompt", right of the
+"New prompt" heading, adds another), then the saved prompts in groups that
+open and close, "Prompts" (open at first) and "Covidence project prompts",
+each with a switch to include it. A row shows
 the prompt's heading, its answers only when they aren't the usual
 `'yes' | 'no' | 'maybe'`, the day it was saved and the start of its text in
 the buffer font, with a chevron to show it all. The included prompts show
@@ -149,7 +150,7 @@ two add boxes, "Add AI filter" and "Add AI data extraction", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI filter
 row's page then shows what its AI filter page does: the new prompts to write,
-the saved prompts with their switches, and "Add Prompt". Each AI filter row
+with "Add Prompt", and the saved prompts with their switches. Each AI filter row
 includes its own prompts, from the project's, and the arrows run from the data
 sources to the AI filter row just under them. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
@@ -303,7 +304,7 @@ The shell is tested in three tiers:
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
-   on the 🔬 page; the AI filter page, closed and with a group open, the included
+   on the 🔬 page; the AI filter page, as it opens and with a prompt included, the included
    prompts' boxes, the arrows from sources to filters, and the boxes that
    don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open; an

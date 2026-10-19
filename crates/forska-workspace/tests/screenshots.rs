@@ -688,27 +688,26 @@ mod macos {
                 shot.move_to(point(px(640.), px(600.)), None);
             }),
             // The AI filter page, opened from its add box: a new prompt to
-            // write, then the saved prompts' groups, closed.
+            // write under "New prompt", with "Add Prompt" on its right, then
+            // the saved prompts' groups, "Prompts" open.
             tree_snapshot("23-ai-filter-page", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
-            // The existing prompts opened, and the first included: each
-            // shows its heading and the day it was saved, then the start of
-            // its text in the buffer font, with a chevron to show it all.
+            // The first prompt included: each shows its heading and the day
+            // it was saved, then the start of its text in the buffer font,
+            // with a chevron to show it all.
             tree_snapshot("24-ai-filter-prompts", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
-            // The first two existing prompts included, back on the 🔬 tab:
+            // The first two prompts included, back on the 🔬 tab:
             // a box each on the AI-filters level, named by its heading, left
             // of a small plus button. The first box is hovered, which shows
             // its remove button.
             tree_snapshot("25-tree-ai-filters", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -723,7 +722,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -765,7 +763,6 @@ mod macos {
             // and the button that takes it out of the AI filters.
             tree_snapshot("31-prompt-page", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -783,7 +780,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -803,7 +799,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -822,7 +817,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -853,7 +847,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -876,7 +869,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
@@ -893,7 +885,6 @@ mod macos {
                 shot.click(point(px(700.), px(323.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
-                shot.click(point(px(485.), px(384.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");

@@ -4,10 +4,11 @@
 //! Settings: <name>", with the row's name to change and, on every row but
 //! the data sources', its type: AI filter or AI data extraction. An AI
 //! filter row's page then shows what its AI filter page does: the new
-//! prompts being written and the saved prompts, each with a switch that
-//! includes it in the row, and "Add Prompt" top right. Changes are the row's
-//! at once, and the tab's title follows its name. Once the row is removed,
-//! the page is "Row Settings: removed", with nothing to change.
+//! prompts being written, with "Add Prompt" right of their heading, and the
+//! saved prompts, each with a switch that includes it in the row. Changes
+//! are the row's at once, and the tab's title follows its name. Once the
+//! row is removed, the page is "Row Settings: removed", with nothing to
+//! change.
 
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -264,22 +265,16 @@ impl Render for RowSettingsPage {
         let filters = &self.setup.ai_filters;
         // The title alone heads the page: the row's name, or that it was
         // removed.
-        let (button, sections) = match self.level(cx).map(|level| level.kind) {
-            None => (None, Vec::new()),
-            Some(kind) => {
-                let mut sections = vec![self.render_name(colors).into_any_element()];
-                if kind != Some(LevelKind::DataSources) {
-                    sections.push(self.render_type(colors).into_any_element());
-                }
-                let mut button = None;
-                if kind == Some(LevelKind::AiFilters) {
-                    button =
-                        Some(ai_filters::add_prompt_button(filters, colors).into_any_element());
-                    sections.extend(ai_filters::render_sections(filters, self.row, cx));
-                }
-                (button, sections)
+        let mut sections = Vec::new();
+        if let Some(kind) = self.level(cx).map(|level| level.kind) {
+            sections.push(self.render_name(colors).into_any_element());
+            if kind != Some(LevelKind::DataSources) {
+                sections.push(self.render_type(colors).into_any_element());
             }
-        };
+            if kind == Some(LevelKind::AiFilters) {
+                sections.extend(ai_filters::render_sections(filters, self.row, cx));
+            }
+        }
         div()
             .id("row-settings-page")
             .track_focus(&self.focus_handle)
@@ -288,7 +283,7 @@ impl Render for RowSettingsPage {
                 "row-settings",
                 title,
                 None,
-                button,
+                None,
                 sections,
                 colors,
             ))
