@@ -92,10 +92,10 @@ even Split and Move, clones it into the new pane, pinned but not permanent,
 so that pane closes once its tabs do. The 🔬 tab (`src/tree.rs`) is one; its
 clone is a second view of the same setup. Its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
-The levels are data sources, AI filters and AI data extraction. An empty
-level shows an add box ("Add Data Source", "Add AI filter", "Add AI data
-extraction"). A click opens the level's page in a tab titled without "Add"
-("Data Source", "AI filter", "AI data extraction"), or shows it if it is
+The levels are data sources, AI filters and AI analysis. An empty
+level shows an add box ("Add Data Source", "Add AI filter", "Add AI
+analysis"). A click opens the level's page in a tab titled without "Add"
+("Data Source", "AI filter", "AI analysis"), or shows it if it is
 already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them (life
 sciences research, Covidence imports), each with a switch, under a header with an "Add
@@ -127,16 +127,16 @@ A click on one opens its page (`src/prompt_page.rs`), "AI filter:
 heading, answers and text to edit, saved as a file is (`⌘S` or Save, a dot
 on the tab while edited, a prompt to save on closing) or discarded, and a
 button top right that takes it out of the row, keeping it among the
-prompts, or puts it back. A box on an AI data extraction row opens the same
-page, "AI data extraction: <heading>", for the extraction prompts the row
-includes; there are none yet, as the server has no extraction prompts. The
+prompts, or puts it back. A box on an AI analysis row opens the same
+page, "AI analysis: <heading>", for the analysis prompts the row
+includes; there are none yet, as the server has no analysis prompts. The
 prompts are a local copy of the server's `/api/prompts`. Arrows run from each data source's box down
 to each AI filter's, as every filter screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
 a Bézier curve from the middle of the source's bottom to the middle of the
 filter's top, with a filled arrowhead. The boxes are laid out
 first and the arrows drawn under them from where they ended up, in the same
-frame. The AI data extraction page has no content
+frame. The AI analysis page has no content
 yet. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. At
@@ -145,8 +145,8 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 or below the last), and "Row Settings" opens the row's Row Settings page
 (`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change and, on every row but the data sources', a select
-of its type, AI filter or AI data extraction, which makes it one. A new row's
-two add boxes, "Add AI filter" and "Add AI data extraction", do that too: a
+of its type, AI filter or AI analysis, which makes it one. A new row's
+two add boxes, "Add AI filter" and "Add AI analysis", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI filter
 row's page then shows what its AI filter page does: the new prompts to write,
@@ -237,7 +237,7 @@ its details (base URL, auth, the prompts in progress limit, secret, worker
 URLs, last check and, for SGLang and vLLM, the worker mode) and its Open,
 Test, Sync Models and Remove buttons, under a Providers heading with "Add
 Provider" on its right. The Project Settings page has three sections, AI
-suggestions, Default AI filter model and Default AI data extraction model,
+suggestions, Default AI filter model and Default AI analysis model,
 each "Using model:" and a select of the models, in the order of the web app's project creation page. Both are local copies of the server's
 `/api/provider-connections` and `/api/models`; what is picked outlives the
 pages, and the buttons don't act yet.

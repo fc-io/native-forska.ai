@@ -6,9 +6,8 @@
 //! `/api/prompts`, and what is included lives in a [`Prompts`] entity that
 //! the 🔬 tab owns, so it outlives the AI filter page. The prompts are the
 //! project's; which are included is each AI filter row's own, by the row's
-//! id, as each row screens records against its own criteria. AI data
-//! extraction rows have prompts of their own in a second [`Prompts`], none
-//! yet.
+//! id, as each row screens records against its own criteria. AI analysis
+//! rows have prompts of their own in a second [`Prompts`], none yet.
 
 use std::collections::{HashMap, HashSet};
 
@@ -156,7 +155,7 @@ pub struct PromptDraft {
     pub text: Entity<TextareaState>,
 }
 
-/// The saved prompts of one kind, AI filter or AI data extraction, and
+/// The saved prompts of one kind, AI filter or AI analysis, and
 /// which each row includes, the groups that are open, the prompts shown
 /// whole, and the new prompts being written.
 pub struct Prompts {
