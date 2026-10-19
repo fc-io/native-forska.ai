@@ -333,6 +333,38 @@ mod macos {
             self.draw();
         }
 
+        /// Inserts an AI filter row on the 🔬 tab at `ix` that includes the
+        /// prompts in `prompts` of its list.
+        fn add_filter_row(&mut self, ix: usize, prompts: std::ops::Range<usize>) {
+            let workspace = self._workspace.clone();
+            self.cx.update(|cx| {
+                let pane = workspace.read(cx).panes()[0].clone();
+                let tree = pane
+                    .read(cx)
+                    .items()
+                    .next()
+                    .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                    .expect("the 🔬 tab");
+                let row = tree.update(cx, |tree, cx| {
+                    tree.insert_level_below(ix - 1, cx);
+                    let id = tree.levels(cx)[ix].id;
+                    tree.set_level_kind(id, LevelKind::AiFilters, cx);
+                    id
+                });
+                let filters = tree.read(cx).ai_filters().clone();
+                filters.update(cx, |filters, cx| {
+                    let ids: Vec<_> = filters.prompts()[prompts]
+                        .iter()
+                        .map(|prompt| prompt.id.clone())
+                        .collect();
+                    for id in ids {
+                        filters.include(row, &id, cx);
+                    }
+                });
+            });
+            self.draw();
+        }
+
         /// Includes the first `count` prompts of the 🔬 tab's list.
         fn include_prompts(&mut self, count: usize) {
             let workspace = self._workspace.clone();
@@ -919,6 +951,20 @@ mod macos {
                 shot.key("cmd-k");
                 shot.key("right");
                 shot.move_to(point(px(100.), px(700.)), None);
+            }),
+            // Two sources, two prompts in the AI filters row, and a second
+            // AI filter row under it with a fourth, its band faded: arrows
+            // from each source to each filter of the first row, and from
+            // each of those to the second row's.
+            tree_snapshot("42-tree-arrows-rows", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.add_filter_row(2, 3..4);
+                shot.move_to(point(px(100.), px(780.)), None);
+                for _ in 0..3 {
+                    shot.settle();
+                }
             }),
         ]
     }

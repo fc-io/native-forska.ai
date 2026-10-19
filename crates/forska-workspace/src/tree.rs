@@ -19,12 +19,15 @@
 //! analysis: <heading>". The levels are local state: nothing here talks
 //! to the API.
 //!
-//! Arrows run from each data source down to each AI filter, as every filter
-//! screens every source's records, drawn as React Flow's default edges: a
-//! Bézier curve from the middle of the source's bottom to the middle of the
-//! filter's top, ending in a filled arrowhead. The boxes are laid out first and the arrows drawn from where
-//! they ended up, under the boxes, in the same frame. They run from one row
-//! to the next only: a row inserted between the two leaves none.
+//! Arrows run from each box of a row down to each box of the row under it,
+//! as the records flow down the rows: every AI filter screens every
+//! source's records, and the next row takes what the row above it gives.
+//! They are drawn as React Flow's default edges: a Bézier curve from the
+//! middle of the upper box's bottom to the middle of the lower box's top,
+//! ending in a filled arrowhead. The boxes are laid out first and the arrows
+//! drawn from where they ended up, under the boxes, in the same frame. They
+//! run from one row to the next only: a row with no boxes between two
+//! leaves none, as no arrow crosses a row.
 //!
 //! A button in the page's top right corner turns row editing on, to add
 //! AI filter and AI analysis rows and reorder them. While it is on, the
@@ -79,7 +82,7 @@
 
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -265,9 +268,6 @@ struct RowRef {
     ix: usize,
     id: usize,
     kind: LevelKind,
-    /// Whether it is just under the data sources' row, so that arrows run
-    /// to its boxes.
-    under_sources: bool,
 }
 
 /// A box on a level.
@@ -532,46 +532,47 @@ impl NewRow {
     }
 }
 
-/// An arrow from a data source's box to an AI filter's, in window
+/// An arrow from a box on one row to a box on the row under it, in window
 /// coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edge {
-    /// The source's and the filter's places on their levels, among the
-    /// boxes shown: the last one shown stands for those stacked under it.
-    pub source: usize,
-    pub filter: usize,
-    /// The middle of the source box's bottom edge, or of its stack's.
+    /// The upper row's place among the rows; the lower row is the next.
+    pub row: usize,
+    /// The two boxes' places on their rows, among the boxes shown: the last
+    /// one shown stands for those stacked under it.
+    pub from_box: usize,
+    pub to_box: usize,
+    /// The middle of the upper box's bottom edge, or of its stack's.
     pub from: Point<Pixels>,
-    /// The middle of the filter box's top edge, where the arrowhead's tip
+    /// The middle of the lower box's top edge, where the arrowhead's tip
     /// is.
     pub to: Point<Pixels>,
 }
 
-/// Where the chosen boxes of the data-sources and AI-filters levels ended
-/// up this frame, for the arrows between them.
+/// Where the chosen boxes of each row that has them ended up this frame,
+/// by the row's place, for the arrows between them.
 #[derive(Default)]
 struct Anchors {
-    sources: Vec<Bounds<Pixels>>,
-    filters: Vec<Bounds<Pixels>>,
+    rows: BTreeMap<usize, Vec<Bounds<Pixels>>>,
 }
 
 impl Anchors {
-    /// An arrow from every source to every filter, as every filter screens
-    /// every source's records: by source, then by filter.
+    /// An arrow from every box of a row to every box of the row under it,
+    /// where both have boxes: by row, then by upper box, then by lower box.
     fn edges(&self) -> Vec<Edge> {
-        self.sources
+        self.rows
             .iter()
-            .enumerate()
-            .flat_map(|(source, from)| {
-                self.filters
-                    .iter()
-                    .enumerate()
-                    .map(move |(filter, to)| Edge {
-                        source,
-                        filter,
+            .filter_map(|(&row, upper)| Some((row, upper, self.rows.get(&(row + 1))?)))
+            .flat_map(|(row, upper, lower)| {
+                upper.iter().enumerate().flat_map(move |(from_box, from)| {
+                    lower.iter().enumerate().map(move |(to_box, to)| Edge {
+                        row,
+                        from_box,
+                        to_box,
                         from: point(from.center().x, from.bottom()),
                         to: point(to.center().x, to.top()),
                     })
+                })
             })
             .collect()
     }
@@ -837,6 +838,14 @@ impl TreeItem {
         self.mark_new(id, cx);
     }
 
+    /// Makes the row `id` an AI filter or AI analysis row, as its Row
+    /// Settings page does.
+    pub fn set_level_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.set_kind(id, kind, cx));
+    }
+
     /// Removes the row `id`, as an inserted row's remove button and a row's
     /// "Remove Row" do.
     pub fn remove_level(&mut self, id: usize, cx: &mut Context<Self>) {
@@ -920,7 +929,6 @@ impl TreeItem {
                     ix,
                     id: level.id,
                     kind,
-                    under_sources: ix > 0 && levels[ix - 1].kind == Some(LevelKind::DataSources),
                 };
                 self.render_level_content(row, at, anchors, cx)
             }
@@ -1368,7 +1376,7 @@ impl TreeItem {
         anchors: Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let RowRef { ix, kind, .. } = at;
+        let RowRef { ix, .. } = at;
         let shown = boxes_shown(chosen.len(), size.width);
         let stacked = chosen.len() - shown;
         let record = move |bounds: Vec<Bounds<Pixels>>, _: &mut Window, _: &mut App| {
@@ -1378,12 +1386,7 @@ impl TreeItem {
             {
                 last.size.height += STACK_OFFSET;
             }
-            let mut anchors = anchors.borrow_mut();
-            match kind {
-                LevelKind::DataSources => anchors.sources = boxes,
-                LevelKind::AiFilters if at.under_sources => anchors.filters = boxes,
-                LevelKind::AiFilters | LevelKind::AiAnalysis => {}
-            }
+            anchors.borrow_mut().rows.insert(ix, boxes);
         };
         let boxes: Vec<AnyElement> = chosen
             .into_iter()
@@ -1935,8 +1938,6 @@ impl Render for TreeItem {
             .map(|ix| self.render_level(ix, &rows, &anchors, cx))
             .collect();
         let drawn = self.edges.clone();
-        // Arrows run from the data sources only to an AI filter row just
-        // under them (see `RowRef::under_sources`), not across another row.
         let show_edges = !self.editing_rows;
         // The highlighted row's band, painted under the arrows, from where
         // the rows were laid out.
