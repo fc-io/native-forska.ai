@@ -1,5 +1,5 @@
 //! The few icons the shell draws: 16px SVGs in the style of Zed's, and
-//! three 24px ones from Iconify where Zed has none.
+//! 24px ones from Iconify where Zed has none.
 
 pub const CLOSE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
 
@@ -35,6 +35,11 @@ pub const ROW_INSERT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width=
 
 /// A row's handle, to drag it up or down.
 pub const DRAG_HANDLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="black" d="M19 9H5c-.55 0-1 .45-1 1s.45 1 1 1h14c.55 0 1-.45 1-1s-.45-1-1-1M5 15h14c.55 0 1-.45 1-1s-.45-1-1-1H5c-.55 0-1 .45-1 1s.45 1 1 1"/></svg>"#;
+
+/// The button right of a 🔬 level's boxes, which opens the level's page to
+/// add more or take some out: Andrés Raxón's `plus-minus` (MIT), from
+/// Iconify.
+pub const PLUS_MINUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.5 6.62H2.72m18.55 10.53h-7.21M6.62 2.74v7.76m14.34-7.45L3.04 20.96"/></svg>"#;
 
 // The Linux window controls, after Zed's `generic_*` icons.
 

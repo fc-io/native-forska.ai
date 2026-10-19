@@ -5,7 +5,9 @@
 //! data sources, then AI filters, then AI analysis. A level with no
 //! boxes shows one to add the first, with what the level is for to its
 //! right, unless the page is too narrow for it to clear the row's "…"
-//! button; once it has boxes, a small plus button right of them adds more. A level's boxes stay on one line with the plus:
+//! button; once it has boxes, a small plus-minus button right of them opens
+//! its page to add more or take some out. A level's boxes stay on one line
+//! with the plus:
 //! those that don't fit stack under the last one that does, which says how
 //! many more there are. The boxes are what the level's page has chosen:
 //! on the data-sources level the sources switched on on the Data Source
@@ -129,7 +131,8 @@ pub const DESCRIPTION_GAP: Pixels = px(24.);
 pub const DESCRIPTION_WIDTH: Pixels = px(250.);
 /// The add box's plus.
 const ADD_ICON_SIZE: Pixels = px(30.);
-/// The plus button that stands in for the add box once a level has boxes.
+/// The plus button, which shows a plus-minus sign, that stands in for the
+/// add box once a level has boxes.
 pub const ADD_BUTTON_SIZE: Pixels = px(48.);
 const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
 /// Between the boxes of what a level has chosen and their plus button: two
@@ -1428,7 +1431,7 @@ impl TreeItem {
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(at, window, cx)))
     }
 
-    /// The add box shrunk to its plus, right of a level's boxes.
+    /// The add box shrunk to a plus-minus sign, right of a level's boxes.
     fn render_add_button(&self, at: RowRef, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let RowRef { ix, kind, .. } = at;
         let colors = theme::colors(cx);
@@ -1450,7 +1453,11 @@ impl TreeItem {
             .focusable()
             .focus_visible(|style| style.border_color(colors.border_focused))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(at, window, cx)))
-            .child(Icon::default().data(icons::PLUS).size(ADD_BUTTON_ICON_SIZE))
+            .child(
+                Icon::default()
+                    .data(icons::PLUS_MINUS)
+                    .size(ADD_BUTTON_ICON_SIZE),
+            )
     }
 
     /// What a level's page has chosen, in the page's order: the data
