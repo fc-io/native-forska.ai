@@ -672,7 +672,7 @@ mod macos {
             }),
             // The add box hovered. Box and description are centred together
             // in the 1040px-wide pane right of the dock, so the box spans 539
-            // to 707 across and 115 to 223 down.
+            // to 707 across and 139 to 247 down.
             tree_snapshot("18-tree-add-data-source-hover", false, |shot| {
                 shot.move_to(point(px(623.), px(169.)), None);
             }),
@@ -836,7 +836,7 @@ mod macos {
                 shot.key("cmd-w");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 4");
                 shot.click(point(px(1248.), px(90.)));
-                shot.click(point(px(1208.), px(246.)));
+                shot.click(point(px(1208.), px(270.)));
                 shot.move_to(point(px(640.), px(780.)), None);
             }),
             // A row inserted under the AI filters, dragged by its handle up
@@ -854,8 +854,8 @@ mod macos {
                 shot.key("cmd-w");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 4");
                 shot.click(point(px(1248.), px(90.)));
-                shot.click(point(px(1208.), px(403.)));
-                shot.drag_to(point(px(1208.), px(480.)), point(px(1208.), px(300.)));
+                shot.click(point(px(1208.), px(427.)));
+                shot.drag_to(point(px(1208.), px(504.)), point(px(1208.), px(324.)));
             }),
             // Three rows inserted under the data sources, more than the
             // page holds, scrolled to the end: the last row as far above
@@ -864,9 +864,9 @@ mod macos {
             // between the inserted rows.
             tree_snapshot("35-tree-scrolled", false, |shot| {
                 shot.click(point(px(1248.), px(90.)));
-                shot.click(point(px(1208.), px(246.)));
-                shot.click(point(px(1208.), px(234.)));
-                shot.click(point(px(1208.), px(234.)));
+                shot.click(point(px(1208.), px(270.)));
+                shot.click(point(px(1208.), px(258.)));
+                shot.click(point(px(1208.), px(258.)));
                 shot.scroll(point(px(640.), px(400.)), point(px(0.), px(-10000.)));
                 shot.move_to(point(px(100.), px(700.)), None);
             }),
@@ -890,7 +890,7 @@ mod macos {
             // menu under it, "Row Settings" and "Remove Row", and the row
             // highlighted.
             tree_snapshot("37-tree-row-actions-menu", false, |shot| {
-                shot.click(point(px(1248.), px(324.)));
+                shot.click(point(px(1248.), px(348.)));
                 shot.settle();
             }),
             // The sources and filters of "26-tree-arrows", the pointer over
@@ -906,7 +906,7 @@ mod macos {
                 shot.click(point(px(640.), px(524.)));
                 shot.key("cmd-w");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 4");
-                shot.move_to(point(px(1248.), px(324.)), None);
+                shot.move_to(point(px(1248.), px(348.)), None);
                 shot.settle();
             }),
             // "33-tree-inserted-row" with row editing turned off again and the
@@ -923,7 +923,7 @@ mod macos {
                 shot.key("cmd-w");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 4");
                 shot.click(point(px(1248.), px(90.)));
-                shot.click(point(px(1208.), px(246.)));
+                shot.click(point(px(1208.), px(270.)));
                 shot.click(point(px(1248.), px(90.)));
                 shot.move_to(point(px(640.), px(780.)), None);
                 for _ in 0..3 {
@@ -933,7 +933,7 @@ mod macos {
             // The AI filters row's Row Settings page, from its "…" menu: the
             // row's name to change.
             tree_snapshot("40-row-settings", false, |shot| {
-                shot.click(point(px(1248.), px(324.)));
+                shot.click(point(px(1248.), px(348.)));
                 shot.settle();
                 for key in ["down", "down", "down", "enter"] {
                     shot.key(key);

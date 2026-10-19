@@ -23,8 +23,8 @@ use forska_workspace::{
         INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
         NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
         ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
-        ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET, TREE_TITLE, TreeEvent, TreeItem,
-        boxes_shown, description_fits, row_name_width,
+        ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET, TOP_BAR_HEIGHT, TREE_TITLE,
+        TreeEvent, TreeItem, boxes_shown, description_fits, row_name_width,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -2536,7 +2536,7 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
         button.size,
         size(EDIT_ROWS_BUTTON_SIZE, EDIT_ROWS_BUTTON_SIZE)
     );
-    assert_eq!(button.center(), point(edge, page_top + LEVELS_TOP / 2.));
+    assert_eq!(button.center(), point(edge, page_top + TOP_BAR_HEIGHT / 2.));
 
     h.click(button.center(), MouseButton::Left);
     assert!(editing(&mut h));
@@ -3646,12 +3646,20 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     h.move_to(away, None);
     assert_eq!(highlight(&mut h), None);
 
-    // The first row's reaches as far into the space above it.
+    // The first row's reaches as far into the space above it, which keeps
+    // it clear of the revision and the buttons in the page's top corners,
+    // as far below them as they are below the page's top.
     let first = h.bounds("tree-level-0-actions".into()).center();
     h.move_to(first, None);
     let band = highlight(&mut h).expect("a band");
     assert_eq!(rows[0].top() - band.top(), INSERTED_ROW_MARGIN);
     assert_eq!(band.bottom() - rows[0].bottom(), INSERTED_ROW_MARGIN);
+    let page_top = rows[0].top() - LEVELS_TOP;
+    assert_eq!(band.top(), page_top + TOP_BAR_HEIGHT);
+    let revision = h.bounds("tree-revision".into());
+    let edit = h.bounds("tree-edit-rows".into());
+    assert!(revision.bottom() < band.top());
+    assert_eq!(band.top() - edit.bottom(), edit.top() - page_top);
 
     // While its menu is open, wherever the pointer goes.
     h.click(actions, MouseButton::Left);
