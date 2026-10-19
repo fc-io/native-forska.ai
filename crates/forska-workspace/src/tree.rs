@@ -47,10 +47,10 @@
 //! editing is turned off, not to show again; a row inserted from a "…" menu
 //! fades at once. Its handle stands where the insert button was. The insert
 //! buttons in the gaps above and below it, half a gap high, overlap its
-//! band. Right of its handle, in a column of its own so that the handles and
-//! insert buttons line up, is a button that removes it again, unless it is
-//! the only row under the data sources'. The rows the tree starts with have
-//! no such button.
+//! band. Right of the handles, in a column of its own so that the handles
+//! and insert buttons line up, every row but the data sources' has a button
+//! that removes it, inserted or one the tree starts with, unless it is the
+//! only row under the data sources'.
 //!
 //! Dragged by its handle, a row trades places with each row whose middle
 //! the pointer passes, as it goes, but it never passes the first row or the
@@ -65,7 +65,7 @@
 //! runs yet: it is the button's state only.
 //!
 //! At each row's right end, under the button that edits the rows and where
-//! an inserted row's remove button is while editing, a "…" button opens a
+//! a row's remove button is while editing, a "…" button opens a
 //! menu of the row's actions. Row editing's controls take its place. The
 //! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
 //! buttons do, and below the last row too, but not above the first, and its
@@ -285,8 +285,7 @@ pub struct Level {
     /// to add an AI filter or AI analysis.
     pub kind: Option<LevelKind>,
     pub nodes: Vec<Node>,
-    /// Whether it was inserted, and so has a remove button while the rows
-    /// are being edited.
+    /// Whether it was inserted, rather than one the tree starts with.
     pub inserted: bool,
     /// What the user calls it, which they can change on its Row Settings
     /// page: at first its number, in the order the rows were made, then a
@@ -970,12 +969,11 @@ impl TreeItem {
         .when(self.editing_rows && ix > 0, |row| {
             row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
         })
-        // An inserted row is never the first, but may be the only one
-        // under it, which stays.
-        .when(
-            self.editing_rows && level.inserted && levels.len() > 2,
-            |row| row.child(self.render_remove_row_button(ix, level, cx)),
-        )
+        // Any row but the first, the data sources', goes, as long as
+        // another stays under it, as with its "…" menu's "Remove Row".
+        .when(self.editing_rows && ix != 0 && levels.len() > 2, |row| {
+            row.child(self.render_remove_row_button(ix, level, cx))
+        })
         .into_any_element()
     }
 
@@ -1163,8 +1161,8 @@ impl TreeItem {
             )
     }
 
-    /// While editing rows, a button right of an inserted row's handle, at
-    /// the page's edge, that removes the row.
+    /// While editing rows, a button right of a row's handle, or of where
+    /// its handle would be, at the page's edge, that removes the row.
     fn render_remove_row_button(
         &self,
         ix: usize,
@@ -1200,7 +1198,7 @@ impl TreeItem {
     }
 
     /// Unless the rows are being edited, a button at the right end of every
-    /// row, where an inserted row's remove button is while they are, for a
+    /// row, where a row's remove button is while they are, for a
     /// menu of the row's actions, opening under it towards the page: "Add
     /// Row Above" and "Add Row Below", disabled above the first row and
     /// below the last, then "Row Settings", which shows the Row Settings
