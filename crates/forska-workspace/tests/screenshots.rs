@@ -962,6 +962,15 @@ mod macos {
                     shot.settle();
                 }
             }),
+            // A source on and a prompt included, then left out again: with
+            // nothing to run, the play button that showed stays, a disabled
+            // stop sign.
+            tree_snapshot("43-tree-stopped", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(1);
+                shot.include_prompts(1);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
         ]
     }
 }

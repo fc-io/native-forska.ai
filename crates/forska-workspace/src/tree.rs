@@ -58,10 +58,13 @@
 //! the same ones. When they don't fit, the page scrolls, its dots and the
 //! buttons in its top corners with it.
 //!
-//! Once a data source is on and an AI filter included, a play button in the
-//! page's top left corner, the size of the one that edits the rows, runs
-//! the tree, and while it runs, a pause button in its place pauses it. The
-//! run is the project's too, and stops when nothing is left to run. Nothing
+//! Once a data source is on and the row under the data sources' has boxes,
+//! AI filters or AI analysis that the arrows connect to the sources, a play
+//! button in the page's top left corner, the size of the one that edits the
+//! rows, runs the tree, and while it runs, a pause button in its place
+//! pauses it. The run is the project's too, and stops when nothing is left
+//! to run. Once shown, the button stays: with nothing to run, it shows a
+//! stop sign, disabled, until there is something to run again. Nothing
 //! runs yet: it is the button's state only.
 //!
 //! Once the play button has first been clicked, the page shows the
@@ -649,14 +652,18 @@ impl ProjectSetup {
     }
 }
 
-/// Whether the project's tree runs, its AI filters screening its data
-/// sources' records.
+/// Whether the project's tree runs, its AI filters and AI analysis taking
+/// in its data sources' records.
 pub struct Run {
     running: bool,
+    /// Whether there has been something to run, since when the play button
+    /// shows, if only as a stop sign.
+    shown: bool,
     levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
     ai_filters: Entity<Prompts>,
-    _observe: [Subscription; 3],
+    ai_analysis: Entity<Prompts>,
+    _observe: [Subscription; 4],
 }
 
 impl Run {
@@ -664,41 +671,62 @@ impl Run {
         levels: Entity<Levels>,
         data_sources: Entity<DataSources>,
         ai_filters: Entity<Prompts>,
+        ai_analysis: Entity<Prompts>,
         cx: &mut Context<Self>,
     ) -> Self {
-        // A run stops when its last source is switched off or its last
-        // filter left out.
-        let stop_when_empty = |this: &mut Self, cx: &mut Context<Self>| {
-            if this.running && !this.can_run(cx) {
-                this.running = false;
+        // A run stops when nothing is left to run: the last source switched
+        // off, or the boxes under the sources gone.
+        let update = |this: &mut Self, cx: &mut Context<Self>| {
+            let can_run = this.can_run(cx);
+            if (this.running && !can_run) || (can_run && !this.shown) {
+                this.running &= can_run;
+                this.shown |= can_run;
                 cx.notify();
             }
         };
-        Self {
+        let mut run = Self {
             running: false,
+            shown: false,
             _observe: [
-                cx.observe(&levels, move |this, _, cx| stop_when_empty(this, cx)),
-                cx.observe(&data_sources, move |this, _, cx| stop_when_empty(this, cx)),
-                cx.observe(&ai_filters, move |this, _, cx| stop_when_empty(this, cx)),
+                cx.observe(&levels, move |this, _, cx| update(this, cx)),
+                cx.observe(&data_sources, move |this, _, cx| update(this, cx)),
+                cx.observe(&ai_filters, move |this, _, cx| update(this, cx)),
+                cx.observe(&ai_analysis, move |this, _, cx| update(this, cx)),
             ],
             levels,
             data_sources,
             ai_filters,
-        }
+            ai_analysis,
+        };
+        run.shown = run.can_run(cx);
+        run
     }
 
-    /// Whether there is something to run: a data source that is on and an
-    /// AI filter row that includes a prompt.
+    /// Whether there is something to run: a data source that is on, and
+    /// under it, connected by the arrows, boxes on the next row, AI filters
+    /// or AI analysis.
     pub fn can_run(&self, cx: &App) -> bool {
-        let filters = self.ai_filters.read(cx);
-        self.data_sources
-            .read(cx)
-            .enabled_sources()
-            .next()
-            .is_some()
-            && self.levels.read(cx).levels().iter().any(|level| {
-                level.kind == Some(LevelKind::AiFilters) && filters.included_count(level.id) > 0
+        let sources = self.data_sources.read(cx);
+        let has_boxes = |level: &Level| {
+            level.kind.is_some_and(|kind| {
+                let prompts = match kind {
+                    LevelKind::DataSources => None,
+                    LevelKind::AiFilters => Some(self.ai_filters.read(cx)),
+                    LevelKind::AiAnalysis => Some(self.ai_analysis.read(cx)),
+                };
+                !chosen(kind, level.id, sources, prompts).is_empty()
             })
+        };
+        matches!(
+            self.levels.read(cx).levels(),
+            [first, second, ..] if has_boxes(first) && has_boxes(second)
+        )
+    }
+
+    /// Whether the play button shows: once there has been something to run,
+    /// it stays, a stop sign while there is nothing.
+    pub fn is_shown(&self) -> bool {
+        self.shown
     }
 
     pub fn is_running(&self) -> bool {
@@ -838,8 +866,15 @@ impl TreeItem {
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_filters = cx.new(|_| Prompts::sample());
         let ai_analysis = cx.new(|_| Prompts::new(Vec::new()));
-        let run =
-            cx.new(|cx| Run::new(levels.clone(), data_sources.clone(), ai_filters.clone(), cx));
+        let run = cx.new(|cx| {
+            Run::new(
+                levels.clone(),
+                data_sources.clone(),
+                ai_filters.clone(),
+                ai_analysis.clone(),
+                cx,
+            )
+        });
         let setup = ProjectSetup {
             revision: cx.new(|cx| {
                 Revision::new(
@@ -1541,14 +1576,15 @@ impl TreeItem {
 
     /// The page's top left corner: the play button, the size of the one
     /// that edits the rows and as far in, or while the tree runs, the pause
-    /// button, shown once there is something to run; and right of it, or
-    /// of its place, the project's revision, once the tree has first run.
+    /// button, shown once there is something to run, and from then on a
+    /// disabled stop sign while there is nothing; and right of it, or of its
+    /// place, the project's revision, once the tree has first run.
     fn render_run_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let run = self.setup.run.clone();
-        let (can_run, running) = {
+        let (can_run, shown, running) = {
             let run = run.read(cx);
-            (run.can_run(cx), run.is_running())
+            (run.can_run(cx), run.is_shown(), run.is_running())
         };
         let button = if can_run {
             let (icon, label) = if running {
@@ -1561,6 +1597,13 @@ impl TreeItem {
                 .role(Role::Button)
                 .aria_label(label)
                 .on_click(move |_, _, cx| run.update(cx, |run, cx| run.toggle(cx)))
+                .into_any_element()
+        } else if shown {
+            TabBarButton::new("tree-run-stopped", icons::STOP)
+                .debug_selector(|| "tree-run-stopped".into())
+                .role(Role::Button)
+                .aria_label("Nothing to run")
+                .disabled(true)
                 .into_any_element()
         } else {
             div()

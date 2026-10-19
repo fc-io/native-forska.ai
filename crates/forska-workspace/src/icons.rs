@@ -18,6 +18,9 @@ pub const PLAY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" h
 
 pub const PAUSE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5" y="4" width="2" height="8" rx="0.5" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/><rect x="9" y="4" width="2" height="8" rx="0.5" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/></svg>"#;
 
+/// What the play button shows once there is nothing to run: Zed's `stop`.
+pub const STOP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 11.2667V4.73333C4.5 4.60446 4.60446 4.5 4.73333 4.5H11.2667C11.3956 4.5 11.5 4.60446 11.5 4.73333V11.2667C11.5 11.3956 11.3956 11.5 11.2667 11.5H4.73333C4.60446 11.5 4.5 11.3956 4.5 11.2667Z" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/></svg>"#;
+
 /// Three dots: a button for a menu of actions, after Zed's `ellipsis`.
 pub const ELLIPSIS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3.5" cy="8" r="1.1" fill="black"/><circle cx="8" cy="8" r="1.1" fill="black"/><circle cx="12.5" cy="8" r="1.1" fill="black"/></svg>"#;
 
