@@ -3,10 +3,11 @@
 Forska is an app for systematic analysis of any kind of data record using
 LLMs. It's like putting scientists in a data center.
 
-Forska can be used as a hyper-advanced deep research agent, for real-time
-generation of systematic reviews, or for screening news and social media.
-It supports plugins and can be modified to support data analysis of any
-kind.
+Forska can be used as a hyper-advanced deep research agent for finding drug
+targets, for real-time generation of systematic reviews on any topic, for
+finding and extracting data from internal databases, or for screening news
+and social media. It supports plugins and can be modified to support data
+extraction and analysis of any kind.
 
 ## Editing
 
