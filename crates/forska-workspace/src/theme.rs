@@ -79,9 +79,12 @@ pub struct ThemeColors {
     /// The 🔬 page's arrows from the data sources to the AI filters, React
     /// Flow's edges: the placeholder grey, lighter than the dot grid.
     pub edge: Hsla,
-    /// The 🔬 page's revision number and hash: One Dark's yellow, the colour
-    /// git gives a commit's hash, standing out from the muted "Revision:".
+    /// The 🔬 page's revision hash: One Dark's yellow, the colour git gives
+    /// a commit's hash, standing out from the muted "Revision:".
     pub revision: Hsla,
+    /// Its revision number: One Dark's blue, the accent, apart from the
+    /// hash.
+    pub revision_number: Hsla,
     /// Zed's `element.background`, for filled buttons.
     pub element_background: Hsla,
     /// The data-source switches: the track takes the accent colour when on,
@@ -134,6 +137,7 @@ impl ThemeColors {
             inserted_row_background: rgba(0x21252bff).into(),
             edge: rgba(0x878a98ff).into(),
             revision: rgba(0xdfc184ff).into(),
+            revision_number: rgba(0x74ade8ff).into(),
             element_background: rgba(0x2e343eff).into(),
             switch_on_background: rgba(0x74ade8ff).into(),
             switch_on_thumb: rgba(0xffffffff).into(),

@@ -65,10 +65,12 @@
 //! runs yet: it is the button's state only.
 //!
 //! Right of the play button, or of its place while it is hidden, the page
-//! shows the project's revision, "Revision: 3 1f0c7a2": its number and hash
-//! in a yellow that stands out from the muted label. For the prototype, each
-//! box added or taken away makes a new revision, the number one up and a
-//! new hash picked at random (see [`Revision`]).
+//! shows the project's revision, "Revision: 3 1f0c7a2", once a row has
+//! boxes and so a plus-minus button: its number in blue and its hash in
+//! yellow, both standing out from the muted label. For the prototype, once
+//! the play button has first been clicked, each box added or taken away
+//! makes a new revision, the number one up and a new hash picked at random
+//! (see [`Revision`]).
 //!
 //! At each row's right end, under the button that edits the rows and where
 //! a row's remove button is while editing, a "…" button opens a
@@ -85,8 +87,9 @@
 //! Every row has a name, which its Row Settings page changes: at first its
 //! number in the order the rows were made, the first inserted row being 4,
 //! then a vitamin and a university picked at random (see [`row_names`]).
-//! It shows in the row's top left corner, level with the top of its boxes
-//! and as far in from the page's edge as the "…" button: on one line, cut
+//! It shows while the pointer is over the row's "…" button or its menu is
+//! open, in the row's top left corner, level with the top of its boxes and
+//! as far in from the page's edge as the "…" button: on one line, cut
 //! short with an ellipsis where it would run under the row's boxes, and
 //! hidden where too little of it would show.
 
@@ -698,34 +701,43 @@ impl Run {
 type RevisionBox = (usize, LevelKind, SharedString);
 
 /// The project's revision, shown right of the play button: a number and a
-/// hash for what its rows hold. For the prototype, each box added or taken
-/// away makes a new one, the number one up and a new hash picked at random,
-/// as a commit's would be: a data source switched on or off, a prompt
-/// included in an AI filter or AI analysis row or left out, or a row
-/// removed, or made the other type, with its boxes. A row inserted, moved
-/// or renamed leaves the revision as it is, as does a prompt edited.
+/// hash for what its rows hold. For the prototype, once the tree has first
+/// run, each box added or taken away makes a new one, the number one up and
+/// a new hash picked at random, as a commit's would be: a data source
+/// switched on or off, a prompt included in an AI filter or AI analysis row
+/// or left out, or a row removed, or made the other type, with its boxes.
+/// A row inserted, moved or renamed leaves the revision as it is, as does a
+/// prompt edited, and before the first run, everything does.
 pub struct Revision {
     number: usize,
     hash: SharedString,
-    /// The boxes the revision has.
+    /// Whether the tree has run, since when each new set of boxes makes a
+    /// new revision.
+    ticking: bool,
+    /// The boxes the revision has, once ticking.
     boxes: HashSet<RevisionBox>,
     levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
     ai_filters: Entity<Prompts>,
     ai_analysis: Entity<Prompts>,
-    _observe: [Subscription; 4],
+    _observe: [Subscription; 5],
 }
 
 impl Revision {
-    /// The first revision, 1, of what the rows hold now.
+    /// The first revision, 1, which stays until `run` first runs the tree
+    /// and ticks on from what the rows hold then.
     pub fn new(
         levels: Entity<Levels>,
         data_sources: Entity<DataSources>,
         ai_filters: Entity<Prompts>,
         ai_analysis: Entity<Prompts>,
+        run: &Entity<Run>,
         cx: &mut Context<Self>,
     ) -> Self {
         let update = |this: &mut Self, cx: &mut Context<Self>| {
+            if !this.ticking {
+                return;
+            }
             let boxes = this.boxes(cx);
             if boxes != this.boxes {
                 this.boxes = boxes;
@@ -734,23 +746,40 @@ impl Revision {
                 cx.notify();
             }
         };
-        let mut revision = Self {
+        Self {
             number: 1,
             hash: new_hash(),
+            ticking: false,
             boxes: HashSet::new(),
             _observe: [
                 cx.observe(&levels, move |this, _, cx| update(this, cx)),
                 cx.observe(&data_sources, move |this, _, cx| update(this, cx)),
                 cx.observe(&ai_filters, move |this, _, cx| update(this, cx)),
                 cx.observe(&ai_analysis, move |this, _, cx| update(this, cx)),
+                cx.observe(run, |this, run, cx| {
+                    if !this.ticking && run.read(cx).is_running() {
+                        this.ticking = true;
+                        this.boxes = this.boxes(cx);
+                    }
+                }),
             ],
             levels,
             data_sources,
             ai_filters,
             ai_analysis,
-        };
-        revision.boxes = revision.boxes(cx);
-        revision
+        }
+    }
+
+    /// Whether the tree has run, so that boxes added or taken away make new
+    /// revisions.
+    pub fn is_ticking(&self) -> bool {
+        self.ticking
+    }
+
+    /// Whether any row has boxes, and so a plus-minus button, which the
+    /// revision shows with.
+    pub fn has_boxes(&self, cx: &App) -> bool {
+        !self.boxes(cx).is_empty()
     }
 
     /// One for the first revision, and one up for each after it.
@@ -796,18 +825,20 @@ impl TreeItem {
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_filters = cx.new(|_| Prompts::sample());
         let ai_analysis = cx.new(|_| Prompts::new(Vec::new()));
+        let run =
+            cx.new(|cx| Run::new(levels.clone(), data_sources.clone(), ai_filters.clone(), cx));
         let setup = ProjectSetup {
-            run: cx
-                .new(|cx| Run::new(levels.clone(), data_sources.clone(), ai_filters.clone(), cx)),
             revision: cx.new(|cx| {
                 Revision::new(
                     levels.clone(),
                     data_sources.clone(),
                     ai_filters.clone(),
                     ai_analysis.clone(),
+                    &run,
                     cx,
                 )
             }),
+            run,
             levels,
             data_sources,
             ai_filters,
@@ -1095,20 +1126,24 @@ impl TreeItem {
         // The name, level with the top of the boxes: inside an inserted
         // row's band. How much room it has depends on the row's width,
         // which is only known once it is laid out: the name is built then.
+        // Shown only while the row is highlighted from its "…" button.
         let (name, colors) = (level.name.clone(), theme::colors(cx));
         let name_top = if level.kind.is_none() {
             INSERTED_ROW_MARGIN
         } else {
             px(0.)
         };
-        let row = row.child(
-            container_query(move |size, _, _| {
-                render_row_name(ix, name, row_name_width(content, size.width), colors).pt(name_top)
-            })
-            .absolute()
-            .top_0()
-            .left_0(),
-        );
+        let row = row.when(self.highlighted_row() == Some(level.id), |row| {
+            row.child(
+                container_query(move |size, _, _| {
+                    render_row_name(ix, name, row_name_width(content, size.width), colors)
+                        .pt(name_top)
+                })
+                .absolute()
+                .top_0()
+                .left_0(),
+            )
+        });
         // The first and last rows stay put, so a row in between moves only
         // when there is another to trade places with.
         let draggable = ix != 0 && ix != last && levels.len() > 3;
@@ -1494,7 +1529,7 @@ impl TreeItem {
     /// The page's top left corner: the play button, the size of the one
     /// that edits the rows and as far in, or while the tree runs, the pause
     /// button, shown once there is something to run; and right of it, or
-    /// of its place, the project's revision.
+    /// of its place, the project's revision, once a row has boxes.
     fn render_run_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let run = self.setup.run.clone();
@@ -1521,10 +1556,10 @@ impl TreeItem {
                 .into_any_element()
         };
         let revision = self.setup.revision.read(cx);
-        let value = |selector: &'static str, text: SharedString| {
+        let value = |selector: &'static str, color: Hsla, text: SharedString| {
             div()
                 .debug_selector(move || selector.into())
-                .text_color(colors.revision)
+                .text_color(color)
                 .child(text)
         };
         div()
@@ -1536,21 +1571,28 @@ impl TreeItem {
             .items_center()
             .gap(REVISION_GAP)
             .child(button)
-            .child(
-                div()
-                    .debug_selector(|| "tree-revision".into())
-                    .flex()
-                    .flex_none()
-                    .gap_1()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_muted)
-                    .child("Revision:")
-                    .child(value(
-                        "tree-revision-number",
-                        revision.number().to_string().into(),
-                    ))
-                    .child(value("tree-revision-hash", revision.hash().clone())),
-            )
+            .when(revision.has_boxes(cx), |bar| {
+                bar.child(
+                    div()
+                        .debug_selector(|| "tree-revision".into())
+                        .flex()
+                        .flex_none()
+                        .gap_1()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted)
+                        .child("Revision:")
+                        .child(value(
+                            "tree-revision-number",
+                            colors.revision_number,
+                            revision.number().to_string().into(),
+                        ))
+                        .child(value(
+                            "tree-revision-hash",
+                            colors.revision,
+                            revision.hash().clone(),
+                        )),
+                )
+            })
     }
 
     /// A level's chosen boxes, then its plus button, on one line centred
