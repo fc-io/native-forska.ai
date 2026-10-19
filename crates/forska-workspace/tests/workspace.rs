@@ -24,8 +24,9 @@ use forska_workspace::{
         INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
         NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
         ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
-        ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET, TOP_BAR_HEIGHT, TREE_TITLE,
-        TreeEvent, TreeItem, boxes_shown, description_fits, row_name_width,
+        ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET, TOP_BAR_HEIGHT,
+        TREE_TITLE, TreeEvent, TreeItem, boxes_shown, description_fits, format_count,
+        record_counts, row_name_width,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -2923,6 +2924,109 @@ fn every_row_is_named_by_its_number_a_vitamin_and_a_university(cx: &mut TestAppC
     assert_name(&named[3], 4);
 }
 
+#[test]
+fn records_flow_down_the_rows_faked_for_the_prototype() {
+    use LevelKind::*;
+    // Each source sends 100 000 records; an AI filter row forwards one in a
+    // thousand, an AI analysis row all it receives. The first row receives
+    // none and the last forwards none.
+    let counts = |received, forwarded| RecordCounts {
+        received,
+        forwarded,
+    };
+    assert_eq!(
+        record_counts(&[
+            (Some(DataSources), 2),
+            (Some(AiFilters), 2),
+            (Some(AiAnalysis), 1)
+        ]),
+        [
+            counts(None, Some(200_000)),
+            counts(Some(200_000), Some(200)),
+            counts(Some(200), None),
+        ]
+    );
+    assert_eq!(
+        record_counts(&[
+            (Some(DataSources), 1),
+            (Some(AiAnalysis), 1),
+            (Some(AiFilters), 3),
+            (Some(AiFilters), 1),
+        ]),
+        [
+            counts(None, Some(100_000)),
+            counts(Some(100_000), Some(100_000)),
+            counts(Some(100_000), Some(100)),
+            counts(Some(100), None),
+        ]
+    );
+    // A row with no boxes, which no arrow runs to, receives and forwards
+    // nothing, nor do the rows under it.
+    assert_eq!(
+        record_counts(&[
+            (Some(DataSources), 1),
+            (None, 0),
+            (Some(AiFilters), 1),
+            (Some(AiAnalysis), 0),
+        ]),
+        [
+            counts(None, Some(100_000)),
+            counts(Some(0), Some(0)),
+            counts(Some(0), Some(0)),
+            counts(Some(0), None),
+        ]
+    );
+    assert_eq!(format_count(100_000), "100 000");
+    assert_eq!(format_count(1_234_567), "1 234 567");
+    assert_eq!(format_count(200), "200");
+    assert_eq!(format_count(0), "0");
+}
+
+#[gpui_kit::test]
+fn a_rows_counts_of_records_show_under_its_name(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    let filters = h.ai_filters();
+    let first: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .take(1)
+            .collect()
+    });
+    h.include_prompts(&first);
+    // Under the name, while the "…" button is hovered: on the first row the
+    // records it forwarded, on the last those it received, and on a row in
+    // between both, each line under the one before.
+    let lines = [(0, [false, true]), (1, [true, true]), (2, [true, false])];
+    for (ix, shown) in lines {
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.move_to(actions, None);
+        let name = h.bounds(format!("tree-level-{ix}-name"));
+        let mut above = name;
+        for (part, shown) in ["received", "forwarded"].into_iter().zip(shown) {
+            let selector = format!("tree-level-{ix}-{part}");
+            assert_eq!(h.drawn(selector.clone()), shown, "{selector}");
+            if shown {
+                let line = h.bounds(selector.clone());
+                assert_eq!(line.left(), name.left(), "{selector}");
+                assert!(line.top() >= above.bottom(), "{selector}");
+                assert!(h.drawn(format!("{selector}-label")), "{selector}");
+                assert!(h.drawn(format!("{selector}-value")), "{selector}");
+                above = line;
+            }
+        }
+    }
+    // They go with the pointer, as the name does.
+    let away = h.bounds("tree-level-0".into()).center();
+    h.move_to(away, None);
+    assert!(!h.drawn("tree-level-1-received".into()));
+}
+
 #[gpui_kit::test]
 fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
     cx: &mut TestAppContext,
@@ -2966,17 +3070,25 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
             assert_eq!(name.left(), row.left() + ROW_CONTROLS_INSET, "row {ix}");
             assert_eq!(name.top(), h.bounds(first_box).top(), "row {ix}");
             assert!(name.right() + ROW_NAME_GAP <= content.left(), "row {ix}");
-            // "Row Name:" first, then the name.
-            let label = h.bounds(format!("tree-level-{ix}-name-label"));
+            // "Row Name:" first, then the name; or the name alone, where
+            // the label has been dropped for room.
             let value = h.bounds(format!("tree-level-{ix}-name-value"));
-            assert_eq!(label.left(), name.left(), "row {ix}");
-            assert!(label.right() < value.left(), "row {ix}");
+            if h.drawn(format!("tree-level-{ix}-name-label")) {
+                let label = h.bounds(format!("tree-level-{ix}-name-label"));
+                assert_eq!(label.left(), name.left(), "row {ix}");
+                assert!(label.right() < value.left(), "row {ix}");
+            } else {
+                assert_eq!(value.left(), name.left(), "row {ix}");
+            }
             assert!(value.right() <= name.right(), "row {ix}");
         }
     };
     assert_names(&mut h, 3);
     hover(&mut h, 0);
-    let full = h.bounds("tree-level-0-name".into()).size.width;
+    // With room to spare, the label and the whole name.
+    assert!(h.drawn("tree-level-0-name-label".into()));
+    let label_width = h.bounds("tree-level-0-name-label".into()).size.width;
+    let name_width = h.bounds("tree-level-0-name-value".into()).size.width;
     // It goes with the pointer, and shows again while the button's menu is
     // open.
     h.move_to(away, None);
@@ -3027,17 +3139,20 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
         });
         h.draw();
     };
-    add_sources(&mut h, 1..=4);
-    assert_names(&mut h, 4);
-    hover(&mut h, 0);
-    assert!(h.bounds("tree-level-0-name".into()).size.width < full);
-    assert!(h.drawn("tree-level-0-name-label".into()));
-
-    // Beside a line full of them, with no room for "Row Name:" and a few
-    // letters of the name, it is hidden.
-    add_sources(&mut h, 5..=6);
-    hover(&mut h, 0);
-    assert!(!h.drawn("tree-level-0-name".into()));
+    // Beside a line of boxes, with no room for both, the label goes first,
+    // and the name is cut short only where it still doesn't fit.
+    let page = h.bounds("tree-level-0".into()).size.width;
+    let close = |a: Pixels, b: Pixels| (a - b).abs() <= px(0.5);
+    for (count, added) in [(4, 1..=4), (6, 5..=6)] {
+        add_sources(&mut h, added);
+        assert_names(&mut h, 4);
+        hover(&mut h, 0);
+        let room = row_name_width(RowContent::Chosen(count), page).unwrap();
+        assert!(label_width + px(4.) + name_width > room);
+        assert!(!h.drawn("tree-level-0-name-label".into()), "{count}");
+        let shown = h.bounds("tree-level-0-name-value".into()).size.width;
+        assert!(close(shown, name_width.min(room)), "{count}: {shown:?}");
+    }
 
     // With less room than that, it is hidden rather than cut down to a
     // letter or two.

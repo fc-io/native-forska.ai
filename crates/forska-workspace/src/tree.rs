@@ -91,10 +91,15 @@
 //! number in the order the rows were made, the first inserted row being 4,
 //! then a vitamin and a university picked at random (see [`row_names`]).
 //! It shows, after a muted "Row Name:", while the pointer is over the row's
-//! "…" button or its menu is open, in the row's top left corner, level with the top of its boxes and
-//! as far in from the page's edge as the "…" button: on one line, cut
-//! short with an ellipsis where it would run under the row's boxes, and
-//! hidden where too little of it would show.
+//! "…" button or its menu is open, in the row's top left corner, level with
+//! the top of its boxes and as far in from the page's edge as the "…"
+//! button. Under it, each on a line of its own, come the records the row
+//! received from the row above, "Total records received:", and forwarded
+//! to the row under it, "Total records forwarded:": none received on the
+//! first row, none forwarded on the last. They are faked for the prototype
+//! (see [`record_counts`]). Where a line would run under the row's boxes,
+//! its label goes first, then its value is cut short with an ellipsis; with
+//! too little room, none shows.
 
 use std::{
     cell::RefCell,
@@ -211,11 +216,20 @@ pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
 pub const REVISION_GAP: Pixels = px(8.);
 /// Between a row's name and its boxes, at the least.
 pub const ROW_NAME_GAP: Pixels = px(16.);
-/// The least room a row's name shows in, after its "Row Name:" label: with
-/// less, it is hidden rather than cut down to a letter or two.
-pub const ROW_NAME_MIN_WIDTH: Pixels = px(96.);
+/// The least room a row's name and counts show in: with less, they are
+/// hidden rather than cut down to a letter or two.
+pub const ROW_NAME_MIN_WIDTH: Pixels = px(48.);
 /// What a row's name follows, as "Revision:" does the revision.
 pub const ROW_NAME_LABEL: &str = "Row Name:";
+/// What a row's counts of records follow.
+pub const RECEIVED_LABEL: &str = "Total records received:";
+pub const FORWARDED_LABEL: &str = "Total records forwarded:";
+/// Between a label and its value, as the revision's.
+const ROW_INFO_LABEL_GAP: Pixels = px(4.);
+/// For the prototype, the records each data source's box sends on, and how
+/// many an AI filter row takes in for each it passes on.
+pub const RECORDS_PER_SOURCE: u64 = 100_000;
+pub const FILTER_RATIO: u64 = 1_000;
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
 /// How long a new row's band takes to fade away, easing in and out.
@@ -1106,10 +1120,27 @@ impl TreeItem {
         });
     }
 
+    /// The records each of `levels` receives and forwards, by its boxes.
+    fn record_counts(&self, levels: &[Level], cx: &App) -> Vec<RecordCounts> {
+        let sources = self.setup.data_sources.read(cx);
+        let rows: Vec<_> = levels
+            .iter()
+            .map(|level| {
+                let boxes = level.kind.map_or(0, |kind| {
+                    let prompts = self.setup.prompts(kind).map(|prompts| prompts.read(cx));
+                    chosen(kind, level.id, sources, prompts).len()
+                });
+                (level.kind, boxes)
+            })
+            .collect();
+        record_counts(&rows)
+    }
+
     fn render_level(
         &self,
         ix: usize,
         levels: &[Level],
+        counts: RecordCounts,
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1192,9 +1223,9 @@ impl TreeItem {
         };
         let row = row.when(self.highlighted_row() == Some(level.id), |row| {
             row.child(
-                container_query(move |size, _, _| {
-                    render_row_name(ix, name, row_name_width(content, size.width), colors)
-                        .pt(name_top)
+                container_query(move |size, window, _| {
+                    let width = row_name_width(content, size.width);
+                    render_row_info(ix, name, counts, width, colors, window).pt(name_top)
                 })
                 .absolute()
                 .top_0()
@@ -2060,43 +2091,139 @@ pub fn row_name_width(content: RowContent, width: Pixels) -> Option<Pixels> {
     (room >= ROW_NAME_MIN_WIDTH).then_some(room)
 }
 
-/// The name of the row at `ix` after a muted "Row Name:", as far in from
-/// the page's edge as the "…" button: on one line at most `width` wide, the
-/// name cut short with an ellipsis, or none without the room for it.
-fn render_row_name(
+/// What shows in the row at `ix`'s top left corner while its "…" button is
+/// hovered, as far in from the page's edge as the button, one item a line:
+/// its name, then the records it received and forwarded, each after a muted
+/// label. A line at most `width` wide drops its label where label and value
+/// don't fit, then cuts the value short with an ellipsis; none shows
+/// without the room.
+fn render_row_info(
     ix: usize,
     name: SharedString,
+    counts: RecordCounts,
     width: Option<Pixels>,
     colors: theme::ThemeColors,
+    window: &mut Window,
 ) -> Div {
+    let lines = [
+        Some(("name", ROW_NAME_LABEL, name)),
+        counts
+            .received
+            .map(|n| ("received", RECEIVED_LABEL, format_count(n).into())),
+        counts
+            .forwarded
+            .map(|n| ("forwarded", FORWARDED_LABEL, format_count(n).into())),
+    ];
     div()
         .flex()
         .pl(ROW_CONTROLS_INSET)
         .when_some(width, |this, width| {
             this.child(
                 div()
-                    .debug_selector(move || format!("tree-level-{ix}-name"))
                     .flex()
-                    .gap_1()
-                    .max_w(width)
+                    .flex_col()
                     .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(
+                    .children(lines.into_iter().flatten().map(|(part, label, value)| {
+                        let fits = text_width(label, window)
+                            + ROW_INFO_LABEL_GAP
+                            + text_width(&value, window)
+                            <= width;
                         div()
-                            .debug_selector(move || format!("tree-level-{ix}-name-label"))
-                            .flex_none()
-                            .text_color(colors.text_muted)
-                            .child(ROW_NAME_LABEL),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(move || format!("tree-level-{ix}-name-value"))
-                            .min_w_0()
-                            .truncate()
-                            .text_color(colors.text)
-                            .child(name),
-                    ),
+                            .debug_selector(move || format!("tree-level-{ix}-{part}"))
+                            .flex()
+                            .gap(ROW_INFO_LABEL_GAP)
+                            .max_w(width)
+                            .when(fits, |line| {
+                                line.child(
+                                    div()
+                                        .debug_selector(move || {
+                                            format!("tree-level-{ix}-{part}-label")
+                                        })
+                                        .flex_none()
+                                        .text_color(colors.text_muted)
+                                        .child(label),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .debug_selector(move || format!("tree-level-{ix}-{part}-value"))
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(colors.text)
+                                    .child(value),
+                            )
+                    })),
             )
         })
+}
+
+/// How wide `text` is in the row info's font.
+fn text_width(text: &str, window: &mut Window) -> Pixels {
+    let run = TextRun {
+        len: text.len(),
+        font: font(theme::UI_FONT_FAMILY),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(
+            SharedString::from(text.to_string()),
+            theme::TEXT_UI_SM_SIZE,
+            &[run],
+            None,
+        )
+        .width()
+}
+
+/// A count of records with a space between each three digits: "100 000".
+pub fn format_count(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// The records a row received from the row above and forwarded to the row
+/// under it: the first row receives none, and the last forwards none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RecordCounts {
+    pub received: Option<u64>,
+    pub forwarded: Option<u64>,
+}
+
+/// The records each row receives and forwards, from each row's kind and
+/// number of boxes, faked for the prototype: each data source's box sends
+/// [`RECORDS_PER_SOURCE`], an AI filter row forwards one in each
+/// [`FILTER_RATIO`] it receives, and an AI analysis row all of them. A row
+/// takes in what the row above forwards when it has boxes for the arrows to
+/// run to; one with none receives and forwards nothing.
+pub fn record_counts(rows: &[(Option<LevelKind>, usize)]) -> Vec<RecordCounts> {
+    let last = rows.len().saturating_sub(1);
+    let mut forwarded = 0;
+    rows.iter()
+        .enumerate()
+        .map(|(ix, &(kind, boxes))| {
+            let received = if boxes > 0 { forwarded } else { 0 };
+            forwarded = match kind {
+                _ if boxes == 0 => 0,
+                Some(LevelKind::DataSources) => RECORDS_PER_SOURCE * boxes as u64,
+                Some(LevelKind::AiFilters) => received / FILTER_RATIO,
+                Some(LevelKind::AiAnalysis) | None => received,
+            };
+            RecordCounts {
+                received: (ix != 0).then_some(received),
+                forwarded: (ix != last).then_some(forwarded),
+            }
+        })
+        .collect()
 }
 
 /// A box's frame: its size, corners, border and background.
@@ -2312,8 +2439,9 @@ impl Render for TreeItem {
         {
             window.request_animation_frame();
         }
+        let counts = self.record_counts(&rows, cx);
         let levels: Vec<_> = (0..rows.len())
-            .map(|ix| self.render_level(ix, &rows, &anchors, cx))
+            .map(|ix| self.render_level(ix, &rows, counts[ix], &anchors, cx))
             .collect();
         let drawn = self.edges.clone();
         let show_edges = !self.editing_rows;

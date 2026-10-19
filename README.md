@@ -165,8 +165,13 @@ university picked at random from the lists in `src/row_names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known
 for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 "Row Name:", while the pointer is over the row's "…" button or its menu is
-open, in the row's top left corner, level with the top of its boxes, cut short
-with an ellipsis where it would run under them. Once the play button has first been clicked, the page
+open, in the row's top left corner, level with the top of its boxes. Under it
+come the records the row received and forwarded ("Total records received:",
+"Total records forwarded:"; the first row only forwards, the last only
+receives), faked for now: each data source's box sends 100 000, an AI filter
+row forwards one in 1 000 and an AI analysis row all it receives. Where a line
+would run under the boxes, its label goes first, then its value is cut short
+with an ellipsis. Once the play button has first been clicked, the page
 shows the project's revision right of it, or of its place, and never hides it
 again: "Revision: 3 1f0c7a2", its number in One Dark's blue, its hash in its
 yellow. From then on each box added or taken away (a data source switched on or
