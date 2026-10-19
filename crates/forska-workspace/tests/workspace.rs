@@ -1430,6 +1430,16 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         kinds.map(LevelKind::add_label),
         ["Add Data Source", "Add AI filter", "Add AI analysis"]
     );
+    // Once a level has boxes, the plus-minus button right of them both
+    // adds and takes away.
+    assert_eq!(
+        kinds.map(LevelKind::edit_label),
+        [
+            "Add or remove data sources",
+            "Add or remove AI filters",
+            "Add or remove AI analyses"
+        ]
+    );
 
     // Its row holds the add box and, to its right, the level's description
     // in a narrow wrapping column. The two are centred together across the
@@ -3001,7 +3011,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
 }
 
 #[gpui_kit::test]
-fn the_revision_shows_with_boxes_and_ticks_once_the_tree_has_run(cx: &mut TestAppContext) {
+fn the_revision_shows_and_ticks_once_the_play_button_is_first_clicked(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -3038,42 +3048,39 @@ fn the_revision_shows_with_boxes_and_ticks_once_the_tree_has_run(cx: &mut TestAp
         seen.push((now, hash));
     };
 
-    // Hidden while no row has boxes, it shows with the first, and the
-    // plus-minus button right of them, though nothing can run yet: the
-    // first revision.
-    assert!(!h.drawn("tree-revision".into()));
-    assert!(!h.drawn("tree-run".into()));
+    // Hidden until the play button is first clicked, while boxes come and
+    // go without a new revision, or a new hash.
+    let hidden = |h: &mut Harness| !h.drawn("tree-revision".into());
+    assert!(hidden(&mut h));
     h.switch_on(&[0]);
-    assert!(h.drawn("tree-level-0-add-button".into()));
-    let shown = h.bounds("tree-revision".into());
-    assert_revision(&mut h, 1);
-
-    // Until the play button is first clicked, boxes come and go without a
-    // new revision. The play button shows left of it, which stays put.
+    assert!(hidden(&mut h));
     h.include_prompts(&first);
-    assert_revision(&mut h, 1);
-    let play = h.bounds("tree-run".into());
-    let shown_now = h.bounds("tree-revision".into());
-    assert_eq!(shown_now.left(), shown.left());
-    assert_eq!(shown_now.left(), play.right() + REVISION_GAP);
-    assert!((shown_now.center().y - play.center().y).abs() <= px(0.5));
+    assert!(hidden(&mut h));
     h.include_prompts(&first);
     h.include_prompts(&first);
+    assert!(hidden(&mut h));
     assert_revision(&mut h, 1);
     h.cx.read(|cx| assert!(!revision.read(cx).is_ticking()));
 
-    // Running, or a row inserted, adds no box.
+    // Clicked, the first revision shows right of it, level with it.
+    let play = h.bounds("tree-run".into());
     h.click(play.center(), MouseButton::Left);
     h.cx.read(|cx| assert!(revision.read(cx).is_ticking()));
+    assert_revision(&mut h, 1);
+    let shown = h.bounds("tree-revision".into());
+    assert_eq!(shown.left(), play.right() + REVISION_GAP);
+    assert!((shown.center().y - play.center().y).abs() <= px(0.5));
+
+    // Paused, or a row inserted, adds no box.
+    h.click(play.center(), MouseButton::Left);
     let actions = h.bounds("tree-level-1-actions".into()).center();
     h.click(actions, MouseButton::Left);
     h.keys("down down enter");
     assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 4);
     assert_revision(&mut h, 1);
 
-    // Once it has run, a prompt left out takes its box away, as does the
-    // AI filters row removed with one, from its "…" menu, and it ticks on
-    // after the run stops, with nothing left to filter.
+    // From then on, a prompt left out takes its box away, as does the AI
+    // filters row removed with one, from its "…" menu.
     h.include_prompts(&first);
     assert_revision(&mut h, 2);
     h.include_prompts(&first);
@@ -3087,7 +3094,6 @@ fn the_revision_shows_with_boxes_and_ticks_once_the_tree_has_run(cx: &mut TestAp
         "the AI filters row is gone"
     );
     assert_revision(&mut h, 4);
-    h.cx.read(|cx| assert!(!tree.read(cx).run().read(cx).is_running()));
 
     // The inserted row, which has no boxes, goes without a new revision.
     let actions = h.bounds("tree-level-1-actions".into()).center();
@@ -3096,11 +3102,13 @@ fn the_revision_shows_with_boxes_and_ticks_once_the_tree_has_run(cx: &mut TestAp
     assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 2);
     assert_revision(&mut h, 4);
 
-    // The last data source switched off takes the last box away: a new
-    // revision, hidden with the boxes.
+    // The last data source switched off takes the last box away. With
+    // nothing to run, the play button goes, but the revision stays, where
+    // it was.
     h.switch_on(&[0]);
     assert_revision(&mut h, 5);
-    assert!(!h.drawn("tree-revision".into()));
+    assert!(!h.drawn("tree-run".into()));
+    assert_eq!(h.bounds("tree-revision".into()).left(), shown.left());
 }
 
 #[gpui_kit::test]
@@ -3656,9 +3664,7 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     assert_eq!(band.bottom() - rows[0].bottom(), INSERTED_ROW_MARGIN);
     let page_top = rows[0].top() - LEVELS_TOP;
     assert_eq!(band.top(), page_top + TOP_BAR_HEIGHT);
-    let revision = h.bounds("tree-revision".into());
     let edit = h.bounds("tree-edit-rows".into());
-    assert!(revision.bottom() < band.top());
     assert_eq!(band.top() - edit.bottom(), edit.top() - page_top);
 
     // While its menu is open, wherever the pointer goes.

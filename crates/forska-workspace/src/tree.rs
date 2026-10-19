@@ -64,13 +64,13 @@
 //! run is the project's too, and stops when nothing is left to run. Nothing
 //! runs yet: it is the button's state only.
 //!
-//! Right of the play button, or of its place while it is hidden, the page
-//! shows the project's revision, "Revision: 3 1f0c7a2", once a row has
-//! boxes and so a plus-minus button: its number in blue and its hash in
-//! yellow, both standing out from the muted label. For the prototype, once
-//! the play button has first been clicked, each box added or taken away
-//! makes a new revision, the number one up and a new hash picked at random
-//! (see [`Revision`]).
+//! Once the play button has first been clicked, the page shows the
+//! project's revision right of it, or of its place while it is hidden, and
+//! never hides it again: "Revision: 3 1f0c7a2", its number in blue and its
+//! hash in yellow, both standing out from the muted label. For the
+//! prototype, from then on each box added or taken away makes a new
+//! revision, the number one up and a new hash picked at random (see
+//! [`Revision`]); until then there is none to show.
 //!
 //! At each row's right end, under the button that edits the rows and where
 //! a row's remove button is while editing, a "…" button opens a
@@ -243,6 +243,16 @@ impl LevelKind {
             Self::DataSources => "Add Data Source",
             Self::AiFilters => "Add AI filter",
             Self::AiAnalysis => "Add AI analysis",
+        }
+    }
+
+    /// What screen readers call the plus-minus button right of the level's
+    /// boxes, which opens the level's page to add more or take some out.
+    pub fn edit_label(self) -> &'static str {
+        match self {
+            Self::DataSources => "Add or remove data sources",
+            Self::AiFilters => "Add or remove AI filters",
+            Self::AiAnalysis => "Add or remove AI analyses",
         }
     }
 
@@ -708,14 +718,15 @@ impl Run {
 /// key of what the box stands for.
 type RevisionBox = (usize, LevelKind, SharedString);
 
-/// The project's revision, shown right of the play button: a number and a
-/// hash for what its rows hold. For the prototype, once the tree has first
-/// run, each box added or taken away makes a new one, the number one up and
-/// a new hash picked at random, as a commit's would be: a data source
-/// switched on or off, a prompt included in an AI filter or AI analysis row
-/// or left out, or a row removed, or made the other type, with its boxes.
-/// A row inserted, moved or renamed leaves the revision as it is, as does a
-/// prompt edited, and before the first run, everything does.
+/// The project's revision, shown right of the play button once it has
+/// first been clicked: a number and a hash for what its rows hold. For the
+/// prototype, from then on each box added or taken away makes a new one,
+/// the number one up and a new hash picked at random, as a commit's would
+/// be: a data source switched on or off, a prompt included in an AI filter
+/// or AI analysis row or left out, or a row removed, or made the other
+/// type, with its boxes. A row inserted, moved or renamed leaves the
+/// revision as it is, as does a prompt edited, and before the first run,
+/// everything does.
 pub struct Revision {
     number: usize,
     hash: SharedString,
@@ -778,16 +789,10 @@ impl Revision {
         }
     }
 
-    /// Whether the tree has run, so that boxes added or taken away make new
-    /// revisions.
+    /// Whether the tree has run, so that the revision shows, and boxes
+    /// added or taken away make new revisions.
     pub fn is_ticking(&self) -> bool {
         self.ticking
-    }
-
-    /// Whether any row has boxes, and so a plus-minus button, which the
-    /// revision shows with.
-    pub fn has_boxes(&self, cx: &App) -> bool {
-        !self.boxes(cx).is_empty()
     }
 
     /// One for the first revision, and one up for each after it.
@@ -1537,7 +1542,7 @@ impl TreeItem {
     /// The page's top left corner: the play button, the size of the one
     /// that edits the rows and as far in, or while the tree runs, the pause
     /// button, shown once there is something to run; and right of it, or
-    /// of its place, the project's revision, once a row has boxes.
+    /// of its place, the project's revision, once the tree has first run.
     fn render_run_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let run = self.setup.run.clone();
@@ -1579,7 +1584,7 @@ impl TreeItem {
             .items_center()
             .gap(REVISION_GAP)
             .child(button)
-            .when(revision.has_boxes(cx), |bar| {
+            .when(revision.is_ticking(), |bar| {
                 bar.child(
                     div()
                         .debug_selector(|| "tree-revision".into())
@@ -1692,7 +1697,7 @@ impl TreeItem {
             .id(ElementId::NamedInteger("tree-add-button".into(), ix as u64))
             .debug_selector(move || format!("tree-level-{ix}-add-button"))
             .role(Role::Button)
-            .aria_label(kind.add_label())
+            .aria_label(kind.edit_label())
             .focusable()
             .focus_visible(|style| style.border_color(colors.border_focused))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.add(at, window, cx)))

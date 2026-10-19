@@ -160,13 +160,13 @@ essential vitamins by their chemical names, and 50 universities, mostly known
 for medicine), such as "4 Ascorbic Karolinska". The name shows while the
 pointer is over the row's "…" button or its menu is open, in the row's top
 left corner, level with the top of its boxes, cut short with an ellipsis where
-it would run under them. Right of the play button, or of its place, the page
-shows the project's revision, "Revision: 3 1f0c7a2", once a row has boxes (and
-so a plus-minus button): its number in One Dark's blue, its hash in its yellow.
-Once the play button has first been clicked, each box added or taken away (a
-data source switched on or off, a prompt included in a row or left out, a row
-removed with its boxes) moves the number one up and picks a new hash at
-random; until then it stays at 1. A darker band marks a new row
+it would run under them. Once the play button has first been clicked, the page
+shows the project's revision right of it, or of its place, and never hides it
+again: "Revision: 3 1f0c7a2", its number in One Dark's blue, its hash in its
+yellow. From then on each box added or taken away (a data source switched on or
+off, a prompt included in a row or left out, a row removed with its boxes)
+moves the number one up and picks a new hash at random; until then there is no
+revision to show. A darker band marks a new row
 only: it shows on a row inserted while editing rows, and fades away, easing in
 and out, once editing is turned off; a row inserted from a "…" menu fades at
 once. While the pointer is over a "…" button or its menu is open, the row has
@@ -300,8 +300,8 @@ The shell is tested in three tiers:
    buttons, the row they highlight, the rows their menus add, new rows'
    bands fading, the rows' names, shown in their top left corners while
    their "…" buttons are hovered, and the Row Settings page that renames them
-   and picks their type, the revision, shown with the boxes, that each box
-   added or taken away moves on once the tree has run, each AI filter row's
+   and picks their type, the revision, shown once the tree has first run,
+   that each box added or taken away moves on from then, each AI filter row's
    own prompts, and
    the AI filter page's prompts; and in
    the editor,
