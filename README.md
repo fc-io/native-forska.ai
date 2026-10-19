@@ -115,7 +115,7 @@ off. The list is a local copy of the server's import routes
 prompts as the same web page does (`src/ai_filters.rs`): new prompts to
 write (a heading, the answers and the prompt; "Add Prompt", right of the
 "New prompt" heading, adds another), then the saved prompts in groups that
-open and close, "Prompts" (open at first) and "Covidence project prompts",
+open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
 each with a switch to include it. A row shows
 the prompt's heading, its answers only when they aren't the usual
 `'yes' | 'no' | 'maybe'`, the day it was saved and the start of its text in

@@ -194,7 +194,7 @@ impl PromptPage {
     fn render_details(prompt: &Prompt, colors: theme::ThemeColors) -> impl IntoElement + use<> {
         let group = match PromptGroup::of(prompt) {
             PromptGroup::Existing => "Existing prompt",
-            PromptGroup::Covidence => "Covidence project prompt",
+            PromptGroup::Covidence => "Prompt for Systematic reviews",
         };
         let rows = [
             ("Group", SharedString::from(group)),

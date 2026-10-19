@@ -1,6 +1,7 @@
 //! The prompts an AI filter screens records with, as the web app's project
 //! creation page offers them: new prompts written here, then the existing
-//! prompts and the Covidence project prompts, each included or not.
+//! prompts and the prompts for systematic reviews, from Covidence projects,
+//! each included or not.
 //!
 //! The list is local for now: [`SAMPLE_PROMPTS`] is a copy of the server's
 //! `/api/prompts`, and what is included lives in a [`Prompts`] entity that
@@ -143,7 +144,7 @@ impl PromptGroup {
     pub fn label(self) -> &'static str {
         match self {
             Self::Existing => "Prompts",
-            Self::Covidence => "Covidence project prompts",
+            Self::Covidence => "Prompts for Systematic reviews",
         }
     }
 }
@@ -179,7 +180,7 @@ impl Prompts {
     }
 
     /// [`SAMPLE_PROMPTS`], none included, the prompts open and the
-    /// Covidence project prompts closed.
+    /// prompts for systematic reviews closed.
     pub fn sample() -> Self {
         let prompts: ApiPrompts =
             serde_json::from_str(SAMPLE_PROMPTS).expect("the sample prompts parse");
