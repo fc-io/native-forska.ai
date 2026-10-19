@@ -6,8 +6,10 @@
 //! `/api/import-routes`, and the selection lives in a [`DataSources`] entity
 //! that the 🔬 tab owns, so it outlives the Data Source page.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc, time::Duration};
 
+use gpui_kit::base::{DeferredPopover, GlobalState, Popup};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -237,19 +239,212 @@ impl DataSources {
             .iter()
             .filter(|source| self.is_enabled(&source.route))
     }
+
+    /// The "Add Data Source" menu's entries, in its order: the Europe PMC
+    /// sources in the list, then every kind of source to add.
+    pub fn add_menu_entries(&self) -> Vec<AddMenuEntry> {
+        self.sources
+            .iter()
+            .filter(|source| EUROPE_PMC_ROUTES.contains(&source.route.as_ref()))
+            .map(|source| AddMenuEntry::Source {
+                name: source.display_name(),
+                route: source.route.clone(),
+            })
+            .chain(NewDataSource::ALL.map(AddMenuEntry::New))
+            .collect()
+    }
+}
+
+/// The kinds of data source the "Add Data Source" menu offers to add, after
+/// the Europe PMC sources, in its order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewDataSource {
+    CovidenceExport,
+    CustomDatabases,
+    Apis,
+    Websites,
+    LocalData,
+    OtherForskaProjects,
+    /// "New…", a kind of its own.
+    Other,
+}
+
+impl NewDataSource {
+    pub const ALL: [Self; 7] = [
+        Self::CovidenceExport,
+        Self::CustomDatabases,
+        Self::Apis,
+        Self::Websites,
+        Self::LocalData,
+        Self::OtherForskaProjects,
+        Self::Other,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::CovidenceExport => "Covidence Export",
+            Self::CustomDatabases => "Custom Databases",
+            Self::Apis => "APIs",
+            Self::Websites => "Websites",
+            Self::LocalData => "Local Data",
+            Self::OtherForskaProjects => "Other Forska Projects",
+            Self::Other => "New…",
+        }
+    }
+}
+
+/// An entry of the "Add Data Source" menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AddMenuEntry {
+    /// A source in the list, which the entry switches on and off, checked
+    /// while it is on.
+    Source {
+        name: SharedString,
+        route: SharedString,
+    },
+    /// A kind of source to add.
+    New(NewDataSource),
+}
+
+impl AddMenuEntry {
+    pub fn label(&self) -> SharedString {
+        match self {
+            Self::Source { name, .. } => name.clone(),
+            Self::New(kind) => kind.label().into(),
+        }
+    }
 }
 
 /// What the Data Source page reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataSourcesPageEvent {
-    /// The "Add Data Source" button was clicked. Nothing handles it yet.
-    AddDataSource,
+    /// A kind of source was picked from the "Add Data Source" menu. Nothing
+    /// handles it yet.
+    Add(NewDataSource),
+}
+
+/// How long the "Add Data Source" menu stays open once the pointer has left
+/// both it and the button, so that crossing the gap between them, or
+/// overshooting the menu's edge, doesn't close it.
+pub const ADD_MENU_CLOSE_DELAY: Duration = Duration::from_millis(150);
+
+/// Builds the "Add Data Source" menu as it opens, so its checks are current.
+type BuildMenu = Rc<dyn Fn(&mut Window, &mut App) -> Entity<PopupMenu>>;
+
+/// The "Add Data Source" menu's state. Hovering the button opens the menu,
+/// which stays open while the pointer is over the button or the menu. A
+/// click on the button, or enter or space, keeps it open and focuses it for
+/// the keys, until an entry is picked, escape is pressed, or a click lands
+/// outside it or on the button again.
+#[derive(Default)]
+struct AddMenu {
+    /// The menu, while it is open.
+    menu: Option<Entity<PopupMenu>>,
+    /// Whether a click keeps it open.
+    pinned: bool,
+    over_button: bool,
+    over_menu: bool,
+    /// Set as the button is pressed while the menu is open. The menu takes
+    /// the press for one outside it and dismisses itself before the button
+    /// sees it; the button's click decides instead.
+    pressed: bool,
+    close: Option<Task<()>>,
+    _dismissed: Option<Subscription>,
+    /// Held while open, as gpui-component's popovers do, so that what steps
+    /// aside for an open popup does.
+    _popup: Option<DeferredPopover>,
+}
+
+impl AddMenu {
+    fn is_open(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    fn open(&mut self, build: &BuildMenu, window: &mut Window, cx: &mut Context<Self>) {
+        self.close = None;
+        if self.is_open() {
+            return;
+        }
+        let menu = build(window, cx);
+        self._dismissed = Some(cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
+            if !std::mem::take(&mut this.pressed) {
+                this.dismiss(cx);
+            }
+        }));
+        self._popup = Some(GlobalState::register_deferred_popover(cx));
+        self.menu = Some(menu);
+        cx.notify();
+    }
+
+    fn dismiss(&mut self, cx: &mut Context<Self>) {
+        *self = Self {
+            over_button: self.over_button,
+            ..Self::default()
+        };
+        cx.notify();
+    }
+
+    fn hover_button(
+        &mut self,
+        hovered: bool,
+        build: &BuildMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.over_button = hovered;
+        if hovered {
+            self.open(build, window, cx);
+        } else {
+            self.pressed = false;
+            self.close_later(cx);
+        }
+    }
+
+    fn hover_menu(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        self.over_menu = hovered;
+        if hovered {
+            self.close = None;
+        } else {
+            self.close_later(cx);
+        }
+    }
+
+    /// Closes the menu after [`ADD_MENU_CLOSE_DELAY`], unless the pointer
+    /// is back over the button or the menu by then.
+    fn close_later(&mut self, cx: &mut Context<Self>) {
+        if self.pinned || self.over_button || self.over_menu || !self.is_open() {
+            return;
+        }
+        self.close = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ADD_MENU_CLOSE_DELAY).await;
+            this.update(cx, |this, cx| {
+                if !this.pinned && !this.over_button && !this.over_menu {
+                    this.dismiss(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
+    fn click(&mut self, build: &BuildMenu, window: &mut Window, cx: &mut Context<Self>) {
+        self.pressed = false;
+        if self.pinned {
+            self.dismiss(cx);
+            return;
+        }
+        self.open(build, window, cx);
+        self.pinned = true;
+        if let Some(menu) = &self.menu {
+            menu.focus_handle(cx).focus(window, cx);
+        }
+    }
 }
 
 /// The Data Source page's content: a header with the "Add Data Source"
 /// button top right, then the sources by group, each with a switch.
 pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
     sources: &Entity<DataSources>,
+    window: &mut Window,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
     let colors = theme::colors(cx);
@@ -260,10 +455,7 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
         .into_iter()
         .map(|(group, rows)| render_group(sources, model, group, rows, colors).into_any_element())
         .collect();
-    let button = list_page::header_button("add-data-source-button", "Add Data Source", colors)
-        .on_click(
-            cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(DataSourcesPageEvent::AddDataSource)),
-        );
+    let button = render_add_button(sources, window, cx);
     list_page::render_page(
         "data-sources",
         "Data sources",
@@ -272,6 +464,124 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
         groups,
         colors,
     )
+}
+
+/// The "Add Data Source" button, with its menu under it, right-aligned.
+fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
+    sources: &Entity<DataSources>,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> impl IntoElement + use<V> {
+    let colors = theme::colors(cx);
+    let state = window.use_keyed_state("add-data-source-menu", cx, |_, _| AddMenu::default());
+    let menu = state.read(cx).menu.clone();
+    let build: BuildMenu = {
+        let (sources, page) = (sources.downgrade(), cx.weak_entity());
+        Rc::new(move |window, cx| {
+            let Some(model) = sources.upgrade() else {
+                return PopupMenu::build(window, cx, |menu, _, _| menu);
+            };
+            let entries = model.read(cx).add_menu_entries();
+            let items: Vec<_> = entries
+                .into_iter()
+                .enumerate()
+                .map(|(ix, entry)| add_menu_item(ix, entry, &model, page.clone(), cx))
+                .collect();
+            PopupMenu::build(window, cx, move |menu, _, _| {
+                items.into_iter().fold(menu, |menu, (entry, item)| {
+                    // The sources, then the kinds of source, with "New…"
+                    // apart at the end.
+                    match entry {
+                        AddMenuEntry::New(NewDataSource::CovidenceExport)
+                        | AddMenuEntry::New(NewDataSource::Other) => menu.separator().item(item),
+                        _ => menu.item(item),
+                    }
+                })
+            })
+        })
+    };
+    let on_hover = {
+        let (state, build) = (state.clone(), build.clone());
+        move |hovered: &bool, window: &mut Window, cx: &mut App| {
+            state.update(cx, |state, cx| {
+                state.hover_button(*hovered, &build, window, cx)
+            })
+        }
+    };
+    let on_press = {
+        let state = state.clone();
+        move |_: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+            state.update(cx, |state, _| state.pressed = state.is_open())
+        }
+    };
+    let on_click = {
+        let state = state.clone();
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            state.update(cx, |state, cx| state.click(&build, window, cx))
+        }
+    };
+    let button = list_page::header_button("add-data-source-button", "Add Data Source", colors)
+        .aria_expanded(menu.is_some())
+        .when(menu.is_some(), |button| button.bg(colors.element_hover))
+        .on_hover(on_hover)
+        .capture_any_mouse_down(on_press)
+        .on_click(on_click);
+    Popup::new("add-data-source-popup", button)
+        .anchor(Anchor::TopRight)
+        .offset(px(4.))
+        .when_some(menu, |popup, menu| {
+            popup.content(
+                div()
+                    .debug_selector(|| "add-data-source-menu".into())
+                    .relative()
+                    .child(menu)
+                    // The menu blocks the mouse from what is under it, its
+                    // container too: the pointer over it is seen from above,
+                    // without blocking it.
+                    .child(
+                        div()
+                            .id("add-data-source-menu-hover")
+                            .absolute()
+                            .inset_0()
+                            .on_hover(move |hovered, _, cx| {
+                                state.update(cx, |state, cx| state.hover_menu(*hovered, cx))
+                            }),
+                    ),
+            )
+        })
+}
+
+/// The menu's entry `ix`: a source switches on or off, a kind of source is
+/// reported to `page`.
+fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
+    ix: usize,
+    entry: AddMenuEntry,
+    sources: &Entity<DataSources>,
+    page: WeakEntity<V>,
+    cx: &App,
+) -> (AddMenuEntry, PopupMenuItem) {
+    let label = entry.label();
+    let item = PopupMenuItem::element(move |_, _| {
+        div()
+            .debug_selector(move || format!("add-data-source-menu-{ix}"))
+            .child(label.clone())
+    });
+    let item = match &entry {
+        AddMenuEntry::Source { route, .. } => {
+            let on = sources.read(cx).is_enabled(route);
+            let (sources, route) = (sources.downgrade(), route.clone());
+            item.checked(on).on_click(move |_, _, cx| {
+                sources
+                    .update(cx, |sources, cx| sources.toggle(&route, cx))
+                    .ok();
+            })
+        }
+        &AddMenuEntry::New(kind) => item.on_click(move |_, _, cx| {
+            page.update(cx, |_, cx| cx.emit(DataSourcesPageEvent::Add(kind)))
+                .ok();
+        }),
+    };
+    (entry, item)
 }
 
 fn render_group(
