@@ -735,8 +735,8 @@ mod macos {
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
             // Project Settings, from the app menu: the models for AI
-            // suggestions and, by default, AI filters and AI data
-            // extraction, each in a select.
+            // suggestions and, by default, AI filters and AI analysis,
+            // each in a select.
             snapshot("28-project-settings", |shot| {
                 shot.dispatch(Box::new(OpenProjectSettings));
                 shot.move_to(point(px(640.), px(30.)), None);
@@ -789,8 +789,8 @@ mod macos {
             }),
             // "32-tree-edit-rows" with the insert button under the data
             // sources clicked: a row there, in a darker band with as much
-            // band above and below its add boxes, for an AI filter and AI
-            // data extraction, as there is page between it and the rows
+            // band above and below its add boxes, for an AI filter and an
+            // AI analysis, as there is page between it and the rows
             // next to it; its handle where the insert button was, and its
             // remove button right of that.
             tree_snapshot("33-tree-inserted-row", false, |shot| {

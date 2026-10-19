@@ -1,6 +1,6 @@
-//! A prompt's page, opened from its box on an AI filter or AI data
-//! extraction row of the 🔬 page: "AI filter: <name>" or "AI data
-//! extraction: <name>", with what is known about its prompt, the prompt to
+//! A prompt's page, opened from its box on an AI filter or AI analysis
+//! row of the 🔬 page: "AI filter: <name>" or "AI analysis: <name>",
+//! with what is known about its prompt, the prompt to
 //! edit, and a button that takes it out of its row or puts it back.
 //! Leaving a prompt out keeps it among the saved prompts. Edits are saved
 //! as a file is in Zed: ⌘S or Save, a dot on the tab while there are
@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// The tab title's prefix, before the prompt's name: "AI filter: " or "AI
-/// data extraction: ", by the kind of the row whose box opened the page.
+/// analysis: ", by the kind of the row whose box opened the page.
 pub fn prompt_page_prefix(kind: LevelKind) -> String {
     format!("{}: ", kind.page_title())
 }
@@ -30,7 +30,7 @@ pub struct PromptPage {
     id: SharedString,
     /// The id of the row whose box opened the page.
     row: usize,
-    /// The row's kind: AI filter or AI data extraction.
+    /// The row's kind: AI filter or AI analysis.
     kind: LevelKind,
     /// The prompts of the row's kind.
     filters: Entity<Prompts>,
@@ -106,7 +106,7 @@ impl PromptPage {
         self.row
     }
 
-    /// The kind of the row: AI filter or AI data extraction.
+    /// The kind of the row: AI filter or AI analysis.
     pub fn kind(&self) -> LevelKind {
         self.kind
     }
@@ -380,8 +380,8 @@ impl Render for PromptPage {
             format!("not in this row's {label}")
         };
         let action = match (self.kind, included) {
-            (LevelKind::AiDataExtraction, true) => "Remove from AI data extraction",
-            (LevelKind::AiDataExtraction, false) => "Add to AI data extraction",
+            (LevelKind::AiAnalysis, true) => "Remove from AI analysis",
+            (LevelKind::AiAnalysis, false) => "Add to AI analysis",
             (_, true) => "Remove from AI filters",
             (_, false) => "Add to AI filters",
         };

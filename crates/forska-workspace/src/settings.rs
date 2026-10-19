@@ -4,7 +4,7 @@
 //!
 //! Settings holds the providers, as the web app's `/providers` page lists
 //! them, each switched on or off. Project Settings holds the models that
-//! make AI suggestions and that AI filters and AI data extraction use by
+//! make AI suggestions and that AI filters and AI analysis use by
 //! default, picked from the models the web app's project creation page
 //! offers. Both are local for now: [`SAMPLE_PROVIDERS`] and
 //! [`SAMPLE_MODELS`] are copies of the server's `/api/provider-connections`
@@ -286,8 +286,8 @@ pub enum ModelRole {
     AiSuggestions,
     /// The AI filters, by default.
     DefaultAiFilter,
-    /// AI data extraction, by default.
-    DefaultAiDataExtraction,
+    /// AI analysis, by default.
+    DefaultAiAnalysis,
 }
 
 impl ModelRole {
@@ -295,7 +295,7 @@ impl ModelRole {
     pub const ALL: [Self; 3] = [
         Self::AiSuggestions,
         Self::DefaultAiFilter,
-        Self::DefaultAiDataExtraction,
+        Self::DefaultAiAnalysis,
     ];
 
     /// The heading of its section.
@@ -303,7 +303,7 @@ impl ModelRole {
         match self {
             Self::AiSuggestions => "AI suggestions",
             Self::DefaultAiFilter => "Default AI filter model",
-            Self::DefaultAiDataExtraction => "Default AI data extraction model",
+            Self::DefaultAiAnalysis => "Default AI analysis model",
         }
     }
 
@@ -312,7 +312,7 @@ impl ModelRole {
         match self {
             Self::AiSuggestions => "ai-suggestions",
             Self::DefaultAiFilter => "default-ai-filter",
-            Self::DefaultAiDataExtraction => "default-ai-data-extraction",
+            Self::DefaultAiAnalysis => "default-ai-analysis",
         }
     }
 }

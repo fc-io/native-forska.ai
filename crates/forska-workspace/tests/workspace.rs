@@ -1410,7 +1410,7 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // Three empty levels: data sources, AI filters, AI data extraction.
+    // Three empty levels: data sources, AI filters, AI analysis.
     let tree = h.tree();
     let levels: Vec<_> = h.cx.read(|cx| {
         let levels = tree.read(cx).levels(cx);
@@ -1422,12 +1422,12 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     let kinds = [
         LevelKind::DataSources,
         LevelKind::AiFilters,
-        LevelKind::AiDataExtraction,
+        LevelKind::AiAnalysis,
     ];
     assert_eq!(levels, kinds.map(|kind| (Some(kind), false)));
     assert_eq!(
         kinds.map(LevelKind::add_label),
-        ["Add Data Source", "Add AI filter", "Add AI data extraction"]
+        ["Add Data Source", "Add AI filter", "Add AI analysis"]
     );
 
     // Its row holds the add box and, to its right, the level's description
@@ -1556,7 +1556,7 @@ fn each_add_box_emits_its_level_event(cx: &mut TestAppContext) {
     assert_eq!(
         *events.borrow(),
         [
-            TreeEvent::AddAiDataExtraction,
+            TreeEvent::AddAiAnalysis,
             TreeEvent::AddDataSource,
             TreeEvent::AddAiFilter,
         ]
@@ -1586,7 +1586,7 @@ fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
     assert!(h.pane_focused(&pane));
 
     // Each box opens its own page.
-    for (ix, title) in [(1, "AI filter"), (2, "AI data extraction")] {
+    for (ix, title) in [(1, "AI filter"), (2, "AI analysis")] {
         h.click(tab, MouseButton::Left);
         let add = h.bounds(format!("tree-level-{ix}-add")).center();
         h.click(add, MouseButton::Left);
@@ -1596,7 +1596,7 @@ fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
         h.labels(&pane),
         strings(&[
             TREE_TITLE,
-            "AI data extraction",
+            "AI analysis",
             "AI filter",
             "Data Source",
             "A",
@@ -1878,7 +1878,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
 
     // Project Settings has an AI suggestions section and, under it, a
-    // Default AI filter model section and a Default AI data extraction
+    // Default AI filter model section and a Default AI analysis
     // model section, each "Using model:" and a select of the models in the
     // web app's order, all but Codex's by name and then Codex's, the first
     // picked.
@@ -1902,7 +1902,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
         [
             "AI suggestions",
             "Default AI filter model",
-            "Default AI data extraction model"
+            "Default AI analysis model"
         ]
     );
     assert_eq!(labels.len(), 16);
@@ -1919,11 +1919,11 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     let suggestions = h.bounds("ai-suggestions".into());
     let filter = h.bounds("default-ai-filter".into());
     let filter_select = h.bounds("default-ai-filter-model".into());
-    let extraction = h.bounds("default-ai-data-extraction".into());
-    let extraction_select = h.bounds("default-ai-data-extraction-model".into());
+    let analysis = h.bounds("default-ai-analysis".into());
+    let analysis_select = h.bounds("default-ai-analysis-model".into());
     assert!(suggestions.bottom() < filter.top());
-    assert!(filter.bottom() < extraction.top());
-    for other in [filter_select, extraction_select] {
+    assert!(filter.bottom() < analysis.top());
+    for other in [filter_select, analysis_select] {
         assert_eq!(
             (other.left(), other.right()),
             (select.left(), select.right())
@@ -1939,7 +1939,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     h.click(select.center(), MouseButton::Left);
     h.keys("down");
     h.keys("enter");
-    h.click(extraction_select.center(), MouseButton::Left);
+    h.click(analysis_select.center(), MouseButton::Left);
     h.keys("down");
     h.keys("down");
     h.keys("down");
@@ -2492,7 +2492,7 @@ fn control_columns(right: Pixels) -> (Pixels, Pixels) {
 }
 
 #[gpui_kit::test]
-fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mut TestAppContext) {
+fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -2516,7 +2516,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     let started = [
         (Some(LevelKind::DataSources), false),
         (Some(LevelKind::AiFilters), false),
-        (Some(LevelKind::AiDataExtraction), false),
+        (Some(LevelKind::AiAnalysis), false),
     ];
     let button = h.bounds("tree-edit-rows".into()).center();
     h.click(button, MouseButton::Left);
@@ -2549,8 +2549,8 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     assert_eq!(rows[2].top() - rows[1].bottom(), INSERTED_ROW_MARGIN);
     assert_eq!(rows[3].top() - rows[2].bottom(), LEVEL_GAP);
     let filter = h.bounds("tree-level-1-add-ai-filter".into());
-    let extraction = h.bounds("tree-level-1-add-ai-data-extraction".into());
-    for add in [filter, extraction] {
+    let analysis = h.bounds("tree-level-1-add-ai-analysis".into());
+    for add in [filter, analysis] {
         assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
         assert_eq!(add.top() - rows[1].top(), INSERTED_ROW_MARGIN);
         assert_eq!(rows[1].bottom() - add.bottom(), INSERTED_ROW_MARGIN);
@@ -2558,7 +2558,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_data_extraction(cx: &mu
     // Its two add boxes stand where the AI filters' boxes do below it.
     assert_eq!(filter.left(), h.bounds("tree-level-2-node-0".into()).left());
     assert_eq!(
-        extraction.left(),
+        analysis.left(),
         h.bounds("tree-level-2-node-1".into()).left()
     );
     // Its handle stands where the insert button was, in the column of
@@ -2891,10 +2891,10 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
                 .collect::<Vec<_>>()
         })
     };
-    let (sources, filters, extraction, new) = (
+    let (sources, filters, analysis, new) = (
         (Some(LevelKind::DataSources), false),
         (Some(LevelKind::AiFilters), false),
-        (Some(LevelKind::AiDataExtraction), false),
+        (Some(LevelKind::AiAnalysis), false),
         (None, true),
     );
     let pick = |h: &mut Harness, ix: usize, keys: &str| {
@@ -2909,28 +2909,25 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
     let title = h.active_label(&pane).unwrap();
     assert!(title.starts_with(ROW_SETTINGS_TITLE), "{title}");
     h.click(tab, MouseButton::Left);
-    assert_eq!(levels(&mut h), [sources, filters, extraction]);
+    assert_eq!(levels(&mut h), [sources, filters, analysis]);
 
     // "Add Row Above", the menu's first item, inserts a row as the insert
     // button above the row does, without turning row editing on.
     pick(&mut h, 2, "down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, extraction]);
+    assert_eq!(levels(&mut h), [sources, filters, new, analysis]);
     h.cx.read(|cx| assert!(!tree.read(cx).is_editing_rows()));
     assert!(h.pane_focused(&pane));
     // "Add Row Below", the second, inserts one below it.
     pick(&mut h, 1, "down down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, new, extraction]);
+    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis]);
 
     // No row goes above the first: there "Add Row Above" is disabled, and
     // does nothing even when picked with the keys, which the first down
     // selects; the next goes to "Add Row Below".
     pick(&mut h, 0, "down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, new, extraction]);
+    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis]);
     pick(&mut h, 0, "down down enter");
-    assert_eq!(
-        levels(&mut h),
-        [sources, new, filters, new, new, extraction]
-    );
+    assert_eq!(levels(&mut h), [sources, new, filters, new, new, analysis]);
 }
 
 #[gpui_kit::test]
@@ -2995,7 +2992,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     });
     assert_eq!(
         ROW_TYPES.map(LevelKind::page_title),
-        ["AI filter", "AI data extraction"]
+        ["AI filter", "AI analysis"]
     );
 
     // The data sources' row has a name but no type to pick.
@@ -3037,13 +3034,13 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     assert!(h.drawn("tree-level-1-node-0".into()));
     assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
 
-    // Picked, AI data extraction makes it a data extraction row: the AI
+    // Picked, AI analysis makes it an AI analysis row: the AI
     // filter's part goes, and so does its box on the 🔬 page, though the
     // prompt stays the row's.
     settings(&mut h, 1);
     pick(&mut h, "down enter");
-    assert_eq!(picked(&mut h).as_deref(), Some("AI data extraction"));
-    assert_eq!(kinds(&mut h)[1], Some(LevelKind::AiDataExtraction));
+    assert_eq!(picked(&mut h).as_deref(), Some("AI analysis"));
+    assert_eq!(kinds(&mut h)[1], Some(LevelKind::AiAnalysis));
     assert!(!h.drawn("prompt-drafts".into()));
     assert!(!h.drawn("add-prompt-button".into()));
     h.click(tab, MouseButton::Left);
@@ -3069,8 +3066,8 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
         [
             Some(LevelKind::DataSources),
             Some(LevelKind::AiFilters),
-            Some(LevelKind::AiDataExtraction),
-            Some(LevelKind::AiDataExtraction),
+            Some(LevelKind::AiAnalysis),
+            Some(LevelKind::AiAnalysis),
         ]
     );
     assert!(!included(&mut h, new, existing[0]));
@@ -3132,8 +3129,8 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
     assert!(h.drawn("tree-level-1-add".into()));
     assert!(!h.drawn("tree-level-1-add-ai-filter".into()));
 
-    // With the new row's page already open, "Add AI data extraction"
-    // shows it, AI data extraction picked.
+    // With the new row's page already open, "Add AI analysis"
+    // shows it, AI analysis picked.
     let new = insert(&mut h);
     let actions = h.bounds("tree-level-1-actions".into()).center();
     h.click(actions, MouseButton::Left);
@@ -3141,13 +3138,11 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
     assert_eq!(page(&mut h), (new.id, None));
     let open = h.labels(&pane).len();
     h.click(tab, MouseButton::Left);
-    let add = h
-        .bounds("tree-level-1-add-ai-data-extraction".into())
-        .center();
+    let add = h.bounds("tree-level-1-add-ai-analysis".into()).center();
     h.click(add, MouseButton::Left);
-    assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiDataExtraction));
+    assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiAnalysis));
     assert_eq!(h.labels(&pane).len(), open);
-    assert_eq!(page(&mut h), (new.id, Some("AI data extraction".into())));
+    assert_eq!(page(&mut h), (new.id, Some("AI analysis".into())));
     assert!(!h.drawn("prompt-drafts".into()));
 }
 
@@ -3366,7 +3361,7 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
             levels.iter().map(|level| level.id).collect::<Vec<_>>()
         })
     };
-    let [sources, filters, inserted, extraction] = ids(&mut h)[..] else {
+    let [sources, filters, inserted, analysis] = ids(&mut h)[..] else {
         panic!("four rows");
     };
     let drag = |h: &mut Harness, ix: usize, to: Pixels| {
@@ -3378,48 +3373,48 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
     // trades places with it.
     let row = h.bounds("tree-level-1".into());
     drag(&mut h, 2, row.center().y - px(10.));
-    assert_eq!(ids(&mut h), [sources, inserted, filters, extraction]);
+    assert_eq!(ids(&mut h), [sources, inserted, filters, analysis]);
 
     // Not past the first row: dragged to the top, it stays second.
     let top = h.bounds("tree-level-0".into()).top();
     drag(&mut h, 1, top + px(5.));
-    assert_eq!(ids(&mut h), [sources, inserted, filters, extraction]);
+    assert_eq!(ids(&mut h), [sources, inserted, filters, analysis]);
 
     // Nor past the last: dragged to the bottom, it passes the AI filters
-    // row and stops above AI data extraction.
+    // row and stops above AI analysis.
     let bottom = h.bounds("tree-level-3".into()).bottom();
     drag(&mut h, 1, bottom - px(5.));
-    assert_eq!(ids(&mut h), [sources, filters, inserted, extraction]);
+    assert_eq!(ids(&mut h), [sources, filters, inserted, analysis]);
 
     // Short of a row's middle, it stays where it is.
     let row = h.bounds("tree-level-1".into());
     drag(&mut h, 2, row.center().y + px(10.));
-    assert_eq!(ids(&mut h), [sources, filters, inserted, extraction]);
+    assert_eq!(ids(&mut h), [sources, filters, inserted, analysis]);
 
     // The AI filters row drags too.
     let row = h.bounds("tree-level-2".into());
     drag(&mut h, 1, row.center().y + px(10.));
-    assert_eq!(ids(&mut h), [sources, inserted, filters, extraction]);
+    assert_eq!(ids(&mut h), [sources, inserted, filters, analysis]);
 }
 
 #[gpui_kit::test]
-fn an_ai_data_extraction_box_opens_its_prompt_page(cx: &mut TestAppContext) {
+fn an_ai_analysis_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let tree = h.tree();
-    let (extraction, filters) = h.cx.read(|cx| {
+    let (analysis, filters) = h.cx.read(|cx| {
         let tree = tree.read(cx);
-        (tree.ai_data_extraction().clone(), tree.ai_filters().clone())
+        (tree.ai_analysis().clone(), tree.ai_filters().clone())
     });
     let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
     assert_eq!(
         h.cx.read(|cx| tree.read(cx).levels(cx)[2].kind),
-        Some(LevelKind::AiDataExtraction)
+        Some(LevelKind::AiAnalysis)
     );
-    // There are no AI data extraction prompts to start from.
-    assert!(h.cx.read(|cx| extraction.read(cx).prompts().is_empty()));
+    // There are no AI analysis prompts to start from.
+    assert!(h.cx.read(|cx| analysis.read(cx).prompts().is_empty()));
 
     // One saved and included in the row shows as a box on it, named by its
     // heading.
@@ -3432,24 +3427,24 @@ fn an_ai_data_extraction_box_opens_its_prompt_page(cx: &mut TestAppContext) {
         covidence: false,
     };
     h.cx.update(|_, cx| {
-        extraction.update(cx, |extraction, cx| {
-            extraction.add(prompt, cx);
-            extraction.include(row, &"outcomes".into(), cx);
+        analysis.update(cx, |analysis, cx| {
+            analysis.add(prompt, cx);
+            analysis.include(row, &"outcomes".into(), cx);
         })
     });
     h.draw();
     let node = h.bounds("tree-level-2-node-0".into()).center();
     assert!(!h.drawn("tree-level-2-add".into()));
 
-    // A click on it opens "AI data extraction: <heading>" after the 🔬
+    // A click on it opens "AI analysis: <heading>" after the 🔬
     // tab, active, its prompt to edit; another shows it rather than opening
     // another.
     h.click(node, MouseButton::Left);
     let title = format!(
         "{}Outcome measures",
-        prompt_page_prefix(LevelKind::AiDataExtraction)
+        prompt_page_prefix(LevelKind::AiAnalysis)
     );
-    assert_eq!(title, "AI data extraction: Outcome measures");
+    assert_eq!(title, "AI analysis: Outcome measures");
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &title, "A"]));
     assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
     assert!(h.drawn("prompt-page-editor".into()));
@@ -3457,13 +3452,13 @@ fn an_ai_data_extraction_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     h.click(node, MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), 3);
 
-    // Its button takes it out of the row, which is the extraction
+    // Its button takes it out of the row, which is the analysis
     // prompts', not the AI filters'.
     let include = h.bounds("prompt-page-include".into()).center();
     h.click(include, MouseButton::Left);
     assert!(
         !h.cx
-            .read(|cx| extraction.read(cx).is_included(row, "outcomes"))
+            .read(|cx| analysis.read(cx).is_included(row, "outcomes"))
     );
     assert!(h.cx.read(|cx| filters.read(cx).prompt("outcomes").is_none()));
     h.click(tab, MouseButton::Left);
