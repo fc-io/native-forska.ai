@@ -920,6 +920,14 @@ mod macos {
                 shot.settle();
                 shot.check("40-row-settings")
             }),
+            // The 🔬 tab split right: two panes of about 520px, too narrow
+            // for each level's description to clear its "…" button, so the
+            // descriptions are hidden and each add box centred alone.
+            tree_snapshot("41-tree-narrow", false, |shot| {
+                shot.key("cmd-k");
+                shot.key("right");
+                shot.move_to(point(px(100.), px(700.)), None);
+            }),
         ]
     }
 }

@@ -23,7 +23,7 @@ use forska_workspace::{
         INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
         NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_GAP,
         ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, STACK_INSET, STACK_OFFSET,
-        TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
+        TREE_TITLE, TreeEvent, TreeItem, boxes_shown, description_fits,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -1481,6 +1481,63 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
             assert_eq!(row.top() - above.bottom(), LEVEL_GAP);
         }
         above = Some(row);
+    }
+}
+
+#[gpui_kit::test]
+fn a_description_that_doesnt_fit_beside_its_add_box_is_hidden(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let window = px(1200.);
+    let chrome = window - h.bounds("tree-level-0".into()).size.width;
+    // The narrowest page the add box, the gap and the description fit on,
+    // clear of the column of controls at either end.
+    let controls = ROW_CONTROLS_INSET + ROW_CONTROL_SIZE + ROW_CONTROL_GAP;
+    let fits = NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH + controls * 2.;
+    assert!(description_fits(fits));
+    assert!(!description_fits(fits - px(1.)));
+    let resize = |h: &mut Harness, page: Pixels| {
+        h.cx.simulate_resize(size(page + chrome, px(800.)));
+        h.draw();
+        assert_eq!(h.bounds("tree-level-0".into()).size.width, page);
+    };
+
+    // Just wide enough: each description shows, ending a control gap short
+    // of its row's "…" button.
+    resize(&mut h, fits);
+    for ix in 0..3 {
+        let description = h.bounds(format!("tree-level-{ix}-description"));
+        let actions = h.bounds(format!("tree-level-{ix}-actions"));
+        assert!(
+            (actions.left() - description.right() - ROW_CONTROL_GAP).abs() <= px(0.5),
+            "{description:?} {actions:?}"
+        );
+    }
+
+    // A pixel narrower, none does, and each add box is centred alone on
+    // its row, which keeps a box's height.
+    resize(&mut h, fits - px(1.));
+    for ix in 0..3 {
+        assert!(!h.drawn(format!("tree-level-{ix}-description")));
+        let row = h.bounds(format!("tree-level-{ix}"));
+        let add = h.bounds(format!("tree-level-{ix}-add"));
+        assert!((add.center().x - row.center().x).abs() <= px(0.5));
+        assert_eq!(row.size.height, NODE_HEIGHT);
+    }
+
+    // Nor while editing rows, where its place would otherwise be kept.
+    let button = h.bounds("tree-edit-rows".into()).center();
+    h.click(button, MouseButton::Left);
+    let row = h.bounds("tree-level-0".into());
+    let add = h.bounds("tree-level-0-add".into());
+    assert!((add.center().x - row.center().x).abs() <= px(0.5));
+    h.click(button, MouseButton::Left);
+
+    // Wider again, they are back.
+    resize(&mut h, fits + px(100.));
+    for ix in 0..3 {
+        assert!(h.drawn(format!("tree-level-{ix}-description")));
     }
 }
 
