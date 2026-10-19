@@ -64,6 +64,12 @@
 //! run is the project's too, and stops when nothing is left to run. Nothing
 //! runs yet: it is the button's state only.
 //!
+//! Right of the play button, or of its place while it is hidden, the page
+//! shows the project's revision, "Revision: 3 1f0c7a2": its number and hash
+//! in a yellow that stands out from the muted label. For the prototype, each
+//! box added or taken away makes a new revision, the number one up and a
+//! new hash picked at random (see [`Revision`]).
+//!
 //! At each row's right end, under the button that edits the rows and where
 //! a row's remove button is while editing, a "…" button opens a
 //! menu of the row's actions. Row editing's controls take its place. The
@@ -79,10 +85,14 @@
 //! Every row has a name, which its Row Settings page changes: at first its
 //! number in the order the rows were made, the first inserted row being 4,
 //! then a vitamin and a university picked at random (see [`row_names`]).
+//! It shows in the row's top left corner, level with the top of its boxes
+//! and as far in from the page's edge as the "…" button: on one line, cut
+//! short with an ellipsis where it would run under the row's boxes, and
+//! hidden where too little of it would show.
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -183,13 +193,20 @@ pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
 /// the tab bar: centred over the column of remove buttons, and in the space
 /// above the first row. The play button mirrors it in the top left corner.
 pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
+/// Between the play button, or its place, and the revision right of it.
+pub const REVISION_GAP: Pixels = px(8.);
+/// Between a row's name and its boxes, at the least.
+pub const ROW_NAME_GAP: Pixels = px(16.);
+/// The least room a row's name shows in: with less, it is hidden rather
+/// than cut down to a letter or two.
+pub const ROW_NAME_MIN_WIDTH: Pixels = px(48.);
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
 /// How long a new row's band takes to fade away, easing in and out.
 pub const NEW_ROW_FADE: Duration = Duration::from_millis(1200);
 
 /// What a level's boxes stand for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LevelKind {
     /// The data sources the tree grows from.
     DataSources,
@@ -503,7 +520,7 @@ pub struct TreeItem {
     /// The rows inserted on this page that its band still marks new, by
     /// id.
     new_rows: HashMap<usize, NewRow>,
-    _observe_setup: [Subscription; 5],
+    _observe_setup: [Subscription; 6],
 }
 
 /// How an inserted row's band marks it new.
@@ -585,13 +602,15 @@ struct Chosen {
     name: SharedString,
 }
 
-/// What a project is set up with: the tree's rows, whether it runs, and on
-/// the level pages its data sources and the prompts of its AI filters and
-/// its AI analysis. The 🔬 tab owns it, so it outlives the pages.
+/// What a project is set up with: the tree's rows, whether it runs, its
+/// revision, and on the level pages its data sources and the prompts of its
+/// AI filters and its AI analysis. The 🔬 tab owns it, so it outlives the
+/// pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
     pub levels: Entity<Levels>,
     pub run: Entity<Run>,
+    pub revision: Entity<Revision>,
     pub data_sources: Entity<DataSources>,
     pub ai_filters: Entity<Prompts>,
     /// None yet: there are no AI analysis prompts to start from.
@@ -674,18 +693,125 @@ impl Run {
     }
 }
 
+/// A box on a row, as a revision keeps it: the row's id and kind, and the
+/// key of what the box stands for.
+type RevisionBox = (usize, LevelKind, SharedString);
+
+/// The project's revision, shown right of the play button: a number and a
+/// hash for what its rows hold. For the prototype, each box added or taken
+/// away makes a new one, the number one up and a new hash picked at random,
+/// as a commit's would be: a data source switched on or off, a prompt
+/// included in an AI filter or AI analysis row or left out, or a row
+/// removed, or made the other type, with its boxes. A row inserted, moved
+/// or renamed leaves the revision as it is, as does a prompt edited.
+pub struct Revision {
+    number: usize,
+    hash: SharedString,
+    /// The boxes the revision has.
+    boxes: HashSet<RevisionBox>,
+    levels: Entity<Levels>,
+    data_sources: Entity<DataSources>,
+    ai_filters: Entity<Prompts>,
+    ai_analysis: Entity<Prompts>,
+    _observe: [Subscription; 4],
+}
+
+impl Revision {
+    /// The first revision, 1, of what the rows hold now.
+    pub fn new(
+        levels: Entity<Levels>,
+        data_sources: Entity<DataSources>,
+        ai_filters: Entity<Prompts>,
+        ai_analysis: Entity<Prompts>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let update = |this: &mut Self, cx: &mut Context<Self>| {
+            let boxes = this.boxes(cx);
+            if boxes != this.boxes {
+                this.boxes = boxes;
+                this.number += 1;
+                this.hash = new_hash();
+                cx.notify();
+            }
+        };
+        let mut revision = Self {
+            number: 1,
+            hash: new_hash(),
+            boxes: HashSet::new(),
+            _observe: [
+                cx.observe(&levels, move |this, _, cx| update(this, cx)),
+                cx.observe(&data_sources, move |this, _, cx| update(this, cx)),
+                cx.observe(&ai_filters, move |this, _, cx| update(this, cx)),
+                cx.observe(&ai_analysis, move |this, _, cx| update(this, cx)),
+            ],
+            levels,
+            data_sources,
+            ai_filters,
+            ai_analysis,
+        };
+        revision.boxes = revision.boxes(cx);
+        revision
+    }
+
+    /// One for the first revision, and one up for each after it.
+    pub fn number(&self) -> usize {
+        self.number
+    }
+
+    /// Seven hex digits, as git shortens a commit's hash.
+    pub fn hash(&self) -> &SharedString {
+        &self.hash
+    }
+
+    /// The boxes on the rows now.
+    fn boxes(&self, cx: &App) -> HashSet<RevisionBox> {
+        let sources = self.data_sources.read(cx);
+        self.levels
+            .read(cx)
+            .levels()
+            .iter()
+            .filter_map(|level| Some((level.id, level.kind?)))
+            .flat_map(|(row, kind)| {
+                let prompts = match kind {
+                    LevelKind::DataSources => None,
+                    LevelKind::AiFilters => Some(self.ai_filters.read(cx)),
+                    LevelKind::AiAnalysis => Some(self.ai_analysis.read(cx)),
+                };
+                chosen(kind, row, sources, prompts)
+                    .into_iter()
+                    .map(move |chosen| (row, kind, chosen.key))
+            })
+            .collect()
+    }
+}
+
+/// A new revision's hash, picked at random: seven hex digits.
+fn new_hash() -> SharedString {
+    format!("{:07x}", fastrand::u32(..1 << 28)).into()
+}
+
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let levels = cx.new(|_| Levels::new());
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_filters = cx.new(|_| Prompts::sample());
+        let ai_analysis = cx.new(|_| Prompts::new(Vec::new()));
         let setup = ProjectSetup {
             run: cx
                 .new(|cx| Run::new(levels.clone(), data_sources.clone(), ai_filters.clone(), cx)),
+            revision: cx.new(|cx| {
+                Revision::new(
+                    levels.clone(),
+                    data_sources.clone(),
+                    ai_filters.clone(),
+                    ai_analysis.clone(),
+                    cx,
+                )
+            }),
             levels,
             data_sources,
             ai_filters,
-            ai_analysis: cx.new(|_| Prompts::new(Vec::new())),
+            ai_analysis,
         };
         Self::on_setup(setup, true, cx)
     }
@@ -697,6 +823,7 @@ impl TreeItem {
         let observe_setup = [
             cx.observe(&setup.levels, |_, _, cx| cx.notify()),
             cx.observe(&setup.run, |_, _, cx| cx.notify()),
+            cx.observe(&setup.revision, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_analysis, |_, _, cx| cx.notify()),
@@ -797,6 +924,11 @@ impl TreeItem {
     /// Whether the tree runs.
     pub fn run(&self) -> &Entity<Run> {
         &self.setup.run
+    }
+
+    /// The project's revision.
+    pub fn revision(&self) -> &Entity<Revision> {
+        &self.setup.revision
     }
 
     /// The AI filters' prompts and which each row includes.
@@ -922,17 +1054,25 @@ impl TreeItem {
             .w_full()
             .mt(top);
         let band = self.new_row_opacity(level.id, cx);
-        let row = match level.kind {
+        let (row, content) = match level.kind {
             Some(kind) => {
                 let at = RowRef {
                     ix,
                     id: level.id,
                     kind,
                 };
-                self.render_level_content(row, at, anchors, cx)
+                let chosen = self.chosen(at, cx);
+                let content = match chosen.len() {
+                    0 => RowContent::Add,
+                    count => RowContent::Chosen(count),
+                };
+                (
+                    self.render_level_content(row, at, chosen, anchors, cx),
+                    content,
+                )
             }
-            None => row
-                .when(band > 0., |row| {
+            None => (
+                row.when(band > 0., |row| {
                     row.bg(colors.inserted_row_background.opacity(band))
                 })
                 .py(INSERTED_ROW_MARGIN)
@@ -949,7 +1089,26 @@ impl TreeItem {
                         .child(self.render_choice_box(ix, level.id, LevelKind::AiAnalysis, cx))
                         .child(div().flex_none().size(ADD_BUTTON_SIZE)),
                 ),
+                RowContent::Choice,
+            ),
         };
+        // The name, level with the top of the boxes: inside an inserted
+        // row's band. How much room it has depends on the row's width,
+        // which is only known once it is laid out: the name is built then.
+        let (name, colors) = (level.name.clone(), theme::colors(cx));
+        let name_top = if level.kind.is_none() {
+            INSERTED_ROW_MARGIN
+        } else {
+            px(0.)
+        };
+        let row = row.child(
+            container_query(move |size, _, _| {
+                render_row_name(ix, name, row_name_width(content, size.width), colors).pt(name_top)
+            })
+            .absolute()
+            .top_0()
+            .left_0(),
+        );
         // The first and last rows stay put, so a row in between moves only
         // when there is another to trade places with.
         let draggable = ix != 0 && ix != last && levels.len() > 3;
@@ -983,10 +1142,10 @@ impl TreeItem {
         &self,
         row: Stateful<Div>,
         at: RowRef,
+        chosen: Vec<Chosen>,
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let chosen = self.chosen(at, cx);
         if !chosen.is_empty() {
             // How many boxes fit beside the plus depends on the row's width,
             // which is only known once it is laid out: the row is built then.
@@ -1332,33 +1491,66 @@ impl TreeItem {
             )
     }
 
-    /// The play button in the page's top left corner, the size of the one
+    /// The page's top left corner: the play button, the size of the one
     /// that edits the rows and as far in, or while the tree runs, the pause
-    /// button: shown once there is something to run.
-    fn render_run_button(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    /// button, shown once there is something to run; and right of it, or
+    /// of its place, the project's revision.
+    fn render_run_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
         let run = self.setup.run.clone();
         let (can_run, running) = {
             let run = run.read(cx);
             (run.can_run(cx), run.is_running())
         };
-        can_run.then(|| {
+        let button = if can_run {
             let (icon, label) = if running {
                 (icons::PAUSE, "Pause")
             } else {
                 (icons::PLAY, "Play")
             };
+            TabBarButton::new("tree-run", icon)
+                .debug_selector(|| "tree-run".into())
+                .role(Role::Button)
+                .aria_label(label)
+                .on_click(move |_, _, cx| run.update(cx, |run, cx| run.toggle(cx)))
+                .into_any_element()
+        } else {
             div()
-                .absolute()
-                .top((LEVELS_TOP - EDIT_ROWS_BUTTON_SIZE) / 2.)
-                .left(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
-                .child(
-                    TabBarButton::new("tree-run", icon)
-                        .debug_selector(|| "tree-run".into())
-                        .role(Role::Button)
-                        .aria_label(label)
-                        .on_click(move |_, _, cx| run.update(cx, |run, cx| run.toggle(cx))),
-                )
-        })
+                .flex_none()
+                .size(EDIT_ROWS_BUTTON_SIZE)
+                .into_any_element()
+        };
+        let revision = self.setup.revision.read(cx);
+        let value = |selector: &'static str, text: SharedString| {
+            div()
+                .debug_selector(move || selector.into())
+                .text_color(colors.revision)
+                .child(text)
+        };
+        div()
+            .absolute()
+            .top((LEVELS_TOP - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .left(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .h(EDIT_ROWS_BUTTON_SIZE)
+            .flex()
+            .items_center()
+            .gap(REVISION_GAP)
+            .child(button)
+            .child(
+                div()
+                    .debug_selector(|| "tree-revision".into())
+                    .flex()
+                    .flex_none()
+                    .gap_1()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_muted)
+                    .child("Revision:")
+                    .child(value(
+                        "tree-revision-number",
+                        revision.number().to_string().into(),
+                    ))
+                    .child(value("tree-revision-hash", revision.hash().clone())),
+            )
     }
 
     /// A level's chosen boxes, then its plus button, on one line centred
@@ -1461,36 +1653,10 @@ impl TreeItem {
             )
     }
 
-    /// What a level's page has chosen, in the page's order: the data
-    /// sources that are on, by name, or the prompts the row includes, by
-    /// heading.
+    /// What a level's page has chosen (see [`chosen`]).
     fn chosen(&self, at: RowRef, cx: &App) -> Vec<Chosen> {
-        match at.kind {
-            LevelKind::DataSources => self
-                .setup
-                .data_sources
-                .read(cx)
-                .enabled_sources()
-                .map(|source| Chosen {
-                    key: source.route.clone(),
-                    name: source.display_name(),
-                })
-                .collect(),
-            LevelKind::AiFilters | LevelKind::AiAnalysis => self
-                .setup
-                .prompts(at.kind)
-                .map(|prompts| {
-                    prompts
-                        .read(cx)
-                        .included_prompts(at.id)
-                        .map(|prompt| Chosen {
-                            key: prompt.id.clone(),
-                            name: prompt.title(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-        }
+        let prompts = self.setup.prompts(at.kind).map(|prompts| prompts.read(cx));
+        chosen(at.kind, at.id, self.setup.data_sources.read(cx), prompts)
     }
 
     /// Takes a box's choice back on its level's page: switches the source
@@ -1704,6 +1870,37 @@ impl TreeItem {
     }
 }
 
+/// What the row `row`, of `kind`, has chosen on its page, in the page's
+/// order: the data sources that are on, by name, or the prompts of its
+/// kind's `prompts` that it includes, by heading.
+fn chosen(
+    kind: LevelKind,
+    row: usize,
+    sources: &DataSources,
+    prompts: Option<&Prompts>,
+) -> Vec<Chosen> {
+    match kind {
+        LevelKind::DataSources => sources
+            .enabled_sources()
+            .map(|source| Chosen {
+                key: source.route.clone(),
+                name: source.display_name(),
+            })
+            .collect(),
+        LevelKind::AiFilters | LevelKind::AiAnalysis => prompts
+            .map(|prompts| {
+                prompts
+                    .included_prompts(row)
+                    .map(|prompt| Chosen {
+                        key: prompt.id.clone(),
+                        name: prompt.title(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
 /// Whether a level's description fits right of its add box on a row
 /// `width` wide, the two centred together: clear, at either end, of the
 /// column of the row's controls, the "…" button outermost.
@@ -1717,6 +1914,68 @@ pub fn description_fits(width: Pixels) -> bool {
 pub fn boxes_shown(count: usize, width: Pixels) -> usize {
     let fit = ((width - ADD_BUTTON_SIZE) / (NODE_WIDTH + CHOSEN_GAP)).floor();
     (fit.max(1.) as usize).min(count)
+}
+
+/// What a row lays out across the page, centred.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowContent {
+    /// `count` chosen boxes, as many of them as fit, and the plus.
+    Chosen(usize),
+    /// The add box, and the description where it fits.
+    Add,
+    /// An inserted row's two add boxes, and the plus's place.
+    Choice,
+}
+
+impl RowContent {
+    /// How wide it is on a row `width` wide. The chosen boxes' line is a
+    /// box's gap in from either end of the row.
+    pub fn width(self, width: Pixels) -> Pixels {
+        match self {
+            Self::Chosen(count) => {
+                let shown = boxes_shown(count, width - NODE_GAP * 2.);
+                (NODE_WIDTH + CHOSEN_GAP) * shown as f32 + ADD_BUTTON_SIZE
+            }
+            Self::Add if description_fits(width) => {
+                NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH
+            }
+            Self::Add => NODE_WIDTH,
+            Self::Choice => (NODE_WIDTH + CHOSEN_GAP) * 2. + ADD_BUTTON_SIZE,
+        }
+    }
+}
+
+/// How wide a row's name may be on a row `width` wide holding `content`:
+/// from as far in as the "…" button to [`ROW_NAME_GAP`] short of the
+/// content. None where that is under [`ROW_NAME_MIN_WIDTH`].
+pub fn row_name_width(content: RowContent, width: Pixels) -> Option<Pixels> {
+    let room = (width - content.width(width)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP;
+    (room >= ROW_NAME_MIN_WIDTH).then_some(room)
+}
+
+/// The name of the row at `ix`, as far in from the page's edge as the "…"
+/// button: on one line at most `width` wide, cut short with an ellipsis,
+/// or none without the room for it.
+fn render_row_name(
+    ix: usize,
+    name: SharedString,
+    width: Option<Pixels>,
+    colors: theme::ThemeColors,
+) -> Div {
+    div()
+        .flex()
+        .pl(ROW_CONTROLS_INSET)
+        .when_some(width, |this, width| {
+            this.child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-name"))
+                    .max_w(width)
+                    .truncate()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_muted)
+                    .child(name),
+            )
+        })
 }
 
 /// A box's frame: its size, corners, border and background.
@@ -2024,7 +2283,7 @@ impl Render for TreeItem {
                             })
                             .children(levels),
                     )
-                    .children(self.render_run_button(cx))
+                    .child(self.render_run_bar(cx))
                     .child(self.render_edit_rows_button(cx)),
             )
     }

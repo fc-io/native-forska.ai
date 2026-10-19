@@ -21,9 +21,10 @@ use forska_workspace::{
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
         INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
-        NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, ROW_CONTROL_GAP,
-        ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, STACK_INSET, STACK_OFFSET,
-        TREE_TITLE, TreeEvent, TreeItem, boxes_shown, description_fits,
+        NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
+        ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
+        ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET, TREE_TITLE, TreeEvent, TreeItem,
+        boxes_shown, description_fits, row_name_width,
     },
     workspace_actions::ToggleLeftDock,
 };
@@ -2886,6 +2887,174 @@ fn every_row_is_named_by_its_number_a_vitamin_and_a_university(cx: &mut TestAppC
     );
     assert_name(&named[1], 5);
     assert_name(&named[3], 4);
+}
+
+#[gpui_kit::test]
+fn every_row_shows_its_name_in_its_top_left_corner(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // As far in from the page's edge as the "…" button, level with the top
+    // of the row's boxes, and clear of them.
+    let assert_names = |h: &mut Harness, rows: usize| {
+        for ix in 0..rows {
+            let row = h.bounds(format!("tree-level-{ix}"));
+            let content = h.bounds(format!("tree-level-{ix}-content"));
+            let name = h.bounds(format!("tree-level-{ix}-name"));
+            let first_box = ["node-0", "add", "add-ai-filter"]
+                .into_iter()
+                .map(|part| format!("tree-level-{ix}-{part}"))
+                .find(|selector| h.drawn(selector.clone()))
+                .unwrap();
+            assert_eq!(name.left(), row.left() + ROW_CONTROLS_INSET, "row {ix}");
+            assert_eq!(name.top(), h.bounds(first_box).top(), "row {ix}");
+            assert!(name.right() + ROW_NAME_GAP <= content.left(), "row {ix}");
+        }
+    };
+    assert_names(&mut h, 3);
+    let full = h.bounds("tree-level-0-name".into()).size.width;
+
+    // An inserted row's is inside its band.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_names(&mut h, 4);
+    let row = h.bounds("tree-level-1".into());
+    assert_eq!(
+        h.bounds("tree-level-1-name".into()).top(),
+        row.top() + INSERTED_ROW_MARGIN
+    );
+    h.click(edit, MouseButton::Left);
+
+    // Beside a line full of boxes, it is cut short to stay clear of them.
+    let sources = h.data_sources();
+    h.cx.update(|_, cx| {
+        sources.update(cx, |sources, cx| {
+            for n in 1..=6 {
+                let route = format!("covidence:{n}");
+                sources.add(
+                    DataSource {
+                        name: Some(format!("Source {n}").into()),
+                        route: route.clone().into(),
+                        date_range: None,
+                    },
+                    cx,
+                );
+                sources.toggle(&route.into(), cx);
+            }
+        })
+    });
+    h.draw();
+    assert_names(&mut h, 4);
+    assert!(h.bounds("tree-level-0-name".into()).size.width < full);
+
+    // With less room than that, it is hidden rather than cut down to a
+    // letter or two.
+    let page = h.bounds("tree-level-0".into()).size.width;
+    assert_eq!(
+        row_name_width(RowContent::Add, page),
+        Some((page - RowContent::Add.width(page)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP)
+    );
+    let narrow = (1..1200)
+        .rev()
+        .map(|width| px(width as f32))
+        .find(|&width| row_name_width(RowContent::Chosen(6), width).is_none())
+        .unwrap();
+    let room = |width| {
+        (width - RowContent::Chosen(6).width(width)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP
+    };
+    assert!(room(narrow) < ROW_NAME_MIN_WIDTH);
+    assert!(row_name_width(RowContent::Chosen(6), narrow + px(1.)) >= Some(ROW_NAME_MIN_WIDTH));
+}
+
+#[gpui_kit::test]
+fn the_revision_ticks_up_with_a_new_hash_as_boxes_come_and_go(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let revision = h.cx.read(|cx| tree.read(cx).revision().clone());
+    let filters = h.ai_filters();
+    let first: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .take(1)
+            .collect()
+    });
+    // Each revision's number, and its hash: seven hex digits, a new one
+    // for each new number.
+    let mut seen: Vec<(usize, String)> = Vec::new();
+    let mut assert_revision = |h: &mut Harness, number: usize| {
+        let (now, hash) = h.cx.read(|cx| {
+            let revision = revision.read(cx);
+            (revision.number(), revision.hash().to_string())
+        });
+        assert_eq!(now, number);
+        assert_eq!(hash.len(), 7, "{hash}");
+        assert!(
+            hash.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
+            "{hash}"
+        );
+        match seen.last() {
+            Some((last, last_hash)) if *last == number => assert_eq!(*last_hash, hash),
+            _ => assert!(seen.iter().all(|(_, seen)| *seen != hash), "{hash}"),
+        }
+        seen.push((now, hash));
+    };
+
+    // The first, shown with nothing to run, where it stays once the play
+    // button shows: right of it, level with it.
+    assert_revision(&mut h, 1);
+    assert!(!h.drawn("tree-run".into()));
+    let shown = h.bounds("tree-revision".into());
+    h.switch_on(&[0]);
+    assert_revision(&mut h, 2);
+    h.include_prompts(&first);
+    assert_revision(&mut h, 3);
+    let play = h.bounds("tree-run".into());
+    let shown_now = h.bounds("tree-revision".into());
+    assert_eq!(shown_now.left(), shown.left());
+    assert_eq!(shown_now.left(), play.right() + REVISION_GAP);
+    assert!((shown_now.center().y - play.center().y).abs() <= px(0.5));
+
+    // Running, or a row inserted, adds no box.
+    h.click(play.center(), MouseButton::Left);
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 4);
+    assert_revision(&mut h, 3);
+
+    // A prompt left out takes its box away, as does the AI filters row
+    // removed with one, from its "…" menu.
+    h.include_prompts(&first);
+    assert_revision(&mut h, 4);
+    h.include_prompts(&first);
+    assert_revision(&mut h, 5);
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("up enter");
+    assert_eq!(
+        h.cx.read(|cx| tree.read(cx).levels(cx)[1].kind),
+        None,
+        "the AI filters row is gone"
+    );
+    assert_revision(&mut h, 6);
+
+    // The inserted row, which has no boxes, goes without a new revision.
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("up enter");
+    assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 2);
+    assert_revision(&mut h, 6);
+
+    // A data source switched off takes its box away.
+    h.switch_on(&[0]);
+    assert_revision(&mut h, 7);
 }
 
 #[gpui_kit::test]
