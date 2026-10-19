@@ -1,9 +1,10 @@
-//! An AI filter's page, opened from its box on the 🔬 page: "AI filter:
-//! <name>", with what is known about its prompt, the prompt to edit, and a
-//! button that takes it out of its row's AI filters or puts it back.
+//! A prompt's page, opened from its box on an AI filter or AI data
+//! extraction row of the 🔬 page: "AI filter: <name>" or "AI data
+//! extraction: <name>", with what is known about its prompt, the prompt to
+//! edit, and a button that takes it out of its row or puts it back.
 //! Leaving a prompt out keeps it among the saved prompts. Edits are saved
 //! as a file is in Zed: ⌘S or Save, a dot on the tab while there are
-//! some, and a prompt to save them on closing. They stay in [`AiFilters`]:
+//! some, and a prompt to save them on closing. They stay in [`Prompts`]:
 //! nothing here talks to the API.
 
 use std::io;
@@ -13,19 +14,26 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::{
-    ai_filters::{AiFilters, Prompt, PromptGroup},
+    ai_filters::{Prompt, PromptGroup, Prompts},
     item::Item,
     list_page, theme,
+    tree::LevelKind,
 };
 
-/// The tab title's prefix, before the filter's name.
-pub const PROMPT_PAGE_PREFIX: &str = "AI filter: ";
+/// The tab title's prefix, before the prompt's name: "AI filter: " or "AI
+/// data extraction: ", by the kind of the row whose box opened the page.
+pub fn prompt_page_prefix(kind: LevelKind) -> String {
+    format!("{}: ", kind.page_title())
+}
 
 pub struct PromptPage {
     id: SharedString,
-    /// The id of the AI filter row whose box opened the page.
+    /// The id of the row whose box opened the page.
     row: usize,
-    filters: Entity<AiFilters>,
+    /// The row's kind: AI filter or AI data extraction.
+    kind: LevelKind,
+    /// The prompts of the row's kind.
+    filters: Entity<Prompts>,
     focus_handle: FocusHandle,
     heading: Entity<InputState>,
     answer_type: Entity<InputState>,
@@ -37,7 +45,8 @@ impl PromptPage {
     pub fn new(
         id: SharedString,
         row: usize,
-        filters: Entity<AiFilters>,
+        kind: LevelKind,
+        filters: Entity<Prompts>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -77,6 +86,7 @@ impl PromptPage {
         Self {
             id,
             row,
+            kind,
             filters,
             focus_handle: cx.focus_handle(),
             heading,
@@ -91,9 +101,14 @@ impl PromptPage {
         &self.id
     }
 
-    /// The id of the row whose AI filters it is in or out of.
+    /// The id of the row it is in or out of.
     pub fn row(&self) -> usize {
         self.row
+    }
+
+    /// The kind of the row: AI filter or AI data extraction.
+    pub fn kind(&self) -> LevelKind {
+        self.kind
     }
 
     pub fn heading(&self) -> &Entity<InputState> {
@@ -163,7 +178,7 @@ impl PromptPage {
         cx.notify();
     }
 
-    /// Takes the prompt out of its row's AI filters, or puts it back.
+    /// Takes the prompt out of its row, or puts it back.
     pub fn toggle_included(&mut self, cx: &mut Context<Self>) {
         let (id, row) = (self.id.clone(), self.row);
         self.filters.update(cx, |filters, cx| {
@@ -323,7 +338,7 @@ impl Item for PromptPage {
         let name = self
             .prompt(cx)
             .map_or_else(|| "removed".into(), |prompt| prompt.title());
-        format!("{PROMPT_PAGE_PREFIX}{name}").into()
+        format!("{}{name}", prompt_page_prefix(self.kind)).into()
     }
 
     fn can_split(&self) -> bool {
@@ -331,8 +346,8 @@ impl Item for PromptPage {
     }
 
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (id, row, filters) = (self.id.clone(), self.row, self.filters.clone());
-        Some(cx.new(|cx| Self::new(id, row, filters, window, cx)))
+        let (id, row, kind, filters) = (self.id.clone(), self.row, self.kind, self.filters.clone());
+        Some(cx.new(|cx| Self::new(id, row, kind, filters, window, cx)))
     }
 
     fn is_dirty(&self, cx: &App) -> bool {
@@ -358,23 +373,22 @@ impl Render for PromptPage {
         let colors = theme::colors(cx);
         let title = self.tab_content_text(cx);
         let included = self.filters.read(cx).is_included(self.row, &self.id);
+        let label = self.kind.label();
         let summary = if included {
-            "in this row's AI filters"
+            format!("in this row's {label}")
         } else {
-            "not in this row's AI filters"
+            format!("not in this row's {label}")
         };
-        let button = list_page::text_button(
-            "prompt-page-include",
-            if included {
-                "Remove from AI filters"
-            } else {
-                "Add to AI filters"
-            },
-            colors,
-        )
-        .debug_selector(|| "prompt-page-include".into())
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_included(cx)))
-        .into_any_element();
+        let action = match (self.kind, included) {
+            (LevelKind::AiDataExtraction, true) => "Remove from AI data extraction",
+            (LevelKind::AiDataExtraction, false) => "Add to AI data extraction",
+            (_, true) => "Remove from AI filters",
+            (_, false) => "Add to AI filters",
+        };
+        let button = list_page::text_button("prompt-page-include", action, colors)
+            .debug_selector(|| "prompt-page-include".into())
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_included(cx)))
+            .into_any_element();
         let sections = match self.prompt(cx) {
             Some(prompt) => vec![
                 Self::render_details(&prompt, colors).into_any_element(),
@@ -389,7 +403,7 @@ impl Render for PromptPage {
             .child(list_page::render_page(
                 "prompt-page",
                 title,
-                Some(summary.into()),
+                Some(summary),
                 Some(button),
                 sections,
                 colors,

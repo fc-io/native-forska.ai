@@ -125,9 +125,11 @@ A click on one opens its page (`src/prompt_page.rs`), "AI filter:
 <heading>": the prompt's details (group, saved, ID and length), then its
 heading, answers and text to edit, saved as a file is (`⌘S` or Save, a dot
 on the tab while edited, a prompt to save on closing) or discarded, and a
-button top right that takes it out of the AI filters, keeping it among the
-prompts, or puts it back. The prompts are a local copy
-of the server's `/api/prompts`. Arrows run from each data source's box down
+button top right that takes it out of the row, keeping it among the
+prompts, or puts it back. A box on an AI data extraction row opens the same
+page, "AI data extraction: <heading>", for the extraction prompts the row
+includes; there are none yet, as the server has no extraction prompts. The
+prompts are a local copy of the server's `/api/prompts`. Arrows run from each data source's box down
 to each AI filter's, as every filter screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
 a Bézier curve from the middle of the source's bottom to the middle of the

@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
     APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
-    ai_filters::{AiFilters, PREVIEW_LINES, PromptGroup, USUAL_ANSWER_TYPE},
+    ai_filters::{PREVIEW_LINES, Prompt, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
     app_actions::{OpenProjectSettings, OpenSettings, Quit},
     app_menus,
     data_sources::{
@@ -14,7 +14,7 @@ use forska_workspace::{
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
-    prompt_page::{PROMPT_PAGE_PREFIX, PromptPage},
+    prompt_page::{PromptPage, prompt_page_prefix},
     row_names,
     row_settings::{ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
@@ -332,7 +332,7 @@ impl Harness {
     }
 
     /// The prompts the 🔬 tab shares with the AI filter page.
-    fn ai_filters(&mut self) -> Entity<AiFilters> {
+    fn ai_filters(&mut self) -> Entity<Prompts> {
         let tree = self.tree();
         self.cx.read(|cx| tree.read(cx).ai_filters().clone())
     }
@@ -3275,6 +3275,75 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn an_ai_data_extraction_box_opens_its_prompt_page(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let (extraction, filters) = h.cx.read(|cx| {
+        let tree = tree.read(cx);
+        (tree.ai_data_extraction().clone(), tree.ai_filters().clone())
+    });
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    assert_eq!(
+        h.cx.read(|cx| tree.read(cx).levels(cx)[2].kind),
+        Some(LevelKind::AiDataExtraction)
+    );
+    // There are no AI data extraction prompts to start from.
+    assert!(h.cx.read(|cx| extraction.read(cx).prompts().is_empty()));
+
+    // One saved and included in the row shows as a box on it, named by its
+    // heading.
+    let prompt = Prompt {
+        id: "outcomes".into(),
+        heading: Some("Outcome measures".into()),
+        answer_type: None,
+        text: "List each outcome the study measures.".into(),
+        created: None,
+        covidence: false,
+    };
+    h.cx.update(|_, cx| {
+        extraction.update(cx, |extraction, cx| {
+            extraction.add(prompt, cx);
+            extraction.include(row, &"outcomes".into(), cx);
+        })
+    });
+    h.draw();
+    let node = h.bounds("tree-level-2-node-0".into()).center();
+    assert!(!h.drawn("tree-level-2-add".into()));
+
+    // A click on it opens "AI data extraction: <heading>" after the 🔬
+    // tab, active, its prompt to edit; another shows it rather than opening
+    // another.
+    h.click(node, MouseButton::Left);
+    let title = format!(
+        "{}Outcome measures",
+        prompt_page_prefix(LevelKind::AiDataExtraction)
+    );
+    assert_eq!(title, "AI data extraction: Outcome measures");
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &title, "A"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
+    assert!(h.drawn("prompt-page-editor".into()));
+    h.click(tab, MouseButton::Left);
+    h.click(node, MouseButton::Left);
+    assert_eq!(h.labels(&pane).len(), 3);
+
+    // Its button takes it out of the row, which is the extraction
+    // prompts', not the AI filters'.
+    let include = h.bounds("prompt-page-include".into()).center();
+    h.click(include, MouseButton::Left);
+    assert!(
+        !h.cx
+            .read(|cx| extraction.read(cx).is_included(row, "outcomes"))
+    );
+    assert!(h.cx.read(|cx| filters.read(cx).prompt("outcomes").is_none()));
+    h.click(tab, MouseButton::Left);
+    assert!(!h.drawn("tree-level-2-node-0".into()));
+    assert!(h.drawn("tree-level-2-add".into()));
+}
+
+#[gpui_kit::test]
 fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let filter_row = h.filters_row();
@@ -3294,7 +3363,10 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     // active; another click shows it rather than opening another.
     let node = h.bounds("tree-level-1-node-0".into()).center();
     h.click(node, MouseButton::Left);
-    let title = format!("{PROMPT_PAGE_PREFIX}Study Design Criteria");
+    let title = format!(
+        "{}Study Design Criteria",
+        prompt_page_prefix(LevelKind::AiFilters)
+    );
     assert_eq!(title, "AI filter: Study Design Criteria");
     assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &title, "A"]));
