@@ -301,7 +301,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Forty-one states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Forty-two states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -313,7 +313,8 @@ The shell is tested in three tiers:
    AI filter's page; the 🔬 page editing rows, with a row inserted,
    with a row being dragged, and scrolled; running; a row's "…" menu; a row highlighted; an inserted row once its band
    has faded; a row's Row Settings page; and two
-   🔬 pages split too narrow for their descriptions) are
+   🔬 pages split too narrow for their descriptions; and arrows down three
+   rows) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

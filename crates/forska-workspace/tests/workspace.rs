@@ -2310,13 +2310,14 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
         let edges = edges(h);
         let drawn: Vec<_> = edges
             .iter()
-            .map(|edge| (edge.source, edge.filter))
+            .map(|edge| (edge.from_box, edge.to_box))
             .collect();
         assert_eq!(drawn, pairs);
         for edge in edges {
-            let source = h.bounds(format!("tree-level-0-node-{}", edge.source));
-            let filter = h.bounds(format!("tree-level-1-node-{}", edge.filter));
-            let bottom = if h.drawn(format!("tree-level-0-node-{}-stack", edge.source)) {
+            assert_eq!(edge.row, 0);
+            let source = h.bounds(format!("tree-level-0-node-{}", edge.from_box));
+            let filter = h.bounds(format!("tree-level-1-node-{}", edge.to_box));
+            let bottom = if h.drawn(format!("tree-level-0-node-{}-stack", edge.from_box)) {
                 source.bottom() + STACK_OFFSET
             } else {
                 source.bottom()
@@ -2382,6 +2383,110 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     h.click(remove, MouseButton::Left);
     h.click(edit, MouseButton::Left);
     check(&mut h, &pairs);
+}
+
+#[gpui_kit::test]
+fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let filters = h.ai_filters();
+    let existing: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+    });
+    // Each arrow runs from the middle of a box's bottom to the middle of the
+    // top of a box on the row under it.
+    let check = |h: &mut Harness, arrows: &[(usize, usize, usize)]| {
+        let edges = h.cx.read(|cx| tree.read(cx).edges());
+        let drawn: Vec<_> = edges
+            .iter()
+            .map(|edge| (edge.row, edge.from_box, edge.to_box))
+            .collect();
+        assert_eq!(drawn, arrows);
+        for edge in edges {
+            let row = edge.row;
+            let from = h.bounds(format!("tree-level-{row}-node-{}", edge.from_box));
+            let to = h.bounds(format!("tree-level-{}-node-{}", row + 1, edge.to_box));
+            assert_eq!(edge.from, point(from.center().x, from.bottom()));
+            assert_eq!(edge.to, point(to.center().x, to.top()));
+        }
+    };
+    // A row inserted at `ix`, made an AI filter that includes the prompt at
+    // `prompt`.
+    let filter_row = |h: &mut Harness, ix: usize, prompt: usize| {
+        tree.update_in(&mut h.cx, |tree, _, cx| {
+            tree.insert_level_below(ix - 1, cx);
+            let id = tree.levels(cx)[ix].id;
+            tree.set_level_kind(id, LevelKind::AiFilters, cx);
+            id
+        });
+        let id = h.cx.read(|cx| tree.read(cx).levels(cx)[ix].id);
+        h.cx.update(|_, cx| {
+            filters.update(cx, |filters, cx| {
+                let prompt = filters.prompts()[prompt].id.clone();
+                filters.include(id, &prompt, cx)
+            })
+        });
+        h.draw();
+        id
+    };
+
+    // Two sources and two filters: each source to both filters.
+    h.switch_on(&[0, 2]);
+    h.include_prompts(&existing[..2]);
+    check(&mut h, &[(0, 0, 0), (0, 0, 1), (0, 1, 0), (0, 1, 1)]);
+
+    // A second AI filter row under the first, with one prompt: each of the
+    // first row's filters to it too.
+    let second = filter_row(&mut h, 2, existing[2]);
+    check(
+        &mut h,
+        &[
+            (0, 0, 0),
+            (0, 0, 1),
+            (0, 1, 0),
+            (0, 1, 1),
+            (1, 0, 0),
+            (1, 1, 0),
+        ],
+    );
+
+    // A third, with one prompt, between the sources and the first: the
+    // sources run to it, and it to the first.
+    filter_row(&mut h, 1, existing[3]);
+    check(
+        &mut h,
+        &[
+            (0, 0, 0),
+            (0, 1, 0),
+            (1, 0, 0),
+            (1, 0, 1),
+            (2, 0, 0),
+            (2, 1, 0),
+        ],
+    );
+
+    // A row with no boxes between two leaves no arrow across it.
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(2, cx));
+    h.draw();
+    check(&mut h, &[(0, 0, 0), (0, 1, 0), (1, 0, 0), (1, 0, 1)]);
+
+    // Nor does one whose boxes are all taken out: the second filter row's
+    // only prompt left out, the arrows into it go.
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        let id = tree.levels(cx)[3].id;
+        tree.remove_level(id, cx)
+    });
+    h.cx.update(|_, cx| {
+        filters.update(cx, |filters, cx| {
+            let prompt = filters.prompts()[existing[2]].id.clone();
+            filters.exclude(second, &prompt, cx)
+        })
+    });
+    h.draw();
+    check(&mut h, &[(0, 0, 0), (0, 1, 0), (1, 0, 0), (1, 0, 1)]);
 }
 
 #[gpui_kit::test]
