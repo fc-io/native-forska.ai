@@ -91,16 +91,21 @@ fn main() {
 }
 
 /// `Welcome.md` in a directory of its own under the temporary directory, and
-/// its text: the sample, written there the first time, and from then on
-/// whatever was saved.
+/// its text: whatever was saved, or else the sample. The sample is written
+/// there the first time, and again when a build brings a new one, unless the
+/// file was saved over since: `.sample` beside it records the sample it was
+/// written from.
 fn welcome_file() -> (String, PathBuf) {
     let dir = std::env::temp_dir().join("forska-demo");
     let path = dir.join("Welcome.md");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => (text, path),
-        Err(_) => {
+    let sample = dir.join(".sample");
+    let read = |path: &PathBuf| std::fs::read_to_string(path).ok();
+    match read(&path) {
+        Some(text) if text != WELCOME && read(&sample).as_ref() != Some(&text) => (text, path),
+        _ => {
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(&path, WELCOME);
+            let _ = std::fs::write(&sample, WELCOME);
             (WELCOME.to_string(), path)
         }
     }
