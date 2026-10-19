@@ -21,6 +21,10 @@ pub const PAUSE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" 
 /// What the play button shows once there is nothing to run: Zed's `stop`.
 pub const STOP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 11.2667V4.73333C4.5 4.60446 4.60446 4.5 4.73333 4.5H11.2667C11.3956 4.5 11.5 4.60446 11.5 4.73333V11.2667C11.5 11.3956 11.3956 11.5 11.2667 11.5H4.73333C4.60446 11.5 4.5 11.3956 4.5 11.2667Z" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/></svg>"#;
 
+/// Curly braces, Zed's `json`: the 🔬 page's button that shows its layout
+/// as JSON.
+pub const BRACES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M5.78125 3C3.90625 3 3.90625 4.5 3.90625 5.5C3.90625 6.5 3.40625 7.50106 2.40625 8C3.40625 8.50106 3.90625 9.5 3.90625 10.5C3.90625 11.5 3.90625 13 5.78125 13" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.2422 3C12.1172 3 12.1172 4.5 12.1172 5.5C12.1172 6.5 12.6172 7.50106 13.6172 8C12.6172 8.50106 12.1172 9.5 12.1172 10.5C12.1172 11.5 12.1172 13 10.2422 13" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
+
 /// Three dots: a button for a menu of actions, after Zed's `ellipsis`.
 pub const ELLIPSIS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3.5" cy="8" r="1.1" fill="black"/><circle cx="8" cy="8" r="1.1" fill="black"/><circle cx="12.5" cy="8" r="1.1" fill="black"/></svg>"#;
 

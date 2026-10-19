@@ -226,6 +226,15 @@ impl DataSources {
         cx.notify();
     }
 
+    /// Switches on the sources whose routes are `routes`, and the others
+    /// off.
+    pub fn set_enabled(&mut self, routes: HashSet<SharedString>, cx: &mut Context<Self>) {
+        if routes != self.enabled {
+            self.enabled = routes;
+            cx.notify();
+        }
+    }
+
     /// Switches a source off.
     pub fn disable(&mut self, route: &str, cx: &mut Context<Self>) {
         if self.enabled.remove(route) {

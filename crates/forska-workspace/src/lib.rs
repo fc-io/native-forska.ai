@@ -46,6 +46,7 @@ pub mod settings;
 mod tab;
 pub mod theme;
 pub mod tree;
+pub mod tree_json;
 mod window_controls;
 mod workspace;
 

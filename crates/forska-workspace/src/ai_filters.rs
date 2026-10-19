@@ -226,14 +226,19 @@ impl Prompts {
         self.included.get(&row).map_or(0, HashSet::len)
     }
 
-    /// The prompts the row `row` includes, in the page's order: by group,
-    /// then newest first.
-    pub fn included_prompts(&self, row: usize) -> impl Iterator<Item = &Prompt> {
+    /// The prompts in the page's order: by group, then newest first.
+    pub fn in_page_order(&self) -> impl Iterator<Item = &Prompt> {
         PromptGroup::ORDER.into_iter().flat_map(move |group| {
-            self.prompts.iter().filter(move |prompt| {
-                PromptGroup::of(prompt) == group && self.is_included(row, &prompt.id)
-            })
+            self.prompts
+                .iter()
+                .filter(move |prompt| PromptGroup::of(prompt) == group)
         })
+    }
+
+    /// The prompts the row `row` includes, in the page's order.
+    pub fn included_prompts(&self, row: usize) -> impl Iterator<Item = &Prompt> {
+        self.in_page_order()
+            .filter(move |prompt| self.is_included(row, &prompt.id))
     }
 
     /// The prompt whose id is `id`.
@@ -259,6 +264,16 @@ impl Prompts {
             prompt.heading = present(heading);
             prompt.answer_type = present(answer_type);
             prompt.text = text.to_string().into();
+            cx.notify();
+        }
+    }
+
+    /// Includes in the row `row` the prompts whose ids are `ids`, and
+    /// leaves the others out.
+    pub fn set_included(&mut self, row: usize, ids: HashSet<SharedString>, cx: &mut Context<Self>) {
+        let included = self.included.entry(row).or_default();
+        if *included != ids {
+            *included = ids;
             cx.notify();
         }
     }

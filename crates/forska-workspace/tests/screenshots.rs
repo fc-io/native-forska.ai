@@ -980,6 +980,45 @@ mod macos {
                 shot.move_to(point(px(1194.), px(86.)), None);
                 shot.settle();
             }),
+            // The sources and filters of "26-tree-arrows", the 🔬 tab split
+            // right, and the `{}` button of the page on the right clicked,
+            // which spans about 1211 to 1233 across: the layout as JSON, the
+            // data sources' routes and the prompts' ids in the rows, beside
+            // the 🔬 page.
+            tree_snapshot("45-tree-json", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.key("cmd-k");
+                shot.key("right");
+                shot.click(point(px(1222.), px(90.)));
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // The JSON of "45-tree-json" with its last brace deleted: the
+            // page says why it doesn't apply under the text, and with
+            // nothing to run, the 🔬 page's play button is a stop sign.
+            tree_snapshot("46-tree-json-error", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.key("cmd-k");
+                shot.key("right");
+                shot.click(point(px(1222.), px(90.)));
+                shot.key("cmd-down");
+                shot.key("backspace");
+                shot.key("backspace");
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
         ]
     }
 }

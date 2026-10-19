@@ -30,12 +30,15 @@
 //! leaves none, as no arrow crosses a row.
 //!
 //! A button in the page's top right corner turns row editing on, to add
-//! AI filter and AI analysis rows and reorder them. While it is on, the
-//! arrows, the plus buttons and the descriptions are hidden, leaving the
-//! boxes where they were, and a column of controls runs down the page's
-//! right side: between each two rows a button that inserts one there, and
-//! on each row but the first and the last a handle to drag it by, once
-//! there are two such rows to trade places.
+//! AI filter and AI analysis rows and reorder them. Left of it, a `{}`
+//! button shows the layout, the rows and their boxes, as JSON on a page of
+//! its own, where editing the JSON edits them (see [`crate::tree_json`]).
+//! While row editing is on, the arrows, the plus buttons and the
+//! descriptions are hidden, leaving the boxes where they were, and a column
+//! of controls runs down the page's right side: between each two rows a
+//! button that inserts one there, and on each row but the first and the
+//! last a handle to drag it by, once there are two such rows to trade
+//! places.
 //!
 //! An inserted row holds two add boxes, one for an AI filter and one for an
 //! AI analysis. A click on one makes the row that type and shows its Row
@@ -62,18 +65,22 @@
 //! AI filters or AI analysis that the arrows connect to the sources, a play
 //! button in the page's top left corner, the size of the one that edits the
 //! rows, runs the tree, and while it runs, a pause button in its place
-//! pauses it. The run is the project's too, and stops when nothing is left
-//! to run. Once shown, the button stays: with nothing to run, it shows a
-//! stop sign, disabled, until there is something to run again. Nothing
-//! runs yet: it is the button's state only.
+//! pauses it. The run is the project's too, and of the layout it started
+//! on: any change to the layout, made here, on a level's or a row's page or
+//! on the JSON page, pauses it, and only the play button starts it again.
+//! It stops when nothing is left to run, as it does while a JSON page holds
+//! text that doesn't apply. Once shown, the button stays: with nothing to
+//! run, it shows a stop sign, disabled, until there is something to run
+//! again. Nothing runs yet: it is the button's state only.
 //!
 //! Once the play button has first been clicked, the page shows the
 //! project's revision right of it, or of its place while it is hidden, and
 //! never hides it again: "Revision: 3 1f0c7a2", its number in blue and its
-//! hash in yellow, both standing out from the muted label. For the
-//! prototype, from then on each box added or taken away makes a new
-//! revision, the number one up and a new hash picked at random (see
-//! [`Revision`]); until then there is none to show.
+//! hash in yellow, both standing out from the muted label. The first click
+//! makes the first revision, of the layout it runs; from then on, each click
+//! that runs a layout other than the revision's makes a new one, the number
+//! one up and a new hash picked at random (see [`Revision`]). Changes in
+//! between make none, and before the first click there is none to show.
 //!
 //! At each row's right end, under the button that edits the rows and where
 //! a row's remove button is while editing, a "…" button opens a
@@ -103,7 +110,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -115,6 +122,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     ai_filters::{self, Prompts},
@@ -127,6 +135,7 @@ use crate::{
     row_settings::{ROW_SETTINGS_TITLE, open_row_settings},
     tab::TabBarButton,
     theme,
+    tree_json::{Layout, TreeLayout, TreeLayoutEvent, open_json_page},
     workspace::Workspace,
 };
 
@@ -212,6 +221,9 @@ pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
 /// the tab bar: centred over the column of remove buttons, and in the strip
 /// above the rows. The play button mirrors it in the top left corner.
 pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
+/// Between the button that shows the layout as JSON and the one that edits
+/// the rows, as between the buttons at a tab bar's end.
+pub const TOP_BAR_BUTTON_GAP: Pixels = px(4.);
 /// Between the play button, or its place, and the revision right of it.
 pub const REVISION_GAP: Pixels = px(8.);
 /// Between a row's name and its boxes, at the least.
@@ -235,14 +247,18 @@ pub const INSERTED_ROW_LABEL: &str = "New row";
 /// How long a new row's band takes to fade away, easing in and out.
 pub const NEW_ROW_FADE: Duration = Duration::from_millis(1200);
 
-/// What a level's boxes stand for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// What a level's boxes stand for, and in the JSON layout, the row's
+/// `"kind"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LevelKind {
     /// The data sources the tree grows from.
+    #[serde(rename = "data_sources")]
     DataSources,
     /// AI filters over the data sources' records.
+    #[serde(rename = "ai_filter")]
     AiFilters,
     /// AI analysis of the filtered records.
+    #[serde(rename = "ai_analysis")]
     AiAnalysis,
 }
 
@@ -474,6 +490,42 @@ impl Levels {
         }
     }
 
+    /// Makes the rows those given, by id, name and kind, from the top, as
+    /// the JSON page does: a row whose id is kept stays the row it was,
+    /// and one whose id is new is inserted. Rows made later are numbered on
+    /// from the highest id.
+    pub fn set_rows(
+        &mut self,
+        rows: impl IntoIterator<Item = (usize, SharedString, Option<LevelKind>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let levels: Vec<Level> = rows
+            .into_iter()
+            .map(|(id, name, kind)| match self.level_by_id(id) {
+                Some(level) => Level {
+                    kind,
+                    name,
+                    ..level.clone()
+                },
+                None => Level {
+                    id,
+                    kind,
+                    nodes: Vec::new(),
+                    inserted: true,
+                    name,
+                },
+            })
+            .collect();
+        if levels != self.levels {
+            self.next_id = levels
+                .iter()
+                .map(|level| level.id)
+                .fold(self.next_id, usize::max);
+            self.levels = levels;
+            cx.notify();
+        }
+    }
+
     /// Moves the row at `from` to `to`, shifting the rows between: neither
     /// can be the first row or the last.
     pub fn move_level(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
@@ -560,7 +612,7 @@ pub struct TreeItem {
     /// The rows inserted on this page that its band still marks new, by
     /// id.
     new_rows: HashMap<usize, NewRow>,
-    _observe_setup: [Subscription; 6],
+    _observe_setup: [Subscription; 7],
 }
 
 /// How an inserted row's band marks it new.
@@ -642,13 +694,15 @@ struct Chosen {
     name: SharedString,
 }
 
-/// What a project is set up with: the tree's rows, whether it runs, its
-/// revision, and on the level pages its data sources and the prompts of its
-/// AI filters and its AI analysis. The 🔬 tab owns it, so it outlives the
-/// pages.
+/// What a project is set up with: the tree's rows, its layout, whether it
+/// runs, its revision, and on the level pages its data sources and the
+/// prompts of its AI filters and its AI analysis. The 🔬 tab owns it, so it
+/// outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
     pub levels: Entity<Levels>,
+    /// What the rows hold, as the JSON page shows it.
+    pub layout: Entity<TreeLayout>,
     pub run: Entity<Run>,
     pub revision: Entity<Revision>,
     pub data_sources: Entity<DataSources>,
@@ -669,74 +723,62 @@ impl ProjectSetup {
 }
 
 /// Whether the project's tree runs, its AI filters and AI analysis taking
-/// in its data sources' records.
+/// in its data sources' records. A run is of the layout it started on: any
+/// change to the layout pauses it, made on the 🔬 page, a level's or a
+/// row's page or the JSON page, and it starts again only from the play
+/// button.
 pub struct Run {
     running: bool,
     /// Whether there has been something to run, since when the play button
     /// shows, if only as a stop sign.
     shown: bool,
-    levels: Entity<Levels>,
-    data_sources: Entity<DataSources>,
-    ai_filters: Entity<Prompts>,
-    ai_analysis: Entity<Prompts>,
-    _observe: [Subscription; 4],
+    layout: Entity<TreeLayout>,
+    _subscriptions: [Subscription; 2],
 }
 
+/// What a [`Run`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunEvent {
+    /// The play button started a run.
+    Started,
+}
+
+impl EventEmitter<RunEvent> for Run {}
+
 impl Run {
-    pub fn new(
-        levels: Entity<Levels>,
-        data_sources: Entity<DataSources>,
-        ai_filters: Entity<Prompts>,
-        ai_analysis: Entity<Prompts>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        // A run stops when nothing is left to run: the last source switched
-        // off, or the boxes under the sources gone.
-        let update = |this: &mut Self, cx: &mut Context<Self>| {
-            let can_run = this.can_run(cx);
-            if (this.running && !can_run) || (can_run && !this.shown) {
-                this.running &= can_run;
-                this.shown |= can_run;
-                cx.notify();
-            }
-        };
-        let mut run = Self {
+    pub fn new(layout: Entity<TreeLayout>, cx: &mut Context<Self>) -> Self {
+        let subscriptions = [
+            cx.subscribe(&layout, |this, _, _: &TreeLayoutEvent, cx| {
+                if this.running {
+                    this.running = false;
+                    cx.notify();
+                }
+            }),
+            // A run stops when nothing is left to run: the last source
+            // switched off, the boxes under the sources gone, or JSON that
+            // doesn't apply. The button shows once there is something.
+            cx.observe(&layout, |this, _, cx| {
+                let can_run = this.can_run(cx);
+                if (this.running && !can_run) || (can_run && !this.shown) {
+                    this.running &= can_run;
+                    this.shown |= can_run;
+                    cx.notify();
+                }
+            }),
+        ];
+        Self {
             running: false,
-            shown: false,
-            _observe: [
-                cx.observe(&levels, move |this, _, cx| update(this, cx)),
-                cx.observe(&data_sources, move |this, _, cx| update(this, cx)),
-                cx.observe(&ai_filters, move |this, _, cx| update(this, cx)),
-                cx.observe(&ai_analysis, move |this, _, cx| update(this, cx)),
-            ],
-            levels,
-            data_sources,
-            ai_filters,
-            ai_analysis,
-        };
-        run.shown = run.can_run(cx);
-        run
+            shown: layout.read(cx).can_run(),
+            layout,
+            _subscriptions: subscriptions,
+        }
     }
 
     /// Whether there is something to run: a data source that is on, and
     /// under it, connected by the arrows, boxes on the next row, AI filters
-    /// or AI analysis.
+    /// or AI analysis; and no JSON page holding text that doesn't apply.
     pub fn can_run(&self, cx: &App) -> bool {
-        let sources = self.data_sources.read(cx);
-        let has_boxes = |level: &Level| {
-            level.kind.is_some_and(|kind| {
-                let prompts = match kind {
-                    LevelKind::DataSources => None,
-                    LevelKind::AiFilters => Some(self.ai_filters.read(cx)),
-                    LevelKind::AiAnalysis => Some(self.ai_analysis.read(cx)),
-                };
-                !chosen(kind, level.id, sources, prompts).is_empty()
-            })
-        };
-        matches!(
-            self.levels.read(cx).levels(),
-            [first, second, ..] if has_boxes(first) && has_boxes(second)
-        )
+        self.layout.read(cx).can_run()
     }
 
     /// Whether the play button shows: once there has been something to run,
@@ -751,92 +793,51 @@ impl Run {
 
     /// Runs the tree, if there is something to run, or pauses it.
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
-        if self.running || self.can_run(cx) {
-            self.running = !self.running;
-            cx.notify();
+        if self.running {
+            self.running = false;
+        } else if self.can_run(cx) {
+            self.running = true;
+            cx.emit(RunEvent::Started);
+        } else {
+            return;
         }
+        cx.notify();
     }
 }
 
-/// A box on a row, as a revision keeps it: the row's id and kind, and the
-/// key of what the box stands for.
-type RevisionBox = (usize, LevelKind, SharedString);
-
 /// The project's revision, shown right of the play button once it has
-/// first been clicked: a number and a hash for what its rows hold. For the
-/// prototype, from then on each box added or taken away makes a new one,
-/// the number one up and a new hash picked at random, as a commit's would
-/// be: a data source switched on or off, a prompt included in an AI filter
-/// or AI analysis row or left out, or a row removed, or made the other
-/// type, with its boxes. A row inserted, moved or renamed leaves the
-/// revision as it is, as does a prompt edited, and before the first run,
-/// everything does.
+/// first been clicked: a number and a hash for the layout the tree runs, as
+/// a commit's for a tree of files. The first click makes the first, 1,
+/// from the layout it runs. From then on, a click that runs a layout other
+/// than the revision's, with rows added, removed, moved, renamed or made
+/// the other type, or boxes added or taken away, makes a new one, the
+/// number one up and a new hash picked at random; one that runs the same
+/// layout leaves it. Changes between clicks make none.
 pub struct Revision {
     number: usize,
     hash: SharedString,
-    /// Whether the tree has run, since when each new set of boxes makes a
-    /// new revision.
-    ticking: bool,
-    /// The boxes the revision has, once ticking.
-    boxes: HashSet<RevisionBox>,
-    levels: Entity<Levels>,
-    data_sources: Entity<DataSources>,
-    ai_filters: Entity<Prompts>,
-    ai_analysis: Entity<Prompts>,
-    _observe: [Subscription; 5],
+    /// The layout the revision is of, once the tree has run.
+    layout_run: Option<Layout>,
+    layout: Entity<TreeLayout>,
+    _subscription: Subscription,
 }
 
 impl Revision {
-    /// The first revision, 1, which stays until `run` first runs the tree
-    /// and ticks on from what the rows hold then.
-    pub fn new(
-        levels: Entity<Levels>,
-        data_sources: Entity<DataSources>,
-        ai_filters: Entity<Prompts>,
-        ai_analysis: Entity<Prompts>,
-        run: &Entity<Run>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let update = |this: &mut Self, cx: &mut Context<Self>| {
-            if !this.ticking {
-                return;
-            }
-            let boxes = this.boxes(cx);
-            if boxes != this.boxes {
-                this.boxes = boxes;
-                this.number += 1;
-                this.hash = new_hash();
-                cx.notify();
-            }
-        };
+    /// The first revision, 1, which `run` makes of the layout it first
+    /// runs.
+    pub fn new(layout: Entity<TreeLayout>, run: &Entity<Run>, cx: &mut Context<Self>) -> Self {
         Self {
             number: 1,
             hash: new_hash(),
-            ticking: false,
-            boxes: HashSet::new(),
-            _observe: [
-                cx.observe(&levels, move |this, _, cx| update(this, cx)),
-                cx.observe(&data_sources, move |this, _, cx| update(this, cx)),
-                cx.observe(&ai_filters, move |this, _, cx| update(this, cx)),
-                cx.observe(&ai_analysis, move |this, _, cx| update(this, cx)),
-                cx.observe(run, |this, run, cx| {
-                    if !this.ticking && run.read(cx).is_running() {
-                        this.ticking = true;
-                        this.boxes = this.boxes(cx);
-                    }
-                }),
-            ],
-            levels,
-            data_sources,
-            ai_filters,
-            ai_analysis,
+            layout_run: None,
+            layout,
+            _subscription: cx.subscribe(run, |this, _, _: &RunEvent, cx| this.run(cx)),
         }
     }
 
-    /// Whether the tree has run, so that the revision shows, and boxes
-    /// added or taken away make new revisions.
-    pub fn is_ticking(&self) -> bool {
-        self.ticking
+    /// Whether the tree has run, so that the revision shows.
+    pub fn is_shown(&self) -> bool {
+        self.layout_run.is_some()
     }
 
     /// One for the first revision, and one up for each after it.
@@ -849,25 +850,20 @@ impl Revision {
         &self.hash
     }
 
-    /// The boxes on the rows now.
-    fn boxes(&self, cx: &App) -> HashSet<RevisionBox> {
-        let sources = self.data_sources.read(cx);
-        self.levels
-            .read(cx)
-            .levels()
-            .iter()
-            .filter_map(|level| Some((level.id, level.kind?)))
-            .flat_map(|(row, kind)| {
-                let prompts = match kind {
-                    LevelKind::DataSources => None,
-                    LevelKind::AiFilters => Some(self.ai_filters.read(cx)),
-                    LevelKind::AiAnalysis => Some(self.ai_analysis.read(cx)),
-                };
-                chosen(kind, row, sources, prompts)
-                    .into_iter()
-                    .map(move |chosen| (row, kind, chosen.key))
-            })
-            .collect()
+    /// Takes in a run of the layout as it is now: a new revision if the
+    /// layout isn't the revision's.
+    fn run(&mut self, cx: &mut Context<Self>) {
+        let layout = self.layout.read(cx).layout().clone();
+        match &self.layout_run {
+            Some(run) if *run == layout => return,
+            Some(_) => {
+                self.number += 1;
+                self.hash = new_hash();
+            }
+            None => {}
+        }
+        self.layout_run = Some(layout);
+        cx.notify();
     }
 }
 
@@ -882,8 +878,8 @@ impl TreeItem {
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_filters = cx.new(|_| Prompts::sample());
         let ai_analysis = cx.new(|_| Prompts::new(Vec::new()));
-        let run = cx.new(|cx| {
-            Run::new(
+        let layout = cx.new(|cx| {
+            TreeLayout::new(
                 levels.clone(),
                 data_sources.clone(),
                 ai_filters.clone(),
@@ -891,18 +887,11 @@ impl TreeItem {
                 cx,
             )
         });
+        let run = cx.new(|cx| Run::new(layout.clone(), cx));
         let setup = ProjectSetup {
-            revision: cx.new(|cx| {
-                Revision::new(
-                    levels.clone(),
-                    data_sources.clone(),
-                    ai_filters.clone(),
-                    ai_analysis.clone(),
-                    &run,
-                    cx,
-                )
-            }),
+            revision: cx.new(|cx| Revision::new(layout.clone(), &run, cx)),
             run,
+            layout,
             levels,
             data_sources,
             ai_filters,
@@ -914,9 +903,11 @@ impl TreeItem {
     /// A page showing `setup`, which a split's clone shares with the page
     /// it was cloned from.
     fn on_setup(setup: ProjectSetup, permanent: bool, cx: &mut Context<Self>) -> Self {
-        // The levels show what is chosen on their pages.
+        // The levels show what is chosen on their pages, and the play
+        // button whether the JSON applies.
         let observe_setup = [
             cx.observe(&setup.levels, |_, _, cx| cx.notify()),
+            cx.observe(&setup.layout, |_, _, cx| cx.notify()),
             cx.observe(&setup.run, |_, _, cx| cx.notify()),
             cx.observe(&setup.revision, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
@@ -1024,6 +1015,11 @@ impl TreeItem {
     /// The project's revision.
     pub fn revision(&self) -> &Entity<Revision> {
         &self.setup.revision
+    }
+
+    /// The project's layout, which the JSON page shows.
+    pub fn layout(&self) -> &Entity<TreeLayout> {
+        &self.setup.layout
     }
 
     /// The AI filters' prompts and which each row includes.
@@ -1589,15 +1585,28 @@ impl TreeItem {
         )
     }
 
-    /// The button in the page's top right corner that turns row editing on
-    /// and off, shown pressed while it is on.
-    fn render_edit_rows_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// The page's top right corner: the button that shows the layout as
+    /// JSON, then the one that turns row editing on and off, centred over
+    /// the column of remove buttons.
+    fn render_top_right_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let editing = self.editing_rows;
         div()
             .absolute()
             .top((TOP_BAR_HEIGHT - EDIT_ROWS_BUTTON_SIZE) / 2.)
             .right(ROW_CONTROLS_INSET + (ROW_CONTROL_SIZE - EDIT_ROWS_BUTTON_SIZE) / 2.)
+            .flex()
+            .gap(TOP_BAR_BUTTON_GAP)
             .child(
+                TabBarButton::new("tree-show-json", icons::BRACES)
+                    .debug_selector(|| "tree-show-json".into())
+                    .role(Role::Button)
+                    .aria_label("Show JSON")
+                    .on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| this.show_json(window, cx)),
+                    ),
+            )
+            .child(
+                // Shown pressed while the rows are being edited.
                 TabBarButton::new("tree-edit-rows", icons::TABLE_INSERT_ROW)
                     .debug_selector(|| "tree-edit-rows".into())
                     .role(Role::Button)
@@ -1612,6 +1621,22 @@ impl TreeItem {
                         cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_editing_rows(cx)),
                     ),
             )
+    }
+
+    /// Shows the project's JSON page, as the `{}` button does: the open
+    /// one, in the active pane first, else a new one there.
+    pub fn show_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // After this update: activating the page deactivates this tab.
+        if let Some(workspace) = self.workspace.clone() {
+            let layout = self.setup.layout.clone();
+            window.defer(cx, move |window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| {
+                        open_json_page(workspace, layout, window, cx)
+                    })
+                    .ok();
+            });
+        }
     }
 
     /// The page's top left corner: the play button, the size of the one
@@ -1667,7 +1692,7 @@ impl TreeItem {
             .items_center()
             .gap(REVISION_GAP)
             .child(button)
-            .when(revision.is_ticking(), |bar| {
+            .when(revision.is_shown(), |bar| {
                 bar.child(
                     div()
                         .debug_selector(|| "tree-revision".into())
@@ -2533,7 +2558,7 @@ impl Render for TreeItem {
                             .children(levels),
                     )
                     .child(self.render_run_bar(cx))
-                    .child(self.render_edit_rows_button(cx)),
+                    .child(self.render_top_right_buttons(cx)),
             )
     }
 }

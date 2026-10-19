@@ -24,17 +24,18 @@ use forska_workspace::{
         INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
         NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
         ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
-        ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET, TOP_BAR_HEIGHT,
-        TREE_TITLE, TreeEvent, TreeItem, boxes_shown, description_fits, format_count,
-        record_counts, row_name_width,
+        ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET,
+        TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
+        description_fits, format_count, record_counts, row_name_width,
     },
+    tree_json::{JSON_PAGE_TITLE, JsonPage, Layout, LayoutRow, TreeLayout},
     workspace_actions::ToggleLeftDock,
 };
 use gpui_kit::{
-    AppContext, Axis, Bounds, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels, Point,
-    ScrollDelta, ScrollWheelEvent, Subscription, TestAppContext, TouchPhase, VisualTestContext,
-    WindowBounds, WindowOptions, point, px, size,
+    AppContext, Axis, Bounds, ClipboardItem, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels,
+    Point, ScrollDelta, ScrollWheelEvent, Subscription, TestAppContext, TouchPhase,
+    VisualTestContext, WindowBounds, WindowOptions, point, px, size,
 };
 
 struct Harness {
@@ -407,6 +408,95 @@ impl Harness {
             })
         });
         (events, subscription)
+    }
+
+    /// The project's layout, which the JSON pages show.
+    fn tree_layout(&mut self) -> Entity<TreeLayout> {
+        let tree = self.tree();
+        self.cx.read(|cx| tree.read(cx).layout().clone())
+    }
+
+    /// What the rows hold now.
+    fn layout(&mut self) -> Layout {
+        let layout = self.tree_layout();
+        self.cx.read(|cx| layout.read(cx).layout().clone())
+    }
+
+    /// The JSON pages, pane by pane.
+    fn json_pages(&mut self) -> Vec<Entity<JsonPage>> {
+        let panes = self.panes();
+        self.cx.read(|cx| {
+            panes
+                .iter()
+                .flat_map(|pane| {
+                    pane.read(cx)
+                        .items()
+                        .filter_map(|item| item.to_any_view().downcast::<JsonPage>().ok())
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        })
+    }
+
+    fn json_text(&mut self, page: &Entity<JsonPage>) -> String {
+        self.cx.read(|cx| page.read(cx).text(cx))
+    }
+
+    /// Clicks the 🔬 page's `{}` button.
+    fn show_json(&mut self) {
+        let button = self.bounds("tree-show-json".into()).center();
+        self.click(button, MouseButton::Left);
+    }
+
+    /// Opens the JSON page and splits it right, then shows the 🔬 page
+    /// left of it, and focuses the JSON page on the right, which it
+    /// returns with the one on the left.
+    fn json_beside_tree(&mut self) -> (Entity<JsonPage>, Entity<JsonPage>) {
+        let tab = self.tab(TREE_TITLE).center();
+        self.click(tab, MouseButton::Left);
+        self.show_json();
+        self.keys("cmd-k right");
+        let tab = self.tab(TREE_TITLE).center();
+        self.click(tab, MouseButton::Left);
+        let pages = self.json_pages();
+        assert_eq!(pages.len(), 2);
+        let right = pages[1].clone();
+        self.cx
+            .update(|window, cx| window.focus(&right.focus_handle(cx), cx));
+        self.draw();
+        (pages[0].clone(), right)
+    }
+
+    /// Replaces the focused JSON page's text with `text`, pasted over all
+    /// of it: one edit.
+    fn replace_json(&mut self, text: &str) {
+        let item = ClipboardItem::new_string(text.to_string());
+        self.cx.update(|_, cx| cx.write_to_clipboard(item));
+        self.keys("cmd-a cmd-v");
+    }
+
+    /// Whether the tree runs.
+    fn running(&mut self) -> bool {
+        let tree = self.tree();
+        self.cx.read(|cx| tree.read(cx).run().read(cx).is_running())
+    }
+
+    /// Clicks the play or pause button.
+    fn play(&mut self) {
+        let play = self.bounds("tree-run".into()).center();
+        self.click(play, MouseButton::Left);
+    }
+
+    /// The indices in the list of the prompts in the "Prompts" group.
+    fn existing_prompts(&mut self) -> Vec<usize> {
+        let filters = self.ai_filters();
+        self.cx.read(|cx| {
+            filters.read(cx).groups()[0]
+                .1
+                .iter()
+                .map(|(ix, _)| *ix)
+                .collect()
+        })
     }
 
     /// Presses and releases `key`. A focused element takes enter and space
@@ -3174,22 +3264,16 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
 }
 
 #[gpui_kit::test]
-fn the_revision_shows_and_ticks_once_the_play_button_is_first_clicked(cx: &mut TestAppContext) {
+fn the_revision_shows_once_played_and_moves_on_only_when_a_new_layout_is_played(
+    cx: &mut TestAppContext,
+) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let tree = h.tree();
     let revision = h.cx.read(|cx| tree.read(cx).revision().clone());
-    let filters = h.ai_filters();
-    let first: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0]
-            .1
-            .iter()
-            .map(|(ix, _)| *ix)
-            .take(1)
-            .collect()
-    });
+    let existing = h.existing_prompts();
+    let first = &existing[..1];
     // Each revision's number, and its hash: seven hex digits, a new one
     // for each new number.
     let mut seen: Vec<(usize, String)> = Vec::new();
@@ -3216,62 +3300,449 @@ fn the_revision_shows_and_ticks_once_the_play_button_is_first_clicked(cx: &mut T
     let hidden = |h: &mut Harness| !h.drawn("tree-revision".into());
     assert!(hidden(&mut h));
     h.switch_on(&[0]);
-    assert!(hidden(&mut h));
-    h.include_prompts(&first);
-    assert!(hidden(&mut h));
-    h.include_prompts(&first);
-    h.include_prompts(&first);
+    h.include_prompts(first);
+    h.include_prompts(first);
+    h.include_prompts(first);
     assert!(hidden(&mut h));
     assert_revision(&mut h, 1);
-    h.cx.read(|cx| assert!(!revision.read(cx).is_ticking()));
+    h.cx.read(|cx| assert!(!revision.read(cx).is_shown()));
 
     // Clicked, the first revision shows right of it, level with it.
     let play = h.bounds("tree-run".into());
-    h.click(play.center(), MouseButton::Left);
-    h.cx.read(|cx| assert!(revision.read(cx).is_ticking()));
+    h.play();
+    h.cx.read(|cx| assert!(revision.read(cx).is_shown()));
     assert_revision(&mut h, 1);
     let shown = h.bounds("tree-revision".into());
     assert_eq!(shown.left(), play.right() + REVISION_GAP);
     assert!((shown.center().y - play.center().y).abs() <= px(0.5));
 
-    // Paused, or a row inserted, adds no box.
-    h.click(play.center(), MouseButton::Left);
+    // Paused and played again, the layout is the revision's.
+    h.play();
+    h.play();
+    assert!(h.running());
+    assert_revision(&mut h, 1);
+
+    // A change pauses the run, but makes no revision until it is played.
+    h.include_prompts(&existing[1..2]);
+    assert!(!h.running());
+    assert_revision(&mut h, 1);
+    h.include_prompts(&existing[2..3]);
     let actions = h.bounds("tree-level-1-actions".into()).center();
     h.click(actions, MouseButton::Left);
     h.keys("down down enter");
     assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 4);
     assert_revision(&mut h, 1);
-
-    // From then on, a prompt left out takes its box away, as does the AI
-    // filters row removed with one, from its "…" menu.
-    h.include_prompts(&first);
+    h.play();
     assert_revision(&mut h, 2);
-    h.include_prompts(&first);
+
+    // Changes undone before playing leave the layout the revision's.
+    h.include_prompts(&existing[1..2]);
+    h.include_prompts(&existing[1..2]);
+    assert!(!h.running());
+    h.play();
+    assert_revision(&mut h, 2);
+
+    // Any change to the layout counts: a row renamed, as on its Row
+    // Settings page.
+    let id = h.cx.read(|cx| tree.read(cx).levels(cx)[1].id);
+    let levels = h.cx.read(|cx| tree.read(cx).levels(cx).len());
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        tree.rename_level(id, "Screening".into(), cx)
+    });
+    h.draw();
+    assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), levels);
+    assert!(!h.running());
+    assert_revision(&mut h, 2);
+    h.play();
     assert_revision(&mut h, 3);
-    let actions = h.bounds("tree-level-1-actions".into()).center();
-    h.click(actions, MouseButton::Left);
-    h.keys("up enter");
-    assert_eq!(
-        h.cx.read(|cx| tree.read(cx).levels(cx)[1].kind),
-        None,
-        "the AI filters row is gone"
-    );
-    assert_revision(&mut h, 4);
 
-    // The inserted row, which has no boxes, goes without a new revision.
-    let actions = h.bounds("tree-level-1-actions".into()).center();
-    h.click(actions, MouseButton::Left);
-    h.keys("up enter");
-    assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 2);
-    assert_revision(&mut h, 4);
-
-    // The last data source switched off takes the last box away. With
-    // nothing to run, the play button is a stop sign, and the revision
+    // The last data source switched off takes the last box under it away.
+    // With nothing to run, the play button is a stop sign, and the revision
     // stays where it was.
     h.switch_on(&[0]);
-    assert_revision(&mut h, 5);
+    assert_revision(&mut h, 3);
     assert!(h.drawn("tree-run-stopped".into()));
     assert_eq!(h.bounds("tree-revision".into()).left(), shown.left());
+}
+
+#[gpui_kit::test]
+fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let filters = h.ai_filters();
+    let existing = h.existing_prompts();
+    h.switch_on(&[0]);
+    h.include_prompts(&existing[..1]);
+    h.play();
+    assert!(h.running());
+
+    // A box added pauses it: the play button, not the stop sign, is back.
+    h.include_prompts(&existing[1..2]);
+    assert!(!h.running());
+    assert!(h.drawn("tree-run".into()));
+    assert!(!h.drawn("tree-run-stopped".into()));
+
+    // So does a row renamed, or a row inserted, though it has no boxes.
+    h.play();
+    let id = h.cx.read(|cx| tree.read(cx).levels(cx)[1].id);
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        tree.rename_level(id, "Screening".into(), cx)
+    });
+    h.draw();
+    assert!(!h.running());
+    h.play();
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(1, cx));
+    h.draw();
+    assert!(!h.running());
+    assert!(h.drawn("tree-run".into()));
+
+    // What isn't the layout leaves it running: a prompt group opened, a
+    // prompt shown whole.
+    h.play();
+    h.cx.update(|_, cx| {
+        filters.update(cx, |filters, cx| {
+            let id = filters.prompts()[existing[0]].id.clone();
+            filters.toggle_group(PromptGroup::Covidence, cx);
+            filters.toggle_expanded(&id, cx);
+        })
+    });
+    h.draw();
+    assert!(h.running());
+
+    // On the JSON page beside it, an edit that leaves the layout as it is,
+    // such as spacing, leaves it running too; one that changes it pauses
+    // it.
+    let (_, right) = h.json_beside_tree();
+    assert!(h.running());
+    let text = h.json_text(&right);
+    h.replace_json(&text.replace("\n", "\n "));
+    assert!(h.running());
+    h.replace_json(&text.replace("Screening", "Screened"));
+    assert!(!h.running());
+    assert_eq!(
+        h.cx.read(|cx| tree.read(cx).levels(cx)[1].name.to_string()),
+        "Screened"
+    );
+    assert!(h.drawn("tree-run".into()));
+}
+
+#[gpui_kit::test]
+fn the_json_button_left_of_the_edit_rows_button_shows_the_json_page(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+
+    // The size of the button that edits the rows, level with it, just left
+    // of it, as the buttons at a tab bar's end are.
+    let json = h.bounds("tree-show-json".into());
+    let edit = h.bounds("tree-edit-rows".into());
+    assert_eq!(
+        json.size,
+        size(EDIT_ROWS_BUTTON_SIZE, EDIT_ROWS_BUTTON_SIZE)
+    );
+    assert_eq!(json.top(), edit.top());
+    assert_eq!(json.right() + TOP_BAR_BUTTON_GAP, edit.left());
+
+    // A click opens the JSON page after the 🔬 tab, focused, showing the
+    // rows: the ones the tree starts with, by id, name and kind, the data
+    // sources' with no source on and the AI rows with no prompts.
+    h.show_json();
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, JSON_PAGE_TITLE, "A"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some(JSON_PAGE_TITLE));
+    let pages = h.json_pages();
+    assert_eq!(pages.len(), 1);
+    let page = pages[0].clone();
+    assert!(h.cx.update(|window, cx| page.focus_handle(cx).is_focused(window)));
+    let layout = h.layout();
+    assert_eq!(h.json_text(&page), layout.to_json());
+    assert_eq!(Layout::parse(&h.json_text(&page)), Ok(layout.clone()));
+    let tree = h.tree();
+    let levels = h.cx.read(|cx| tree.read(cx).levels(cx).to_vec());
+    assert_eq!(
+        layout
+            .rows
+            .iter()
+            .map(|row| (row.id, row.name.clone(), row.kind))
+            .collect::<Vec<_>>(),
+        levels
+            .iter()
+            .map(|level| (level.id, level.name.to_string(), level.kind))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(layout.rows[0].data_sources, Some(Vec::new()));
+    assert_eq!(layout.rows[1].prompts, Some(Vec::new()));
+    assert_eq!(layout.rows[2].prompts, Some(Vec::new()));
+
+    // From the 🔬 tab again, it shows the open page rather than opening
+    // another.
+    h.click(tab, MouseButton::Left);
+    h.show_json();
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, JSON_PAGE_TITLE, "A"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some(JSON_PAGE_TITLE));
+}
+
+#[gpui_kit::test]
+fn the_json_pages_follow_the_rows_across_a_split(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (left, right) = h.json_beside_tree();
+    let panes = h.panes();
+    assert_eq!(h.labels(&panes[1]), strings(&[JSON_PAGE_TITLE]));
+    assert_eq!(h.active_label(&panes[0]).as_deref(), Some(TREE_TITLE));
+    let existing = h.existing_prompts();
+
+    // The cursor on the last row's name, on the right.
+    let text = h.json_text(&right);
+    let at = text.rfind(r#""name""#).unwrap();
+    let state = h.cx.read(|cx| right.read(cx).state().clone());
+    h.cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected_range(at..at, cx)));
+
+    // A source switched on and a prompt included show on both pages at
+    // once, in the layout's JSON, the cursor still on the same name.
+    h.switch_on(&[0]);
+    h.include_prompts(&existing[..1]);
+    let (sources, filters) = (h.data_sources(), h.ai_filters());
+    let (route, prompt) = h.cx.read(|cx| {
+        (
+            sources.read(cx).sources()[0].route.to_string(),
+            filters.read(cx).prompts()[existing[0]].id.to_string(),
+        )
+    });
+    let json = h.layout().to_json();
+    assert_eq!(h.json_text(&left), json);
+    assert_eq!(h.json_text(&right), json);
+    assert!(json.contains(&format!("\"{route}\"")), "{json}");
+    assert!(json.contains(&format!("\"{prompt}\"")), "{json}");
+    let cursor = h.cx.read(|cx| state.read(cx).selected_range());
+    assert_eq!(cursor, {
+        let at = json.rfind(r#""name""#).unwrap();
+        at..at
+    });
+
+    // So does a row added from a "…" menu on the 🔬 page beside them.
+    let actions = h.bounds("tree-level-2-actions".into()).center();
+    h.click(actions, MouseButton::Left);
+    h.keys("down down enter");
+    let layout = h.layout();
+    assert_eq!(layout.rows.len(), 4);
+    assert_eq!(layout.rows[3].kind, None);
+    assert_eq!(h.json_text(&left), layout.to_json());
+    assert_eq!(h.json_text(&right), layout.to_json());
+}
+
+#[gpui_kit::test]
+fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (left, right) = h.json_beside_tree();
+    let tree = h.tree();
+    let existing = h.existing_prompts();
+    let (sources, filters) = (h.data_sources(), h.ai_filters());
+    let (routes, prompts): (Vec<String>, Vec<String>) = h.cx.read(|cx| {
+        (
+            sources.read(cx).sources()[..3]
+                .iter()
+                .map(|source| source.route.to_string())
+                .collect(),
+            existing[..2]
+                .iter()
+                .map(|&ix| filters.read(cx).prompts()[ix].id.to_string())
+                .collect(),
+        )
+    });
+
+    // Typed on one line: sources out of their page's order with one that
+    // isn't the project's, the AI filters row renamed with a prompt, and a
+    // new AI analysis row under it.
+    let mut edited = h.layout();
+    edited.rows[0].data_sources = Some(vec![
+        routes[2].clone(),
+        "covidence:not-a-source".into(),
+        routes[0].clone(),
+    ]);
+    edited.rows[1].name = "Screening".into();
+    edited.rows[1].prompts = Some(vec![prompts[1].clone(), prompts[0].clone()]);
+    edited.rows.insert(
+        2,
+        LayoutRow {
+            id: 9,
+            name: "Extraction".into(),
+            kind: Some(LevelKind::AiAnalysis),
+            data_sources: None,
+            prompts: Some(Vec::new()),
+        },
+    );
+    let typed = serde_json::to_string(&edited).unwrap();
+    h.replace_json(&typed);
+
+    // The rows take it at once, and the 🔬 page beside shows it.
+    let levels = h.cx.read(|cx| {
+        tree.read(cx)
+            .levels(cx)
+            .iter()
+            .map(|level| (level.id, level.name.to_string(), level.kind))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(levels.len(), 4);
+    assert_eq!(
+        levels[1..3],
+        [
+            (2, "Screening".into(), Some(LevelKind::AiFilters)),
+            (9, "Extraction".into(), Some(LevelKind::AiAnalysis))
+        ]
+    );
+    let names: Vec<_> = h.cx.read(|cx| {
+        sources.read(cx).sources()[..3]
+            .iter()
+            .map(|source| source.display_name().to_string())
+            .collect()
+    });
+    assert_eq!(h.sources_on(), [names[0].clone(), names[2].clone()]);
+    h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        assert!(filters.is_included(2, &prompts[0]));
+        assert!(filters.is_included(2, &prompts[1]));
+    });
+    assert!(h.drawn("tree-level-0-node-1".into()));
+    assert!(h.drawn("tree-level-1-node-1".into()));
+    assert!(h.drawn("tree-level-2-add".into()));
+
+    // The text stays as typed, on both pages, and applies: what isn't the
+    // project's is left out of the layout, which keeps the pages' order.
+    assert_eq!(h.json_text(&right), typed);
+    assert_eq!(h.json_text(&left), typed);
+    assert!(!h.drawn("tree-json-error".into()));
+    let layout = h.layout();
+    assert_eq!(
+        layout.rows[0].data_sources,
+        Some(vec![routes[0].clone(), routes[2].clone()])
+    );
+    assert_eq!(layout.rows[1].prompts, Some(prompts.clone()));
+
+    // Typed key by key, each edit that leaves a layout applies, and the
+    // text is left as typed.
+    let at = typed.find("Screening").unwrap() + "Screening".len();
+    let state = h.cx.read(|cx| right.read(cx).state().clone());
+    h.cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected_range(at..at, cx)));
+    h.cx.simulate_input("s");
+    h.draw();
+    assert_eq!(
+        h.cx.read(|cx| tree.read(cx).levels(cx)[1].name.to_string()),
+        "Screenings"
+    );
+    assert_eq!(h.json_text(&left), typed.replace("Screening", "Screenings"));
+    edited.rows[1].name = "Screenings".into();
+
+    // A row left out is removed, and the next row inserted is numbered on
+    // from the highest id.
+    edited.rows.remove(2);
+    h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
+    assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 3);
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
+    h.draw();
+    let inserted = h.cx.read(|cx| tree.read(cx).levels(cx)[1].clone());
+    assert_eq!(inserted.id, 10);
+    assert!(inserted.name.starts_with("10 "), "{}", inserted.name);
+    // That change on the 🔬 page writes the text anew, which leaves out
+    // the source that isn't the project's.
+    let json = h.layout().to_json();
+    assert_eq!(h.json_text(&right), json);
+    assert!(!json.contains("not-a-source"));
+    assert!(json.contains(r#""id": 10"#));
+}
+
+#[gpui_kit::test]
+fn json_that_isnt_a_layout_applies_nothing_and_leaves_nothing_to_run(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let existing = h.existing_prompts();
+    h.switch_on(&[0]);
+    h.include_prompts(&existing[..1]);
+    h.play();
+    assert!(h.running());
+    let (left, right) = h.json_beside_tree();
+    let layout = h.tree_layout();
+    let error = |h: &mut Harness| {
+        h.cx.read(|cx| layout.read(cx).error().map(|error| error.to_string()))
+    };
+    let before = h.layout();
+    let text = h.json_text(&right);
+
+    // A brace short, the JSON doesn't parse: nothing changes but the text,
+    // as typed on both pages, and the page says why under it.
+    let broken = text.trim_end().strip_suffix('}').unwrap().to_string();
+    h.replace_json(&broken);
+    assert_eq!(h.layout(), before);
+    assert_eq!(h.json_text(&right), broken);
+    assert_eq!(h.json_text(&left), broken);
+    assert!(
+        error(&mut h).is_some_and(|error| error.contains("EOF while parsing")),
+        "{:?}",
+        error(&mut h)
+    );
+    assert!(h.drawn("tree-json-error".into()));
+    // Until it applies, there is nothing to run: the run stops, and the
+    // play button is a stop sign.
+    assert!(!h.running());
+    assert!(h.drawn("tree-run-stopped".into()));
+    assert!(!h.drawn("tree-run".into()));
+
+    // So with JSON that parses but isn't a layout: the first row an AI
+    // filter's.
+    let wrong = text.replacen(r#""kind": "data_sources""#, r#""kind": "ai_filter""#, 1);
+    h.replace_json(&wrong);
+    assert_eq!(h.layout(), before);
+    assert!(
+        error(&mut h).is_some_and(|error| error.contains("the first row is the data sources'")),
+        "{:?}",
+        error(&mut h)
+    );
+    assert!(h.drawn("tree-run-stopped".into()));
+
+    // The layout again: the play button is back, but the run doesn't
+    // resume.
+    h.replace_json(&text);
+    assert_eq!(error(&mut h), None);
+    assert!(!h.drawn("tree-json-error".into()));
+    assert!(h.drawn("tree-run".into()));
+    assert!(!h.running());
+
+    // While it doesn't apply, a change on the 🔬 page writes the text
+    // anew.
+    h.replace_json(&broken);
+    h.switch_on(&[1]);
+    assert_eq!(error(&mut h), None);
+    assert_eq!(h.json_text(&right), h.layout().to_json());
+    assert!(h.drawn("tree-run".into()));
+
+    // Once the last JSON page closes, the text is written anew from the
+    // layout, and there is something to run again.
+    h.replace_json(&broken);
+    assert!(h.drawn("tree-run-stopped".into()));
+    h.keys("cmd-w");
+    assert_eq!(h.panes().len(), 1);
+    assert!(error(&mut h).is_some(), "the page on the left is open");
+    let json_tab = h.tab(JSON_PAGE_TITLE).center();
+    h.click(json_tab, MouseButton::Left);
+    h.keys("cmd-w");
+    assert!(h.json_pages().is_empty());
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    assert_eq!(error(&mut h), None);
+    let json = h.layout().to_json();
+    assert_eq!(
+        h.cx.read(|cx| layout.read(cx).text().read(cx).text().to_string()),
+        json
+    );
+    assert!(h.drawn("tree-run".into()));
 }
 
 #[gpui_kit::test]

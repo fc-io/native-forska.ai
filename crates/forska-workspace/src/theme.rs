@@ -85,6 +85,9 @@ pub struct ThemeColors {
     /// Its revision number: One Dark's blue, the accent, apart from the
     /// hash.
     pub revision_number: Hsla,
+    /// Zed's `error` status color: why the 🔬 tab's JSON page doesn't
+    /// apply.
+    pub error: Hsla,
     /// Zed's `element.background`, for filled buttons.
     pub element_background: Hsla,
     /// The data-source switches: the track takes the accent colour when on,
@@ -138,6 +141,7 @@ impl ThemeColors {
             edge: rgba(0x878a98ff).into(),
             revision: rgba(0xdfc184ff).into(),
             revision_number: rgba(0x74ade8ff).into(),
+            error: rgba(0xd07277ff).into(),
             element_background: rgba(0x2e343eff).into(),
             switch_on_background: rgba(0x74ade8ff).into(),
             switch_on_thumb: rgba(0xffffffff).into(),
