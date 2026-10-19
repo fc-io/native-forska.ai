@@ -3,8 +3,9 @@
 //!
 //! The graph is a stack of levels, rows of boxes from the top down: the
 //! data sources, then AI filters, then AI data extraction. A level with no
-//! boxes shows one to add the first; once it has boxes, a small plus button
-//! right of them adds more. A level's boxes stay on one line with the plus:
+//! boxes shows one to add the first, with what the level is for to its
+//! right, unless the page is too narrow for it to clear the row's "…"
+//! button; once it has boxes, a small plus button right of them adds more. A level's boxes stay on one line with the plus:
 //! those that don't fit stack under the last one that does, which says how
 //! many more there are. The boxes are what the level's page has chosen:
 //! on the data-sources level the sources switched on on the Data Source
@@ -967,8 +968,6 @@ impl TreeItem {
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let colors = theme::colors(cx);
-        let RowRef { ix, kind, .. } = at;
         let chosen = self.chosen(at, cx);
         if !chosen.is_empty() {
             // How many boxes fit beside the plus depends on the row's width,
@@ -982,34 +981,57 @@ impl TreeItem {
             });
             return row.px(NODE_GAP).child(line.h(NODE_HEIGHT));
         }
-        // The add box and, to its right, the description in a narrow
-        // wrapping column, centred together across the page. The
-        // description is hidden while editing rows, its place kept so the
-        // add box stays where it was.
-        let description = div()
-            .flex_none()
-            .w(DESCRIPTION_WIDTH)
-            .when(!self.editing_rows, |this| {
-                this.debug_selector(move || format!("tree-level-{ix}-description"))
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(colors.text_muted)
-                    .child(
-                        div()
-                            .debug_selector(move || format!("tree-level-{ix}-description-text"))
-                            .w_full()
-                            .child(kind.description()),
-                    )
-            });
-        row.child(
+        // Whether the description fits depends on the row's width, which
+        // is only known once it is laid out: the row is built then. At its
+        // longest the description is shorter than the box.
+        let tree = cx.entity();
+        let line = container_query(move |size, _, cx| {
+            tree.update(cx, |this, cx| this.render_add_line(at, size, cx))
+        });
+        row.child(line.h(NODE_HEIGHT))
+    }
+
+    /// A level's add box and, to its right, the description in a narrow
+    /// wrapping column, centred together in `size`. The description shows
+    /// only where it fits clear of the row's controls at either end, and
+    /// not while editing rows, when its place is kept so the add box stays
+    /// where it was; where it doesn't fit, the box is centred alone.
+    fn render_add_line(&self, at: RowRef, size: Size<Pixels>, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let RowRef { ix, kind, .. } = at;
+        let fits = description_fits(size.width);
+        let description = fits.then(|| {
             div()
-                .debug_selector(move || format!("tree-level-{ix}-content"))
-                .flex()
                 .flex_none()
-                .items_center()
-                .gap(DESCRIPTION_GAP)
-                .child(self.render_add_box(at, cx))
-                .child(description),
-        )
+                .w(DESCRIPTION_WIDTH)
+                .when(!self.editing_rows, |this| {
+                    this.debug_selector(move || format!("tree-level-{ix}-description"))
+                        .text_size(theme::TEXT_UI_SIZE)
+                        .text_color(colors.text_muted)
+                        .child(
+                            div()
+                                .debug_selector(move || format!("tree-level-{ix}-description-text"))
+                                .w_full()
+                                .child(kind.description()),
+                        )
+                })
+        });
+        div()
+            .flex()
+            .justify_center()
+            .items_center()
+            .w(size.width)
+            .h(size.height)
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-level-{ix}-content"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(DESCRIPTION_GAP)
+                    .child(self.render_add_box(at, cx))
+                    .children(description),
+            )
     }
 
     /// One of an inserted row's two add boxes, which say what the row can
@@ -1646,6 +1668,14 @@ impl TreeItem {
             });
         }
     }
+}
+
+/// Whether a level's description fits right of its add box on a row
+/// `width` wide, the two centred together: clear, at either end, of the
+/// column of the row's controls, the "…" button outermost.
+pub fn description_fits(width: Pixels) -> bool {
+    let controls = ROW_CONTROLS_INSET + ROW_CONTROL_SIZE + ROW_CONTROL_GAP;
+    NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH <= width - controls * 2.
 }
 
 /// How many of a level's `count` chosen boxes fit on its line, `width`

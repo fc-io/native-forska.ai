@@ -285,7 +285,7 @@ The shell is tested in three tiers:
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
    data sources' and included prompts' boxes and their stacks, the arrows
    between them, row editing's controls, inserting, removing and
-   dragging rows, scrolling, the play button, the rows' actions
+   dragging rows, scrolling, the play button, the descriptions a narrow page hides, the rows' actions
    buttons, the row they highlight, the rows their menus add, new rows'
    bands fading, the rows' names and the Row Settings page that renames
    them and picks their type, each AI filter row's own prompts, and
@@ -298,7 +298,7 @@ The shell is tested in three tiers:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Forty states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Forty-one states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -309,7 +309,8 @@ The shell is tested in three tiers:
    page, and the Project Settings page with its select closed and open; an
    AI filter's page; the 🔬 page editing rows, with a row inserted,
    with a row being dragged, and scrolled; running; a row's "…" menu; a row highlighted; an inserted row once its band
-   has faded; and a row's Row Settings page) are
+   has faded; a row's Row Settings page; and two
+   🔬 pages split too narrow for their descriptions) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
