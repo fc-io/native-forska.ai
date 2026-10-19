@@ -2903,31 +2903,38 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
         h.keys(keys);
     };
 
-    // No row goes below the last: past "Add Row Above", the keys skip its
-    // disabled "Add Row Below" for "Row Settings".
+    // "Add Row Below", the menu's second item, inserts a row under the
+    // last row too, which is then the last, without turning row editing
+    // on.
     pick(&mut h, 2, "down down enter");
-    let title = h.active_label(&pane).unwrap();
-    assert!(title.starts_with(ROW_SETTINGS_TITLE), "{title}");
-    h.click(tab, MouseButton::Left);
-    assert_eq!(levels(&mut h), [sources, filters, analysis]);
-
-    // "Add Row Above", the menu's first item, inserts a row as the insert
-    // button above the row does, without turning row editing on.
-    pick(&mut h, 2, "down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, analysis]);
+    assert_eq!(levels(&mut h), [sources, filters, analysis, new]);
     h.cx.read(|cx| assert!(!tree.read(cx).is_editing_rows()));
     assert!(h.pane_focused(&pane));
-    // "Add Row Below", the second, inserts one below it.
+    // "Add Row Above", the first, inserts one above the row, as the insert
+    // button above it does.
+    pick(&mut h, 2, "down enter");
+    assert_eq!(levels(&mut h), [sources, filters, new, analysis, new]);
+    // "Add Row Below" on a row in between inserts one under it.
     pick(&mut h, 1, "down down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis]);
+    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis, new]);
+    // The new last row stays put while editing rows, and the AI analysis
+    // row, no longer last, has a handle to drag it by.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    assert!(h.drawn("tree-level-4-drag-handle".into()));
+    assert!(!h.drawn("tree-level-5-drag-handle".into()));
+    h.click(edit, MouseButton::Left);
 
     // No row goes above the first: there "Add Row Above" is disabled, and
     // does nothing even when picked with the keys, which the first down
     // selects; the next goes to "Add Row Below".
     pick(&mut h, 0, "down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis]);
+    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis, new]);
     pick(&mut h, 0, "down down enter");
-    assert_eq!(levels(&mut h), [sources, new, filters, new, new, analysis]);
+    assert_eq!(
+        levels(&mut h),
+        [sources, new, filters, new, new, analysis, new]
+    );
 }
 
 #[gpui_kit::test]
