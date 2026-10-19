@@ -1,7 +1,12 @@
 # Welcome to Forska
 
-Forska is a desktop app for **systematic reviews**: screening studies,
-extracting data and checking an LLM's assessments against the full text.
+Forska is an app for systematic analysis of any kind of data record using
+LLMs. It's like putting scientists in a data center.
+
+Forska can be used as a hyper-advanced deep research agent, for real-time
+generation of systematic reviews, or for screening news and social media.
+It supports plugins and can be modified to support data analysis of any
+kind.
 
 ## Editing
 
