@@ -144,7 +144,10 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 or below the last), and "Row Settings" opens the row's Row Settings page
 (`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change and, on every row but the data sources', a select
-of its type, AI filter or AI data extraction, which makes it one. An AI filter
+of its type, AI filter or AI data extraction, which makes it one. A new row's
+two add boxes, "Add AI filter" and "Add AI data extraction", do that too: a
+click makes the row that type and shows its Row Settings page, the type
+picked. An AI filter
 row's page then shows what its AI filter page does: the new prompts to write,
 the saved prompts with their switches, and "Add Prompt". Each AI filter row
 includes its own prompts, from the project's, and the arrows run from the data
