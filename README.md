@@ -99,10 +99,13 @@ already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them (life
 sciences research, Covidence imports), each with a switch, under a header with an "Add
 Data Source" button top right; which are on is kept by the 🔬 tab, so it
-outlives the page. Hovering the button opens its menu: the Europe PMC
-sources, checked while on, which an entry switches on and off, then the
-kinds of source to add (Covidence Export, Custom Databases, APIs, Websites,
-Local Data, Other Forska Projects, New…), which nothing handles yet. The
+outlives the page. Hovering the button opens its menu, its sections parted
+by separators: "New…"; the Europe PMC sources, checked while on, which an
+entry switches on and off, and two patient records ("Patient Records – Heart
+Failure Cohort" and "Patient Records – ECGs") with a closed lock at the
+entry's right end; the kinds of source to add (Covidence, Custom Databases,
+APIs, Websites, Local Data); and last "Other Forska Projects". Nothing
+handles the kinds or the locked sources yet. The
 menu stays open while the pointer is over the button or the menu, and
 closes a moment after it leaves both; a click on the button, or enter or
 space, keeps it open and focuses it for the keys. Once any are on, the data-sources level shows a box for
