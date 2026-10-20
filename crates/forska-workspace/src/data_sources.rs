@@ -88,7 +88,7 @@ impl ImportGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::DataSource => "Life sciences research",
+            Self::DataSource => "Life Sciences Databases",
             Self::Covidence => "Covidence imports",
             Self::File => "File imports",
             Self::Other => "Other imports",

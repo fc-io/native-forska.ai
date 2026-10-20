@@ -4997,7 +4997,7 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
         None,
         "an unnamed source shows its route once"
     );
-    assert_eq!(ImportGroup::DataSource.label(), "Life sciences research");
+    assert_eq!(ImportGroup::DataSource.label(), "Life Sciences Databases");
 
     // The "Add Data Source" button sits top right, in the header.
     let content = h.content(&pane);

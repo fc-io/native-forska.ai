@@ -96,8 +96,8 @@ level shows an add box ("Add Data Source", "Add AI filter", "Add AI
 analysis"). A click opens the level's page in a tab titled without "Add"
 ("Data Source", "AI filter", "AI analysis"), or shows it if it is
 already open, in the active pane first. The Data Source page lists the data
-sources as the web app's project creation page groups them (life
-sciences research, Covidence imports), each with a switch, under a header with an "Add
+sources as the web app's project creation page groups them ("Life
+Sciences Databases", "Covidence imports"), each with a switch, under a header with an "Add
 Data Source" button top right; which are on is kept by the 🔬 tab, so it
 outlives the page. Hovering the button opens its menu, its sections parted
 by separators: "New…"; the Europe PMC sources, checked while on, which an
