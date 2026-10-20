@@ -5089,7 +5089,8 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
 
     // Hovering the button opens the menu under it, right-aligned, with
     // the entries in that order and separators between the sections: after
-    // "New…", after the sources and before "Other Forska Projects".
+    // "New…", before and after the patient records, and before "Other
+    // Forska Projects".
     assert!(!menu_shown(&mut h));
     h.move_to(button.center(), None);
     let menu = h.bounds("add-data-source-menu".into());
@@ -5104,7 +5105,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert!(tops.is_sorted(), "{tops:?}");
     let step = tops[2] - tops[1];
     for ix in 1..labels.len() {
-        let parted = matches!(ix, 1 | 5 | 10);
+        let parted = matches!(ix, 1 | 3 | 5 | 10);
         assert_eq!(tops[ix] - tops[ix - 1] > step, parted, "{ix}: {tops:?}");
     }
 

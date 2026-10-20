@@ -357,13 +357,15 @@ impl AddMenuEntry {
     }
 
     /// The menu's section the entry is in, which separators part: "New…",
-    /// the sources, the kinds of source, and other Forska projects.
+    /// the sources, the locked sources, the kinds of source, and other
+    /// Forska projects.
     pub fn section(&self) -> usize {
         match self {
             Self::New(NewDataSource::Other) => 0,
-            Self::Source { .. } | Self::Locked(_) => 1,
-            Self::New(NewDataSource::OtherForskaProjects) => 3,
-            Self::New(_) => 2,
+            Self::Source { .. } => 1,
+            Self::Locked(_) => 2,
+            Self::New(NewDataSource::OtherForskaProjects) => 4,
+            Self::New(_) => 3,
         }
     }
 }
