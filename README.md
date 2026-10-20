@@ -167,13 +167,14 @@ for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 "Row Name:", while the pointer is over the row's "…" button or its menu is
 open, in the row's top left corner, level with the top of its boxes. Under it
 come the records the row received and forwarded ("Total records received:",
-"Total records forwarded:"; the first row only forwards, the last only
-receives), faked for now: each data source's box sends 100 000, an AI filter
+"Total records forwarded:"; the last row only receives, and the data sources'
+row shows what they hold in all, "Total records:"), faked for now: each data source's box sends 100 000, an AI filter
 row forwards one in 1 000 and an AI analysis row all it receives. Where a line
 would run under the boxes, its label goes first, then its value is cut short
 with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button
-pauses it. Any change to the layout pauses it, wherever it is made, and only
+pauses it. While it runs, the arrows are dashed and the dashes flow towards the
+arrowheads, as React Flow's animated edges do (still, with reduced motion). Any change to the layout pauses it, wherever it is made, and only
 the play button starts it again; with nothing to run, or while a JSON page
 holds text that doesn't apply, it is a disabled stop sign. Once the play
 button has first been clicked, the page shows the project's revision right of

@@ -71,7 +71,10 @@
 //! It stops when nothing is left to run, as it does while a JSON page holds
 //! text that doesn't apply. Once shown, the button stays: with nothing to
 //! run, it shows a stop sign, disabled, until there is something to run
-//! again. Nothing runs yet: it is the button's state only.
+//! again. Nothing runs yet: it is the button's state only. While it runs,
+//! the arrows are dashed and the dashes flow towards the arrowheads, as
+//! React Flow's animated edges do; with reduced motion asked for, they stay
+//! still.
 //!
 //! Once the play button has first been clicked, the page shows the
 //! project's revision right of it, or of its place while it is hidden, and
@@ -103,13 +106,14 @@
 //! button. Under it, each on a line of its own, come the records the row
 //! received from the row above, "Total records received:", and forwarded
 //! to the row under it, "Total records forwarded:": none received on the
-//! first row, none forwarded on the last. They are faked for the prototype
+//! first row, none forwarded on the last, and on the data sources' row,
+//! what they hold in all, "Total records:". They are faked for the prototype
 //! (see [`record_counts`]). Where a line would run under the row's boxes,
 //! its label goes first, then its value is cut short with an ellipsis; with
 //! too little room, none shows.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap},
     rc::Rc,
     time::{Duration, Instant},
@@ -236,6 +240,13 @@ pub const ROW_NAME_LABEL: &str = "Row Name:";
 /// What a row's counts of records follow.
 pub const RECEIVED_LABEL: &str = "Total records received:";
 pub const FORWARDED_LABEL: &str = "Total records forwarded:";
+/// On the data sources' row, what they hold in all, rather than forwarded.
+pub const TOTAL_RECORDS_LABEL: &str = "Total records:";
+/// While the tree runs, its arrows' dashes and the gaps between them, as
+/// React Flow's animated edges' `stroke-dasharray: 5`, and how fast they
+/// flow, as its `dashdraw` animation: a dash and a gap each half second.
+pub const EDGE_DASH: Pixels = px(5.);
+pub const EDGE_FLOW_SPEED: f32 = 20.;
 /// Between a label and its value, as the revision's.
 const ROW_INFO_LABEL_GAP: Pixels = px(4.);
 /// For the prototype, the records each data source's box sends on, and how
@@ -603,6 +614,9 @@ pub struct TreeItem {
     scroll: ScrollHandle,
     /// The arrows the last frame drew.
     edges: Rc<RefCell<Vec<Edge>>>,
+    /// How far the last frame's dashes had flowed along the arrows, while
+    /// the tree ran.
+    edge_flow: Rc<Cell<Option<Pixels>>>,
     /// The ids of the row whose "…" button the pointer is over and of the
     /// row whose menu is open, either of which highlights its row.
     actions_hovered: Option<usize>,
@@ -729,6 +743,8 @@ impl ProjectSetup {
 /// button.
 pub struct Run {
     running: bool,
+    /// When the play button last started the run.
+    since: Option<Instant>,
     /// Whether there has been something to run, since when the play button
     /// shows, if only as a stop sign.
     shown: bool,
@@ -768,6 +784,7 @@ impl Run {
         ];
         Self {
             running: false,
+            since: None,
             shown: layout.read(cx).can_run(),
             layout,
             _subscriptions: subscriptions,
@@ -791,12 +808,18 @@ impl Run {
         self.running
     }
 
+    /// While the tree runs, when the play button started it.
+    pub fn running_since(&self) -> Option<Instant> {
+        self.since.filter(|_| self.running)
+    }
+
     /// Runs the tree, if there is something to run, or pauses it.
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         if self.running {
             self.running = false;
         } else if self.can_run(cx) {
             self.running = true;
+            self.since = Some(cx.background_executor().now());
             cx.emit(RunEvent::Started);
         } else {
             return;
@@ -923,6 +946,7 @@ impl TreeItem {
             dragged: None,
             scroll: ScrollHandle::new(),
             edges: Rc::default(),
+            edge_flow: Rc::default(),
             actions_hovered: None,
             actions_menu: None,
             highlight: Rc::default(),
@@ -935,6 +959,12 @@ impl TreeItem {
     /// drew them: none while the rows are being edited.
     pub fn edges(&self) -> Vec<Edge> {
         self.edges.borrow().clone()
+    }
+
+    /// While the tree runs, how far the last frame's dashes had flowed
+    /// along the arrows, within a dash and a gap: none while it doesn't.
+    pub fn edge_flow(&self) -> Option<Pixels> {
+        self.edge_flow.get()
     }
 
     /// The id of the row highlighted because the pointer is over its "…"
@@ -2135,9 +2165,14 @@ fn render_row_info(
         counts
             .received
             .map(|n| ("received", RECEIVED_LABEL, format_count(n).into())),
-        counts
-            .forwarded
-            .map(|n| ("forwarded", FORWARDED_LABEL, format_count(n).into())),
+        counts.forwarded.map(|n| {
+            let label = if ix == 0 {
+                TOTAL_RECORDS_LABEL
+            } else {
+                FORWARDED_LABEL
+            };
+            ("forwarded", label, format_count(n).into())
+        }),
     ];
     div()
         .flex()
@@ -2470,6 +2505,17 @@ impl Render for TreeItem {
             .collect();
         let drawn = self.edges.clone();
         let show_edges = !self.editing_rows;
+        // While the tree runs, the arrows' dashes flow, drawn again each
+        // frame, or stay still with reduced motion asked for.
+        let flow = self.setup.run.read(cx).running_since().map(|since| {
+            if reduce_motion {
+                return px(0.);
+            }
+            window.request_animation_frame();
+            let flowed = now.saturating_duration_since(since).as_secs_f32() * EDGE_FLOW_SPEED;
+            px(flowed % (f32::from(EDGE_DASH) * 2.))
+        });
+        self.edge_flow.set(flow.filter(|_| show_edges));
         // The highlighted row's band, painted under the arrows, from where
         // the rows were laid out.
         let row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
@@ -2531,7 +2577,7 @@ impl Render for TreeItem {
                                     Vec::new()
                                 };
                                 for edge in &edges {
-                                    paint_edge(edge, edge_color, window);
+                                    paint_edge(edge, edge_color, flow, window);
                                 }
                                 *drawn.borrow_mut() = edges;
                             }
@@ -2601,18 +2647,32 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, offset: Point<Pixels>, color: Hsla, wi
 /// a cubic Bézier that leaves the source straight down and comes into the
 /// filter straight down, its control points half the drop away, then a
 /// filled arrowhead. The line stops at the head's base, so it doesn't show
-/// past the head's sides near the tip.
-fn paint_edge(edge: &Edge, color: Hsla, window: &mut Window) {
+/// past the head's sides near the tip. While the tree runs, the line is
+/// dashed, its dashes shifted `flow` along it; the head stays whole.
+fn paint_edge(edge: &Edge, color: Hsla, flow: Option<Pixels>, window: &mut Window) {
     let tip = edge.to;
     let base = point(tip.x, tip.y - ARROW_LENGTH);
     let offset = control_offset(base.y - edge.from.y);
-    let mut line = PathBuilder::stroke(EDGE_WIDTH);
-    line.move_to(edge.from);
-    line.cubic_bezier_to(
-        base,
+    let controls = [
+        edge.from,
         point(edge.from.x, edge.from.y + offset),
         point(base.x, base.y - offset),
-    );
+        base,
+    ];
+    let mut line = PathBuilder::stroke(EDGE_WIDTH);
+    if let Some(flow) = flow {
+        // The curve is no longer than its control polygon.
+        let length = controls
+            .windows(2)
+            .map(|pair| {
+                let d = pair[1] - pair[0];
+                px((f32::from(d.x).powi(2) + f32::from(d.y).powi(2)).sqrt())
+            })
+            .fold(px(0.), |sum, side| sum + side);
+        line = line.dash_array(&flowing_dashes(flow, length));
+    }
+    line.move_to(edge.from);
+    line.cubic_bezier_to(base, controls[1], controls[2]);
     if let Ok(path) = line.build() {
         window.paint_path(path, color);
     }
@@ -2628,6 +2688,26 @@ fn paint_edge(edge: &Edge, color: Hsla, window: &mut Window) {
     if let Ok(path) = head.build() {
         window.paint_path(path, color);
     }
+}
+
+/// The dashes and gaps along an arrow `length` long, alternately, each
+/// [`EDGE_DASH`] long and shifted `flow` along it, within a dash and a gap,
+/// as a stroke's dash offset would: starting with what is left of the gap
+/// or the dash the shift leaves at the arrow's start.
+pub fn flowing_dashes(flow: Pixels, length: Pixels) -> Vec<Pixels> {
+    let mut dashes = if flow > EDGE_DASH {
+        vec![flow - EDGE_DASH, EDGE_DASH]
+    } else if flow > px(0.) {
+        vec![px(0.), flow]
+    } else {
+        Vec::new()
+    };
+    let mut covered = dashes.iter().fold(px(0.), |sum, &d| sum + d);
+    while covered < length {
+        dashes.extend([EDGE_DASH, EDGE_DASH]);
+        covered += EDGE_DASH * 2.;
+    }
+    dashes
 }
 
 /// How far a Bézier's control points sit from its ends, as React Flow's
