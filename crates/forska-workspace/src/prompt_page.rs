@@ -1,20 +1,16 @@
 //! A prompt's page, opened from its box on an AI filter or AI analysis
 //! row of the 🔬 page: "AI filter: <name>" or "AI analysis: <name>",
-//! with what is known about its prompt, the prompt to
-//! edit, and a button that takes it out of its row or puts it back.
-//! Leaving a prompt out keeps it among the saved prompts. Edits are saved
-//! as a file is in Zed: ⌘S or Save, a dot on the tab while there are
-//! some, and a prompt to save them on closing. They stay in [`Prompts`]:
-//! nothing here talks to the API.
+//! with the prompt to edit. Edits are saved as a file is in Zed: ⌘S, a dot
+//! on the tab while there are some, and a prompt to save them on closing.
+//! They stay in [`Prompts`]: nothing here talks to the API.
 
 use std::io;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::{
-    ai_filters::{Prompt, PromptGroup, Prompts},
+    ai_filters::{Prompt, Prompts},
     item::Item,
     list_page, theme,
     tree::LevelKind,
@@ -101,7 +97,7 @@ impl PromptPage {
         &self.id
     }
 
-    /// The id of the row it is in or out of.
+    /// The id of the row whose box opened the page.
     pub fn row(&self) -> usize {
         self.row
     }
@@ -178,152 +174,45 @@ impl PromptPage {
         cx.notify();
     }
 
-    /// Takes the prompt out of its row, or puts it back.
-    pub fn toggle_included(&mut self, cx: &mut Context<Self>) {
-        let (id, row) = (self.id.clone(), self.row);
-        self.filters.update(cx, |filters, cx| {
-            if filters.is_included(row, &id) {
-                filters.exclude(row, &id, cx)
-            } else {
-                filters.include(row, &id, cx)
-            }
-        });
-    }
-
-    /// What is known about the prompt, beside its text.
-    fn render_details(prompt: &Prompt, colors: theme::ThemeColors) -> impl IntoElement + use<> {
-        let group = match PromptGroup::of(prompt) {
-            PromptGroup::Existing => "Existing prompt",
-            PromptGroup::Covidence => "Prompt for Systematic reviews",
-        };
-        let rows = [
-            ("Group", SharedString::from(group)),
-            (
-                "Saved",
-                prompt.created.clone().unwrap_or_else(|| "-".into()),
-            ),
-            ("ID", prompt.id.clone()),
-            (
-                "Length",
-                format!("{} characters", prompt.text.chars().count()).into(),
-            ),
-        ];
-        let last = rows.len() - 1;
-        div()
-            .debug_selector(|| "prompt-page-details".into())
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(list_page::section_heading("Details", None, colors))
-            .child(
-                list_page::group_rows("prompt-page-details-rows".into(), "Details", colors)
-                    .children(rows.into_iter().enumerate().map(|(ix, (key, value))| {
-                        div()
-                            .flex()
-                            .gap_3()
-                            .px_3()
-                            .py_1p5()
-                            .when(ix != last, |row| {
-                                row.border_b_1().border_color(colors.border_variant)
-                            })
-                            .child(
-                                div()
-                                    .w(px(96.))
-                                    .flex_none()
-                                    .text_color(colors.text_muted)
-                                    .child(key),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(colors.text)
-                                    .child(value),
-                            )
-                    })),
-            )
-    }
-
     /// The prompt to edit: its heading, answers and text, each under a
-    /// small label, then Save and Discard changes.
+    /// heading in the style of the pages' section headings.
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let changed = self.has_edits(cx);
         let field = |name: &'static str, label: &'static str, input: AnyElement| {
             div()
                 .debug_selector(move || format!("prompt-page-{name}"))
                 .flex()
                 .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .px_1()
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.text_muted)
-                        .child(label),
-                )
+                .gap_2()
+                .child(list_page::section_heading(label, None, colors))
                 .child(input)
-        };
-        let button = |id: &'static str, label: &'static str| {
-            list_page::text_button(id, label, colors)
-                .debug_selector(move || id.into())
-                .when(!changed, |button| button.opacity(0.5).cursor_default())
         };
         div()
             .debug_selector(|| "prompt-page-editor".into())
             .flex()
             .flex_col()
-            .gap_2()
-            .child(list_page::section_heading(
-                "Prompt",
-                Some("Edits stay in this app for now."),
-                colors,
+            .gap_5()
+            .child(field(
+                "heading",
+                "Heading",
+                Input::new(&self.heading)
+                    .aria_label("Heading")
+                    .into_any_element(),
             ))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .p_3()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(colors.border_variant)
-                    .child(field(
-                        "heading",
-                        "Heading",
-                        Input::new(&self.heading)
-                            .aria_label("Heading")
-                            .into_any_element(),
-                    ))
-                    .child(field(
-                        "answers",
-                        "Answers",
-                        Input::new(&self.answer_type)
-                            .aria_label("Answers")
-                            .into_any_element(),
-                    ))
-                    .child(field(
-                        "text",
-                        "Prompt",
-                        Textarea::new(&self.text)
-                            .aria_label("Prompt")
-                            .into_any_element(),
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .gap_2()
-                            .child(button("prompt-page-discard", "Discard changes").on_click(
-                                cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.discard_edits(window, cx)
-                                }),
-                            ))
-                            .child(button("prompt-page-save", "Save").on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| this.save_edits(cx)),
-                            )),
-                    ),
-            )
+            .child(field(
+                "answers",
+                "Answers",
+                Input::new(&self.answer_type)
+                    .aria_label("Answers")
+                    .into_any_element(),
+            ))
+            .child(field(
+                "text",
+                "Prompt",
+                Textarea::new(&self.text)
+                    .aria_label("Prompt")
+                    .into_any_element(),
+            ))
     }
 }
 
@@ -372,28 +261,8 @@ impl Render for PromptPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.tab_content_text(cx);
-        let included = self.filters.read(cx).is_included(self.row, &self.id);
-        let label = self.kind.label();
-        let summary = if included {
-            format!("in this row's {label}")
-        } else {
-            format!("not in this row's {label}")
-        };
-        let action = match (self.kind, included) {
-            (LevelKind::AiAnalysis, true) => "Remove from AI analysis",
-            (LevelKind::AiAnalysis, false) => "Add to AI analysis",
-            (_, true) => "Remove from AI filters",
-            (_, false) => "Add to AI filters",
-        };
-        let button = list_page::text_button("prompt-page-include", action, colors)
-            .debug_selector(|| "prompt-page-include".into())
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_included(cx)))
-            .into_any_element();
         let sections = match self.prompt(cx) {
-            Some(prompt) => vec![
-                Self::render_details(&prompt, colors).into_any_element(),
-                self.render_editor(cx).into_any_element(),
-            ],
+            Some(_) => vec![self.render_editor(cx).into_any_element()],
             None => Vec::new(),
         };
         div()
@@ -403,8 +272,8 @@ impl Render for PromptPage {
             .child(list_page::render_page(
                 "prompt-page",
                 title,
-                Some(summary),
-                Some(button),
+                None,
+                None,
                 sections,
                 colors,
             ))
