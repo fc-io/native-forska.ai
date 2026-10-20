@@ -20,13 +20,13 @@ use forska_workspace::{
     row_settings::{ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
     tree::{
-        ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDIT_ROWS_BUTTON_SIZE,
-        INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP,
-        NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
-        ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
-        ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET,
+        ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH,
+        EDIT_ROWS_BUTTON_SIZE, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage,
+        NEW_ROW_FADE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
+        REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET,
+        ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET,
         TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
-        description_fits, format_count, record_counts, row_name_width,
+        description_fits, flowing_dashes, format_count, record_counts, row_name_width,
     },
     tree_json::{JSON_PAGE_TITLE, JsonPage, Layout, LayoutRow, TreeLayout},
     workspace_actions::ToggleLeftDock,
@@ -2916,6 +2916,75 @@ fn the_play_button_runs_and_pauses_and_stays_as_a_stop_sign_once_shown(cx: &mut 
     // Nor do they with the last source switched off.
     h.switch_on(&[0]);
     assert!(h.drawn("tree-run-stopped".into()));
+}
+
+#[test]
+fn flowing_dashes_shift_along_the_arrow() {
+    let five = EDGE_DASH;
+    // Unshifted: a dash, a gap, and so on, past the arrow's end.
+    assert_eq!(flowing_dashes(px(0.), px(18.)), [five, five, five, five]);
+    // Shifted by less than a dash: the gap left before the first dash.
+    assert_eq!(
+        flowing_dashes(px(2.), px(12.)),
+        [px(0.), px(2.), five, five]
+    );
+    // By more: what is left of the dash, then a gap.
+    assert_eq!(flowing_dashes(px(8.), px(12.)), [px(3.), five, five, five]);
+}
+
+#[gpui_kit::test]
+fn the_arrows_dashes_flow_while_the_tree_runs(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0, 2]);
+    let filters = h.ai_filters();
+    let first: Vec<usize> = h.cx.read(|cx| {
+        let filters = filters.read(cx);
+        filters.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .take(1)
+            .collect()
+    });
+    h.include_prompts(&first);
+    let tree = h.tree();
+    let flow = |h: &mut Harness| h.cx.read(|cx| tree.read(cx).edge_flow());
+    let edges = |h: &mut Harness| h.cx.read(|cx| tree.read(cx).edges());
+    let still = edges(&mut h);
+    assert_eq!(still.len(), 2);
+    assert_eq!(flow(&mut h), None);
+
+    // Played, the arrows are dashed, the dashes at the start of their
+    // flow, and flow towards the heads at 20px a second, a dash and a gap
+    // each half second, the arrows where they were.
+    let play = h.bounds("tree-run".into()).center();
+    h.click(play, MouseButton::Left);
+    assert_eq!(flow(&mut h), Some(px(0.)));
+    let wait = |h: &mut Harness, ms: u64| {
+        h.cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        h.draw();
+    };
+    wait(&mut h, 100);
+    assert_eq!(flow(&mut h), Some(px(2.)));
+    wait(&mut h, 250);
+    assert_eq!(flow(&mut h), Some(px(7.)));
+    wait(&mut h, 200);
+    assert_eq!(flow(&mut h), Some(px(1.)));
+    assert_eq!(edges(&mut h), still);
+
+    // Paused, they are whole again; played again, they start over.
+    h.click(play, MouseButton::Left);
+    assert_eq!(flow(&mut h), None);
+    h.click(play, MouseButton::Left);
+    assert_eq!(flow(&mut h), Some(px(0.)));
+
+    // While the rows are edited there are no arrows to flow.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    assert_eq!(flow(&mut h), None);
 }
 
 #[gpui_kit::test]

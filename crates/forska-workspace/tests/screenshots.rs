@@ -871,8 +871,10 @@ mod macos {
                 shot.move_to(point(px(100.), px(700.)), None);
             }),
             // The sources and filters of "26-tree-arrows", running: the
-            // play button in the page's top left corner clicked, and a
-            // pause button in its place.
+            // play button in the page's top left corner clicked, a pause
+            // button in its place, and the arrows dashed, at the start of
+            // their flow. The data sources' "…" button is hovered: the
+            // row's name, and the records the sources hold in all.
             tree_snapshot("36-tree-running", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
@@ -884,7 +886,7 @@ mod macos {
                 shot.key("cmd-w");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 4");
                 shot.click(point(px(272.), px(90.)));
-                shot.move_to(point(px(640.), px(700.)), None);
+                shot.move_to(point(px(1248.), px(192.)), None);
             }),
             // The AI filters row's "…" button clicked: pressed, with its
             // menu under it, "Row Settings" and "Remove Row", and the row
