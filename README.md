@@ -101,7 +101,7 @@ Sciences Databases", "Covidence imports"), each with a switch, under a header wi
 Data Source" button top right; which are on is kept by the 🔬 tab, so it
 outlives the page. Hovering the button opens its menu, its sections parted
 by separators: "New…"; the Europe PMC sources, checked while on, which an
-entry switches on and off, and two patient records ("Patient Records – Heart
+entry switches on and off; two patient records ("Patient Records – Heart
 Failure Cohort" and "Patient Records – ECGs") with a closed lock at the
 entry's right end; the kinds of source to add (Covidence, Custom Databases,
 APIs, Websites, Local Data); and last "Other Forska Projects". Nothing

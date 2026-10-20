@@ -984,8 +984,8 @@ mod macos {
             // The Data Source page with the pointer on its "Add Data Source"
             // button, which spans about 1123 to 1264 across and 75 to 98
             // down: its menu under it, right-aligned: "New…", the Europe PMC
-            // sources and the patient records, locked, the kinds of source,
-            // and "Other Forska Projects", each section apart.
+            // sources, the patient records, locked, the kinds of source, and
+            // "Other Forska Projects", each section apart.
             tree_snapshot("44-data-source-add-menu", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.move_to(point(px(1194.), px(86.)), None);
