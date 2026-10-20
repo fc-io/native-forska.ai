@@ -4610,16 +4610,17 @@ fn an_ai_analysis_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     h.click(node, MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), 3);
 
-    // Its button takes it out of the row, which is the analysis
-    // prompts', not the AI filters'.
-    let include = h.bounds("prompt-page-include".into()).center();
-    h.click(include, MouseButton::Left);
+    // Its box's remove button takes it out of the row, which is the
+    // analysis prompts', not the AI filters'.
+    h.click(tab, MouseButton::Left);
+    h.move_to(node, None);
+    let remove = h.bounds("tree-level-2-node-0-remove".into()).center();
+    h.click(remove, MouseButton::Left);
     assert!(
         !h.cx
             .read(|cx| analysis.read(cx).is_included(row, "outcomes"))
     );
     assert!(h.cx.read(|cx| filters.read(cx).prompt("outcomes").is_none()));
-    h.click(tab, MouseButton::Left);
     assert!(!h.drawn("tree-level-2-node-0".into()));
     assert!(h.drawn("tree-level-2-add".into()));
 }
@@ -4656,15 +4657,15 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane).len(), 3);
     assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
 
-    // It shows the prompt's details and the prompt itself, to edit.
+    // It shows the prompt, to edit, and nothing else.
     let page = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<PromptPage>().ok())
             .expect("the prompt page")
     });
-    assert!(h.drawn("prompt-page-details".into()));
     assert!(h.drawn("prompt-page-editor".into()));
+    assert!(!h.drawn("prompt-page-summary".into()));
     let values = |h: &mut Harness| {
         h.cx.read(|cx| {
             let page = page.read(cx);
@@ -4709,7 +4710,8 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
         Some("AI filter: Design Criteria")
     );
 
-    // Discard changes puts the prompt back in the editor.
+    // Discarding the edits, as the prompt on closing does, puts the
+    // prompt back in the editor.
     h.cx.update(|window, cx| {
         let text = page.read(cx).text().clone();
         text.update(cx, |input, cx| {
@@ -4718,23 +4720,10 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     });
     h.draw();
     assert!(dirty(&mut h));
-    let discard = h.bounds("prompt-page-discard".into()).center();
-    h.click(discard, MouseButton::Left);
+    h.cx.update(|window, cx| page.update(cx, |page, cx| page.discard_edits(window, cx)));
+    h.draw();
     assert!(!dirty(&mut h));
     assert_eq!(values(&mut h).2, prompt.text.to_string());
-
-    // The header's button takes the prompt out of the AI filters, keeping
-    // it among the prompts and its page open, and puts it back.
-    let button = h.bounds("prompt-page-include".into()).center();
-    h.click(button, MouseButton::Left);
-    assert!(
-        !h.cx
-            .read(|cx| filters.read(cx).is_included(filter_row, &prompt.id))
-    );
-    assert!(h.cx.read(|cx| filters.read(cx).prompt(&prompt.id).is_some()));
-    assert_eq!(h.labels(&pane).len(), 3);
-    h.click(button, MouseButton::Left);
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &prompt.id)));
 
     // On the 🔬 page, a box's remove button leaves its prompt out without
     // opening its page.
