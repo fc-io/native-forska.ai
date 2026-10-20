@@ -478,6 +478,14 @@ mod macos {
             }
         }
 
+        /// Lets the scrollbars that a scroll showed fade away, on the wall
+        /// clock: they stay two seconds, then fade for half a second.
+        fn hide_scrollbars(&mut self) {
+            for _ in 0..6 {
+                self.settle();
+            }
+        }
+
         fn click(&mut self, position: Point<Pixels>) {
             self.move_to(position, None);
             self.press(position, MouseButton::Left);
@@ -985,9 +993,10 @@ mod macos {
             }),
             // The sources and filters of "26-tree-arrows", the 🔬 tab split
             // right, and the `{}` button of the page on the right clicked,
-            // which spans about 1211 to 1233 across: the layout as JSON, the
-            // data sources' routes and the prompts' ids in the rows, beside
-            // the 🔬 page.
+            // which spans about 1211 to 1233 across: that page shows the
+            // layout as JSON in its rows' place, the data sources' routes
+            // and the prompts' ids in the rows, under its buttons, the `{}`
+            // pressed, beside the rows of the 🔬 page on the left.
             tree_snapshot("45-tree-json", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
@@ -1002,9 +1011,10 @@ mod macos {
                 shot.click(point(px(1222.), px(90.)));
                 shot.move_to(point(px(100.), px(780.)), None);
             }),
-            // The JSON of "45-tree-json" with its last brace deleted: the
-            // page says why it doesn't apply under the text, and with
-            // nothing to run, the 🔬 page's play button is a stop sign.
+            // The JSON of "45-tree-json" with its last brace deleted: it
+            // says why it doesn't apply under the text, and with nothing to
+            // run, both 🔬 pages' play buttons are stop signs. The
+            // scrollbars that going to the end showed have faded.
             tree_snapshot("46-tree-json-error", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
@@ -1021,6 +1031,7 @@ mod macos {
                 shot.key("backspace");
                 shot.key("backspace");
                 shot.move_to(point(px(100.), px(780.)), None);
+                shot.hide_scrollbars();
             }),
         ]
     }
