@@ -10,8 +10,8 @@ use forska_workspace::{
     app_actions::{OpenProjectSettings, OpenSettings, Quit},
     app_menus,
     data_sources::{
-        ADD_MENU_CLOSE_DELAY, DataSource, DataSources, DataSourcesPageEvent, EUROPE_PMC_DATE_RANGE,
-        ImportGroup, NewDataSource, Subtitle,
+        ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
+        EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
     },
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
@@ -4996,7 +4996,8 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
         h.draw();
     };
 
-    // The Europe PMC sources, then the kinds of source to add.
+    // "New…", the Europe PMC sources and the locked patient records, the
+    // kinds of source to add, and other Forska projects.
     let sources = h.data_sources();
     let labels: Vec<String> = h.cx.read(|cx| {
         sources
@@ -5009,21 +5010,23 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert_eq!(
         labels,
         [
+            "New…",
             "Europe PMC preprints",
             "Europe PMC PubMed Mirror",
-            "Covidence Export",
+            "Patient Records – Heart Failure Cohort",
+            "Patient Records – ECGs",
+            "Covidence",
             "Custom Databases",
             "APIs",
             "Websites",
             "Local Data",
             "Other Forska Projects",
-            "New…",
         ]
     );
 
     // Hovering the button opens the menu under it, right-aligned, with
-    // the entries in that order and separators after the sources and
-    // before "New…".
+    // the entries in that order and separators between the sections: after
+    // "New…", after the sources and before "Other Forska Projects".
     assert!(!menu_shown(&mut h));
     h.move_to(button.center(), None);
     let menu = h.bounds("add-data-source-menu".into());
@@ -5036,18 +5039,36 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
         .map(|ix| entry(&mut h, ix).top())
         .collect();
     assert!(tops.is_sorted(), "{tops:?}");
-    let step = tops[3] - tops[2];
-    assert!(
-        tops[2] - tops[1] > step && tops[8] - tops[7] > step,
-        "{tops:?}"
-    );
+    let step = tops[2] - tops[1];
+    for ix in 1..labels.len() {
+        let parted = matches!(ix, 1 | 5 | 10);
+        assert_eq!(tops[ix] - tops[ix - 1] > step, parted, "{ix}: {tops:?}");
+    }
+
+    // The patient records, and only they, have a lock at their right end,
+    // the entries running to the same right edge.
+    for ix in 0..labels.len() {
+        assert_eq!(
+            h.drawn(format!("add-data-source-menu-{ix}-lock")),
+            matches!(ix, 3 | 4),
+            "{ix}"
+        );
+    }
+    for ix in [3, 4] {
+        let row = entry(&mut h, ix);
+        let lock = h.bounds(format!("add-data-source-menu-{ix}-lock"));
+        assert_eq!(lock.right(), row.right());
+        assert_eq!(lock.size, size(ADD_MENU_LOCK_SIZE, ADD_MENU_LOCK_SIZE));
+        assert!((lock.center().y - row.center().y).abs() <= px(0.5));
+        assert_eq!(entry(&mut h, 0).right(), row.right());
+    }
 
     // It stays open as the pointer crosses the gap to it and moves down it,
     // and closes a moment after the pointer leaves both.
     let gap = point(button.center().x, (button.bottom() + menu.top()) / 2.);
     h.move_to(gap, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY / 2);
-    let websites = entry(&mut h, 5).center();
+    let websites = entry(&mut h, 8).center();
     h.move_to(websites, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY * 2);
     assert!(menu_shown(&mut h));
@@ -5059,22 +5080,29 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
 
     // A source's entry switches it on and closes the menu.
     h.move_to(button.center(), None);
-    let preprints = entry(&mut h, 0).center();
+    let preprints = entry(&mut h, 1).center();
     h.click(preprints, MouseButton::Left);
     assert!(!menu_shown(&mut h));
     assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
 
-    // A kind of source is reported, and changes nothing else yet.
+    // A kind of source, or a locked source, is reported, and changes
+    // nothing else yet.
     let tabs = h.labels(&pane);
-    h.move_to(button.center(), None);
-    let covidence = entry(&mut h, 2).center();
-    h.click(covidence, MouseButton::Left);
-    assert!(!menu_shown(&mut h));
+    for ix in [5, 4] {
+        h.move_to(button.center(), None);
+        let center = entry(&mut h, ix).center();
+        h.click(center, MouseButton::Left);
+        assert!(!menu_shown(&mut h));
+    }
     assert_eq!(
         *picked.borrow(),
-        [DataSourcesPageEvent::Add(NewDataSource::CovidenceExport)]
+        [
+            DataSourcesPageEvent::Add(NewDataSource::Covidence),
+            DataSourcesPageEvent::Locked(LockedSource::Ecgs),
+        ]
     );
     assert_eq!(h.labels(&pane), tabs);
+    assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
 
     // A click on the button keeps the menu open after the pointer leaves,
     // and focuses it, so the keys pick from it too.
@@ -5082,7 +5110,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     h.move_to(away, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY * 2);
     assert!(menu_shown(&mut h));
-    h.keys("down down enter");
+    h.keys("down down down enter");
     assert!(!menu_shown(&mut h));
     assert_eq!(
         h.sources_on(),
@@ -5098,5 +5126,5 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert!(menu_shown(&mut h));
     h.click(button.center(), MouseButton::Left);
     assert!(!menu_shown(&mut h));
-    assert_eq!(picked.borrow().len(), 1);
+    assert_eq!(picked.borrow().len(), 2);
 }

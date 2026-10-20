@@ -1,6 +1,8 @@
 //! The data sources a project can draw on, as the web app's project creation
 //! page lists them: its import routes, grouped into data source imports,
-//! Covidence imports and so on, each switched on or off.
+//! Covidence imports and so on, each switched on or off. The "Add Data
+//! Source" menu lists the Europe PMC ones with two locked patient records,
+//! and the kinds of source to add.
 //!
 //! The list is local for now: [`SAMPLE_IMPORT_ROUTES`] mirrors the server's
 //! `/api/import-routes`, and the selection lives in a [`DataSources`] entity
@@ -9,11 +11,14 @@
 use std::{collections::HashSet, rc::Rc, time::Duration};
 
 use gpui_kit::base::{DeferredPopover, GlobalState, Popup};
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::{
+    Icon,
+    menu::{PopupMenu, PopupMenuItem},
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::{list_page, theme};
+use crate::{icons, list_page, theme};
 
 /// A route that data is imported through, with the name it was given.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,26 +254,30 @@ impl DataSources {
             .filter(|source| self.is_enabled(&source.route))
     }
 
-    /// The "Add Data Source" menu's entries, in its order: the Europe PMC
-    /// sources in the list, then every kind of source to add.
+    /// The "Add Data Source" menu's entries, in its order: "New…", the
+    /// Europe PMC sources in the list and the locked sources, the kinds of
+    /// source to add, and last other Forska projects.
     pub fn add_menu_entries(&self) -> Vec<AddMenuEntry> {
-        self.sources
+        let sources = self
+            .sources
             .iter()
             .filter(|source| EUROPE_PMC_ROUTES.contains(&source.route.as_ref()))
             .map(|source| AddMenuEntry::Source {
                 name: source.display_name(),
                 route: source.route.clone(),
-            })
-            .chain(NewDataSource::ALL.map(AddMenuEntry::New))
+            });
+        std::iter::once(AddMenuEntry::New(NewDataSource::Other))
+            .chain(sources)
+            .chain(LockedSource::ALL.map(AddMenuEntry::Locked))
+            .chain(NewDataSource::KINDS.map(AddMenuEntry::New))
             .collect()
     }
 }
 
-/// The kinds of data source the "Add Data Source" menu offers to add, after
-/// the Europe PMC sources, in its order.
+/// The kinds of data source the "Add Data Source" menu offers to add.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewDataSource {
-    CovidenceExport,
+    Covidence,
     CustomDatabases,
     Apis,
     Websites,
@@ -279,25 +288,46 @@ pub enum NewDataSource {
 }
 
 impl NewDataSource {
-    pub const ALL: [Self; 7] = [
-        Self::CovidenceExport,
+    /// The kinds after the sources, in the menu's order: "New…" goes first,
+    /// above the sources.
+    pub const KINDS: [Self; 6] = [
+        Self::Covidence,
         Self::CustomDatabases,
         Self::Apis,
         Self::Websites,
         Self::LocalData,
         Self::OtherForskaProjects,
-        Self::Other,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::CovidenceExport => "Covidence Export",
+            Self::Covidence => "Covidence",
             Self::CustomDatabases => "Custom Databases",
             Self::Apis => "APIs",
             Self::Websites => "Websites",
             Self::LocalData => "Local Data",
             Self::OtherForskaProjects => "Other Forska Projects",
             Self::Other => "New…",
+        }
+    }
+}
+
+/// The sources the "Add Data Source" menu lists, after the Europe PMC
+/// sources, with a lock: patient records, which the project has no access
+/// to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LockedSource {
+    HeartFailureCohort,
+    Ecgs,
+}
+
+impl LockedSource {
+    pub const ALL: [Self; 2] = [Self::HeartFailureCohort, Self::Ecgs];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::HeartFailureCohort => "Patient Records – Heart Failure Cohort",
+            Self::Ecgs => "Patient Records – ECGs",
         }
     }
 }
@@ -311,6 +341,8 @@ pub enum AddMenuEntry {
         name: SharedString,
         route: SharedString,
     },
+    /// A locked source, with a lock at the entry's right end.
+    Locked(LockedSource),
     /// A kind of source to add.
     New(NewDataSource),
 }
@@ -319,7 +351,19 @@ impl AddMenuEntry {
     pub fn label(&self) -> SharedString {
         match self {
             Self::Source { name, .. } => name.clone(),
+            Self::Locked(source) => source.label().into(),
             Self::New(kind) => kind.label().into(),
+        }
+    }
+
+    /// The menu's section the entry is in, which separators part: "New…",
+    /// the sources, the kinds of source, and other Forska projects.
+    pub fn section(&self) -> usize {
+        match self {
+            Self::New(NewDataSource::Other) => 0,
+            Self::Source { .. } | Self::Locked(_) => 1,
+            Self::New(NewDataSource::OtherForskaProjects) => 3,
+            Self::New(_) => 2,
         }
     }
 }
@@ -330,12 +374,17 @@ pub enum DataSourcesPageEvent {
     /// A kind of source was picked from the "Add Data Source" menu. Nothing
     /// handles it yet.
     Add(NewDataSource),
+    /// A locked source was picked from the menu. Nothing handles it yet.
+    Locked(LockedSource),
 }
 
 /// How long the "Add Data Source" menu stays open once the pointer has left
 /// both it and the button, so that crossing the gap between them, or
 /// overshooting the menu's edge, doesn't close it.
 pub const ADD_MENU_CLOSE_DELAY: Duration = Duration::from_millis(150);
+/// A locked source's lock, and the least space between it and the name.
+pub const ADD_MENU_LOCK_SIZE: Pixels = px(16.);
+pub const ADD_MENU_LOCK_GAP: Pixels = px(16.);
 
 /// Builds the "Add Data Source" menu as it opens, so its checks are current.
 type BuildMenu = Rc<dyn Fn(&mut Window, &mut App) -> Entity<PopupMenu>>;
@@ -497,14 +546,12 @@ fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
                 .map(|(ix, entry)| add_menu_item(ix, entry, &model, page.clone(), cx))
                 .collect();
             PopupMenu::build(window, cx, move |menu, _, _| {
+                // A separator between each two sections.
+                let mut section = None;
                 items.into_iter().fold(menu, |menu, (entry, item)| {
-                    // The sources, then the kinds of source, with "New…"
-                    // apart at the end.
-                    match entry {
-                        AddMenuEntry::New(NewDataSource::CovidenceExport)
-                        | AddMenuEntry::New(NewDataSource::Other) => menu.separator().item(item),
-                        _ => menu.item(item),
-                    }
+                    let parted = section.is_some_and(|section| section != entry.section());
+                    section = Some(entry.section());
+                    menu.when(parted, PopupMenu::separator).item(item)
                 })
             })
         })
@@ -560,8 +607,9 @@ fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
         })
 }
 
-/// The menu's entry `ix`: a source switches on or off, a kind of source is
-/// reported to `page`.
+/// The menu's entry `ix`: a source switches on or off, a locked source or a
+/// kind of source is reported to `page`. A locked source's entry has a lock
+/// at its right end.
 fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
     ix: usize,
     entry: AddMenuEntry,
@@ -569,12 +617,31 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
     page: WeakEntity<V>,
     cx: &App,
 ) -> (AddMenuEntry, PopupMenuItem) {
-    let label = entry.label();
+    let (label, locked) = (entry.label(), matches!(entry, AddMenuEntry::Locked(_)));
+    let lock_color = theme::colors(cx).icon_muted;
     let item = PopupMenuItem::element(move |_, _| {
         div()
             .debug_selector(move || format!("add-data-source-menu-{ix}"))
-            .child(label.clone())
+            .flex_1()
+            .flex()
+            .items_center()
+            .gap(ADD_MENU_LOCK_GAP)
+            .child(div().flex_1().child(label.clone()))
+            .when(locked, |this| {
+                this.child(
+                    div()
+                        .debug_selector(move || format!("add-data-source-menu-{ix}-lock"))
+                        .flex_none()
+                        .text_color(lock_color)
+                        .child(Icon::default().data(icons::LOCK).size(ADD_MENU_LOCK_SIZE)),
+                )
+            })
     });
+    let report = move |event| {
+        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            page.update(cx, |_, cx| cx.emit(event)).ok();
+        }
+    };
     let item = match &entry {
         AddMenuEntry::Source { route, .. } => {
             let on = sources.read(cx).is_enabled(route);
@@ -585,10 +652,10 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
                     .ok();
             })
         }
-        &AddMenuEntry::New(kind) => item.on_click(move |_, _, cx| {
-            page.update(cx, |_, cx| cx.emit(DataSourcesPageEvent::Add(kind)))
-                .ok();
-        }),
+        &AddMenuEntry::Locked(source) => {
+            item.on_click(report(DataSourcesPageEvent::Locked(source)))
+        }
+        &AddMenuEntry::New(kind) => item.on_click(report(DataSourcesPageEvent::Add(kind))),
     };
     (entry, item)
 }
