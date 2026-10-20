@@ -1,8 +1,8 @@
-//! The 🔬 tab's layout as JSON, on the page that the `{}` button in the 🔬
-//! page's top right corner opens, "Tree JSON": the rows from the top, each
-//! with its id, name and kind, and its boxes, the data sources switched on
-//! on the data sources' row, and the prompts an AI filter or AI analysis
-//! row includes.
+//! The 🔬 tab's layout as JSON, which the `{}` button in the 🔬 page's top
+//! right corner shows in the page's place, under the strip of buttons: the
+//! rows from the top, each with its id, name and kind, and its boxes, the
+//! data sources switched on on the data sources' row, and the prompts an AI
+//! filter or AI analysis row includes.
 //!
 //! ```json
 //! {
@@ -46,15 +46,15 @@
 //!
 //! The rows, the data sources and the prompts are the layout's source of
 //! truth. A change on the 🔬 page, or on a level's or a row's page, writes
-//! the text anew, as one edit of the part that changed, so each page's
-//! cursor stays on the same text. Every JSON page of the project shows the
-//! one text, as a split editor shows one buffer. An edit that leaves a
-//! layout in the text applies at once, to every 🔬 page and level page,
-//! and the text stays as typed. One that doesn't, JSON that doesn't parse or
-//! doesn't fit the schema, applies nothing, and the page says why under the
-//! text; until the text is a layout again, there is nothing to run. Once
-//! the last JSON page has closed, the text is written anew from the layout.
-//! The page has nothing to save.
+//! the text anew, as one edit of the part that changed, so each view's
+//! cursor stays on the same text. Every 🔬 page of the project that shows
+//! the JSON shows the one text, as a split editor shows one buffer. An edit
+//! that leaves a layout in the text applies at once, to every 🔬 page and
+//! level page, and the text stays as typed. One that doesn't, JSON that
+//! doesn't parse or doesn't fit the schema, applies nothing, and the view
+//! says why under the text; until the text is a layout again, there is
+//! nothing to run. Once no 🔬 page in a pane shows the JSON, the text is
+//! written anew from the layout. There is nothing to save.
 
 use std::collections::HashSet;
 
@@ -67,14 +67,13 @@ use crate::{
     ai_filters::Prompts,
     data_sources::DataSources,
     editor::{self, Buffer, BufferEvent},
-    item::Item,
     theme,
     tree::{LevelKind, Levels},
     workspace::Workspace,
 };
 
-/// The page's title, which screen readers read too.
-pub const JSON_PAGE_TITLE: &str = "Tree JSON";
+/// What screen readers call the JSON's editor.
+pub const JSON_LABEL: &str = "Tree JSON";
 /// The text's indent: two spaces, as `serde_json` writes it.
 pub const JSON_TAB_SIZE: usize = 2;
 /// The highest row id, so that the rows inserted after it are numbered on
@@ -169,7 +168,7 @@ impl Layout {
         Ok(())
     }
 
-    /// The layout as the page shows it: pretty-printed, two spaces to an
+    /// The layout as the JSON view shows it: pretty-printed, two spaces to an
     /// indent, ending in a newline.
     pub fn to_json(&self) -> String {
         let mut json = serde_json::to_string_pretty(self).expect("a layout serializes");
@@ -188,18 +187,18 @@ impl Layout {
     }
 }
 
-/// The project's layout and the JSON pages' text, which the 🔬 tab owns
+/// The project's layout and the JSON views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
 /// however it was made.
 pub struct TreeLayout {
     /// What the rows hold now.
     layout: Layout,
-    /// The text every JSON page of the project shows.
+    /// The text every JSON view of the project shows.
     text: Entity<Buffer>,
     /// Why the text is not applied, while it isn't a layout.
     error: Option<SharedString>,
-    /// The JSON pages in a pane, by entity.
-    open_pages: HashSet<EntityId>,
+    /// The JSON views whose 🔬 pages are in a pane, by entity.
+    open_views: HashSet<EntityId>,
     levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
     ai_filters: Entity<Prompts>,
@@ -236,7 +235,7 @@ impl TreeLayout {
             cx.observe(&data_sources, |this, _, cx| this.refresh(cx)),
             cx.observe(&ai_filters, |this, _, cx| this.refresh(cx)),
             cx.observe(&ai_analysis, |this, _, cx| this.refresh(cx)),
-            // A page's edit, not the text written here.
+            // A view's edit, not the text written here.
             cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
                 if let BufferEvent::Edited {
                     origin: Some(_), ..
@@ -250,7 +249,7 @@ impl TreeLayout {
             layout,
             text,
             error: None,
-            open_pages: HashSet::new(),
+            open_views: HashSet::new(),
             levels,
             data_sources,
             ai_filters,
@@ -264,7 +263,7 @@ impl TreeLayout {
         &self.layout
     }
 
-    /// The text the JSON pages show.
+    /// The text the JSON views show.
     pub fn text(&self) -> &Entity<Buffer> {
         &self.text
     }
@@ -313,7 +312,7 @@ impl TreeLayout {
         self.error = None;
     }
 
-    /// Takes in a page's edit to the text: applies the layout in it, if it
+    /// Takes in a view's edit to the text: applies the layout in it, if it
     /// is one, and otherwise says why not.
     fn take_text(&mut self, cx: &mut Context<Self>) {
         let text = self.text.read(cx).text().to_string();
@@ -399,16 +398,16 @@ impl TreeLayout {
         }
     }
 
-    /// Takes in whether the JSON page `page` is in a pane. Once none is,
-    /// the text is written anew from the layout.
-    fn set_page_open(&mut self, page: EntityId, open: bool, cx: &mut Context<Self>) {
+    /// Takes in whether the JSON view `view` is on a 🔬 page in a pane.
+    /// Once none is, the text is written anew from the layout.
+    pub(crate) fn set_view_open(&mut self, view: EntityId, open: bool, cx: &mut Context<Self>) {
         let changed = if open {
-            self.open_pages.insert(page)
+            self.open_views.insert(view)
         } else {
-            self.open_pages.remove(&page)
+            self.open_views.remove(&view)
         };
         if changed
-            && self.open_pages.is_empty()
+            && self.open_views.is_empty()
             && *self.text.read(cx).text() != self.layout.to_json()
         {
             self.write_text(cx);
@@ -490,28 +489,14 @@ fn layout_row(
     row
 }
 
-/// Shows the JSON page of the project whose layout is `layout`: the open
-/// one, in the active pane first, else a new one after the active pane's
-/// active tab.
-pub fn open_json_page(
-    workspace: &mut Workspace,
-    layout: Entity<TreeLayout>,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
-    let shown = layout.clone();
-    workspace.show_or_add_item(
-        move |page: &JsonPage| page.layout == shown,
-        move |window, cx| JsonPage::new(layout, window, cx),
-        window,
-        cx,
-    );
-}
-
-/// A page showing a project's layout as JSON, in a code editor.
-pub struct JsonPage {
+/// A 🔬 page's layout as JSON, in a code editor, which the page shows in
+/// its levels' place while its `{}` button is pressed.
+pub struct JsonView {
     layout: Entity<TreeLayout>,
     state: Entity<EditorState>,
+    /// The 🔬 page showing the view, which is open while the page is in a
+    /// pane.
+    page: EntityId,
     /// The workspace whose panes are watched for whether the page is in
     /// one.
     workspace: Option<WeakEntity<Workspace>>,
@@ -519,9 +504,18 @@ pub struct JsonPage {
     _subscriptions: [Subscription; 3],
 }
 
-impl JsonPage {
-    /// A page on `layout`'s text, with its cursor at the start.
-    pub fn new(layout: Entity<TreeLayout>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+impl JsonView {
+    /// A view on `layout`'s text for the 🔬 page `page`, with its cursor at
+    /// the start. The page is in one of `workspace`'s panes, if it is
+    /// given; otherwise, the view is open once the page is added to one
+    /// (see [`Self::added_to_workspace`]).
+    pub fn new(
+        layout: Entity<TreeLayout>,
+        page: EntityId,
+        workspace: Option<WeakEntity<Workspace>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let text = layout.read(cx).text().clone();
         let value = text.read(cx).text().to_string();
         let state = cx.new(|cx| {
@@ -544,7 +538,7 @@ impl JsonPage {
                     text.update(cx, |text, cx| text.update_from_editor(&value, origin, cx));
                 }
             }),
-            // Written elsewhere: on another page, or from the layout.
+            // Written elsewhere: in another view, or from the layout.
             cx.subscribe_in(
                 &text,
                 window,
@@ -565,37 +559,82 @@ impl JsonPage {
         let id = cx.entity_id();
         cx.on_release(move |this, cx| {
             this.layout
-                .update(cx, |layout, cx| layout.set_page_open(id, false, cx))
+                .update(cx, |layout, cx| layout.set_view_open(id, false, cx))
         })
         .detach();
-        Self {
+        let mut view = Self {
             layout,
             state,
+            page,
             workspace: None,
             _observe_workspace: None,
             _subscriptions: subscriptions,
+        };
+        if let Some(workspace) = workspace {
+            view.watch(workspace, cx);
         }
+        view
     }
 
-    /// The layout the page shows.
+    /// A second view on the same text for the 🔬 page `page`, a split's
+    /// clone, at the same selection and scroll position, as a split editor
+    /// is.
+    pub fn split(&self, page: EntityId, window: &mut Window, cx: &mut App) -> Entity<Self> {
+        let (selection, scroll) = {
+            let state = self.state.read(cx);
+            (state.selected_range(), state.scroll_offset())
+        };
+        let layout = self.layout.clone();
+        cx.new(|cx| {
+            let view = Self::new(layout, page, None, window, cx);
+            view.state.update(cx, |state, cx| {
+                state.set_selected_range(selection, cx);
+                state.set_scroll_offset(scroll, cx);
+            });
+            view
+        })
+    }
+
+    /// The layout the view shows.
     pub fn layout(&self) -> &Entity<TreeLayout> {
         &self.layout
     }
 
-    /// gpui-component's state for the page's editor: its text, cursor and
+    /// gpui-component's state for the view's editor: its text, cursor and
     /// scroll.
     pub fn state(&self) -> &Entity<EditorState> {
         &self.state
     }
 
-    /// The text the page shows.
+    /// The text the view shows.
     pub fn text(&self, cx: &App) -> String {
         self.state.read(cx).text().to_string()
     }
 
+    /// Takes in that the view's 🔬 page was added to one of `workspace`'s
+    /// panes.
+    pub fn added_to_workspace(&mut self, workspace: &Workspace, cx: &mut Context<Self>) {
+        self.watch(workspace.weak_handle(), cx);
+    }
+
+    /// Watches `workspace`'s panes, which notify it as tabs come and go,
+    /// for whether the page is still in one, which it is now: a tab moved
+    /// to another pane stays open, and a closed one is kept to reopen.
+    fn watch(&mut self, workspace: WeakEntity<Workspace>, cx: &mut Context<Self>) {
+        if self.workspace.is_none() {
+            self._observe_workspace = workspace
+                .upgrade()
+                .map(|entity| cx.observe(&entity, |this, _, cx| this.update_open(cx)));
+            self.workspace = Some(workspace);
+        }
+        let id = cx.entity_id();
+        self.layout
+            .update(cx, |layout, cx| layout.set_view_open(id, true, cx));
+    }
+
     /// Tells the layout whether the page is in one of the workspace's panes.
     fn update_open(&mut self, cx: &mut Context<Self>) {
-        let id = cx.entity_id();
+        let (id, page) = (cx.entity_id(), self.page);
         let open = self
             .workspace
             .as_ref()
@@ -605,86 +644,38 @@ impl JsonPage {
                     .read(cx)
                     .panes()
                     .iter()
-                    .any(|pane| pane.read(cx).items().any(|item| item.item_id() == id))
+                    .any(|pane| pane.read(cx).items().any(|item| item.item_id() == page))
             });
         self.layout
-            .update(cx, |layout, cx| layout.set_page_open(id, open, cx));
+            .update(cx, |layout, cx| layout.set_view_open(id, open, cx));
     }
 }
 
-impl Focusable for JsonPage {
+impl Focusable for JsonView {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.state.read(cx).focus_handle(cx)
     }
 }
 
-impl Item for JsonPage {
-    fn tab_content_text(&self, _: &App) -> SharedString {
-        JSON_PAGE_TITLE.into()
-    }
-
-    fn can_split(&self) -> bool {
-        true
-    }
-
-    /// A second page on the same text, at the same selection and scroll
-    /// position, as a split editor is.
-    fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (selection, scroll) = {
-            let state = self.state.read(cx);
-            (state.selected_range(), state.scroll_offset())
-        };
-        let layout = self.layout.clone();
-        Some(cx.new(|cx| {
-            let page = Self::new(layout, window, cx);
-            page.state.update(cx, |state, cx| {
-                state.set_selected_range(selection, cx);
-                state.set_scroll_offset(scroll, cx);
-            });
-            page
-        }))
-    }
-
-    /// Watches the workspace's panes, which notify it as tabs come and go,
-    /// for whether the page is still in one: a tab moved to another pane
-    /// stays open, and a closed one is kept to reopen.
-    fn added_to_workspace(
-        &mut self,
-        workspace: &mut Workspace,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.workspace.is_none() {
-            let weak = workspace.weak_handle();
-            self._observe_workspace = weak
-                .upgrade()
-                .map(|entity| cx.observe(&entity, |this, _, cx| this.update_open(cx)));
-            self.workspace = Some(weak);
-        }
-        let id = cx.entity_id();
-        self.layout
-            .update(cx, |layout, cx| layout.set_page_open(id, true, cx));
-    }
-}
-
-impl Render for JsonPage {
+impl Render for JsonView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let error = self.layout.read(cx).error().cloned();
         div()
-            .id("tree-json-page")
+            .id("tree-json")
+            .debug_selector(|| "tree-json".into())
             .size_full()
             .flex()
             .flex_col()
             .bg(colors.editor_background)
             .child(
-                editor::render_code_editor(&self.state, JSON_PAGE_TITLE.into(), cx)
+                editor::render_code_editor(&self.state, JSON_LABEL.into(), cx)
                     .flex_1()
                     .min_h_0(),
             )
-            .when_some(error, |page, error| {
+            .when_some(error, |view, error| {
                 let message = SharedString::from(format!("Not applied: {error}"));
-                page.child(
+                view.child(
                     div()
                         .id("tree-json-error")
                         .debug_selector(|| "tree-json-error".into())

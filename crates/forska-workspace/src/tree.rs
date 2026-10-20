@@ -31,9 +31,12 @@
 //!
 //! A button in the page's top right corner turns row editing on, to add
 //! AI filter and AI analysis rows and reorder them. Left of it, a `{}`
-//! button shows the layout, the rows and their boxes, as JSON on a page of
-//! its own, where editing the JSON edits them (see [`crate::tree_json`]).
-//! While row editing is on, the arrows, the plus buttons and the
+//! button shows the layout, the rows and their boxes, as JSON in the rows'
+//! place, under the strip of buttons, where editing the JSON edits them
+//! (see [`crate::tree_json`]); pressed again, or the button that edits the
+//! rows pressed, it shows the rows again. Each page shows the JSON or the
+//! rows on its own, and a split's clone shows what the page did. While row
+//! editing is on, the arrows, the plus buttons and the
 //! descriptions are hidden, leaving the boxes where they were, and a column
 //! of controls runs down the page's right side: between each two rows a
 //! button that inserts one there, and on each row but the first and the
@@ -67,8 +70,8 @@
 //! rows, runs the tree, and while it runs, a pause button in its place
 //! pauses it. The run is the project's too, and of the layout it started
 //! on: any change to the layout, made here, on a level's or a row's page or
-//! on the JSON page, pauses it, and only the play button starts it again.
-//! It stops when nothing is left to run, as it does while a JSON page holds
+//! in the JSON, pauses it, and only the play button starts it again. It
+//! stops when nothing is left to run, as it does while the JSON shown holds
 //! text that doesn't apply. Once shown, the button stays: with nothing to
 //! run, it shows a stop sign, disabled, until there is something to run
 //! again. Nothing runs yet: it is the button's state only. While it runs,
@@ -139,7 +142,7 @@ use crate::{
     row_settings::{ROW_SETTINGS_TITLE, open_row_settings},
     tab::TabBarButton,
     theme,
-    tree_json::{Layout, TreeLayout, TreeLayoutEvent, open_json_page},
+    tree_json::{JsonView, Layout, TreeLayout, TreeLayoutEvent},
     workspace::Workspace,
 };
 
@@ -608,6 +611,9 @@ pub struct TreeItem {
     /// Whether the rows are being edited: the page's own state, which a
     /// split's clone starts without.
     editing_rows: bool,
+    /// While the `{}` button is pressed, the layout as JSON, shown in the
+    /// rows' place: the page's own state too, which a split's clone keeps.
+    json: Option<Entity<JsonView>>,
     /// The id of the row being dragged by its handle on this page.
     dragged: Option<usize>,
     /// Where the levels are scrolled to.
@@ -715,7 +721,7 @@ struct Chosen {
 #[derive(Clone)]
 pub struct ProjectSetup {
     pub levels: Entity<Levels>,
-    /// What the rows hold, as the JSON page shows it.
+    /// What the rows hold, as the JSON shows it.
     pub layout: Entity<TreeLayout>,
     pub run: Entity<Run>,
     pub revision: Entity<Revision>,
@@ -739,7 +745,7 @@ impl ProjectSetup {
 /// Whether the project's tree runs, its AI filters and AI analysis taking
 /// in its data sources' records. A run is of the layout it started on: any
 /// change to the layout pauses it, made on the 🔬 page, a level's or a
-/// row's page or the JSON page, and it starts again only from the play
+/// row's page or in the JSON, and it starts again only from the play
 /// button.
 pub struct Run {
     running: bool,
@@ -793,7 +799,7 @@ impl Run {
 
     /// Whether there is something to run: a data source that is on, and
     /// under it, connected by the arrows, boxes on the next row, AI filters
-    /// or AI analysis; and no JSON page holding text that doesn't apply.
+    /// or AI analysis; and no JSON shown holding text that doesn't apply.
     pub fn can_run(&self, cx: &App) -> bool {
         self.layout.read(cx).can_run()
     }
@@ -943,6 +949,7 @@ impl TreeItem {
             workspace: None,
             setup,
             editing_rows: false,
+            json: None,
             dragged: None,
             scroll: ScrollHandle::new(),
             edges: Rc::default(),
@@ -982,6 +989,40 @@ impl TreeItem {
     /// Whether the rows are being edited.
     pub fn is_editing_rows(&self) -> bool {
         self.editing_rows
+    }
+
+    /// The layout as JSON, while the page shows it in the rows' place.
+    pub fn json_view(&self) -> Option<&Entity<JsonView>> {
+        self.json.as_ref()
+    }
+
+    /// Shows the layout as JSON in the rows' place, focused, as the `{}`
+    /// button does, ending row editing; or, while it shows, the rows
+    /// again.
+    pub fn toggle_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.json.take() {
+            // Closed now rather than once the view is released, so that
+            // text that doesn't apply goes as the rows show.
+            let id = view.entity_id();
+            self.setup
+                .layout
+                .update(cx, |layout, cx| layout.set_view_open(id, false, cx));
+            window.focus(&self.focus_handle, cx);
+        } else {
+            if self.editing_rows {
+                self.toggle_editing_rows(cx);
+            }
+            self.clear_row_highlight();
+            let (layout, page, workspace) = (
+                self.setup.layout.clone(),
+                cx.entity_id(),
+                self.workspace.clone(),
+            );
+            let view = cx.new(|cx| JsonView::new(layout, page, workspace, window, cx));
+            window.focus(&view.read(cx).focus_handle(cx), cx);
+            self.json = Some(view);
+        }
+        cx.notify();
     }
 
     /// Turns row editing on or off, as the button in the page's top right
@@ -1047,7 +1088,7 @@ impl TreeItem {
         &self.setup.revision
     }
 
-    /// The project's layout, which the JSON page shows.
+    /// The project's layout, which the JSON shows.
     pub fn layout(&self) -> &Entity<TreeLayout> {
         &self.setup.layout
     }
@@ -1617,9 +1658,10 @@ impl TreeItem {
 
     /// The page's top right corner: the button that shows the layout as
     /// JSON, then the one that turns row editing on and off, centred over
-    /// the column of remove buttons.
+    /// the column of remove buttons, each shown pressed while it is on.
     fn render_top_right_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let editing = self.editing_rows;
+        let (json, editing) = (self.json.is_some(), self.editing_rows);
+        let toggled = |on: bool| if on { Toggled::True } else { Toggled::False };
         div()
             .absolute()
             .top((TOP_BAR_HEIGHT - EDIT_ROWS_BUTTON_SIZE) / 2.)
@@ -1631,42 +1673,60 @@ impl TreeItem {
                     .debug_selector(|| "tree-show-json".into())
                     .role(Role::Button)
                     .aria_label("Show JSON")
+                    .aria_toggled(toggled(json))
+                    .selected(json)
                     .on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.show_json(window, cx)),
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.toggle_json(window, cx)
+                        }),
                     ),
             )
             .child(
-                // Shown pressed while the rows are being edited.
+                // Shown pressed while the rows are being edited; while the
+                // JSON shows, it shows the rows again, being edited.
                 TabBarButton::new("tree-edit-rows", icons::TABLE_INSERT_ROW)
                     .debug_selector(|| "tree-edit-rows".into())
                     .role(Role::Button)
                     .aria_label("Edit Rows")
-                    .aria_toggled(if editing {
-                        Toggled::True
-                    } else {
-                        Toggled::False
-                    })
+                    .aria_toggled(toggled(editing))
                     .selected(editing)
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_editing_rows(cx)),
-                    ),
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        if this.json.is_some() {
+                            this.toggle_json(window, cx);
+                        }
+                        this.toggle_editing_rows(cx)
+                    })),
             )
     }
 
-    /// Shows the project's JSON page, as the `{}` button does: the open
-    /// one, in the active pane first, else a new one there.
-    pub fn show_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // After this update: activating the page deactivates this tab.
-        if let Some(workspace) = self.workspace.clone() {
-            let layout = self.setup.layout.clone();
-            window.defer(cx, move |window, cx| {
-                workspace
-                    .update(cx, |workspace, cx| {
-                        open_json_page(workspace, layout, window, cx)
-                    })
-                    .ok();
-            });
-        }
+    /// The page while the `{}` button is pressed: the strip of buttons
+    /// along its top, where they are over the rows, then the layout as
+    /// JSON under it, with no rows, arrows or band drawn.
+    fn render_json(&self, json: Entity<JsonView>, cx: &mut Context<Self>) -> impl IntoElement {
+        self.edges.borrow_mut().clear();
+        self.edge_flow.set(None);
+        *self.highlight.borrow_mut() = None;
+        let colors = theme::colors(cx);
+        div()
+            .id("tree-item")
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(colors.editor_background)
+            .child(
+                div()
+                    .debug_selector(|| "tree-top-bar".into())
+                    .relative()
+                    .flex_none()
+                    .w_full()
+                    .h(TOP_BAR_HEIGHT)
+                    .border_b_1()
+                    .border_color(colors.border_variant)
+                    .child(self.render_run_bar(cx))
+                    .child(self.render_top_right_buttons(cx)),
+            )
+            .child(div().flex_1().min_h_0().child(json))
     }
 
     /// The page's top left corner: the play button, the size of the one
@@ -2428,8 +2488,13 @@ fn add_style(frame: Div, colors: theme::ThemeColors) -> Div {
 impl EventEmitter<TreeEvent> for TreeItem {}
 
 impl Focusable for TreeItem {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus_handle.clone()
+    /// The JSON's editor while it shows, so that activating the tab
+    /// focuses it.
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match &self.json {
+            Some(json) => json.read(cx).focus_handle(cx),
+            None => self.focus_handle.clone(),
+        }
     }
 }
 
@@ -2451,19 +2516,27 @@ impl Item for TreeItem {
     }
 
     /// A second page on the same setup, as Zed's split opens a second
-    /// editor on the same buffer.
-    fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let setup = self.setup.clone();
-        Some(cx.new(|cx| Self::on_setup(setup, false, cx)))
+    /// editor on the same buffer, showing the JSON if the page does.
+    fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
+        let (setup, json) = (self.setup.clone(), self.json.clone());
+        Some(cx.new(|cx| {
+            let mut page = Self::on_setup(setup, false, cx);
+            let id = cx.entity_id();
+            page.json = json.map(|json| json.update(cx, |json, cx| json.split(id, window, cx)));
+            page
+        }))
     }
 
     fn added_to_workspace(
         &mut self,
         workspace: &mut Workspace,
         _: &mut Window,
-        _: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
         self.workspace = Some(workspace.weak_handle());
+        if let Some(json) = &self.json {
+            json.update(cx, |json, cx| json.added_to_workspace(workspace, cx));
+        }
     }
 
     fn deactivated(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -2474,6 +2547,9 @@ impl Item for TreeItem {
 
 impl Render for TreeItem {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(json) = self.json.clone() {
+            return self.render_json(json, cx).into_any_element();
+        }
         let colors = theme::colors(cx);
         let dot_color = colors.border;
         let edge_color = colors.edge;
@@ -2606,6 +2682,7 @@ impl Render for TreeItem {
                     .child(self.render_run_bar(cx))
                     .child(self.render_top_right_buttons(cx)),
             )
+            .into_any_element()
     }
 }
 

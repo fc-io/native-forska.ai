@@ -193,17 +193,21 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI filters leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
-Left of the button that edits the rows, a `{}` button ("Show JSON") opens the
-tree's layout as JSON in a "Tree JSON" tab (`src/tree_json.rs`), or shows it
-where it is open: the rows from the top, each with its id, name and kind
-(`data_sources`, `ai_filter`, `ai_analysis`, or `null` for a new row), with
-the routes of the data sources that are on and the ids of the prompts each AI
-row includes. A change to the rows writes it anew on every JSON page, a split's
-too, keeping each cursor on its text. Editing the JSON edits the rows: each
-edit that leaves a layout applies at once, and the text stays as typed; one
-that doesn't, JSON that doesn't parse or doesn't fit the schema, changes
-nothing, and the page says why under the text. Routes and ids that aren't the
-project's are left out of the layout, for now. The page has nothing to save.
+Left of the button that edits the rows, a `{}` button ("Show JSON") switches
+the 🔬 page from the rows to the tree's layout as JSON (`src/tree_json.rs`),
+in a code editor under the page's buttons, and back again when pressed again;
+the button that edits the rows also shows them again. No tab opens: each 🔬
+page shows the rows or the JSON on its own, and a split's clone shows what its
+page did. The JSON lists the rows from the top, each with its id, name and
+kind (`data_sources`, `ai_filter`, `ai_analysis`, or `null` for a new row),
+with the routes of the data sources that are on and the ids of the prompts
+each AI row includes. A change to the rows writes it anew on every page that
+shows it, keeping each cursor on its text. Editing the JSON edits the rows:
+each edit that leaves a layout applies at once, and the text stays as typed;
+one that doesn't, JSON that doesn't parse or doesn't fit the schema, changes
+nothing, and the editor says why under the text, until no page shows the JSON
+any more, when it is written anew from the rows. Routes and ids that aren't
+the project's are left out of the layout, for now. There is nothing to save.
 
 ### The editor
 
@@ -333,9 +337,9 @@ The shell is tested in three tiers:
    their "…" buttons are hovered, and the Row Settings page that renames them
    and picks their type, the revision, shown once the tree has first run,
    that moves on only when a new layout is played, the pause each change to
-   the layout makes, the JSON page that the `{}` button opens, which follows
-   the rows across a split and whose edits apply, or with JSON that isn't a
-   layout, change nothing and leave nothing to run, each AI filter row's own
+   the layout makes, the JSON that the `{}` button shows in the rows' place,
+   which follows the rows across a split and whose edits apply, or with JSON
+   that isn't a layout, change nothing and leave nothing to run, each AI filter row's own
    prompts, and
    the AI filter page's prompts; and in
    the editor,
@@ -361,8 +365,8 @@ The shell is tested in three tiers:
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; arrows down three
    rows; the play button as a stop sign, with nothing to run; the Data
-   Source page's "Add Data Source" menu; and the JSON page beside the 🔬
-   page, as it opens and with JSON that doesn't apply) are
+   Source page's "Add Data Source" menu; and a 🔬 page showing the JSON
+   beside one showing the rows, as it opens and with JSON that doesn't apply) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
