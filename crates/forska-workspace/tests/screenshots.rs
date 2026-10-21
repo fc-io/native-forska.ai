@@ -799,10 +799,13 @@ mod macos {
                     shot.key("down");
                 }
             }),
-            // Unsaved changes: the tab's dot.
+            // Unsaved changes: the tab's dot. The scrollbar that going to
+            // the end showed fades first, on the wall clock, so that it
+            // isn't caught half way.
             editor_snapshot("11-editor-dirty", |shot| {
                 shot.key("cmd-down");
                 shot.type_text("unsaved line");
+                shot.hide_scrollbars();
             }),
             // Closing it asks about them. macOS asks in a native alert,
             // which renders nothing offscreen; this is GPUI's in-window
