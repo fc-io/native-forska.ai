@@ -2,6 +2,11 @@
 //! toolbar with the thread's title and a New Thread button, the thread, and
 //! a composer at the bottom with the model picker and the send button,
 //! which turns into a stop button while an answer streams.
+//!
+//! As in Zed, the panel zooms on its own: focused, it takes Zoom In, Zoom
+//! Out and Reset Zoom itself and changes its UI and buffer font sizes, not
+//! the pages', and it is drawn at its UI font size as its rem size (see
+//! [`crate::zoom`]).
 
 use std::time::Duration;
 
@@ -9,7 +14,7 @@ use gpui_kit::base::Selectable;
 use gpui_kit::component::input::{self as text_input, Textarea, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::text::{TextView, TextViewState};
+use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
 use gpui_kit::component::{ActiveTheme as _, Icon};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -23,12 +28,16 @@ use super::{
     context,
 };
 use crate::{
-    actions::agent::NewThread,
+    actions::{
+        agent::NewThread,
+        app::{DecreaseBufferFontSize, IncreaseBufferFontSize, ResetBufferFontSize},
+    },
     icons,
     panel::Panel,
     settings::{ModelRole, ProjectSettings, settings_store},
     theme,
     workspace::Workspace,
+    zoom::{self, WithRemSize, ZOOM_STEP, Zoom},
 };
 
 /// The panel's width as it opens. Zed's agent panel is 640px wide, but
@@ -64,9 +73,6 @@ const COMPOSER_MAX_LINES: usize = 8;
 /// with them, as typed text does.
 const TEXTAREA_LINE_HEIGHT: Rems = Rems(1.25);
 const TEXTAREA_WRAP_MARGIN: Pixels = px(10.);
-/// Zed's `agent_buffer_font_size`, which its message editor and user
-/// messages use.
-const AGENT_BUFFER_FONT_SIZE: Pixels = px(12.);
 const BUTTON_SIZE: Rems = rems(1.375);
 /// The toolbar's height: the tab bar's 32px at the 16px rem, so that the
 /// two line up.
@@ -175,6 +181,12 @@ impl AgentPanel {
             ),
             // The model follows Project Settings until one is picked here.
             cx.observe(&project, |this, _, cx| this.refresh_models(cx)),
+            // Zoomed, the thread's messages are as tall as their new sizes
+            // make them.
+            cx.observe_global::<Zoom>(|this, cx| {
+                this.list.remeasure();
+                cx.notify();
+            }),
         ];
         let list = ListState::new(0, ListAlignment::Top, px(2048.));
         list.set_follow_mode(FollowMode::Tail);
@@ -598,7 +610,7 @@ impl AgentPanel {
                         .border_color(colors.border)
                         .shadow_md()
                         .font_family(theme::BUFFER_FONT_FAMILY)
-                        .text_size(AGENT_BUFFER_FONT_SIZE)
+                        .text_size(zoom::zoom(cx).agent_buffer_font_size())
                         .text_color(colors.text)
                         .child(text.clone()),
                 )
@@ -628,6 +640,7 @@ impl AgentPanel {
                     .when(!text.is_empty(), |entry| {
                         entry.child(
                             TextView::new(markdown)
+                                .style(markdown_style())
                                 .stream_fade(streaming && !reduce_motion)
                                 .selectable(true),
                         )
@@ -756,7 +769,7 @@ impl AgentPanel {
                             .appearance(false)
                             .aria_label(COMPOSER_LABEL)
                             .font_family(theme::BUFFER_FONT_FAMILY)
-                            .text_size(AGENT_BUFFER_FONT_SIZE),
+                            .text_size(zoom::zoom(cx).agent_buffer_font_size()),
                     )
                     .when(self.composer_text(cx).is_empty(), |this| {
                         this.child(composer_placeholder(cx))
@@ -801,6 +814,15 @@ impl AgentPanel {
     }
 }
 
+/// The answers' Markdown style: gpui-component's, with its table cells'
+/// padding, `px_3`, set rather than left to it. Left unset, gpui-base sizes
+/// a table's columns for 24px of padding, which `px_3` is only at the
+/// 16px rem; set, it measures the padding at the panel's zoom, so that the
+/// columns fit their text at any size.
+fn markdown_style() -> TextViewStyle {
+    TextViewStyle::default().table_cell(StyleRefinement::default().px_3())
+}
+
 /// The empty composer's [`PLACEHOLDER`], wrapped at the composer's width as
 /// typed text is, as Zed's message editor wraps its placeholder.
 /// gpui-component's own placeholder doesn't wrap: gpui-base's text element
@@ -818,7 +840,7 @@ fn composer_placeholder(cx: &App) -> impl IntoElement {
         .pl(size.input_px())
         .pr(size.input_px() + TEXTAREA_WRAP_MARGIN)
         .font_family(theme::BUFFER_FONT_FAMILY)
-        .text_size(AGENT_BUFFER_FONT_SIZE)
+        .text_size(zoom::zoom(cx).agent_buffer_font_size())
         .line_height(TEXTAREA_LINE_HEIGHT)
         .text_color(cx.theme().muted_foreground)
         .child(
@@ -1009,7 +1031,7 @@ impl Render for AgentPanel {
         let colors = theme::colors(cx);
         let mut key_context = KeyContext::new_with_defaults();
         key_context.add("AgentPanel");
-        div()
+        let panel = div()
             .id("agent-panel")
             .key_context(key_context)
             .track_focus(&self.focus_handle)
@@ -1020,6 +1042,18 @@ impl Render for AgentPanel {
             .flex_col()
             .bg(colors.panel_background)
             .on_action(cx.listener(|this, _: &NewThread, window, cx| this.new_thread(window, cx)))
+            // Zed's agent panel zooms itself, its UI and buffer font sizes
+            // together, rather than the pages; Reset All Zoom goes on to
+            // the workspace.
+            .on_action(|_: &IncreaseBufferFontSize, _, cx| {
+                zoom::update_zoom(cx, |zoom| zoom.adjust_agent_font_sizes(ZOOM_STEP))
+            })
+            .on_action(|_: &DecreaseBufferFontSize, _, cx| {
+                zoom::update_zoom(cx, |zoom| zoom.adjust_agent_font_sizes(-ZOOM_STEP))
+            })
+            .on_action(|_: &ResetBufferFontSize, _, cx| {
+                zoom::update_zoom(cx, Zoom::reset_agent_font_sizes)
+            })
             // The composer sends on enter (its `PressEnter`) and passes the
             // action on; taken here, it isn't typed as a new line too, even
             // with nothing to send.
@@ -1040,7 +1074,12 @@ impl Render for AgentPanel {
                     panel.child(self.render_thread(cx))
                 }
             })
-            .child(self.render_composer(cx))
+            .child(self.render_composer(cx));
+        // The panel at its own zoom, its UI font size as its rem size.
+        WithRemSize::new(zoom::zoom(cx).agent_ui_font_size())
+            .size_full()
+            .text_size(rems(1.))
+            .child(panel)
     }
 }
 

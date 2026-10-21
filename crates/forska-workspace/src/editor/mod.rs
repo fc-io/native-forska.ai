@@ -26,7 +26,7 @@ use gpui_kit::*;
 
 pub use buffer::{Buffer, BufferEvent, Edit, atomic_write, diff, map_offset, normalize_path};
 
-use crate::{item::Item, theme};
+use crate::{item::Item, theme, zoom};
 
 /// Zed's `tab_size` default.
 pub const TAB_SIZE: usize = 4;
@@ -356,7 +356,7 @@ pub(crate) fn render_code_editor(
                 .bordered(false)
                 .size_full()
                 .font_family(theme::BUFFER_FONT_FAMILY)
-                .text_size(theme::BUFFER_FONT_SIZE)
+                .text_size(zoom::zoom(cx).buffer_font_size())
                 .line_height(relative(theme::BUFFER_LINE_HEIGHT))
                 .aria_label(label),
         )

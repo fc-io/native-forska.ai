@@ -33,6 +33,7 @@ use crate::{
     tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, dirty_indicator, tab_button},
     theme,
     workspace::Workspace,
+    zoom,
 };
 
 /// The share of a pane's shorter side, from each edge, that splits when a
@@ -1779,7 +1780,14 @@ impl Render for Pane {
                             .flex()
                             .flex_col()
                             .size_full()
-                            .child(item.to_any_view()),
+                            // Every page at the pages' zoom; the tab bar
+                            // above stays as it is.
+                            .child(
+                                zoom::zoomed_page(cx)
+                                    .flex()
+                                    .flex_col()
+                                    .child(item.to_any_view()),
+                            ),
                         None => content.size_full().on_click(cx.listener(
                             |_, event: &ClickEvent, window, cx| {
                                 if event.click_count() == 2 {
