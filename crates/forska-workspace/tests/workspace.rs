@@ -44,7 +44,7 @@ use gpui_kit::{
     AppContext, Axis, Bounds, ClipboardItem, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels,
     Point, Rems, ScrollDelta, ScrollWheelEvent, Subscription, TestAppContext, TouchPhase,
-    VisualTestContext, WindowBounds, WindowOptions, point, px, size,
+    VisualTestContext, WindowBounds, WindowOptions, point, px, rems, size,
 };
 
 /// A page's length, in rems, in pixels at the rem size pages are drawn at
@@ -1935,6 +1935,67 @@ fn zoom_keys_adjust_the_font_size(cx: &mut TestAppContext, keymap: Keymap, keys:
     // Reset All Zoom, which has no key, from the View menu.
     h.cx.update(|window, cx| window.dispatch_action(Box::new(ResetAllZoom), cx));
     assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
+}
+
+/// Whether `actual` is `expected` laid out on whole device pixels.
+fn assert_laid_out(actual: Pixels, expected: Pixels, what: &str) {
+    assert!(
+        (actual - expected).abs() <= px(0.5),
+        "{what}: {actual:?}, expected about {expected:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn zooming_scales_the_pages_but_not_the_tab_bar(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree_tab = h.tab(TREE_TITLE);
+    let content = h.content(&pane);
+    let add = h.bounds("tree-level-0-add".into());
+    assert_eq!(add.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
+    assert!(h.drawn("tree-level-0-description".into()));
+
+    // Two steps in: the buffer font size 17px, and the page drawn at a rem
+    // size zoomed as much, 16 × 17 / 15.
+    h.keys("cmd-=");
+    h.keys("cmd-+");
+    let rem = h.cx.read(|cx| zoom::zoom(cx).page_rem_size());
+    assert_eq!(rem, UI_FONT_SIZE * (17. / 15.));
+    let zoomed = h.bounds("tree-level-0-add".into());
+    assert_laid_out(zoomed.size.width, NODE_WIDTH.to_pixels(rem), "box width");
+    assert_laid_out(zoomed.size.height, NODE_HEIGHT.to_pixels(rem), "box height");
+    // From the page's top, the first row is as much further down.
+    assert_laid_out(
+        zoomed.top() - content.top(),
+        LEVELS_TOP.to_pixels(rem),
+        "the first row's top",
+    );
+    // The tab bar and the pane stay as they were.
+    assert_eq!(h.tab(TREE_TITLE), tree_tab);
+    assert_eq!(h.content(&pane), content);
+
+    // Every page zooms together: the Data Source page, opened now, has its
+    // header at the same zoom.
+    h.click(zoomed.center(), MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+    let header = h.bounds("data-sources-header".into());
+    assert_laid_out(header.size.height, rems(2.5).to_pixels(rem), "header");
+    // Back on the 🔬 page, zoomed far in, the description no longer fits
+    // beside the box, as on a narrower page.
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    for _ in 0..18 {
+        h.keys("cmd-=");
+    }
+    assert!(!h.drawn("tree-level-0-description".into()));
+
+    // cmd-0 puts the page back as it was.
+    h.keys("cmd-0");
+    assert_eq!(h.bounds("tree-level-0-add".into()), add);
+    assert!(h.drawn("tree-level-0-description".into()));
+    assert_eq!(h.tab(TREE_TITLE), tree_tab);
 }
 
 #[gpui_kit::test]

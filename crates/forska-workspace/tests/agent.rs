@@ -14,9 +14,12 @@ use forska_workspace::{
         AgentStream, AnswerState, ChatMessage, ClaudeCodeBackend, EXAMPLE_QUESTIONS,
         NEW_THREAD_TITLE, ScriptedBackend, ThreadEntry, set_backend,
     },
+    app_actions::ResetAllZoom,
     editor::{Buffer, Editor},
     settings::{ModelRole, settings_store},
+    theme::BUFFER_FONT_SIZE,
     tree::TreeItem,
+    zoom::{self, Zoom},
 };
 use gpui_kit::{
     App, AppContext, Bounds, Entity, InputEvent, Modifiers, MouseButton, MouseDownEvent,
@@ -611,6 +614,73 @@ fn the_model_picker_follows_project_settings_until_a_model_is_picked(cx: &mut Te
     assert_eq!(model(&mut h), "claude-sonnet-5-5");
     h.ask("Hi?");
     assert_eq!(h.requests()[0].model.model_name, "claude-sonnet-5-5");
+}
+
+/// Whether `actual` is `expected` laid out on whole device pixels.
+fn assert_laid_out(actual: Pixels, expected: Pixels, what: &str) {
+    assert!(
+        (actual - expected).abs() <= px(0.5),
+        "{what}: {actual:?}, expected about {expected:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn focused_the_panel_zooms_itself_and_not_the_pages(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx);
+    h.ask("How many data sources are on?");
+    h.finish();
+    let button = h.bounds("agent-new-thread").unwrap().size;
+    let answer = h.bounds("agent-entry-1").unwrap().size;
+    let add = h.bounds("tree-level-0-add").unwrap();
+    let zoom = |h: &mut Harness| h.cx.read(zoom::zoom);
+
+    // In the panel, Zed's zoom keys change its own UI and buffer font
+    // sizes, a pixel a step each, from 16 and 12, and leave the pages'.
+    assert!(h.composer_focused());
+    h.keys("cmd-=");
+    h.keys("cmd-+");
+    let zoomed = zoom(&mut h);
+    assert_eq!(zoomed.agent_ui_font_size(), px(18.));
+    assert_eq!(zoomed.agent_buffer_font_size(), px(14.));
+    assert_eq!(zoomed.buffer_font_size(), BUFFER_FONT_SIZE);
+    // It is drawn at its UI font size as its rem size, its thread measured
+    // again at the new size.
+    let scale = 18. / 16.;
+    let zoomed_button = h.bounds("agent-new-thread").unwrap().size;
+    assert_laid_out(zoomed_button.width, button.width * scale, "button width");
+    assert_laid_out(zoomed_button.height, button.height * scale, "button height");
+    let zoomed_answer = h.bounds("agent-entry-1").unwrap().size;
+    assert!(
+        zoomed_answer.height > answer.height,
+        "{zoomed_answer:?} vs {answer:?}"
+    );
+    assert_eq!(h.bounds("tree-level-0-add").unwrap(), add);
+
+    // On the page, the same keys zoom the pages, and not the panel.
+    let workspace = h.workspace.clone();
+    h.cx.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.focus_active_pane(window, cx))
+    });
+    h.keys("cmd-=");
+    assert_eq!(zoom(&mut h).buffer_font_size(), BUFFER_FONT_SIZE + px(1.));
+    assert_eq!(zoom(&mut h).agent_ui_font_size(), px(18.));
+    assert_ne!(h.bounds("tree-level-0-add").unwrap(), add);
+
+    // cmd-0 in the panel resets the panel only, and Reset All Zoom every
+    // size.
+    h.focus_composer();
+    h.keys("cmd-0");
+    let reset = zoom(&mut h);
+    assert_eq!(reset.agent_ui_font_size(), px(16.));
+    assert_eq!(reset.agent_buffer_font_size(), px(12.));
+    assert_eq!(reset.buffer_font_size(), BUFFER_FONT_SIZE + px(1.));
+    assert_eq!(h.bounds("agent-new-thread").unwrap().size, button);
+    assert_eq!(h.bounds("agent-entry-1").unwrap().size, answer);
+    h.keys("cmd-=");
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(ResetAllZoom), cx));
+    h.draw();
+    assert_eq!(zoom(&mut h), Zoom::default());
+    assert_eq!(h.bounds("tree-level-0-add").unwrap(), add);
 }
 
 #[gpui_kit::test]
