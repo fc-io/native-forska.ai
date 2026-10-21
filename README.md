@@ -342,6 +342,7 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | macOS | Linux and Windows | Action |
 | --- | --- | --- |
 | `⌘Q` | `Ctrl+Q` | Quit |
+| `⌘=` or `⌘+` / `⌘-` / `⌘0` | `Ctrl+=` or `Ctrl++` (Windows `Ctrl+Shift+=`) / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
 | `⌘B` | `Ctrl+B` | Toggle the left dock |
 | `⌘N` in the agent panel | `Ctrl+N` in the agent panel | New thread |
 | `↩` / `⇧↩` in the agent panel's composer | `Enter` / `Shift+Enter` | Send / new line |
@@ -374,9 +375,10 @@ keymap in use.
 
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
-each opening its page or showing the open one; File; and View, which for
-now holds only Toggle Left Dock (`⌘B`). `forska_workspace::app_menus()`
-builds it.
+each opening its page or showing the open one; File; and View, which
+starts as Zed's does with Zoom In, Zoom Out, Reset Zoom and Reset All
+Zoom, and for now then holds only Toggle Left Dock (`⌘B`).
+`forska_workspace::app_menus()` builds it.
 
 The Settings page (`src/settings.rs`) lists the providers as the web app's
 `/providers` page does: each with its kind, a switch to turn it on or off,

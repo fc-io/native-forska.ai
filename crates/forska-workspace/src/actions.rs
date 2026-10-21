@@ -1,6 +1,7 @@
 //! Actions and the key bindings from Zed's default keymaps
 //! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
-//! files, tabs, panes, the left dock, the agent panel and text editing.
+//! zoom, files, tabs, panes, the left dock, the agent panel and text
+//! editing.
 //! Namespaces follow Zed (`pane::…`, `workspace::…`, `agent::…`) so the names
 //! match its keymap.
 //!
@@ -27,6 +28,20 @@ pub mod app {
             /// Opens the project settings page, or shows the open one.
             /// Zed's `zed::OpenProjectSettings`.
             OpenProjectSettings,
+            /// Zooms the pages in a step, or the agent panel while it has
+            /// the focus. Zed's `zed::IncreaseBufferFontSize` with
+            /// `persist: false`: for the session only, as nothing is saved
+            /// yet.
+            IncreaseBufferFontSize,
+            /// Zooms the pages, or the focused agent panel, out a step.
+            /// Zed's `zed::DecreaseBufferFontSize`, `persist: false`.
+            DecreaseBufferFontSize,
+            /// Puts the pages', or the focused agent panel's, zoom back.
+            /// Zed's `zed::ResetBufferFontSize`, `persist: false`.
+            ResetBufferFontSize,
+            /// Puts every zoom back, the pages' and the agent panel's.
+            /// Zed's `zed::ResetAllZoom`, `persist: false`.
+            ResetAllZoom,
         ]
     );
 }
@@ -164,7 +179,8 @@ pub enum Keymap {
     MacOs,
     /// `default-linux.json`.
     Linux,
-    /// `default-windows.json`: Linux's, but close-others is ctrl-shift-alt-t.
+    /// `default-windows.json`: Linux's, but close-others is ctrl-shift-alt-t,
+    /// and zoom in ctrl-shift-= rather than ctrl-+.
     Windows,
 }
 
@@ -185,8 +201,8 @@ impl Keymap {
     pub fn bindings(self) -> Vec<KeyBinding> {
         let mut bindings = match self {
             Self::MacOs => macos_bindings(),
-            Self::Linux => linux_windows_bindings("ctrl-alt-t"),
-            Self::Windows => linux_windows_bindings("ctrl-shift-alt-t"),
+            Self::Linux => linux_windows_bindings("ctrl-alt-t", "ctrl-+"),
+            Self::Windows => linux_windows_bindings("ctrl-shift-alt-t", "ctrl-shift-="),
         };
         bindings.extend(match self {
             Self::MacOs => macos_editor_bindings(),
@@ -317,6 +333,12 @@ fn macos_bindings() -> Vec<KeyBinding> {
     let mut bindings = vec![
         KeyBinding::new("cmd-q", app::Quit, None),
         KeyBinding::new("cmd-,", app::OpenSettings, None),
+        // Zed binds = as well as +, which is shift-= on a US layout. The
+        // last bound, +, is the one the View menu shows.
+        KeyBinding::new("cmd-=", app::IncreaseBufferFontSize, None),
+        KeyBinding::new("cmd-+", app::IncreaseBufferFontSize, None),
+        KeyBinding::new("cmd--", app::DecreaseBufferFontSize, None),
+        KeyBinding::new("cmd-0", app::ResetBufferFontSize, None),
         KeyBinding::new("cmd-o", Open, None),
         KeyBinding::new("cmd-shift-w", CloseWindow, None),
         KeyBinding::new("alt-cmd-left", ActivatePreviousItem, pane),
@@ -375,8 +397,9 @@ fn macos_bindings() -> Vec<KeyBinding> {
 }
 
 /// Linux and Windows agree except for close-others, which Windows moves off
-/// ctrl-alt (AltGr on many layouts).
-fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
+/// ctrl-alt (AltGr on many layouts), and the second key for zooming in,
+/// which Windows binds as ctrl-shift-=.
+fn linux_windows_bindings(close_other_items: &str, zoom_in: &str) -> Vec<KeyBinding> {
     use pane::*;
     use workspace::*;
 
@@ -385,6 +408,10 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
     let mut bindings = vec![
         KeyBinding::new("ctrl-q", app::Quit, None),
         KeyBinding::new("ctrl-,", app::OpenSettings, None),
+        KeyBinding::new("ctrl-=", app::IncreaseBufferFontSize, None),
+        KeyBinding::new(zoom_in, app::IncreaseBufferFontSize, None),
+        KeyBinding::new("ctrl--", app::DecreaseBufferFontSize, None),
+        KeyBinding::new("ctrl-0", app::ResetBufferFontSize, None),
         // Zed's `workspace::OpenFiles`, which opens files only, as `Open`
         // does here.
         KeyBinding::new("ctrl-o", Open, None),
@@ -503,5 +530,46 @@ mod tests {
         assert_eq!(quit(Keymap::MacOs), Some(cmd_q));
         assert_eq!(quit(Keymap::Linux), Some(ctrl_q.clone()));
         assert_eq!(quit(Keymap::Windows), Some(ctrl_q));
+    }
+
+    #[test]
+    fn zoom_is_bound_as_in_zed() {
+        // Compared as keystrokes: the platform modifier prints as "super"
+        // off macOS.
+        let keys = |keymap: Keymap, action: &dyn Action| -> Vec<Keystroke> {
+            keymap
+                .bindings()
+                .iter()
+                .filter(|binding| binding.action().partial_eq(action))
+                .map(|binding| binding.keystrokes()[0].inner().clone())
+                .collect()
+        };
+        let parse = |keys: &[&str]| -> Vec<Keystroke> {
+            keys.iter()
+                .map(|key| Keystroke::parse(key).unwrap())
+                .collect()
+        };
+        let zoom_in = app::IncreaseBufferFontSize;
+        let macos = keys(Keymap::MacOs, &zoom_in);
+        assert_eq!(macos, parse(&["cmd-=", "cmd-+"]));
+        let linux = keys(Keymap::Linux, &zoom_in);
+        assert_eq!(linux, parse(&["ctrl-=", "ctrl-+"]));
+        let windows = keys(Keymap::Windows, &zoom_in);
+        assert_eq!(windows, parse(&["ctrl-=", "ctrl-shift-="]));
+        for (keymap, modifier) in [
+            (Keymap::MacOs, "cmd"),
+            (Keymap::Linux, "ctrl"),
+            (Keymap::Windows, "ctrl"),
+        ] {
+            let out = keys(keymap, &app::DecreaseBufferFontSize);
+            assert_eq!(out, parse(&[&format!("{modifier}--")]));
+            let reset = keys(keymap, &app::ResetBufferFontSize);
+            assert_eq!(reset, parse(&[&format!("{modifier}-0")]));
+            // Reset All Zoom is in the View menu only, as in Zed.
+            assert!(keys(keymap, &app::ResetAllZoom).is_empty());
+        }
+        if cfg!(target_os = "macos") {
+            assert_eq!(label(Keymap::MacOs, &zoom_in).unwrap(), "⌘+");
+        }
     }
 }
