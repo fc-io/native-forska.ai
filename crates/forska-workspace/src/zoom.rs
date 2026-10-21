@@ -9,6 +9,15 @@
 //! panel has sizes of its own, its UI and buffer font sizes, which zoom
 //! together, while it has the focus. Nothing is saved yet, so there is no
 //! `persist` to ask for.
+//!
+//! GPUI can't scale a part of the window, but it can lay one out at a rem
+//! size of its own. The pages and the agent panel are sized in rems, and
+//! each is drawn in a [`WithRemSize`] at its zoomed size, as Zed draws its
+//! agent panel; the editors read the buffer font size itself. The chrome
+//! around them, the title bar, tab bars and dock, stays at the window's
+//! rem size.
+
+use std::panic::Location;
 
 use gpui_kit::*;
 
@@ -111,6 +120,109 @@ pub fn update_zoom(cx: &mut App, f: impl FnOnce(&mut Zoom)) {
     if new != old {
         cx.set_global(new);
         cx.refresh_windows();
+    }
+}
+
+/// A page's content, drawn at the pages' zoom: at their rem size, with
+/// text a rem high unless it says otherwise.
+pub fn zoomed_page(cx: &App) -> WithRemSize {
+    WithRemSize::new(zoom(cx).page_rem_size())
+        .size_full()
+        .text_size(rems(1.))
+}
+
+/// A div whose children are laid out and drawn at `rem_size` rather than
+/// the window's rem size, as Zed's `ui::WithRemSize` is: everything sized
+/// in rems inside it, text included, grows and shrinks with it. GPUI
+/// resolves rems as it lays elements out, prepaints and paints them, so
+/// the size holds through all three; what a child draws later, such as a
+/// menu or popover it opens, keeps the size it was opened at.
+pub struct WithRemSize {
+    rem_size: Pixels,
+    div: Div,
+}
+
+impl WithRemSize {
+    pub fn new(rem_size: Pixels) -> Self {
+        Self {
+            rem_size,
+            div: div(),
+        }
+    }
+}
+
+impl Styled for WithRemSize {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.div.style()
+    }
+}
+
+impl ParentElement for WithRemSize {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.div.extend(elements)
+    }
+}
+
+impl IntoElement for WithRemSize {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl Element for WithRemSize {
+    /// The div, laid out and drawn as an element of its own.
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, AnyElement) {
+        let mut content = std::mem::replace(&mut self.div, div()).into_any_element();
+        let layout_id = window.with_rem_size(Some(self.rem_size), |window| {
+            content.request_layout(window, cx)
+        });
+        (layout_id, content)
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        content: &mut AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_rem_size(Some(self.rem_size), |window| {
+            content.prepaint(window, cx);
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        content: &mut AnyElement,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_rem_size(Some(self.rem_size), |window| content.paint(window, cx));
     }
 }
 

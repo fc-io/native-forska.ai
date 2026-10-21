@@ -193,6 +193,7 @@ use crate::{
     theme,
     tree_json::{JsonView, Layout, TreeLayout, TreeLayoutEvent},
     workspace::Workspace,
+    zoom::{self, WithRemSize},
 };
 
 /// The tab's title.
@@ -761,25 +762,28 @@ pub struct DraggedRow {
 }
 
 impl Render for DraggedRow {
-    /// The handle, lifted: where the pointer took it, raised over the page.
+    /// The handle, lifted: where the pointer took it, raised over the page,
+    /// at the page's zoom, though the window draws it outside the page.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(ROW_CONTROL_SIZE)
-            .rounded(ROW_CONTROL_RADIUS)
-            .border_1()
-            .border_color(colors.border)
-            .bg(colors.elevated_surface_background)
-            .shadow_md()
-            .text_color(colors.text)
-            .child(
-                Icon::default()
-                    .data(icons::DRAG_HANDLE)
-                    .size(ROW_CONTROL_ICON_SIZE),
-            )
+        WithRemSize::new(zoom::zoom(cx).page_rem_size()).child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(ROW_CONTROL_SIZE)
+                .rounded(ROW_CONTROL_RADIUS)
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.elevated_surface_background)
+                .shadow_md()
+                .text_color(colors.text)
+                .child(
+                    Icon::default()
+                        .data(icons::DRAG_HANDLE)
+                        .size(ROW_CONTROL_ICON_SIZE),
+                ),
+        )
     }
 }
 

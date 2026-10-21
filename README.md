@@ -373,6 +373,18 @@ Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
 keymap in use.
 
+Zoom is Zed's: `⌘=` or `⌘+` zooms in, `⌘-` out and `⌘0` back, as do View's
+Zoom In, Zoom Out and Reset Zoom, a pixel of Zed's buffer font size a step,
+between 6 and 100 pixels, for the session only (Zed's `persist: false`;
+nothing is saved yet). Every page zooms together, as every editor does in
+Zed: an editor's text is the buffer font size, and the other pages, the 🔬
+page with its arrows and borders included, are drawn at a rem size zoomed
+as much (`src/zoom.rs`), as are the menus, selects and popovers opened from
+them. The title bar, tab bars and dock stay as they are. The agent panel
+zooms on its own, as Zed's does: with the focus in it, the keys change its
+UI and buffer font sizes, from 16 and 12 pixels, and leave the pages alone.
+Reset All Zoom, in View, puts everything back.
+
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
 each opening its page or showing the open one; File; and View, which
