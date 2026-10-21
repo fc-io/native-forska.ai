@@ -57,18 +57,81 @@ patient timeline view.
 `forska-workspace` is a separate app that copies Zed's workspace shell: tabbed
 panes that split and nest, and a left dock. Content plugs in through two
 traits: `Item` for what a tab shows and `Panel` for what the dock shows. The
-items so far are a text editor and the 🔬 tab; the dock holds a placeholder
-panel. Behaviour follows Zed's source (`crates/workspace`, `crates/editor`)
-with Zed's default settings, and the look follows One Dark.
+items so far are a text editor and the 🔬 tab; the dock holds the agent
+panel, a chat about the app's data and content. Behaviour follows Zed's
+source (`crates/workspace`, `crates/editor`, `crates/agent_ui`) with Zed's
+default settings, and the look follows One Dark.
 
 ```bash
 cargo run --release -p forska-workspace
-FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬 and five placeholder tabs
+FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬, five placeholder tabs and a placeholder panel
+FORSKA_AGENT_BACKEND=scripted cargo run --release -p forska-workspace  # the agent panel answers from a script, not Claude Code
 script/run-latest  # fast-forward main, build, and quit and reopen a running instance (on macOS as a forska.ai.app dev bundle)
 ```
 
 The demo opens on the 🔬 tab, followed by a Markdown file (`Welcome.md`,
-written to a `forska-demo` directory under the temporary directory).
+written to a `forska-demo` directory under the temporary directory), with
+the agent panel in the dock.
+
+### The agent panel
+
+The left dock's panel (`src/agent/`) is a chat, after Zed's agent panel,
+for questions about what the app holds. It opens 440px wide, from Zed's
+640px agent panel cut down so the 🔬 page keeps room for a row's boxes and
+description in the 1280×800 demo window, and resizes down to Zed's 300px.
+
+- A toolbar shows the thread's title, its first question or "New Thread"
+  while it is empty, and a plus button, New Thread (Zed's
+  `agent::NewThread`, `⌘N`, `Ctrl+N`, in the panel), which stops any answer
+  and empties the thread and the composer.
+- An empty thread says what the assistant knows and offers four example
+  questions; a click sends one.
+- The composer at the bottom grows from four lines to eight. Enter sends,
+  shift-enter starts a new line, as in Zed. Under it, the model picker
+  lists Project Settings' Claude Code models (Claude Opus 5.5 and Claude
+  Sonnet 5.5, effort high). It starts on the AI suggestions model when that
+  is a Claude Code one and on Claude Sonnet 5.5 otherwise, and follows
+  Project Settings until a model is picked here.
+- A question shows in a bordered box on the editor's background, in the
+  buffer font; the answer streams in under it as Markdown, piece by piece,
+  with "Generating…" (or "Thinking…") under it meanwhile. While it streams,
+  the send button is a red stop button ("Stop Generation"), and escape in
+  the composer stops it too; what came stays, marked "Stopped". The thread
+  follows the end of the answer unless scrolled up.
+- Follow-ups keep the conversation: each send gives the model the thread so
+  far.
+- A failure, such as no `claude` to run or one not signed in, shows in the
+  thread as an error with the reason; the thread goes on.
+
+On each send the model gets a fresh snapshot of the app as its system
+prompt (`src/agent/context.rs`): the open tabs; the 🔬 tab's rows, their
+names, kinds, boxes and the records they receive and forward, whether it
+runs and its revision, and its layout as the `{}` view's JSON; the Data
+Source page's sources, grouped, on or off; the AI filter and AI analysis
+prompts (whole when a row includes them, else their first 400 characters),
+and new prompts being written; the providers and Project Settings' models;
+and the text of every open document. It is told it is Forska's assistant in
+the app, to answer from the snapshot, and to say so when the snapshot
+doesn't hold the answer.
+
+The model is behind the `AgentBackend` trait, held as a GPUI Global. The
+app runs the local Claude Code CLI, the "claude-code" provider
+(`src/agent/claude_code.rs`): `claude -p` once per send, on the background
+executor, in an empty directory under the temporary directory, with
+stream-json output and partial messages, the system prompt in a file, the
+conversation on stdin, the model's `--model` and `--effort`, no tools, MCP
+servers or customizations (`--tools ""`, `--strict-mcp-config`,
+`--safe-mode`) and no saved session. Stopping drops the task, which kills
+the process. It finds `claude` on PATH, or, as a GUI app's PATH may lack
+it, in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and
+`/usr/local/bin` (`%APPDATA%\npm` on Windows); `FORSKA_CLAUDE_PATH` names
+it outright. Tests and snapshots use `ScriptedBackend`, which streams a
+scripted answer on the executor's clock.
+
+The panel, its toolbar, the thread (a log), each message ("You: …",
+"Assistant: …", "Error: …"), the composer, the send, stop, New Thread and
+model buttons and the example questions have accessibility roles and
+labels, which the end-to-end tests read.
 
 ### Pinned tabs and the 🔬 tab
 
@@ -244,6 +307,9 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | --- | --- | --- |
 | `⌘Q` | `Ctrl+Q` | Quit |
 | `⌘B` | `Ctrl+B` | Toggle the left dock |
+| `⌘N` in the agent panel | `Ctrl+N` in the agent panel | New thread |
+| `↩` / `⇧↩` in the agent panel's composer | `Enter` / `Shift+Enter` | Send / new line |
+| `Esc` in the agent panel's composer | `Esc` | Stop the answer |
 | `⌘N` | `Ctrl+N` | New untitled editor |
 | `⌘O` | `Ctrl+O` | Open files |
 | `⌘S` | `Ctrl+S` | Save (an untitled buffer asks where) |
@@ -314,8 +380,9 @@ With the mouse:
   As in Zed, a divider dragged into a pane at its minimum size pushes on,
   shrinking the panes beyond it.
 
-Tabs, tab lists, panes, dividers, the dock, its resize handle and the tab bar
-buttons have accessibility roles and labels, which the end-to-end tests read.
+Tabs, tab lists, panes, dividers, the dock, its resize handle, the tab bar
+buttons and the agent panel's parts have accessibility roles and labels,
+which the end-to-end tests read.
 `--features screenshot` runs a script of keystrokes and clicks against the real
 window, like `forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
 
@@ -324,7 +391,7 @@ window, like `forska-app`'s (see `crates/forska-workspace/src/screenshot.rs`).
 The shell is tested in three tiers:
 
 1. **Behaviour** (`tests/workspace.rs`, `tests/editor.rs`,
-   `tests/splits.rs`). GPUI tests drive
+   `tests/splits.rs`, `tests/agent.rs`). GPUI tests drive
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
@@ -348,9 +415,15 @@ The shell is tested in three tiers:
    split views of one buffer, opening files and the Linux and Windows keys;
    and in the demo's layout plus an untitled editor tab, every way to split:
    dragging onto each edge, the keys, the split menu, the dividers, and
-   closing back down.
+   closing back down; and in the agent panel, with a scripted backend,
+   sending with enter and from an example question, shift-enter's new line,
+   the answer streaming in, stopping it with the button and with escape,
+   follow-ups, New Thread from the button and the key, errors, a missing
+   `claude`, the model picker, the panel's width and focus, and the snapshot
+   of the app each send gives the model. Unit tests cover the snapshot
+   builder, and the stream parser on output recorded from `claude`.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Forty-six states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Forty-eight states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -366,7 +439,8 @@ The shell is tested in three tiers:
    🔬 pages split too narrow for their descriptions; arrows down three
    rows; the play button as a stop sign, with nothing to run; the Data
    Source page's "Add Data Source" menu; and a 🔬 page showing the JSON
-   beside one showing the rows, as it opens and with JSON that doesn't apply) are
+   beside one showing the rows, as it opens and with JSON that doesn't apply;
+   the agent panel's empty thread, and a conversation with Markdown answers) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
@@ -377,8 +451,10 @@ The shell is tested in three tiers:
    they are skipped.
 3. **End to end** (`tests/e2e.rs`). These launch the release binary, drive it
    with real mouse and key events (CGEvent), and read tab titles and order,
-   panes, the dock and an editor's text from the macOS accessibility tree.
-   The shell's tests run the placeholder demo. They are ignored by
+   panes, the dock, an editor's text and the agent panel's buttons and
+   messages from the macOS accessibility tree. The shell's tests run the
+   placeholder demo, and the editor's and the agent panel's the default one;
+   the agent panel answers from a script there. They are ignored by
    default: they take over the mouse and keyboard, need an unlocked screen,
    and need the Accessibility permission for the app that runs cargo (System
    Settings → Privacy & Security → Accessibility; Screen Recording too, for
@@ -389,6 +465,7 @@ The shell is tested in three tiers:
 cargo test -p forska-workspace                                     # behaviour and snapshots
 UPDATE_SNAPSHOTS=1 cargo test -p forska-workspace --test screenshots  # rewrite the baselines
 cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
+cargo test -p forska-workspace --test agent -- --ignored live --nocapture  # ask the real Claude Code CLI
 ```
 
 ## Layout
@@ -402,7 +479,9 @@ cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
   binary). `pane.rs` holds tabs, closing (with the unsaved-changes prompts)
   and tab drag and drop; `pane_group.rs` holds the split tree and dividers;
   `dock.rs` holds the dock; `editor/` holds the text editor and its buffer;
-  and `workspace.rs` ties them together and opens and saves files.
+  `agent/` holds the agent panel, its snapshot of the app, its backend
+  trait and the Claude Code backend; and `workspace.rs` ties them together
+  and opens and saves files.
 - `script/`: production bundle scripts; `resources/`: app icons, the shared
   Windows build script and the .deb dependency list.
 

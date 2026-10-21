@@ -160,6 +160,7 @@ mod macos {
 
     use forska_workspace::{
         Workspace,
+        agent::{AgentPanel, AgentRequest, ScriptedBackend, set_backend},
         app_actions::OpenProjectSettings,
         data_sources::DataSource,
         editor::{Buffer, Editor},
@@ -192,6 +193,30 @@ mod macos {
         cx: HeadlessAppContext,
         window: AnyWindowHandle,
         _workspace: gpui_kit::Entity<Workspace>,
+        agent_panel: Option<gpui_kit::Entity<AgentPanel>>,
+    }
+
+    /// The scripted agent's answers: Markdown with a table, and a list for
+    /// the follow-up.
+    fn agent_reply(request: &AgentRequest) -> Result<String, String> {
+        let question = &request.messages.last().expect("a question").text;
+        Ok(if question.starts_with("How many") {
+            "**2 of 15** data sources are on, both in *Life Sciences Databases*:\n\n\
+             | Data source | Records |\n\
+             | --- | ---: |\n\
+             | Europe PMC preprints | 100 000 |\n\
+             | Europe PMC PubMed Mirror | 100 000 |\n\n\
+             Together they hold **200 000** records, which the AI filter row under \
+             them receives."
+                .into()
+        } else {
+            "No AI filter prompts are included yet, so the row forwards nothing. To add \
+             one:\n\n\
+             1. Open the **AI filter** page from the row's add box.\n\
+             2. Switch on a prompt under *Prompts*.\n\n\
+             The `Default AI filter model` in Project Settings would then judge the records."
+                .into()
+        })
     }
 
     /// The demo's five placeholder tabs, numbered on by cmd-n.
@@ -260,6 +285,22 @@ mod macos {
 
         /// The demo layout, with `add_items` filling the pane.
         fn with_items(add_items: fn(&mut Workspace, &mut Window, &mut Context<Workspace>)) -> Self {
+            Self::build(add_items, false)
+        }
+
+        /// The demo as it opens, the agent panel in the dock answering from
+        /// [`agent_reply`] at once.
+        fn with_agent() -> Self {
+            Self::build(
+                |ws, window, cx| with_tree(demo_editors, ws, window, cx),
+                true,
+            )
+        }
+
+        fn build(
+            add_items: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
+            agent: bool,
+        ) -> Self {
             let mut cx = HeadlessAppContext::with_platform(
                 gpui_kit::platform::current_platform(true).text_system(),
                 Arc::new(Assets),
@@ -268,7 +309,13 @@ mod macos {
             cx.update(|cx| {
                 gpui_kit::init(cx);
                 forska_workspace::init_with_keymap(cx, forska_workspace::Keymap::MacOs);
+                set_backend(
+                    ScriptedBackend::new(agent_reply).delay(std::time::Duration::ZERO),
+                    cx,
+                );
             });
+            let agent_panel = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let panel_slot = agent_panel.clone();
             let (window, workspace) = cx
                 .update(|cx| {
                     gpui_kit::open_window(
@@ -286,7 +333,14 @@ mod macos {
                             cx.new(|cx| {
                                 let mut workspace = Workspace::new(window, cx);
                                 add_items(&mut workspace, window, cx);
-                                workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
+                                if agent {
+                                    let weak = workspace.weak_handle();
+                                    let panel = cx.new(|cx| AgentPanel::new(weak, window, cx));
+                                    *panel_slot.borrow_mut() = Some(panel.clone());
+                                    workspace.add_panel(panel, window, cx);
+                                } else {
+                                    workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
+                                }
                                 workspace.set_left_dock_open(true, window, cx);
                                 workspace.focus_active_pane(window, cx);
                                 workspace
@@ -297,10 +351,12 @@ mod macos {
                 .expect("open the workspace window");
             cx.update_window(window, |_, window, _| window.activate_window())
                 .unwrap();
+            let agent_panel = agent_panel.borrow_mut().take();
             let mut shot = Self {
                 cx,
                 window,
                 _workspace: workspace,
+                agent_panel,
             };
             shot.draw();
             shot
@@ -330,6 +386,42 @@ mod macos {
                 });
             });
             self.draw();
+        }
+
+        /// Switches the 🔬 tab's two Europe PMC data sources on.
+        fn europe_pmc_on(&mut self) {
+            let workspace = self._workspace.clone();
+            self.cx.update(|cx| {
+                let pane = workspace.read(cx).panes()[0].clone();
+                let tree = pane
+                    .read(cx)
+                    .items()
+                    .find_map(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                    .expect("the 🔬 tab");
+                let sources = tree.read(cx).data_sources().clone();
+                sources.update(cx, |sources, cx| {
+                    for route in [
+                        "/api/datasources/import/europe-pmc-ppr",
+                        "/api/datasources/import/pubmed",
+                    ] {
+                        sources.toggle(&route.into(), cx);
+                    }
+                });
+            });
+            self.draw();
+        }
+
+        /// Asks the agent panel `question`, as the composer's enter does,
+        /// and lets the scripted answer stream in and its Markdown parse.
+        fn ask(&mut self, question: &str) {
+            let panel = self.agent_panel.clone().expect("the agent panel");
+            self.cx
+                .update_window(self.window, |_, _, cx| {
+                    panel.update(cx, |panel, cx| panel.send(question.to_string(), cx))
+                })
+                .unwrap();
+            self.draw();
+            self.settle();
         }
 
         /// Inserts an AI filter row on the 🔬 tab at `ix` that includes the
@@ -1033,6 +1125,26 @@ mod macos {
                 shot.move_to(point(px(100.), px(780.)), None);
                 shot.hide_scrollbars();
             }),
+            // The demo as it opens, the agent panel's thread empty: its
+            // hint, the example questions, and the composer with the model
+            // picker and the send button, muted with nothing to send.
+            agent_snapshot("47-agent-panel", |_| {}),
+            // Two Europe PMC sources on, a question answered with a
+            // Markdown table, and a follow-up answered with a list.
+            agent_snapshot("48-agent-conversation", |shot| {
+                shot.europe_pmc_on();
+                shot.ask("How many data sources are on and what are their record counts?");
+                shot.ask("Which AI filter prompts does the tree use?");
+            }),
         ]
+    }
+
+    /// The demo with the agent panel, after `steps`.
+    fn agent_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
+        Trial::test(name, move || {
+            let mut shot = Shot::with_agent();
+            steps(&mut shot);
+            shot.check(name)
+        })
     }
 }

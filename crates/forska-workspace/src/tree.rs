@@ -1073,6 +1073,12 @@ impl TreeItem {
         self.actions_menu = None;
     }
 
+    /// What the project is set up with, which the page's split clones and
+    /// the agent panel share.
+    pub fn setup(&self) -> &ProjectSetup {
+        &self.setup
+    }
+
     /// The data sources and which are on.
     pub fn data_sources(&self) -> &Entity<DataSources> {
         &self.setup.data_sources

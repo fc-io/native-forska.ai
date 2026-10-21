@@ -4,7 +4,9 @@
 //!
 //! Content plugs in through two traits: [`Item`] for what a tab shows and
 //! [`Panel`] for what the dock shows. [`editor::Editor`] is a text editor
-//! item, after Zed's, and [`tree::TreeItem`] the permanent 🔬 tab.
+//! item, after Zed's, and [`tree::TreeItem`] the permanent 🔬 tab;
+//! [`agent::AgentPanel`] is a chat about the app's contents, after Zed's
+//! agent panel.
 //!
 //! ```no_run
 //! use forska_workspace::{Workspace, placeholder::{PlaceholderItem, PlaceholderPanel}};
@@ -27,6 +29,7 @@
 //! ```
 
 mod actions;
+pub mod agent;
 pub mod ai_filters;
 pub mod data_sources;
 mod dock;
@@ -51,8 +54,8 @@ mod window_controls;
 mod workspace;
 
 pub use actions::{
-    Keymap, app as app_actions, bind_keymap, bind_keys, pane as pane_actions,
-    workspace as workspace_actions,
+    Keymap, agent as agent_actions, app as app_actions, bind_keymap, bind_keys,
+    pane as pane_actions, workspace as workspace_actions,
 };
 pub use dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE};
 pub use item::{Item, ItemHandle, SaveIntent, TabContentParams, tab_details};

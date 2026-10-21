@@ -33,6 +33,9 @@ fastrand = "2.5"
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
+# The agent panel's Claude Code process and its streams; GPUI already
+# builds on it.
+smol = "2.0"
 
 # Picks the caption-button font by Windows version, as Zed does.
 [target.'cfg(windows)'.dependencies]

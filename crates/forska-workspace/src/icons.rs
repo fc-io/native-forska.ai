@@ -29,6 +29,13 @@ pub const BRACES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16"
 /// to.
 pub const LOCK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M5 5C5 3.89543 5.89543 3 7 3H9C10.1046 3 11 3.89543 11 5V6H5V5Z" stroke="black" stroke-width="1.2"/><path d="M8 9V11" stroke="black" stroke-width="1.2" stroke-linecap="round"/><circle cx="8" cy="9" r="1" fill="black"/><rect x="3.75" y="5.75" width="8.5" height="7.5" rx="1.25" stroke="black" stroke-width="1.2" stroke-linejoin="round"/></svg>"#;
 
+/// A paper plane: the agent panel's send button, as Zed's `send`.
+pub const SEND: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13.5 2.5L2.5 6.9L7.1 8.9L9.1 13.5L13.5 2.5Z" stroke="black" stroke-width="1.2" stroke-linejoin="round"/><path d="M13.5 2.5L7.1 8.9" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
+
+/// A crossed circle: an error in the agent panel's thread, as Zed's
+/// `x_circle`.
+pub const X_CIRCLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.9" stroke="black" stroke-width="1.2"/><path d="M6 6L10 10M10 6L6 10" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
+
 /// Three dots: a button for a menu of actions, after Zed's `ellipsis`.
 pub const ELLIPSIS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3.5" cy="8" r="1.1" fill="black"/><circle cx="8" cy="8" r="1.1" fill="black"/><circle cx="12.5" cy="8" r="1.1" fill="black"/></svg>"#;
 
