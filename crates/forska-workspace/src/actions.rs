@@ -1,7 +1,8 @@
 //! Actions and the key bindings from Zed's default keymaps
 //! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
-//! files, tabs, panes, the left dock and text editing. Namespaces follow Zed
-//! (`pane::…`, `workspace::…`) so the names match its keymap.
+//! files, tabs, panes, the left dock, the agent panel and text editing.
+//! Namespaces follow Zed (`pane::…`, `workspace::…`, `agent::…`) so the names
+//! match its keymap.
 //!
 //! Zed's `editor::…` bindings map onto gpui-component's editor actions,
 //! bound in the editor's input ("Editor > Input"), where they outrank the
@@ -136,6 +137,23 @@ pub mod workspace {
     #[action(namespace = workspace, no_json)]
     pub struct ActivatePane(pub usize);
 }
+
+pub mod agent {
+    use gpui_kit::*;
+
+    actions!(
+        agent,
+        [
+            /// Starts a new, empty thread in the agent panel. Zed's
+            /// `agent::NewThread`.
+            NewThread,
+        ]
+    );
+}
+
+/// Where the agent panel's bindings apply: anywhere in it, its composer
+/// too, as Zed's "AgentPanel" context.
+const AGENT_PANEL: Option<&str> = Some("AgentPanel");
 
 /// One of Zed's default keymaps. macOS binds `cmd`, which on Linux and
 /// Windows would be the Super or Windows key; the others bind `ctrl` and
@@ -339,6 +357,7 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-k shift-right", SwapPaneRight, ws),
         KeyBinding::new("cmd-k shift-up", SwapPaneUp, ws),
         KeyBinding::new("cmd-k shift-down", SwapPaneDown, ws),
+        KeyBinding::new("cmd-n", agent::NewThread, AGENT_PANEL),
     ];
     for ix in 0..9 {
         bindings.push(KeyBinding::new(
@@ -395,6 +414,7 @@ fn linux_windows_bindings(close_other_items: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-k left", SplitLeft, pane),
         KeyBinding::new("ctrl-k right", SplitRight, pane),
         KeyBinding::new("ctrl-n", NewFile, ws),
+        KeyBinding::new("ctrl-n", agent::NewThread, AGENT_PANEL),
         KeyBinding::new("ctrl-s", Save, ws),
         KeyBinding::new("ctrl-shift-s", SaveAs, ws),
         KeyBinding::new("ctrl-b", ToggleLeftDock, ws),

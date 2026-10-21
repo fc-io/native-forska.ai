@@ -2,7 +2,9 @@
 //! launches `target/release/forska-workspace`, drives it with CoreGraphics
 //! mouse and key events, and reads the result back through the macOS
 //! accessibility API: tab titles and order per pane, the pane count, the
-//! dock's presence and width, and an editor's text.
+//! dock's presence and width, an editor's text, and the agent panel's
+//! buttons and messages. The agent panel answers from a script
+//! (`FORSKA_AGENT_BACKEND=scripted`), not the Claude Code CLI.
 //!
 //! ```sh
 //! cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
@@ -35,6 +37,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use forska_workspace::agent;
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGSize,
@@ -296,6 +299,66 @@ fn the_tree_page_has_an_add_data_source_button() {
     assert_eq!(ui.selected(0), Some("Data Source"));
 }
 
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the mouse"]
+fn ask_the_agent_panel_then_start_a_new_thread() {
+    let mut app = App::launch_editors("ask_the_agent_panel_then_start_a_new_thread");
+    let question = agent::EXAMPLE_QUESTIONS[0];
+    let ui = app.wait("the agent panel's example questions", |ui| {
+        ui.agent
+            .as_ref()
+            .is_some_and(|agent| agent.button(question).is_some())
+    });
+    assert_near(
+        ui.dock.expect("the dock is open").width,
+        f64::from(agent::AGENT_PANEL_DEFAULT_WIDTH),
+        "dock width",
+    );
+    let panel = ui.agent.unwrap();
+    assert_eq!(panel.title.as_deref(), Some(agent::NEW_THREAD_TITLE));
+    assert!(panel.button("New Thread").is_some());
+    assert!(panel.button(agent::SEND_LABEL).is_some());
+    assert!(
+        panel
+            .buttons
+            .iter()
+            .any(|button| button.title.starts_with("Model: Claude Sonnet 5.5")),
+        "the model picker: {:?}",
+        panel.buttons
+    );
+    assert!(
+        ui.editors
+            .iter()
+            .any(|editor| editor.label == agent::COMPOSER_LABEL),
+        "the composer: {:?}",
+        ui.editors
+    );
+
+    // A click on an example question asks it; the scripted answer streams
+    // in, and the stop button turns back into the send button.
+    input::click(panel.button(question).unwrap().center());
+    let ui = app.wait("the scripted answer", |ui| {
+        ui.agent.as_ref().is_some_and(|agent| {
+            agent.button(agent::SEND_LABEL).is_some()
+                && agent.messages.iter().any(|message| {
+                    message.starts_with("Assistant: This is the **scripted** assistant")
+                        && message.ends_with("characters long.")
+                })
+        })
+    });
+    let panel = ui.agent.unwrap();
+    assert_eq!(panel.messages[0], format!("You: {question}"));
+    assert_eq!(panel.title.as_deref(), Some(question));
+
+    // New Thread empties it.
+    input::click(panel.button("New Thread").unwrap().center());
+    app.wait("an empty thread", |ui| {
+        ui.agent
+            .as_ref()
+            .is_some_and(|agent| agent.messages.is_empty() && agent.button(question).is_some())
+    });
+}
+
 /// The parsing of the tree, on the tree the app shows with its dock open
 /// and two panes. Needs no permission, so it is not ignored.
 #[test]
@@ -476,8 +539,69 @@ struct Ui {
     dock: Option<Rect>,
     dock_handle: Option<Splitter>,
     dividers: Vec<Splitter>,
-    /// The editors' text areas.
+    /// The editors' text areas, the agent panel's composer among them.
     editors: Vec<EditorUi>,
+    /// The "Agent Panel" group, while the dock shows it.
+    agent: Option<AgentUi>,
+}
+
+/// The agent panel: its toolbar's title, its buttons (the example
+/// questions among them), and its thread's messages, each labelled with
+/// who said it ("You: …", "Assistant: …", "Error: …").
+#[derive(Clone, Debug)]
+struct AgentUi {
+    title: Option<String>,
+    buttons: Vec<ButtonUi>,
+    messages: Vec<String>,
+}
+
+impl AgentUi {
+    fn new(node: &Node) -> Self {
+        let mut agent = AgentUi {
+            title: None,
+            buttons: Vec::new(),
+            messages: Vec::new(),
+        };
+        node.visit(&mut |node| {
+            let title = node.title.as_str();
+            match node.role.as_str() {
+                "AXButton" => agent.buttons.push(ButtonUi {
+                    title: title.to_string(),
+                    frame: node.frame,
+                }),
+                "AXGroup"
+                    if ["You: ", "Assistant: ", "Error: "]
+                        .iter()
+                        .any(|who| title.starts_with(who)) =>
+                {
+                    agent.messages.push(title.to_string())
+                }
+                "AXToolbar" => {
+                    agent.title = node
+                        .children
+                        .iter()
+                        .find(|child| child.role == "AXStaticText")
+                        .map(|child| {
+                            let text = child.text.clone().unwrap_or_default();
+                            if text.is_empty() {
+                                child.title.clone()
+                            } else {
+                                text
+                            }
+                        })
+                }
+                _ => {}
+            }
+        });
+        agent
+    }
+
+    fn button(&self, title: &str) -> Option<Rect> {
+        self.buttons
+            .iter()
+            .find(|button| button.title == title)
+            .map(|button| button.frame)
+    }
 }
 
 /// An editor's multi-line text area, labelled with its tab's title.
@@ -529,6 +653,7 @@ impl Ui {
             dock_handle: None,
             dividers: Vec::new(),
             editors: Vec::new(),
+            agent: None,
         };
         ui.collect(tree);
         tree.visit(&mut |node| {
@@ -556,6 +681,7 @@ impl Ui {
             ("AXGroup", "Left Dock") => self.dock = Some(node.frame),
             ("AXSplitter", "Resize Left Dock") => self.dock_handle = Some(splitter()),
             ("AXSplitter", "Pane Divider") => self.dividers.push(splitter()),
+            ("AXGroup", "Agent Panel") => self.agent = Some(AgentUi::new(node)),
             ("AXGroup", title)
                 if title
                     .strip_prefix("Pane ")
@@ -839,6 +965,7 @@ impl App {
             Some(demo) => command.env("FORSKA_WORKSPACE_DEMO", demo),
             None => command.env_remove("FORSKA_WORKSPACE_DEMO"),
         };
+        command.env("FORSKA_AGENT_BACKEND", "scripted");
         let child = command
             .spawn()
             .unwrap_or_else(|err| panic!("launch {}: {err}", binary.display()));

@@ -1,7 +1,9 @@
-//! Opens a workspace with a placeholder panel, the 🔬 tab, and a Markdown
-//! file in an editor tab. `FORSKA_WORKSPACE_DEMO=placeholders`
-//! opens five placeholder tabs after the 🔬 one instead, the layout the
-//! shell's end-to-end tests drive.
+//! Opens a workspace with the agent panel, the 🔬 tab, and a Markdown file
+//! in an editor tab. `FORSKA_WORKSPACE_DEMO=placeholders` opens five
+//! placeholder tabs after the 🔬 one, and a placeholder panel, instead: the
+//! layout the shell's end-to-end tests drive. The agent panel asks the
+//! Claude Code CLI; `FORSKA_AGENT_BACKEND=scripted` makes it answer from a
+//! script instead.
 
 // Release builds on Windows are GUI apps without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -13,6 +15,7 @@ use std::path::PathBuf;
 
 use forska_workspace::{
     Workspace,
+    agent::{AgentPanel, ScriptedBackend, backend::demo_reply, set_backend},
     app_actions::Quit,
     editor::{Buffer, Editor},
     placeholder::{PlaceholderItem, PlaceholderPanel},
@@ -29,6 +32,9 @@ fn main() {
         forska_workspace::init(cx);
         cx.on_action(|_: &Quit, cx| forska_workspace::quit(cx));
         cx.set_menus(forska_workspace::app_menus());
+        if std::env::var("FORSKA_AGENT_BACKEND").as_deref() == Ok("scripted") {
+            set_backend(ScriptedBackend::new(demo_reply), cx);
+        }
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -66,6 +72,9 @@ fn main() {
                         let item = cx.new(PlaceholderItem::untitled);
                         workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
                     }
+                    // The end-to-end tests' dock is the placeholder's
+                    // width, Zed's project panel's.
+                    workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
                 } else {
                     workspace.set_new_item(|window, cx| {
                         Box::new(cx.new(|cx| Editor::untitled(window, cx)))
@@ -75,8 +84,10 @@ fn main() {
                     let editor = cx.new(|cx| Editor::new(welcome, window, cx));
                     workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
                     workspace.add_item_to_active_pane(tree(cx), false, window, cx);
+                    let weak = workspace.weak_handle();
+                    let panel = cx.new(|cx| AgentPanel::new(weak, window, cx));
+                    workspace.add_panel(panel, window, cx);
                 }
-                workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
                 // Zed opens with the panel showing and the active item focused.
                 workspace.set_left_dock_open(true, window, cx);
                 workspace.focus_active_pane(window, cx);

@@ -252,11 +252,14 @@ struct ApiModels {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ApiModel {
     id: String,
     label: String,
     name: String,
     provider: Option<String>,
+    model_name: Option<String>,
+    version: Option<String>,
 }
 
 /// A model to pick, named as the web app's model select names it.
@@ -264,6 +267,12 @@ struct ApiModel {
 pub struct Model {
     pub id: SharedString,
     pub label: SharedString,
+    /// The provider's kind, such as "claude-code" or "codex".
+    pub provider: Option<SharedString>,
+    /// The name the provider knows it by, such as "claude-sonnet-5-5".
+    pub model_name: Option<SharedString>,
+    /// The provider's variant of it, such as an effort ("high").
+    pub version: Option<SharedString>,
 }
 
 impl SelectItem for Model {
@@ -341,6 +350,9 @@ impl ProjectSettings {
             .map(|model| Model {
                 id: model.id.into(),
                 label: model.label.into(),
+                provider: model.provider.map(Into::into),
+                model_name: model.model_name.map(Into::into),
+                version: model.version.map(Into::into),
             })
             .collect();
         let first = models.first().map(|model| model.id.clone());
@@ -379,6 +391,13 @@ struct SettingsStore {
 }
 
 impl Global for SettingsStore {}
+
+/// The app's providers and project settings, which the settings pages edit
+/// and the agent panel reads.
+pub fn settings_store(cx: &mut App) -> (Entity<Providers>, Entity<ProjectSettings>) {
+    let SettingsStore { providers, project } = SettingsStore::get(cx);
+    (providers, project)
+}
 
 impl SettingsStore {
     fn get(cx: &mut App) -> Self {
