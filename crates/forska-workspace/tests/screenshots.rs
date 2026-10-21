@@ -1368,6 +1368,17 @@ mod macos {
             agent_snapshot("61-agent-panel-narrow", |shot| {
                 shot.resize_left_dock(AGENT_PANEL_MIN_WIDTH);
             }),
+            // Group 1 and Group 2 around every row, Group 2 shown, and the
+            // AI filters row grouped, the pointer over Group 1's tab: its
+            // close button shows after its name, in the room the tab keeps
+            // for it, and no other tab's does.
+            tree_snapshot("62-tree-group-tab-close", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true), (1, false)]);
+                shot.move_to(point(px(290.), px(132.)), None);
+            }),
         ]
     }
 

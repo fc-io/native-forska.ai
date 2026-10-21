@@ -130,24 +130,31 @@
 //! the row is on (see [`crate::group_settings`]).
 //!
 //! The page shows one tab of each set at a time, its first until another is
-//! picked, and its rows are those of the tabs shown, from the top; the
-//! arrows run between them, across the sets' edges, and each row's counts of
-//! records follow them. Which tabs show is the page's own, as whether it
-//! shows the JSON is, and a split's clone starts with them. Each set has a
+//! picked, then the one picked last, and its rows are those of the tabs
+//! shown, from the top; the arrows run between them, across the sets'
+//! edges, and each row's counts of records follow them. Which tabs show is
+//! the page's own, as whether it shows the JSON is, and a split's clone
+//! starts with them. Each set has a
 //! rounded border around the rows of its tab shown, in that group's colour
 //! (see [`theme::group_color`]), inset from the page's sides, and further
 //! for each set that holds it, so that it stretches with the page. Its tabs
 //! stand along its top edge, from a little in from its left end: the one
 //! shown in its colour, joining the border, and the others tinted with
-//! theirs; a click on one shows its rows. The tabs of sets that start on the
-//! same row go side by side, each a step down on its own border. Room is
-//! made between the rows for the edges and tabs, and the rows are a padding
-//! in from the innermost border, the same for every row so that their
-//! controls line up. While editing rows, the insert buttons add a row under
-//! the row above, in its sequence, the edges stop short of them, and a row
-//! dragged trades places within its sequence. A row's bands, the new row's
-//! and the highlighted row's, span the page, under the borders. With the
-//! default group alone, none of this shows, and the page is as it was.
+//! theirs; a click on one shows its rows. While the pointer is over a tab,
+//! a close button shows after its name, in room the tab keeps for it, as on
+//! a pane's tabs; a click on it removes the group, as its Group Settings
+//! page's "Remove Group" does, without showing it first. A page that showed
+//! a group removed shows the tab of its set it showed last, or else the one
+//! left of it, or right, as a pane picks the tab to activate when its active
+//! tab closes. The tabs of sets that start on the same row go side by side,
+//! each a step down on its own border. Room is made between the rows for
+//! the edges and tabs, and the rows are a padding in from the innermost
+//! border, the same for every row so that their controls line up. While
+//! editing rows, the insert buttons add a row under the row above, in its
+//! sequence, the edges stop short of them, and a row dragged trades places
+//! within its sequence. A row's bands, the new row's and the highlighted
+//! row's, span the page, under the borders. With the default group alone,
+//! none of this shows, and the page is as it was.
 
 use std::{
     cell::{Cell, RefCell},
@@ -330,6 +337,19 @@ const GROUP_TAB_MIN_WIDTH: Pixels = px(40.);
 /// and under the pointer.
 const GROUP_TAB_TINT: f32 = 0.18;
 const GROUP_TAB_HOVER_TINT: f32 = 0.3;
+/// A tab's close button, which removes its group, shown while the pointer is
+/// over the tab: Zed's, a pane tab's, scaled to the tab's text, its icon the
+/// text's size in a square two pixels wider each side. It sits in a slot
+/// after the name, a gap from it, that it overflows by those two pixels as
+/// Zed's does its slot, and the tab keeps the slot, so its name stays put.
+pub const GROUP_TAB_CLOSE_SIZE: Pixels = px(16.);
+const GROUP_TAB_CLOSE_SLOT: Pixels = px(12.);
+/// How strongly the close button under the pointer, and pressed, shows the
+/// tab's text colour, as Zed's ghost button shows a lighter grey.
+const GROUP_TAB_CLOSE_HOVER: f32 = 0.15;
+const GROUP_TAB_CLOSE_ACTIVE: f32 = 0.25;
+/// The group whose hover shows a tab's close button.
+const GROUP_TAB_HOVER_GROUP: &str = "tree-group-tab";
 /// What screen readers call the tabs, and the tab of a group whose name is
 /// empty.
 pub const GROUP_TABS_LABEL: &str = "Groups";
@@ -474,6 +494,17 @@ pub struct Levels {
     next_group: usize,
 }
 
+/// A group gone from its set, removed or with its last row: its id, and
+/// the ids of the set's tabs before, so that a page that showed it can show
+/// another in its place.
+#[derive(Clone, Debug)]
+pub struct GroupRemoved {
+    pub id: usize,
+    pub tabs: Vec<usize>,
+}
+
+impl EventEmitter<GroupRemoved> for Levels {}
+
 impl TreeRow for Level {
     fn row_id(&self) -> usize {
         self.id
@@ -579,11 +610,13 @@ impl Levels {
         }
     }
 
-    /// Removes the group `id`, a tab of a set with another, as its Group
-    /// Settings page's "Remove Group" does: a set left with one tab is
-    /// dissolved.
+    /// Removes the group `id`, a tab of a set with another, as its tab's
+    /// close button and its Group Settings page's "Remove Group" do: a set
+    /// left with one tab is dissolved.
     pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
+        let tabs = self.tree.tabs_of(id);
         if self.tree.remove_group(id) {
+            cx.emit(GroupRemoved { id, tabs });
             cx.notify();
         }
     }
@@ -642,7 +675,14 @@ impl Levels {
     /// Removes the row `id`, if it can be, and the tab it was the last row
     /// of.
     pub fn remove(&mut self, id: usize, cx: &mut Context<Self>) {
+        let group = self.tree.group_of_row(id).map(|group| group.id);
+        let tabs = group.map_or_else(Vec::new, |group| self.tree.tabs_of(group));
         if self.tree.remove_row(id) {
+            if let Some(group) = group
+                && self.tree.find_group(group).is_none()
+            {
+                cx.emit(GroupRemoved { id: group, tabs });
+            }
             cx.notify();
         }
     }
@@ -778,9 +818,9 @@ pub struct TreeItem {
     actions_menu: Option<usize>,
     /// The band the last frame drew behind the highlighted row.
     highlight: Rc<RefCell<Option<Bounds<Pixels>>>>,
-    /// The ids of the groups whose tabs were picked on this page: each set
-    /// shows the one of its tabs among them, or else its first. The page's
-    /// own state, which a split's clone keeps.
+    /// The ids of the groups whose tabs were picked on this page, the last
+    /// picked last: each set shows the one of its tabs picked last, or else
+    /// its first. The page's own state, which a split's clone keeps.
     picked: Vec<usize>,
     /// The borders the last frame drew, the group shown's first, by group
     /// id.
@@ -791,7 +831,7 @@ pub struct TreeItem {
     /// The rows inserted on this page that its band still marks new, by
     /// id.
     new_rows: HashMap<usize, NewRow>,
-    _observe_setup: [Subscription; 7],
+    _observe_setup: [Subscription; 8],
 }
 
 /// Where a frame drew the groups' borders or the rows' bands, by the id of
@@ -1199,6 +1239,9 @@ impl TreeItem {
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_analysis, |_, _, cx| cx.notify()),
+            cx.subscribe(&setup.levels, |this, _, removed: &GroupRemoved, cx| {
+                this.group_removed(removed, cx)
+            }),
         ];
         Self {
             focus_handle: cx.focus_handle(),
@@ -1262,14 +1305,21 @@ impl TreeItem {
     /// The id of the group whose rows the page shows: the one whose tab was
     /// picked, or the default group.
     pub fn shown(&self, cx: &App) -> Shown<Level> {
-        let picked = &self.picked;
         let pick = |set: &GroupSet<Level>| {
-            set.groups
-                .iter()
-                .position(|group| picked.contains(&group.id))
+            self.last_picked(set.groups.iter().map(|group| group.id))
                 .unwrap_or(0)
         };
         self.setup.levels.read(cx).tree().shown(&pick)
+    }
+
+    /// The place among `tabs` of the one picked last on this page, if any
+    /// was.
+    fn last_picked(&self, tabs: impl IntoIterator<Item = usize>) -> Option<usize> {
+        tabs.into_iter()
+            .enumerate()
+            .filter_map(|(ix, id)| Some((self.picked.iter().position(|&p| p == id)?, ix)))
+            .max()
+            .map(|(_, ix)| ix)
     }
 
     /// The ids of the groups whose tabs the page shows, one for each set of
@@ -1285,9 +1335,44 @@ impl TreeItem {
         if tabs.is_empty() || self.picked.last() == Some(&id) {
             return;
         }
-        self.picked.retain(|picked| !tabs.contains(picked));
+        self.picked.retain(|&picked| picked != id);
         self.picked.push(id);
         self.clear_row_highlight();
+        cx.notify();
+    }
+
+    /// Removes the group `id`, as its tab's close button does (see
+    /// [`Levels::remove_group`]).
+    pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.remove_group(id, cx));
+    }
+
+    /// After a group went from its set: if the page showed it, it shows the
+    /// tab left that it showed last, or else the tab left of it, or the one
+    /// right of it, as a pane picks the tab to activate when its active tab
+    /// closes, after Zed's `activate_on_close: history`.
+    fn group_removed(&mut self, removed: &GroupRemoved, cx: &mut Context<Self>) {
+        let GroupRemoved { id, tabs } = removed;
+        let Some(ix) = tabs.iter().position(|tab| tab == id) else {
+            return;
+        };
+        let shown = self.last_picked(tabs.iter().copied()).unwrap_or(0) == ix;
+        self.picked.retain(|picked| picked != id);
+        if !shown {
+            return;
+        }
+        let others: Vec<usize> = tabs.iter().copied().filter(|tab| tab != id).collect();
+        let next = self
+            .last_picked(others.iter().copied())
+            .map(|other| others[other])
+            .or_else(|| ix.checked_sub(1).map(|left| tabs[left]))
+            .or_else(|| tabs.get(ix + 1).copied());
+        if let Some(next) = next {
+            self.picked.retain(|&picked| picked != next);
+            self.picked.push(next);
+        }
         cx.notify();
     }
 
@@ -1475,12 +1560,21 @@ impl TreeItem {
                 prompts.update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
             }
         }
-        let groups = self.setup.levels.read(cx).tree().groups_copied(shown);
-        for (group, copy) in groups {
-            if self.picked.contains(&group) {
-                self.picked.push(copy);
-            }
-        }
+        // The copies are picked in the order their originals were.
+        let groups: HashMap<usize, usize> = self
+            .setup
+            .levels
+            .read(cx)
+            .tree()
+            .groups_copied(shown)
+            .into_iter()
+            .collect();
+        let copies: Vec<usize> = self
+            .picked
+            .iter()
+            .filter_map(|group| groups.get(group).copied())
+            .collect();
+        self.picked.extend(copies);
         self.show_group(shown, cx);
     }
 
@@ -1851,30 +1945,70 @@ impl TreeItem {
         } else {
             name.clone()
         };
+        let text = if shown {
+            colors.editor_background
+        } else {
+            color
+        };
+        // Named after the tab, as a pane tab's close button is, since a row
+        // of buttons all called "Remove Group" is ambiguous out of context.
+        let close = div()
+            .id(ElementId::NamedInteger(
+                "tree-group-tab-close".into(),
+                id as u64,
+            ))
+            .debug_selector(move || format!("tree-group-{id}-tab-close"))
+            .role(Role::Button)
+            .aria_label(format!("Remove {label}"))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(GROUP_TAB_CLOSE_SIZE)
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(|style| style.bg(text.opacity(GROUP_TAB_CLOSE_HOVER)))
+            .active(|style| style.bg(text.opacity(GROUP_TAB_CLOSE_ACTIVE)))
+            .invisible()
+            .group_hover(GROUP_TAB_HOVER_GROUP, |style| style.visible())
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                // Not a click on the tab too, which would show it first.
+                cx.stop_propagation();
+                window.focus(&this.focus_handle, cx);
+                this.remove_group(id, cx)
+            }))
+            .child(
+                Icon::default()
+                    .data(icons::CLOSE)
+                    .size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(text),
+            );
         div()
             .id(ElementId::NamedInteger("tree-group-tab".into(), id as u64))
             .debug_selector(move || format!("tree-group-{id}-tab"))
+            .group(GROUP_TAB_HOVER_GROUP)
             .role(Role::Tab)
             .aria_label(label)
             .aria_selected(shown)
             .focusable()
             .flex()
             .items_center()
+            .gap_1()
             .min_w(GROUP_TAB_MIN_WIDTH)
             .max_w(GROUP_TAB_MAX_WIDTH)
-            .px_2()
+            .pl_2()
+            .pr_1()
             .rounded_t(GROUP_TAB_RADIUS)
             .text_size(theme::TEXT_UI_SM_SIZE)
             .font_weight(FontWeight::SEMIBOLD)
+            .text_color(text)
             .map(|tab| {
                 if shown {
-                    tab.h(GROUP_TAB_HEIGHT + GROUP_BORDER)
-                        .bg(color)
-                        .text_color(colors.editor_background)
+                    tab.h(GROUP_TAB_HEIGHT + GROUP_BORDER).bg(color)
                 } else {
                     tab.h(GROUP_TAB_HEIGHT)
                         .bg(tint(GROUP_TAB_TINT))
-                        .text_color(color)
                         .cursor_pointer()
                         .hover(|style| style.bg(tint(GROUP_TAB_HOVER_TINT)))
                 }
@@ -1891,6 +2025,15 @@ impl TreeItem {
                     .min_w_0()
                     .truncate()
                     .child(name),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(GROUP_TAB_CLOSE_SLOT)
+                    .child(close),
             )
     }
 
