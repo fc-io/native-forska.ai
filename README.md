@@ -54,7 +54,10 @@ description in the 1280×800 demo window, and resizes down to Zed's 300px.
 - An empty thread says what the assistant knows and offers four example
   questions; a click sends one.
 - The composer at the bottom grows from four lines to eight. Enter sends,
-  shift-enter starts a new line, as in Zed. Under it, the model picker
+  shift-enter starts a new line, as in Zed. Its placeholder, "Ask about
+  the data and content in the app…", wraps as typed text does, as Zed's
+  does; gpui-component's placeholder doesn't wrap, so the panel draws its
+  own over the empty textarea. Under it, the model picker
   lists Project Settings' Claude Code models (Claude Opus 5.5 and Claude
   Sonnet 5.5, effort high). It starts on the AI suggestions model when that
   is a Claude Code one and on Claude Sonnet 5.5 otherwise, and follows
@@ -449,11 +452,12 @@ The shell is tested in three tiers:
    sending with enter and from an example question, shift-enter's new line,
    the answer streaming in, stopping it with the button and with escape,
    follow-ups, New Thread from the button and the key, errors, a missing
-   `claude`, the model picker, the panel's width and focus, and the snapshot
+   `claude`, the model picker, the panel's width and focus, the composer's
+   placeholder wrapping in a narrow panel and its growth, and the snapshot
    of the app each send gives the model. Unit tests cover the snapshot
    builder, and the stream parser on output recorded from `claude`.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Sixty states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Sixty-one states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -476,7 +480,8 @@ The shell is tested in three tiers:
    switched after a copy was edited, a row's "…" menu, editing rows with a
    row inserted, a group's Group Settings page, the JSON beside them, and
    "Group From Here Down" on a data sources row alone in its tab, copying
-   the whole tree) are
+   the whole tree; and the agent panel's empty thread at its narrowest,
+   its placeholder wrapped) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

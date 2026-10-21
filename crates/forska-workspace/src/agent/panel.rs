@@ -6,11 +6,11 @@
 use std::time::Duration;
 
 use gpui_kit::base::Selectable;
-use gpui_kit::component::Icon;
 use gpui_kit::component::input::{self as text_input, Textarea, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::text::{TextView, TextViewState};
+use gpui_kit::component::{ActiveTheme as _, Icon};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use smol::stream::StreamExt as _;
@@ -60,6 +60,12 @@ pub const EXAMPLE_QUESTIONS: [&str; 4] = [
 /// grows to.
 const COMPOSER_MIN_LINES: usize = 4;
 const COMPOSER_MAX_LINES: usize = 8;
+/// The line height of gpui-component's inputs (`LINE_HEIGHT` in its
+/// `Input`), and the room gpui-base's text element leaves right of the
+/// lines it wraps (its `RIGHT_MARGIN`): the composer's placeholder wraps
+/// with them, as typed text does.
+const TEXTAREA_LINE_HEIGHT: Rems = Rems(1.25);
+const TEXTAREA_WRAP_MARGIN: Pixels = px(10.);
 /// Zed's `agent_buffer_font_size`, which its message editor and user
 /// messages use.
 const AGENT_BUFFER_FONT_SIZE: Pixels = px(12.);
@@ -143,9 +149,10 @@ impl AgentPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // No placeholder here: the composer draws its own, which wraps (see
+        // `composer_placeholder`).
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .placeholder(PLACEHOLDER)
                 .auto_grow(COMPOSER_MIN_LINES, COMPOSER_MAX_LINES)
                 .submit_on_enter(true)
         });
@@ -729,6 +736,7 @@ impl AgentPanel {
         };
         div()
             .id("agent-composer")
+            .debug_selector(|| "agent-composer".into())
             .flex()
             .flex_col()
             .flex_none()
@@ -740,11 +748,18 @@ impl AgentPanel {
                 composer.border_t_1().border_color(colors.border)
             })
             .child(
-                Textarea::new(&self.composer)
-                    .appearance(false)
-                    .aria_label(COMPOSER_LABEL)
-                    .font_family(theme::BUFFER_FONT_FAMILY)
-                    .text_size(AGENT_BUFFER_FONT_SIZE),
+                div()
+                    .relative()
+                    .child(
+                        Textarea::new(&self.composer)
+                            .appearance(false)
+                            .aria_label(COMPOSER_LABEL)
+                            .font_family(theme::BUFFER_FONT_FAMILY)
+                            .text_size(AGENT_BUFFER_FONT_SIZE),
+                    )
+                    .when(self.composer_text(cx).is_empty(), |this| {
+                        this.child(composer_placeholder(cx))
+                    }),
             )
             .child(
                 div()
@@ -783,6 +798,33 @@ impl AgentPanel {
             })
         })
     }
+}
+
+/// The empty composer's [`PLACEHOLDER`], wrapped at the composer's width as
+/// typed text is, as Zed's message editor wraps its placeholder.
+/// gpui-component's own placeholder doesn't wrap: gpui-base's text element
+/// shapes it a line at a time with no wrap width (`layout_lines`), so a
+/// narrow panel cut it off. This one lies over the textarea, where its
+/// text starts and in its font and colour, inside a default-size input's
+/// padding; it has no hitbox, so clicks reach the textarea.
+fn composer_placeholder(cx: &App) -> impl IntoElement {
+    let size = gpui_kit::component::Size::Medium;
+    div()
+        .absolute()
+        .inset_0()
+        .overflow_hidden()
+        .pt(size.input_py())
+        .pl(size.input_px())
+        .pr(size.input_px() + TEXTAREA_WRAP_MARGIN)
+        .font_family(theme::BUFFER_FONT_FAMILY)
+        .text_size(AGENT_BUFFER_FONT_SIZE)
+        .line_height(TEXTAREA_LINE_HEIGHT)
+        .text_color(cx.theme().muted_foreground)
+        .child(
+            div()
+                .debug_selector(|| "agent-composer-placeholder".into())
+                .child(PLACEHOLDER),
+        )
 }
 
 /// A small square icon button, as Zed's toolbar and composer buttons.
