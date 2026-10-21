@@ -9,6 +9,11 @@ finding and extracting data from internal databases, or for screening news
 and social media. It supports plugins and can be modified to support data
 extraction and analysis of any kind.
 
+Compared to similar tools, Forska allows for the processing of millions of
+records. Another important feature is that Forska is open source and nothing
+about how Forska works is hidden. This puts you in control. You can pick what
+AI models should be used and what system prompts to apply.
+
 ## Editing
 
 - Type anywhere: the tab shows a dot until you save.
