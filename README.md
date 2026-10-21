@@ -373,7 +373,7 @@ Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
 keymap in use.
 
-Zoom is Zed's: `⌘=` or `⌘+` zooms in, `⌘-` out and `⌘0` back, as do View's
+Zoom is Zed's: `⌘+` or `⌘=` zooms in, `⌘-` out and `⌘0` back, as do View's
 Zoom In, Zoom Out and Reset Zoom, a pixel of Zed's buffer font size a step,
 between 6 and 100 pixels, for the session only (Zed's `persist: false`;
 nothing is saved yet). Every page zooms together, as every editor does in
@@ -388,9 +388,11 @@ Reset All Zoom, in View, puts everything back.
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
 each opening its page or showing the open one; File; and View, which
-starts as Zed's does with Zoom In, Zoom Out, Reset Zoom and Reset All
-Zoom, and for now then holds only Toggle Left Dock (`⌘B`).
-`forska_workspace::app_menus()` builds it.
+starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
+(`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
+(`⌘B`). The menu bar shows an action's first binding, where the app's own
+menus show the last, so `⌘+` is bound before `⌘=`; Zed binds `⌘=` first,
+and its Zoom In reads `⌘=`. `forska_workspace::app_menus()` builds it.
 
 The Settings page (`src/settings.rs`) lists the providers as the web app's
 `/providers` page does: each with its kind, a switch to turn it on or off,
@@ -481,8 +483,9 @@ The shell is tested in three tiers:
    Reset All Zoom, the pages growing together while the tab bar stays, a
    description that no longer fits once zoomed in, and the agent panel,
    focused, zooming itself and not the pages. Unit tests cover the snapshot
-   builder, the stream parser on output recorded from `claude`, and zoom's
-   steps, limits and resets.
+   builder, the stream parser on output recorded from `claude`, zoom's
+   steps, limits and resets, and the shortcuts the macOS menu bar shows
+   beside View's items.
    They run on every platform.
 2. **Snapshots** (`tests/screenshots.rs`). Sixty-five states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and

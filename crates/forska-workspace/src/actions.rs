@@ -197,7 +197,8 @@ impl Keymap {
     }
 
     /// The bindings in Zed's order. When an action has several, the last
-    /// one bound wins, and it is the one menus show.
+    /// one bound wins, and it is the one the app's own menus show; the
+    /// macOS menu bar shows the first.
     pub fn bindings(self) -> Vec<KeyBinding> {
         let mut bindings = match self {
             Self::MacOs => macos_bindings(),
@@ -333,10 +334,11 @@ fn macos_bindings() -> Vec<KeyBinding> {
     let mut bindings = vec![
         KeyBinding::new("cmd-q", app::Quit, None),
         KeyBinding::new("cmd-,", app::OpenSettings, None),
-        // Zed binds = as well as +, which is shift-= on a US layout. The
-        // last bound, +, is the one the View menu shows.
-        KeyBinding::new("cmd-=", app::IncreaseBufferFontSize, None),
+        // Zed binds = as well as +, which is shift-= on a US layout, = first.
+        // The macOS menu bar shows an action's first binding, so + goes
+        // first here, for View's Zoom In to read ⌘+ (Zed's reads ⌘=).
         KeyBinding::new("cmd-+", app::IncreaseBufferFontSize, None),
+        KeyBinding::new("cmd-=", app::IncreaseBufferFontSize, None),
         KeyBinding::new("cmd--", app::DecreaseBufferFontSize, None),
         KeyBinding::new("cmd-0", app::ResetBufferFontSize, None),
         KeyBinding::new("cmd-o", Open, None),
@@ -550,8 +552,9 @@ mod tests {
                 .collect()
         };
         let zoom_in = app::IncreaseBufferFontSize;
+        // + first on macOS, for the menu bar (see `menus.rs`'s tests).
         let macos = keys(Keymap::MacOs, &zoom_in);
-        assert_eq!(macos, parse(&["cmd-=", "cmd-+"]));
+        assert_eq!(macos, parse(&["cmd-+", "cmd-="]));
         let linux = keys(Keymap::Linux, &zoom_in);
         assert_eq!(linux, parse(&["ctrl-=", "ctrl-+"]));
         let windows = keys(Keymap::Windows, &zoom_in);
@@ -567,9 +570,6 @@ mod tests {
             assert_eq!(reset, parse(&[&format!("{modifier}-0")]));
             // Reset All Zoom is in the View menu only, as in Zed.
             assert!(keys(keymap, &app::ResetAllZoom).is_empty());
-        }
-        if cfg!(target_os = "macos") {
-            assert_eq!(label(Keymap::MacOs, &zoom_in).unwrap(), "⌘+");
         }
     }
 }
