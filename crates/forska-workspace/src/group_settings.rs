@@ -3,10 +3,11 @@
 //! for a row in no set of tabs, or shows where it is open: "Group Settings:
 //! <name>", with the group's name to change and the rows it holds. While
 //! its set has another tab, it has a "Remove Group" button top right, which
-//! removes the tab and its rows; a set left with one tab gives way to that
-//! tab's rows. Changes are the group's at once, and the tab's title follows
-//! its name. Once the group is removed, the page is "Group Settings:
-//! removed", with nothing to change.
+//! removes the tab and its rows, as the close button on the tab does; a set
+//! left with one tab gives way to that tab's rows. Changes are the group's
+//! at once, and the tab's title follows its name. Once the group is
+//! removed, either way, the page is "Group Settings: removed", with nothing
+//! to change.
 
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::*;

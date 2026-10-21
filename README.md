@@ -255,15 +255,24 @@ dragged row trades places within its sequence. Removing a tab's last row
 removes the tab, and a set left with one tab gives way to that tab's rows.
 
 The 🔬 page shows one tab of each set at a time, its first until another is
-picked, and its rows are those of the tabs shown; arrows run between them,
-across the sets' edges. Which tabs show is the page's own, as whether it
-shows the JSON is, and a split's clone starts with them. Each set has a
+picked, then the one picked last, and its rows are those of the tabs shown;
+arrows run between them, across the sets' edges. Which tabs show is the
+page's own, as whether it shows the JSON is, and a split's clone starts with
+them. Each set has a
 rounded border around its shown tab's rows, in that group's colour (One
 Dark's accents by the group's number, then hues a golden angle apart), inset
 from the page's sides and further for each set that holds it, so that it
 stretches with the page. Its tabs stand along its top edge: the one shown
 in its colour, joining the border, the others tinted with theirs, and a
-click on one shows its rows. The tabs of sets that start on the same row go
+click on one shows its rows. As on a pane's tabs, a close button (×) shows
+on a tab while the pointer is over it, in room the tab keeps after its name
+so that the name stays put; screen readers call it "Remove <name>", as
+"Remove Group 3". A click on it removes the group, as "Remove Group" on its
+Group Settings page does, without showing it first, and a set left with one
+tab gives way to its rows. A page that showed the group removed shows the
+tab of its set it showed last, or else the one left of it, or right: Zed's
+`activate_on_close: history`, as a pane picks its next tab. The tabs of sets
+that start on the same row go
 side by side, each a step down on its own border. While editing rows, the
 borders stop short of the insert buttons. A new row's band and a
 highlighted row's span the page, under the borders. With one group there
@@ -457,7 +466,7 @@ The shell is tested in three tiers:
    of the app each send gives the model. Unit tests cover the snapshot
    builder, and the stream parser on output recorded from `claude`.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Sixty-one states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Sixty-two states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -478,10 +487,11 @@ The shell is tested in three tiers:
    and "Group Row" and "Group From Here Down" on the first row and on the
    second, a third tab, sets nested in a tab with their tabs stacked, tabs
    switched after a copy was edited, a row's "…" menu, editing rows with a
-   row inserted, a group's Group Settings page, the JSON beside them, and
+   row inserted, a group's Group Settings page, the JSON beside them,
    "Group From Here Down" on a data sources row alone in its tab, copying
-   the whole tree; and the agent panel's empty thread at its narrowest,
-   its placeholder wrapped) are
+   the whole tree; the agent panel's empty thread at its narrowest, its
+   placeholder wrapped; and a group's tab under the pointer with its close
+   button) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

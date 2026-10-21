@@ -24,13 +24,13 @@ use forska_workspace::{
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH,
         EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER, GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET,
-        GROUP_NEST_INSET, GROUP_PADDING, GROUP_ROW_LABEL, GROUP_TAB_GAP, GROUP_TAB_HEIGHT,
-        GROUP_TAB_INSET, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, LevelPage,
-        NEW_ROW_FADE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
-        REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET,
-        ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET,
-        TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
-        description_fits, flowing_dashes, format_count, record_counts, row_name_width,
+        GROUP_NEST_INSET, GROUP_PADDING, GROUP_ROW_LABEL, GROUP_TAB_CLOSE_SIZE, GROUP_TAB_GAP,
+        GROUP_TAB_HEIGHT, GROUP_TAB_INSET, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, Level,
+        LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH,
+        REMOVE_BUTTON_SIZE, REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET,
+        ROW_HANDLES_INSET, ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET,
+        STACK_OFFSET, TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem,
+        boxes_shown, description_fits, flowing_dashes, format_count, record_counts, row_name_width,
     },
     tree_json::{JsonView, Layout, LayoutRow, TreeLayout},
     workspace_actions::ToggleLeftDock,
@@ -5550,6 +5550,177 @@ fn group_from_here_down_on_a_row_alone_in_its_tab_groups_its_set_with_every_tab(
         [11, 12, 19]
     );
     assert_eq!(shown_groups(&mut h), [10, 19, 16, 18]);
+}
+
+/// Clicks the close button on the tab of the group `id`, the pointer over
+/// the tab first, as it would be.
+fn close_group_tab(h: &mut Harness, id: usize) {
+    let tab = h.bounds(format!("tree-group-{id}-tab")).center();
+    h.move_to(tab, None);
+    let close = h.bounds(format!("tree-group-{id}-tab-close")).center();
+    h.click(close, MouseButton::Left);
+}
+
+/// Presses and releases at `position` without moving the pointer there.
+fn press_in_place(h: &mut Harness, position: Point<Pixels>) {
+    h.press(position, MouseButton::Left, 1);
+    h.release(position, MouseButton::Left, 1);
+}
+
+#[gpui_kit::test]
+fn a_group_tabs_close_button_shows_while_the_pointer_is_over_the_tab_and_removes_the_group(
+    cx: &mut TestAppContext,
+) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+    // Four tabs around every row: "Group From Here Down" on the first row,
+    // then on each copy's.
+    for _ in 0..3 {
+        row_menu(&mut h, 0, 5);
+    }
+    let four = "G1: 1 2 3 | G2: 4 5 6 | G3: 7 8 9 | G4: 10 11 12";
+    assert_eq!(outline(&mut h), four);
+    assert_eq!(shown_groups(&mut h), [4]);
+
+    // Each tab keeps room for its close button after its name: a 16px
+    // square, two pixels in from the tab's right end, centred on its
+    // height.
+    let away = point(page.left() + px(4.), page.bottom() - px(4.));
+    h.move_to(away, None);
+    let (tab3, label3, close3) = (
+        h.bounds("tree-group-3-tab".into()),
+        h.bounds("tree-group-3-tab-label".into()),
+        h.bounds("tree-group-3-tab-close".into()),
+    );
+    assert_eq!(
+        close3.size,
+        size(GROUP_TAB_CLOSE_SIZE, GROUP_TAB_CLOSE_SIZE)
+    );
+    assert_eq!(close3.right(), tab3.right() - px(2.));
+    assert_eq!(close3.center().y, tab3.center().y);
+    assert!(label3.right() < close3.left());
+
+    // Without the pointer over the tab, its close button doesn't show: a
+    // press where it would be is the tab's, and shows it.
+    press_in_place(&mut h, close3.center());
+    assert_eq!(shown_groups(&mut h), [3]);
+    assert_eq!(outline(&mut h), four);
+    // With the pointer over the tab, the name stays where it was, and once
+    // the pointer leaves, the button goes again.
+    h.move_to(away, None);
+    let (tab3, label3, close3) = (
+        h.bounds("tree-group-3-tab".into()),
+        h.bounds("tree-group-3-tab-label".into()),
+        h.bounds("tree-group-3-tab-close".into()),
+    );
+    h.move_to(tab3.center(), None);
+    assert_eq!(h.bounds("tree-group-3-tab-label".into()), label3);
+    h.move_to(away, None);
+    press_in_place(&mut h, close3.center());
+    assert_eq!(outline(&mut h), four);
+
+    // Over a tab not shown, its button shows, and a press on it removes
+    // the group without showing it first: the tab shown stays.
+    let (tab2, close2) = (
+        h.bounds("tree-group-2-tab".into()).center(),
+        h.bounds("tree-group-2-tab-close".into()).center(),
+    );
+    h.move_to(tab2, None);
+    press_in_place(&mut h, close2);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G3: 7 8 9 | G4: 10 11 12");
+    assert_eq!(shown_groups(&mut h), [3]);
+
+    // The tab shown goes for the one shown before it, as a pane's active
+    // tab goes for the tab active before it: Group 1, picked after
+    // Group 3, rather than Group 3 beside it.
+    click_group_tab(&mut h, 1);
+    click_group_tab(&mut h, 4);
+    close_group_tab(&mut h, 4);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G3: 7 8 9");
+    assert_eq!(shown_groups(&mut h), [1]);
+    assert_eq!(row_ids(&mut h), [1, 2, 3]);
+
+    // The default group's set left with one tab shows none.
+    close_group_tab(&mut h, 3);
+    assert_eq!(outline(&mut h), "G1: 1 2 3");
+    assert!(!h.drawn("tree-group-tabs".into()));
+    assert!(group_borders(&mut h).is_empty());
+
+    // A set in the rows left with one tab gives way to its rows: the AI
+    // filters row grouped, and the copy, shown, closed, the original row
+    // shows in its place.
+    row_menu(&mut h, 1, 4);
+    assert_eq!(outline(&mut h), "G1: 1 {G5: 2 | G6: 13} 3");
+    assert_eq!(shown_groups(&mut h), [6]);
+    close_group_tab(&mut h, 6);
+    assert_eq!(outline(&mut h), "G1: 1 2 3");
+    assert!(shown_groups(&mut h).is_empty());
+    assert_eq!(row_ids(&mut h), [1, 2, 3]);
+}
+
+#[gpui_kit::test]
+fn a_page_that_showed_a_removed_tab_shows_the_one_left_of_it_or_else_right(
+    cx: &mut TestAppContext,
+) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // Two splits before there are groups: their clones have picked no tab.
+    h.keys("cmd-k right");
+    h.keys("cmd-k right");
+    let pages: Vec<Entity<TreeItem>> = {
+        let panes = h.panes();
+        h.cx.read(|cx| {
+            panes
+                .iter()
+                .map(|pane| {
+                    pane.read(cx)
+                        .items()
+                        .find_map(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                        .expect("a 🔬 page")
+                })
+                .collect()
+        })
+    };
+    let [first, second, _] = &pages[..] else {
+        panic!("three 🔬 pages");
+    };
+    let shown_on = |h: &mut Harness| -> Vec<Vec<usize>> {
+        h.cx.read(|cx| {
+            pages
+                .iter()
+                .map(|page| page.read(cx).shown_groups(cx))
+                .collect()
+        })
+    };
+    // Four tabs, made on the first page, which shows the last; the others
+    // show the first.
+    for id in [1, 4, 7] {
+        first.update_in(&mut h.cx, |page, _, cx| page.group_from_here_down(id, cx));
+    }
+    h.draw();
+    assert_eq!(shown_on(&mut h), [[4], [1], [1]]);
+
+    // On the second page, Group 3 shown, then closed: with no other tab
+    // shown there before, the one left of it, Group 2, rather than the
+    // first. The other pages keep theirs.
+    second.update_in(&mut h.cx, |page, _, cx| page.show_group(3, cx));
+    second.update_in(&mut h.cx, |page, _, cx| page.remove_group(3, cx));
+    h.draw();
+    assert_eq!(shown_on(&mut h), [[4], [2], [1]]);
+
+    // Group 1 removed, as its Group Settings page does: the third page,
+    // which showed it as the first tab, shows the one right of it.
+    let setup = h.cx.read(|cx| first.read(cx).setup().clone());
+    h.cx.update(|_, cx| {
+        setup
+            .levels
+            .update(cx, |levels, cx| levels.remove_group(1, cx))
+    });
+    h.draw();
+    assert_eq!(shown_on(&mut h), [[4], [2], [2]]);
 }
 
 #[gpui_kit::test]
