@@ -21,6 +21,7 @@ use forska_workspace::{
     row_names,
     row_settings::{ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
+    theme::UI_FONT_SIZE,
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH,
         EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER, GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET,
@@ -38,9 +39,15 @@ use forska_workspace::{
 use gpui_kit::{
     AppContext, Axis, Bounds, ClipboardItem, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels,
-    Point, ScrollDelta, ScrollWheelEvent, Subscription, TestAppContext, TouchPhase,
+    Point, Rems, ScrollDelta, ScrollWheelEvent, Subscription, TestAppContext, TouchPhase,
     VisualTestContext, WindowBounds, WindowOptions, point, px, size,
 };
+
+/// A page's length, in rems, in pixels at the rem size pages are drawn at
+/// unless zoomed.
+fn unzoomed(length: Rems) -> Pixels {
+    length.to_pixels(UI_FONT_SIZE)
+}
 
 struct Harness {
     cx: VisualTestContext,
@@ -1572,8 +1579,8 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     let row = h.bounds("tree-level-0".into());
     let add = h.bounds("tree-level-0-add".into());
     assert!(!h.drawn("tree-level-3".into()));
-    assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
-    assert_eq!(row.top(), content.top() + LEVELS_TOP);
+    assert_eq!(add.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
+    assert_eq!(row.top(), content.top() + unzoomed(LEVELS_TOP));
 
     // In it, the plus above the label, both centred.
     let icon = h.bounds("tree-level-0-add-icon".into());
@@ -1597,8 +1604,8 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         let description = h.bounds(format!("tree-level-{ix}-description"));
         assert_eq!(next.size, add.size);
         assert_eq!(next.left(), add.left());
-        assert_eq!(description.left(), next.right() + DESCRIPTION_GAP);
-        assert_eq!(description.size.width, DESCRIPTION_WIDTH);
+        assert_eq!(description.left(), next.right() + unzoomed(DESCRIPTION_GAP));
+        assert_eq!(description.size.width, unzoomed(DESCRIPTION_WIDTH));
         if ix == 0 {
             // The data-sources text is long enough to wrap.
             assert!(
@@ -1613,7 +1620,7 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         );
         assert!((group.center().x - content.center().x).abs() <= px(0.5));
         if let Some(above) = above {
-            assert_eq!(row.top() - above.bottom(), LEVEL_GAP);
+            assert_eq!(row.top() - above.bottom(), unzoomed(LEVEL_GAP));
         }
         above = Some(row);
     }
@@ -1628,10 +1635,14 @@ fn a_description_that_doesnt_fit_beside_its_add_box_is_hidden(cx: &mut TestAppCo
     let chrome = window - h.bounds("tree-level-0".into()).size.width;
     // The narrowest page the add box, the gap and the description fit on,
     // clear of the column of controls at either end.
-    let controls = ROW_CONTROLS_INSET + ROW_CONTROL_SIZE + ROW_CONTROL_GAP;
-    let fits = NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH + controls * 2.;
-    assert!(description_fits(fits));
-    assert!(!description_fits(fits - px(1.)));
+    let controls =
+        unzoomed(ROW_CONTROLS_INSET) + unzoomed(ROW_CONTROL_SIZE) + unzoomed(ROW_CONTROL_GAP);
+    let fits = unzoomed(NODE_WIDTH)
+        + unzoomed(DESCRIPTION_GAP)
+        + unzoomed(DESCRIPTION_WIDTH)
+        + controls * 2.;
+    assert!(description_fits(fits, UI_FONT_SIZE));
+    assert!(!description_fits(fits - px(1.), UI_FONT_SIZE));
     let resize = |h: &mut Harness, page: Pixels| {
         h.cx.simulate_resize(size(page + chrome, px(800.)));
         h.draw();
@@ -1645,7 +1656,7 @@ fn a_description_that_doesnt_fit_beside_its_add_box_is_hidden(cx: &mut TestAppCo
         let description = h.bounds(format!("tree-level-{ix}-description"));
         let actions = h.bounds(format!("tree-level-{ix}-actions"));
         assert!(
-            (actions.left() - description.right() - ROW_CONTROL_GAP).abs() <= px(0.5),
+            (actions.left() - description.right() - unzoomed(ROW_CONTROL_GAP)).abs() <= px(0.5),
             "{description:?} {actions:?}"
         );
     }
@@ -1658,7 +1669,7 @@ fn a_description_that_doesnt_fit_beside_its_add_box_is_hidden(cx: &mut TestAppCo
         let row = h.bounds(format!("tree-level-{ix}"));
         let add = h.bounds(format!("tree-level-{ix}-add"));
         assert!((add.center().x - row.center().x).abs() <= px(0.5));
-        assert_eq!(row.size.height, NODE_HEIGHT);
+        assert_eq!(row.size.height, unzoomed(NODE_HEIGHT));
     }
 
     // Nor while editing rows, where its place would otherwise be kept.
@@ -2121,13 +2132,16 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     // The boxes are the add box's size, a gap apart, left of a small plus
     // button; all three centred on each other vertically, and together
     // across the page.
-    assert_eq!(plus.size, size(ADD_BUTTON_SIZE, ADD_BUTTON_SIZE));
+    assert_eq!(
+        plus.size,
+        size(unzoomed(ADD_BUTTON_SIZE), unzoomed(ADD_BUTTON_SIZE))
+    );
     for node in [first, second] {
-        assert_eq!(node.size, size(NODE_WIDTH, NODE_HEIGHT));
+        assert_eq!(node.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
         assert!((node.center().y - plus.center().y).abs() <= px(0.5));
     }
-    assert_eq!(second.left(), first.right() + CHOSEN_GAP);
-    assert_eq!(plus.left(), second.right() + CHOSEN_GAP);
+    assert_eq!(second.left(), first.right() + unzoomed(CHOSEN_GAP));
+    assert_eq!(plus.left(), second.right() + unzoomed(CHOSEN_GAP));
     assert_eq!((group.left(), group.right()), (first.left(), plus.right()));
     let content = h.content(&pane);
     assert!((group.center().x - content.center().x).abs() <= px(0.5));
@@ -2146,12 +2160,15 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     assert!(first.left() < label.left() && label.right() < first.right());
     assert!((label.center().y - first.center().y).abs() <= px(0.5));
     let remove = h.bounds("tree-level-0-node-0-remove".into());
-    assert_eq!(remove.size, size(REMOVE_BUTTON_SIZE, REMOVE_BUTTON_SIZE));
+    assert_eq!(
+        remove.size,
+        size(unzoomed(REMOVE_BUTTON_SIZE), unzoomed(REMOVE_BUTTON_SIZE))
+    );
     assert_eq!(remove.center(), point(first.right(), first.top()));
 
     // The other levels keep their add boxes, a level gap below.
     let next = h.bounds("tree-level-1".into());
-    assert_eq!(next.top(), row.bottom() + LEVEL_GAP);
+    assert_eq!(next.top(), row.bottom() + unzoomed(LEVEL_GAP));
     assert!(h.drawn("tree-level-1-add".into()));
     assert!(h.drawn("tree-level-1-description".into()));
 }
@@ -2169,8 +2186,8 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
     // padding, as many as fit before the plus; one more wouldn't.
     h.switch_on(&all);
     let row = h.bounds("tree-level-0".into());
-    let line = row.size.width - NODE_GAP * 2.;
-    let shown = boxes_shown(total, line);
+    let line = row.size.width - unzoomed(NODE_GAP) * 2.;
+    let shown = boxes_shown(total, line, UI_FONT_SIZE);
     assert!(1 < shown && shown < total, "{shown} of {total} shown");
     let boxes: Vec<_> = (0..shown)
         .map(|n| h.bounds(format!("tree-level-0-node-{n}")))
@@ -2182,21 +2199,27 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
         assert_eq!(node.top(), boxes[0].top());
     }
     assert!((plus.center().y - last.center().y).abs() <= px(0.5));
-    assert_eq!(plus.left(), last.right() + CHOSEN_GAP);
-    assert!(row.left() + NODE_GAP <= boxes[0].left());
-    assert!(plus.right() <= row.right() - NODE_GAP);
-    assert!(plus.right() - boxes[0].left() + NODE_WIDTH + CHOSEN_GAP > line);
+    assert_eq!(plus.left(), last.right() + unzoomed(CHOSEN_GAP));
+    assert!(row.left() + unzoomed(NODE_GAP) <= boxes[0].left());
+    assert!(plus.right() <= row.right() - unzoomed(NODE_GAP));
+    assert!(plus.right() - boxes[0].left() + unzoomed(NODE_WIDTH) + unzoomed(CHOSEN_GAP) > line);
 
     // The rest stack under the last box: one outline, a little narrower,
     // showing below it. Under its name it says how many more there are.
     let stack = h.bounds(format!("tree-level-0-node-{}-stack", shown - 1));
     assert_eq!(
         (stack.left(), stack.right()),
-        (last.left() + STACK_INSET, last.right() - STACK_INSET)
+        (
+            last.left() + unzoomed(STACK_INSET),
+            last.right() - unzoomed(STACK_INSET)
+        )
     );
     assert_eq!(
         (stack.top(), stack.bottom()),
-        (last.top() + STACK_OFFSET, last.bottom() + STACK_OFFSET)
+        (
+            last.top() + unzoomed(STACK_OFFSET),
+            last.bottom() + unzoomed(STACK_OFFSET)
+        )
     );
     let label = h.bounds(format!("tree-level-0-node-{}-label", shown - 1));
     let more = h.bounds(format!("tree-level-0-node-{}-more", shown - 1));
@@ -2220,10 +2243,10 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
     );
 
     // The row keeps a box's height, the stack showing into the gap below.
-    assert_eq!(row.size.height, NODE_HEIGHT);
+    assert_eq!(row.size.height, unzoomed(NODE_HEIGHT));
     assert_eq!(
         h.bounds("tree-level-1".into()).top(),
-        row.bottom() + LEVEL_GAP
+        row.bottom() + unzoomed(LEVEL_GAP)
     );
 
     // With all but one more off, the last box stands for that one; with
@@ -2244,16 +2267,20 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
         h.cx.simulate_resize(size(width, px(800.)));
         h.draw();
         let row = h.bounds("tree-level-0".into());
-        let fewer = boxes_shown(total, row.size.width - NODE_GAP * 2.);
+        let fewer = boxes_shown(
+            total,
+            row.size.width - unzoomed(NODE_GAP) * 2.,
+            UI_FONT_SIZE,
+        );
         assert!(fewer < shown, "{fewer} of {total} at {width:?}");
         assert!(h.drawn(format!("tree-level-0-node-{}-stack", fewer - 1)));
         assert!(!h.drawn(format!("tree-level-0-node-{fewer}")));
         let last = h.bounds(format!("tree-level-0-node-{}", fewer - 1));
         let plus = h.bounds("tree-level-0-add-button".into());
-        assert_eq!(plus.left(), last.right() + CHOSEN_GAP);
+        assert_eq!(plus.left(), last.right() + unzoomed(CHOSEN_GAP));
         assert!((plus.center().y - last.center().y).abs() <= px(0.5));
     }
-    assert_eq!(boxes_shown(total, px(100.)), 1);
+    assert_eq!(boxes_shown(total, px(100.), UI_FONT_SIZE), 1);
 }
 
 #[gpui_kit::test]
@@ -2390,9 +2417,12 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     let first = h.bounds("tree-level-1-node-0".into());
     let second = h.bounds("tree-level-1-node-1".into());
     let plus = h.bounds("tree-level-1-add-button".into());
-    assert_eq!(first.size, size(NODE_WIDTH, NODE_HEIGHT));
-    assert_eq!(second.left(), first.right() + CHOSEN_GAP);
-    assert_eq!(plus.left(), second.right() + CHOSEN_GAP);
+    assert_eq!(
+        first.size,
+        size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT))
+    );
+    assert_eq!(second.left(), first.right() + unzoomed(CHOSEN_GAP));
+    assert_eq!(plus.left(), second.right() + unzoomed(CHOSEN_GAP));
     let add = h.bounds("tree-level-2-add".into());
     let description = h.bounds("tree-level-2-description".into());
     assert_eq!(first.left(), add.left());
@@ -2453,7 +2483,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
             let source = h.bounds(format!("tree-level-0-node-{}", edge.from_box));
             let filter = h.bounds(format!("tree-level-1-node-{}", edge.to_box));
             let bottom = if h.drawn(format!("tree-level-0-node-{}-stack", edge.from_box)) {
-                source.bottom() + STACK_OFFSET
+                source.bottom() + unzoomed(STACK_OFFSET)
             } else {
                 source.bottom()
             };
@@ -2499,7 +2529,8 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     assert_eq!(h.sources_on().len(), total);
     let shown = boxes_shown(
         total,
-        h.bounds("tree-level-0".into()).size.width - NODE_GAP * 2.,
+        h.bounds("tree-level-0".into()).size.width - unzoomed(NODE_GAP) * 2.,
+        UI_FONT_SIZE,
     );
     assert!(shown < total);
     assert!(h.drawn(format!("tree-level-0-node-{}-stack", shown - 1)));
@@ -2663,14 +2694,20 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     let rows: Vec<_> = (0..3)
         .map(|ix| h.bounds(format!("tree-level-{ix}")))
         .collect();
-    let page_top = rows[0].top() - LEVELS_TOP;
+    let page_top = rows[0].top() - unzoomed(LEVELS_TOP);
     let (column, edge) = control_columns(rows[0].right());
     let button = h.bounds("tree-edit-rows".into());
     assert_eq!(
         button.size,
-        size(EDIT_ROWS_BUTTON_SIZE, EDIT_ROWS_BUTTON_SIZE)
+        size(
+            unzoomed(EDIT_ROWS_BUTTON_SIZE),
+            unzoomed(EDIT_ROWS_BUTTON_SIZE)
+        )
     );
-    assert_eq!(button.center(), point(edge, page_top + TOP_BAR_HEIGHT / 2.));
+    assert_eq!(
+        button.center(),
+        point(edge, page_top + unzoomed(TOP_BAR_HEIGHT) / 2.)
+    );
 
     h.click(button.center(), MouseButton::Left);
     assert!(editing(&mut h));
@@ -2694,10 +2731,13 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     assert!(!h.drawn("tree-level-2-insert-below".into()));
     for ix in 0..2 {
         let insert = h.bounds(format!("tree-level-{ix}-insert-below"));
-        assert_eq!(insert.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+        assert_eq!(
+            insert.size,
+            size(unzoomed(ROW_CONTROL_SIZE), unzoomed(ROW_CONTROL_SIZE))
+        );
         let gap = (rows[ix].bottom() + rows[ix + 1].top()) / 2.;
         assert_eq!(insert.center(), point(column, gap));
-        assert_eq!(rows[ix + 1].top() - rows[ix].bottom(), LEVEL_GAP);
+        assert_eq!(rows[ix + 1].top() - rows[ix].bottom(), unzoomed(LEVEL_GAP));
     }
 
     // Clicked again, the page is back as it was.
@@ -2724,10 +2764,10 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
 /// the column of remove buttons at the edge of a page whose right is
 /// `right`.
 fn control_columns(right: Pixels) -> (Pixels, Pixels) {
-    let half = ROW_CONTROL_SIZE / 2.;
+    let half = unzoomed(ROW_CONTROL_SIZE) / 2.;
     (
-        right - ROW_HANDLES_INSET - half,
-        right - ROW_CONTROLS_INSET - half,
+        right - unzoomed(ROW_HANDLES_INSET) - half,
+        right - unzoomed(ROW_CONTROLS_INSET) - half,
     )
 }
 
@@ -2792,15 +2832,24 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
     // as much band above and below its boxes.
     assert_eq!(rows[1].left(), rows[0].left());
     assert_eq!(rows[1].right(), rows[0].right());
-    assert_eq!(rows[1].top() - rows[0].bottom(), INSERTED_ROW_MARGIN);
-    assert_eq!(rows[2].top() - rows[1].bottom(), INSERTED_ROW_MARGIN);
-    assert_eq!(rows[3].top() - rows[2].bottom(), LEVEL_GAP);
+    assert_eq!(
+        rows[1].top() - rows[0].bottom(),
+        unzoomed(INSERTED_ROW_MARGIN)
+    );
+    assert_eq!(
+        rows[2].top() - rows[1].bottom(),
+        unzoomed(INSERTED_ROW_MARGIN)
+    );
+    assert_eq!(rows[3].top() - rows[2].bottom(), unzoomed(LEVEL_GAP));
     let filter = h.bounds("tree-level-1-add-ai-filter".into());
     let analysis = h.bounds("tree-level-1-add-ai-analysis".into());
     for add in [filter, analysis] {
-        assert_eq!(add.size, size(NODE_WIDTH, NODE_HEIGHT));
-        assert_eq!(add.top() - rows[1].top(), INSERTED_ROW_MARGIN);
-        assert_eq!(rows[1].bottom() - add.bottom(), INSERTED_ROW_MARGIN);
+        assert_eq!(add.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
+        assert_eq!(add.top() - rows[1].top(), unzoomed(INSERTED_ROW_MARGIN));
+        assert_eq!(
+            rows[1].bottom() - add.bottom(),
+            unzoomed(INSERTED_ROW_MARGIN)
+        );
     }
     // Its two add boxes stand where the AI filters' boxes do below it.
     assert_eq!(filter.left(), h.bounds("tree-level-2-node-0".into()).left());
@@ -2811,12 +2860,18 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
     // Its handle stands where the insert button was, in the column of
     // handles, and its remove button right of it, at the page's edge.
     let handle = h.bounds("tree-level-1-drag-handle".into());
-    assert_eq!(handle.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+    assert_eq!(
+        handle.size,
+        size(unzoomed(ROW_CONTROL_SIZE), unzoomed(ROW_CONTROL_SIZE))
+    );
     assert_eq!(handle.center(), point(column, rows[1].center().y));
     let remove = h.bounds("tree-level-1-remove-row".into());
-    assert_eq!(remove.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+    assert_eq!(
+        remove.size,
+        size(unzoomed(ROW_CONTROL_SIZE), unzoomed(ROW_CONTROL_SIZE))
+    );
     assert_eq!(remove.center(), point(edge, rows[1].center().y));
-    assert_eq!(remove.left() - handle.right(), ROW_CONTROL_GAP);
+    assert_eq!(remove.left() - handle.right(), unzoomed(ROW_CONTROL_GAP));
     // Insert buttons stand in the half gaps above and below it, centred
     // in them, overlapping its band.
     for ix in 0..2 {
@@ -2843,7 +2898,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
         h.bounds("tree-level-1".into()),
         h.bounds("tree-level-2".into()),
     );
-    assert_eq!(second.top() - first.bottom(), INSERTED_ROW_MARGIN);
+    assert_eq!(second.top() - first.bottom(), unzoomed(INSERTED_ROW_MARGIN));
     let between = h.bounds("tree-level-1-insert-below".into());
     assert_eq!(
         between.center(),
@@ -2952,16 +3007,22 @@ fn the_play_button_runs_and_pauses_and_stays_as_a_stop_sign_once_shown(cx: &mut 
 
 #[test]
 fn flowing_dashes_shift_along_the_arrow() {
-    let five = EDGE_DASH;
+    let five = unzoomed(EDGE_DASH);
     // Unshifted: a dash, a gap, and so on, past the arrow's end.
-    assert_eq!(flowing_dashes(px(0.), px(18.)), [five, five, five, five]);
+    assert_eq!(
+        flowing_dashes(px(0.), px(18.), five),
+        [five, five, five, five]
+    );
     // Shifted by less than a dash: the gap left before the first dash.
     assert_eq!(
-        flowing_dashes(px(2.), px(12.)),
+        flowing_dashes(px(2.), px(12.), five),
         [px(0.), px(2.), five, five]
     );
     // By more: what is left of the dash, then a gap.
-    assert_eq!(flowing_dashes(px(8.), px(12.)), [px(3.), five, five, five]);
+    assert_eq!(
+        flowing_dashes(px(8.), px(12.), five),
+        [px(3.), five, five, five]
+    );
 }
 
 #[gpui_kit::test]
@@ -3032,7 +3093,10 @@ fn every_row_has_an_actions_button_at_its_right_end(cx: &mut TestAppContext) {
             let row = h.bounds(format!("tree-level-{ix}"));
             let (_, edge) = control_columns(row.right());
             let actions = h.bounds(format!("tree-level-{ix}-actions"));
-            assert_eq!(actions.size, size(ROW_CONTROL_SIZE, ROW_CONTROL_SIZE));
+            assert_eq!(
+                actions.size,
+                size(unzoomed(ROW_CONTROL_SIZE), unzoomed(ROW_CONTROL_SIZE))
+            );
             assert_eq!(actions.center(), point(edge, row.center().y));
             assert_eq!(actions.center().x, edit.center().x);
         }
@@ -3258,9 +3322,16 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
                 .map(|part| format!("tree-level-{ix}-{part}"))
                 .find(|selector| h.drawn(selector.clone()))
                 .unwrap();
-            assert_eq!(name.left(), row.left() + ROW_CONTROLS_INSET, "row {ix}");
+            assert_eq!(
+                name.left(),
+                row.left() + unzoomed(ROW_CONTROLS_INSET),
+                "row {ix}"
+            );
             assert_eq!(name.top(), h.bounds(first_box).top(), "row {ix}");
-            assert!(name.right() + ROW_NAME_GAP <= content.left(), "row {ix}");
+            assert!(
+                name.right() + unzoomed(ROW_NAME_GAP) <= content.left(),
+                "row {ix}"
+            );
             // "Row Name:" first, then the name; or the name alone, where
             // the label has been dropped for room.
             let value = h.bounds(format!("tree-level-{ix}-name-value"));
@@ -3306,7 +3377,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
     let row = h.bounds("tree-level-1".into());
     assert_eq!(
         h.bounds("tree-level-1-name".into()).top(),
-        row.top() + INSERTED_ROW_MARGIN
+        row.top() + unzoomed(INSERTED_ROW_MARGIN)
     );
 
     // Beside a line of boxes, it is cut short to stay clear of them.
@@ -3338,7 +3409,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
         add_sources(&mut h, added);
         assert_names(&mut h, 4);
         hover(&mut h, 0);
-        let room = row_name_width(RowContent::Chosen(count), page).unwrap();
+        let room = row_name_width(RowContent::Chosen(count), page, UI_FONT_SIZE).unwrap();
         assert!(label_width + px(4.) + name_width > room);
         assert!(!h.drawn("tree-level-0-name-label".into()), "{count}");
         let shown = h.bounds("tree-level-0-name-value".into()).size.width;
@@ -3349,19 +3420,28 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
     // letter or two.
     let page = h.bounds("tree-level-0".into()).size.width;
     assert_eq!(
-        row_name_width(RowContent::Add, page),
-        Some((page - RowContent::Add.width(page)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP)
+        row_name_width(RowContent::Add, page, UI_FONT_SIZE),
+        Some(
+            (page - RowContent::Add.width(page, UI_FONT_SIZE)) / 2.
+                - unzoomed(ROW_CONTROLS_INSET)
+                - unzoomed(ROW_NAME_GAP)
+        )
     );
     let narrow = (1..2000)
         .rev()
         .map(|width| px(width as f32))
-        .find(|&width| row_name_width(RowContent::Chosen(6), width).is_none())
+        .find(|&width| row_name_width(RowContent::Chosen(6), width, UI_FONT_SIZE).is_none())
         .unwrap();
     let room = |width| {
-        (width - RowContent::Chosen(6).width(width)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP
+        (width - RowContent::Chosen(6).width(width, UI_FONT_SIZE)) / 2.
+            - unzoomed(ROW_CONTROLS_INSET)
+            - unzoomed(ROW_NAME_GAP)
     };
-    assert!(room(narrow) < ROW_NAME_MIN_WIDTH);
-    assert!(row_name_width(RowContent::Chosen(6), narrow + px(1.)) >= Some(ROW_NAME_MIN_WIDTH));
+    assert!(room(narrow) < unzoomed(ROW_NAME_MIN_WIDTH));
+    assert!(
+        row_name_width(RowContent::Chosen(6), narrow + px(1.), UI_FONT_SIZE)
+            >= Some(unzoomed(ROW_NAME_MIN_WIDTH))
+    );
 }
 
 #[gpui_kit::test]
@@ -3414,7 +3494,7 @@ fn the_revision_shows_once_played_and_moves_on_only_when_a_new_layout_is_played(
     h.cx.read(|cx| assert!(revision.read(cx).is_shown()));
     assert_revision(&mut h, 1);
     let shown = h.bounds("tree-revision".into());
-    assert_eq!(shown.left(), play.right() + REVISION_GAP);
+    assert_eq!(shown.left(), play.right() + unzoomed(REVISION_GAP));
     assert!((shown.center().y - play.center().y).abs() <= px(0.5));
 
     // Paused and played again, the layout is the revision's.
@@ -3552,10 +3632,13 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     let edit = h.bounds("tree-edit-rows".into());
     assert_eq!(
         json.size,
-        size(EDIT_ROWS_BUTTON_SIZE, EDIT_ROWS_BUTTON_SIZE)
+        size(
+            unzoomed(EDIT_ROWS_BUTTON_SIZE),
+            unzoomed(EDIT_ROWS_BUTTON_SIZE)
+        )
     );
     assert_eq!(json.top(), edit.top());
-    assert_eq!(json.right() + TOP_BAR_BUTTON_GAP, edit.left());
+    assert_eq!(json.right() + unzoomed(TOP_BAR_BUTTON_GAP), edit.left());
 
     // A click opens no tab: the page shows the layout as JSON in the rows'
     // place, under the strip of buttons, which stay where they were. It
@@ -3569,7 +3652,7 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     assert_eq!(h.bounds("tree-show-json".into()), json);
     assert_eq!(h.bounds("tree-edit-rows".into()), edit);
     let top_bar = h.bounds("tree-top-bar".into());
-    assert_eq!(top_bar.size.height, TOP_BAR_HEIGHT);
+    assert_eq!(top_bar.size.height, unzoomed(TOP_BAR_HEIGHT));
     assert_eq!(h.bounds("tree-json".into()).top(), top_bar.bottom());
     let views = h.json_views();
     assert_eq!(views.len(), 1);
@@ -4448,7 +4531,7 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     let rows: Vec<_> = (0..3)
         .map(|ix| h.bounds(format!("tree-level-{ix}")))
         .collect();
-    let away = point(rows[0].center().x, rows[2].bottom() + LEVEL_GAP);
+    let away = point(rows[0].center().x, rows[2].bottom() + unzoomed(LEVEL_GAP));
     assert_eq!(highlight(&mut h), None);
 
     // Over its "…" button, a row has the band of an inserted row: across
@@ -4460,8 +4543,11 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     let band = highlight(&mut h).expect("a band");
     assert_eq!(band.left(), rows[1].left());
     assert_eq!(band.right(), rows[1].right());
-    assert_eq!(rows[1].top() - band.top(), INSERTED_ROW_MARGIN);
-    assert_eq!(band.bottom() - rows[1].bottom(), INSERTED_ROW_MARGIN);
+    assert_eq!(rows[1].top() - band.top(), unzoomed(INSERTED_ROW_MARGIN));
+    assert_eq!(
+        band.bottom() - rows[1].bottom(),
+        unzoomed(INSERTED_ROW_MARGIN)
+    );
     h.move_to(away, None);
     assert_eq!(highlight(&mut h), None);
 
@@ -4471,10 +4557,13 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     let first = h.bounds("tree-level-0-actions".into()).center();
     h.move_to(first, None);
     let band = highlight(&mut h).expect("a band");
-    assert_eq!(rows[0].top() - band.top(), INSERTED_ROW_MARGIN);
-    assert_eq!(band.bottom() - rows[0].bottom(), INSERTED_ROW_MARGIN);
-    let page_top = rows[0].top() - LEVELS_TOP;
-    assert_eq!(band.top(), page_top + TOP_BAR_HEIGHT);
+    assert_eq!(rows[0].top() - band.top(), unzoomed(INSERTED_ROW_MARGIN));
+    assert_eq!(
+        band.bottom() - rows[0].bottom(),
+        unzoomed(INSERTED_ROW_MARGIN)
+    );
+    let page_top = rows[0].top() - unzoomed(LEVELS_TOP);
+    assert_eq!(band.top(), page_top + unzoomed(TOP_BAR_HEIGHT));
     let edit = h.bounds("tree-edit-rows".into());
     assert_eq!(band.top() - edit.bottom(), edit.top() - page_top);
 
@@ -4531,8 +4620,8 @@ fn a_rows_actions_button_highlights_the_row(cx: &mut TestAppContext) {
     let row = h.bounds("tree-level-1".into());
     let boxes = h.bounds("tree-level-1-content".into());
     assert_eq!(highlight(&mut h), Some(row));
-    assert_eq!(boxes.top() - row.top(), INSERTED_ROW_MARGIN);
-    assert_eq!(row.bottom() - boxes.bottom(), INSERTED_ROW_MARGIN);
+    assert_eq!(boxes.top() - row.top(), unzoomed(INSERTED_ROW_MARGIN));
+    assert_eq!(row.bottom() - boxes.bottom(), unzoomed(INSERTED_ROW_MARGIN));
 }
 
 #[gpui_kit::test]
@@ -4554,14 +4643,17 @@ fn the_tree_page_scrolls_when_its_rows_dont_fit(cx: &mut TestAppContext) {
     }
     let last = format!("tree-level-{}", count - 1);
     let first = h.bounds("tree-level-0".into());
-    let overflow = h.bounds(last.clone()).bottom() + LEVELS_TOP - page.bottom();
+    let overflow = h.bounds(last.clone()).bottom() + unzoomed(LEVELS_TOP) - page.bottom();
     assert!(overflow > px(0.));
 
     // Scrolled to the end, the last row is as far above the page's bottom
     // as the first was below its top; the rows and the button that edits
     // them have moved up as far.
     h.scroll(page.center(), point(px(0.), px(-10000.)));
-    assert_eq!(h.bounds(last).bottom(), page.bottom() - LEVELS_TOP);
+    assert_eq!(
+        h.bounds(last).bottom(),
+        page.bottom() - unzoomed(LEVELS_TOP)
+    );
     let scrolled = h.bounds("tree-level-0".into());
     assert_eq!(scrolled.top(), first.top() - overflow);
     let moved = h.bounds("tree-edit-rows".into());
@@ -5172,7 +5264,10 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
         let row = entry(&mut h, ix);
         let lock = h.bounds(format!("add-data-source-menu-{ix}-lock"));
         assert_eq!(lock.right(), row.right());
-        assert_eq!(lock.size, size(ADD_MENU_LOCK_SIZE, ADD_MENU_LOCK_SIZE));
+        assert_eq!(
+            lock.size,
+            size(unzoomed(ADD_MENU_LOCK_SIZE), unzoomed(ADD_MENU_LOCK_SIZE))
+        );
         assert!((lock.center().y - row.center().y).abs() <= px(0.5));
         assert_eq!(entry(&mut h, 0).right(), row.right());
     }
@@ -5348,9 +5443,9 @@ fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &m
         panic!("one border: {borders:?}");
     };
     assert_eq!(id, 2);
-    assert_eq!(border.left(), page.left() + GROUP_INSET);
-    assert_eq!(border.right(), page.right() - GROUP_INSET);
-    let band = INSERTED_ROW_MARGIN + GROUP_PADDING;
+    assert_eq!(border.left(), page.left() + unzoomed(GROUP_INSET));
+    assert_eq!(border.right(), page.right() - unzoomed(GROUP_INSET));
+    let band = unzoomed(INSERTED_ROW_MARGIN) + unzoomed(GROUP_PADDING);
     assert_eq!(border.top(), rows[0].top() - band);
     assert_eq!(border.bottom(), rows[0].bottom() + band);
     assert!(border.bottom() < rows[1].top());
@@ -5359,19 +5454,26 @@ fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &m
         h.bounds("tree-group-2-tab".into()),
         h.bounds("tree-group-3-tab".into()),
     );
-    assert_eq!(tab2.left(), border.left() + GROUP_TAB_INSET);
-    assert_eq!(tab3.left(), tab2.right() + GROUP_TAB_GAP);
+    assert_eq!(tab2.left(), border.left() + unzoomed(GROUP_TAB_INSET));
+    assert_eq!(tab3.left(), tab2.right() + unzoomed(GROUP_TAB_GAP));
     // The tab shown covers the border's edge; the other stops at it.
-    assert_eq!(tab2.bottom(), border.top() + GROUP_BORDER);
+    assert_eq!(tab2.bottom(), border.top() + unzoomed(GROUP_BORDER));
     assert_eq!(tab3.bottom(), border.top());
-    assert_eq!(tab2.top(), page.top() + TOP_BAR_HEIGHT + GROUP_PADDING);
+    assert_eq!(
+        tab2.top(),
+        page.top() + unzoomed(TOP_BAR_HEIGHT) + unzoomed(GROUP_PADDING)
+    );
     // The rows are in from the border, and the first lower by the tabs.
     for (ix, row) in rows.iter().enumerate() {
-        assert_eq!(row.left(), border.left() + GROUP_PADDING, "row {ix}");
+        assert_eq!(
+            row.left(),
+            border.left() + unzoomed(GROUP_PADDING),
+            "row {ix}"
+        );
     }
     assert_eq!(
         rows[0].top(),
-        ungrouped[0].top() + GROUP_PADDING * 2. + GROUP_TAB_HEIGHT
+        ungrouped[0].top() + unzoomed(GROUP_PADDING) * 2. + unzoomed(GROUP_TAB_HEIGHT)
     );
     // The arrows run between the rows shown: from the first tab's sources.
     h.switch_on(&[0]);
@@ -5409,7 +5511,7 @@ fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &m
     let [(2, border)] = borders[..] else {
         panic!("one border, Group 2's: {borders:?}");
     };
-    assert_eq!(border.left(), page.left() + GROUP_INSET);
+    assert_eq!(border.left(), page.left() + unzoomed(GROUP_INSET));
     assert!(border.top() < rows[0].top() && border.bottom() > rows[2].bottom());
     // The copy has what was set: its source and its prompt.
     assert!(h.drawn("tree-level-0-node-0".into()));
@@ -5531,11 +5633,11 @@ fn group_from_here_down_on_a_row_alone_in_its_tab_groups_its_set_with_every_tab(
     let [(10, outer), (12, first), (16, second), (18, third)] = borders[..] else {
         panic!("four borders: {borders:?}");
     };
-    assert_eq!(outer.left(), page.left() + GROUP_INSET);
+    assert_eq!(outer.left(), page.left() + unzoomed(GROUP_INSET));
     assert!(outer.top() < rows[0].top() && outer.bottom() > rows[2].bottom());
-    assert_eq!(first.left(), outer.left() + GROUP_NEST_INSET);
+    assert_eq!(first.left(), outer.left() + unzoomed(GROUP_NEST_INSET));
     assert_eq!(second.left(), first.left());
-    assert_eq!(third.left(), second.left() + GROUP_NEST_INSET);
+    assert_eq!(third.left(), second.left() + unzoomed(GROUP_NEST_INSET));
     // Group 1's tab shows the original as it was.
     click_group_tab(&mut h, 1);
     assert_eq!(shown_groups(&mut h), [1, 9, 5, 7]);
@@ -5596,7 +5698,10 @@ fn a_group_tabs_close_button_shows_while_the_pointer_is_over_the_tab_and_removes
     );
     assert_eq!(
         close3.size,
-        size(GROUP_TAB_CLOSE_SIZE, GROUP_TAB_CLOSE_SIZE)
+        size(
+            unzoomed(GROUP_TAB_CLOSE_SIZE),
+            unzoomed(GROUP_TAB_CLOSE_SIZE)
+        )
     );
     assert_eq!(close3.right(), tab3.right() - px(2.));
     assert_eq!(close3.center().y, tab3.center().y);
@@ -5736,12 +5841,12 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 {G3: 5 | G4: 7} 6");
     assert_eq!(shown_groups(&mut h), [2, 4]);
     let (outer, inner) = (group_borders(&mut h)[0].1, group_borders(&mut h)[1].1);
-    assert_eq!(outer.left(), page.left() + GROUP_INSET);
-    assert_eq!(inner.left(), outer.left() + GROUP_NEST_INSET);
+    assert_eq!(outer.left(), page.left() + unzoomed(GROUP_INSET));
+    assert_eq!(inner.left(), outer.left() + unzoomed(GROUP_NEST_INSET));
     let row = h.bounds("tree-level-1".into());
     assert!(inner.top() < row.top() && inner.bottom() > row.bottom());
     // Every row is a padding in from the innermost border.
-    assert_eq!(row.left(), inner.left() + GROUP_PADDING);
+    assert_eq!(row.left(), inner.left() + unzoomed(GROUP_PADDING));
 
     // Grouped again on the tab's first row, a set there starts with
     // Group 2's: its tabs beside the outer set's, a step down, on its own
@@ -5755,10 +5860,13 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
         h.bounds("tree-group-set-1".into()),
         h.bounds("tree-group-5-tab".into()),
     );
-    assert_eq!(inner_tab.left(), outer_tabs.right() + GROUP_TAB_GAP);
+    assert_eq!(
+        inner_tab.left(),
+        outer_tabs.right() + unzoomed(GROUP_TAB_GAP)
+    );
     assert_eq!(
         inner_tab.top(),
-        outer_tabs.top() + GROUP_TAB_HEIGHT + GROUP_PADDING
+        outer_tabs.top() + unzoomed(GROUP_TAB_HEIGHT) + unzoomed(GROUP_PADDING)
     );
     let first = h.bounds("tree-level-0".into());
     let (_, nested) = group_borders(&mut h)[1];
@@ -6005,7 +6113,7 @@ fn a_rows_bands_span_the_page_under_the_borders(cx: &mut TestAppContext) {
             .expect("a band");
     assert_eq!((band.left(), band.right()), (page.left(), page.right()));
     assert!(band.left() < border.left() && border.right() < band.right());
-    assert_eq!(row.top() - band.top(), INSERTED_ROW_MARGIN);
+    assert_eq!(row.top() - band.top(), unzoomed(INSERTED_ROW_MARGIN));
     assert!(band.top() > border.top() && band.bottom() < border.bottom());
 
     // So does the band of a row inserted while it is new.

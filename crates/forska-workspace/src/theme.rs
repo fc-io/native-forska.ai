@@ -14,12 +14,14 @@ use gpui_kit::*;
 /// Zed's UI font size. Zed sets the rem size to it, so spacing in rems
 /// scales with it.
 pub const UI_FONT_SIZE: Pixels = px(16.);
-/// Zed's `text_ui` size, used for tab labels.
-pub const TEXT_UI_SIZE: Pixels = px(14.);
-/// Zed's `text_ui_sm` size.
-pub const TEXT_UI_SM_SIZE: Pixels = px(12.);
-/// Zed's `text_ui_xs` size, used for a tab's path description.
-pub const TEXT_UI_XS_SIZE: Pixels = px(10.);
+/// Zed's `text_ui` size, used for tab labels: 14px at the 16px rem. The
+/// text sizes are in rems, as Zed's `TextSize` is, so that they follow a
+/// page's zoom.
+pub const TEXT_UI_SIZE: Rems = rems(0.875);
+/// Zed's `text_ui_sm` size, 12px.
+pub const TEXT_UI_SM_SIZE: Rems = rems(0.75);
+/// Zed's `text_ui_xs` size, 10px, used for a tab's path description.
+pub const TEXT_UI_XS_SIZE: Rems = rems(0.625);
 pub const UI_FONT_FAMILY: &str = "IBM Plex Sans";
 /// Zed's `buffer_font_family` default, `.ZedMono`, is Lilex.
 pub const BUFFER_FONT_FAMILY: &str = "Lilex";

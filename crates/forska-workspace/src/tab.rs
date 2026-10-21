@@ -197,7 +197,8 @@ pub fn dirty_indicator(cx: &App) -> Div {
 }
 
 /// Zed's `IconButton` at `ButtonSize::Default`: a 22px ghost button with a
-/// 14px icon. Used for the tab bar's "+" and split buttons.
+/// 14px icon. Used for the tab bar's "+" and split buttons, and on the 🔬
+/// page, where it is sized in rems to follow the page's zoom.
 #[derive(IntoElement)]
 pub struct TabBarButton {
     base: Stateful<Div>,
@@ -262,7 +263,7 @@ impl RenderOnce for TabBarButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(22.))
+            .size(rems(1.375))
             .rounded_sm()
             .when(self.selected, |button| {
                 button.bg(colors.ghost_element_active)

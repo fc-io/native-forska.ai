@@ -209,7 +209,7 @@ fn section(
             div()
                 .debug_selector(move || format!("{name}-field"))
                 .p_3()
-                .rounded(px(6.))
+                .rounded(rems(0.375))
                 .border_1()
                 .border_color(colors.border_variant)
                 .child(field),

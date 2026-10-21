@@ -632,7 +632,7 @@ impl SettingsPage {
                         div()
                             .flex_none()
                             .px_1p5()
-                            .rounded(px(4.))
+                            .rounded(rems(0.25))
                             .bg(colors.element_background)
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_muted)
@@ -683,7 +683,7 @@ impl SettingsPage {
                     .gap_3()
                     .px_3()
                     .py_2()
-                    .rounded(px(6.))
+                    .rounded(rems(0.375))
                     .border_1()
                     .border_color(colors.border_variant)
                     .child(
