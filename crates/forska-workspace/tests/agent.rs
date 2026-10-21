@@ -1,8 +1,9 @@
 //! The agent panel, driven as a user would through a headless window, with
 //! a scripted backend in place of the Claude Code CLI: sending from the
 //! composer and from the example questions, the answer streaming in,
-//! stopping it, follow-ups, new threads, errors, the model picker, and
-//! what the model is told about the app.
+//! stopping it, follow-ups, new threads, errors, the model picker, the
+//! composer's placeholder and growth, and what the model is told about the
+//! app.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -28,6 +29,8 @@ use gpui_kit::{
 const DELAY: Duration = Duration::from_millis(10);
 const CHUNK: usize = 4;
 const REPLY: &str = "There are **2** data sources on.";
+/// A line of the composer: gpui-component's input line height, 1.25rem.
+const LINE_HEIGHT: Pixels = px(20.);
 
 /// Records each request, then answers as `inner` does.
 struct Recording<B> {
@@ -632,6 +635,66 @@ fn the_dock_opens_wider_for_the_agent_panel_and_focuses_its_composer(cx: &mut Te
     h.draw();
     let dock = h.bounds("left-dock").unwrap();
     assert_eq!(dock.size.width, AGENT_PANEL_MIN_WIDTH);
+}
+
+#[gpui_kit::test]
+fn the_composer_s_placeholder_wraps_to_the_panel_and_gives_way_to_typing(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx);
+    let composer = h.bounds("agent-composer").unwrap();
+    let wide = h
+        .bounds("agent-composer-placeholder")
+        .expect("the empty composer shows its placeholder");
+    assert_eq!(wide.size.height, LINE_HEIGHT, "one line in a wide panel");
+
+    let workspace = h.workspace.clone();
+    h.cx.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.resize_left_dock(AGENT_PANEL_MIN_WIDTH, window, cx)
+        })
+    });
+    h.draw();
+    let narrow = h.bounds("agent-composer-placeholder").unwrap();
+    assert_eq!(
+        narrow.size.height,
+        LINE_HEIGHT * 2.,
+        "it wraps onto a second line, as typed text does"
+    );
+    assert!(narrow.right() < h.bounds("agent-composer").unwrap().right());
+    assert_eq!(
+        h.bounds("agent-composer").unwrap().size.height,
+        composer.size.height,
+        "the composer stays four lines tall"
+    );
+
+    assert!(!h.composer_focused());
+    h.click("agent-composer-placeholder");
+    assert!(
+        h.composer_focused(),
+        "a click on the placeholder reaches the textarea"
+    );
+    h.type_text("Hi");
+    assert_eq!(h.bounds("agent-composer-placeholder"), None);
+    h.keys("backspace backspace");
+    assert!(h.bounds("agent-composer-placeholder").is_some());
+}
+
+#[gpui_kit::test]
+fn the_composer_grows_from_four_lines_to_eight(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx);
+    let empty = h.bounds("agent-composer").unwrap().size.height;
+    h.focus_composer();
+    for lines in 1..=10 {
+        if lines > 1 {
+            h.keys("shift-enter");
+        }
+        h.type_text("Row");
+        let grown = lines.clamp(4, 8) - 4;
+        assert_eq!(
+            h.bounds("agent-composer").unwrap().size.height,
+            empty + LINE_HEIGHT * grown as f32,
+            "{lines} lines"
+        );
+    }
 }
 
 /// The real backend, end to end: asks the local Claude Code CLI about the

@@ -160,7 +160,7 @@ mod macos {
 
     use forska_workspace::{
         Workspace,
-        agent::{AgentPanel, AgentRequest, ScriptedBackend, set_backend},
+        agent::{AGENT_PANEL_MIN_WIDTH, AgentPanel, AgentRequest, ScriptedBackend, set_backend},
         app_actions::OpenProjectSettings,
         data_sources::DataSource,
         editor::{Buffer, Editor},
@@ -410,6 +410,19 @@ mod macos {
                     }
                 });
             });
+            self.draw();
+        }
+
+        /// Resizes the left dock to `width`, as dragging its edge does.
+        fn resize_left_dock(&mut self, width: Pixels) {
+            let workspace = self._workspace.clone();
+            self.cx
+                .update_window(self.window, |_, window, cx| {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.resize_left_dock(width, window, cx)
+                    })
+                })
+                .unwrap();
             self.draw();
         }
 
@@ -1348,6 +1361,12 @@ mod macos {
                 for _ in 0..3 {
                     shot.settle();
                 }
+            }),
+            // "47-agent-panel" with the dock at its narrowest: the
+            // composer's placeholder wraps onto a second line, as typed
+            // text would, and the composer stays four lines tall.
+            agent_snapshot("61-agent-panel-narrow", |shot| {
+                shot.resize_left_dock(AGENT_PANEL_MIN_WIDTH);
             }),
         ]
     }
