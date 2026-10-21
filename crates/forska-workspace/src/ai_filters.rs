@@ -452,7 +452,7 @@ fn render_drafts(
                 .items_start()
                 .gap_2()
                 .p_3()
-                .rounded(px(6.))
+                .rounded(rems(0.375))
                 .border_1()
                 .border_color(colors.border_variant)
                 .child(
@@ -551,7 +551,7 @@ fn render_group(
         .flex()
         .items_center()
         .gap_1()
-        .rounded(px(4.))
+        .rounded(rems(0.25))
         .cursor_pointer()
         .hover(|style| style.bg(colors.ghost_element_hover))
         .focus_visible(|style| style.bg(colors.ghost_element_hover))
@@ -566,7 +566,7 @@ fn render_group(
                 } else {
                     icons::CHEVRON_RIGHT
                 })
-                .size(px(14.))
+                .size(rems(0.875))
                 .text_color(colors.icon),
         )
         .child(heading.flex_1());
@@ -656,7 +656,7 @@ fn render_row(
                                 .debug_selector(move || format!("prompt-{ix}-answers"))
                                 .flex_none()
                                 .px_1p5()
-                                .rounded(px(4.))
+                                .rounded(rems(0.25))
                                 .bg(colors.element_background)
                                 .font_family(theme::BUFFER_FONT_FAMILY)
                                 .text_size(theme::TEXT_UI_SM_SIZE)
@@ -739,11 +739,11 @@ fn icon_button(
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(20.))
-        .rounded(px(4.))
+        .size(rems(1.25))
+        .rounded(rems(0.25))
         .text_color(colors.icon)
         .cursor_pointer()
         .hover(|style| style.bg(colors.ghost_element_hover))
         .focus_visible(|style| style.bg(colors.ghost_element_hover))
-        .child(Icon::default().data(icon).size(px(14.)))
+        .child(Icon::default().data(icon).size(rems(0.875)))
 }

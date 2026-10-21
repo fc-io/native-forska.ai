@@ -426,8 +426,10 @@ pub enum DataSourcesPageEvent {
 /// overshooting the menu's edge, doesn't close it.
 pub const ADD_MENU_CLOSE_DELAY: Duration = Duration::from_millis(150);
 /// A locked source's lock, and the least space between it and the name.
-pub const ADD_MENU_LOCK_SIZE: Pixels = px(16.);
-pub const ADD_MENU_LOCK_GAP: Pixels = px(16.);
+pub const ADD_MENU_LOCK_SIZE: Rems = rems(1.);
+pub const ADD_MENU_LOCK_GAP: Rems = rems(1.);
+/// Between the "Add Data Source" button and its menu.
+const ADD_MENU_OFFSET: Rems = rems(0.25);
 
 /// Builds the "Add Data Source" menu as it opens, so its checks are current.
 type BuildMenu = Rc<dyn Fn(&mut Window, &mut App) -> Entity<PopupMenu>>;
@@ -636,7 +638,7 @@ fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
         .on_click(on_click);
     Popup::new("add-data-source-popup", button)
         .anchor(Anchor::TopRight)
-        .offset(px(4.))
+        .offset(ADD_MENU_OFFSET.to_pixels(window.rem_size()))
         .when_some(menu, |popup, menu| {
             popup.content(
                 div()

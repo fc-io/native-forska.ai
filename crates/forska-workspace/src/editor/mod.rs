@@ -301,7 +301,7 @@ fn one_dark_editor_style(cx: &App) -> InputEditorStyle {
                 })
                 .xsmall()
                 .rounded(ButtonRounded::Small)
-                .size(px(14.))
+                .size(rems(0.875))
                 .selected(is_folded)
                 .into_any_element()
         })),

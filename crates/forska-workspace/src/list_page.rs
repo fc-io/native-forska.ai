@@ -9,13 +9,13 @@ use gpui_kit::*;
 use crate::{icons, theme};
 
 /// The header's height, as Zed's toolbars.
-const HEADER_HEIGHT: Pixels = px(40.);
+const HEADER_HEIGHT: Rems = rems(2.5);
 /// The list column's widest, centred in wider panes.
-const LIST_MAX_WIDTH: Pixels = px(720.);
+const LIST_MAX_WIDTH: Rems = rems(45.);
 /// The switch: a track with a thumb that sits right when on.
-const SWITCH_WIDTH: Pixels = px(36.);
-const SWITCH_HEIGHT: Pixels = px(20.);
-const SWITCH_THUMB: Pixels = px(16.);
+const SWITCH_WIDTH: Rems = rems(2.25);
+const SWITCH_HEIGHT: Rems = rems(1.25);
+const SWITCH_THUMB: Rems = rems(1.);
 
 /// A page: the header, with any `summary` after the title and any `button`
 /// top right, then `groups` in a column that scrolls. `name` prefixes the
@@ -98,9 +98,9 @@ pub fn header_button(
         .flex()
         .items_center()
         .gap_1()
-        .h(px(24.))
+        .h(rems(1.5))
         .px_2()
-        .rounded(px(6.))
+        .rounded(rems(0.375))
         .border_1()
         .border_color(colors.border)
         .bg(colors.element_background)
@@ -112,7 +112,7 @@ pub fn header_button(
         .child(
             Icon::default()
                 .data(icons::PLUS)
-                .size(px(14.))
+                .size(rems(0.875))
                 .text_color(colors.icon),
         )
         .child(label)
@@ -133,9 +133,9 @@ pub fn text_button(
         .flex()
         .flex_none()
         .items_center()
-        .h(px(22.))
+        .h(rems(1.375))
         .px_2()
-        .rounded(px(4.))
+        .rounded(rems(0.25))
         .border_1()
         .border_color(colors.border_variant)
         .text_size(theme::TEXT_UI_SM_SIZE)
@@ -204,7 +204,7 @@ pub fn group_rows(
         .aria_label(label)
         .flex()
         .flex_col()
-        .rounded(px(6.))
+        .rounded(rems(0.375))
         .border_1()
         .border_color(colors.border_variant)
         .overflow_hidden()
@@ -249,7 +249,7 @@ pub fn render_switch(name: SharedString, on: bool, colors: theme::ThemeColors) -
         .items_center()
         .w(SWITCH_WIDTH)
         .h(SWITCH_HEIGHT)
-        .px(px(2.))
+        .px(rems(0.125))
         .rounded_full()
         .map(|track| {
             if on {

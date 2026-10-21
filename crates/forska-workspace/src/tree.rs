@@ -155,6 +155,11 @@
 //! within its sequence. A row's bands, the new row's and the highlighted
 //! row's, span the page, under the borders. With the default group alone,
 //! none of this shows, and the page is as it was.
+//!
+//! The page is sized in rems, its lengths given below in pixels at the
+//! 16px rem. What it measures and paints itself, the dots, the arrows, the
+//! borders and the widths a row's content needs, is worked out at the rem
+//! size it is drawn at, so that all of it grows and shrinks together.
 
 use std::{
     cell::{Cell, RefCell},
@@ -195,48 +200,48 @@ pub const TREE_TITLE: &str = "🔬";
 /// What screen readers call the tab, rather than reading out the emoji.
 pub const TREE_LABEL: &str = "Tree";
 /// The distance between dots: React Flow's `Background` default gap.
-const GRID_GAP: Pixels = px(20.);
+const GRID_GAP: Rems = rems(1.25);
 /// The dots' diameter.
-const DOT_SIZE: Pixels = px(2.);
+const DOT_SIZE: Rems = rems(0.125);
 /// The strip along the top of the page whose corners hold the play button,
 /// with the revision right of it, and the button that edits the rows, each
 /// centred in it.
-pub const TOP_BAR_HEIGHT: Pixels = px(48.);
+pub const TOP_BAR_HEIGHT: Rems = rems(3.);
 /// From the top of the page to the first level: the strip, then as much
 /// page as a highlighted row's band reaches above its boxes, half a gap
 /// ([`INSERTED_ROW_MARGIN`]), so that the first row's band keeps clear of
 /// the buttons and the revision, as far below them as they are below the
 /// top. The same under the last level.
-pub const LEVELS_TOP: Pixels = px(72.);
+pub const LEVELS_TOP: Rems = rems(4.5);
 /// Between one level and the next.
-pub const LEVEL_GAP: Pixels = px(48.);
+pub const LEVEL_GAP: Rems = rems(3.);
 /// Between the boxes of a level.
-pub const NODE_GAP: Pixels = px(24.);
+pub const NODE_GAP: Rems = rems(1.5);
 /// A box's size, about a React Flow node's.
-pub const NODE_WIDTH: Pixels = px(168.);
-pub const NODE_HEIGHT: Pixels = px(108.);
-const NODE_RADIUS: Pixels = px(8.);
+pub const NODE_WIDTH: Rems = rems(10.5);
+pub const NODE_HEIGHT: Rems = rems(6.75);
+const NODE_RADIUS: Rems = rems(0.5);
 const NODE_BORDER: Pixels = px(1.);
 /// From a level's boxes to its description on their right.
-pub const DESCRIPTION_GAP: Pixels = px(24.);
+pub const DESCRIPTION_GAP: Rems = rems(1.5);
 /// The description's width: a narrow column its text wraps in.
-pub const DESCRIPTION_WIDTH: Pixels = px(250.);
+pub const DESCRIPTION_WIDTH: Rems = rems(15.625);
 /// The add box's plus.
-const ADD_ICON_SIZE: Pixels = px(30.);
+const ADD_ICON_SIZE: Rems = rems(1.875);
 /// The plus button, which shows a plus-minus sign, that stands in for the
 /// add box once a level has boxes.
-pub const ADD_BUTTON_SIZE: Pixels = px(48.);
-const ADD_BUTTON_ICON_SIZE: Pixels = px(20.);
+pub const ADD_BUTTON_SIZE: Rems = rems(3.);
+const ADD_BUTTON_ICON_SIZE: Rems = rems(1.25);
 /// Between the boxes of what a level has chosen and their plus button: two
 /// boxes and the plus then span what a level's add box and description do,
 /// (168 + 24 + 250 - 2 × 168 - 48) / 2, so the first box lines up with the
 /// add boxes below it.
-pub const CHOSEN_GAP: Pixels = px(29.);
+pub const CHOSEN_GAP: Rems = rems(1.8125);
 /// The button that removes a box, centred on its top right corner.
-pub const REMOVE_BUTTON_SIZE: Pixels = px(20.);
+pub const REMOVE_BUTTON_SIZE: Rems = rems(1.25);
 /// Its ring: a little heavier than a box's border.
-const REMOVE_BUTTON_BORDER: Pixels = px(1.5);
-const REMOVE_ICON_SIZE: Pixels = px(14.);
+const REMOVE_BUTTON_BORDER: Rems = rems(0.09375);
+const REMOVE_ICON_SIZE: Rems = rems(0.875);
 /// The most lines a chosen box's name wraps onto, the last ending in an
 /// ellipsis when it doesn't fit.
 pub const NODE_NAME_LINES: usize = 3;
@@ -245,43 +250,43 @@ const NODE_GROUP: &str = "tree-node";
 /// The one box outline that stands for the boxes that don't fit on a
 /// level's line, under the last box that does: how far it shows below that
 /// box, and how far in from its sides.
-pub const STACK_OFFSET: Pixels = px(6.);
-pub const STACK_INSET: Pixels = px(8.);
+pub const STACK_OFFSET: Rems = rems(0.375);
+pub const STACK_INSET: Rems = rems(0.5);
 /// An arrow's line.
-pub const EDGE_WIDTH: Pixels = px(1.5);
+pub const EDGE_WIDTH: Rems = rems(0.09375);
 /// Its head, from the base to the tip, which touches the filter's box, and
 /// across the base.
-pub const ARROW_LENGTH: Pixels = px(8.);
-pub const ARROW_WIDTH: Pixels = px(10.);
+pub const ARROW_LENGTH: Rems = rems(0.5);
+pub const ARROW_WIDTH: Rems = rems(0.625);
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.
-pub const ROW_CONTROLS_INSET: Pixels = px(16.);
-pub const ROW_CONTROL_SIZE: Pixels = px(32.);
-const ROW_CONTROL_ICON_SIZE: Pixels = px(20.);
-const ROW_CONTROL_RADIUS: Pixels = px(6.);
+pub const ROW_CONTROLS_INSET: Rems = rems(1.);
+pub const ROW_CONTROL_SIZE: Rems = rems(2.);
+const ROW_CONTROL_ICON_SIZE: Rems = rems(1.25);
+const ROW_CONTROL_RADIUS: Rems = rems(0.375);
 /// Between the column of handles and insert buttons and, at the page's
 /// edge, the column of remove buttons.
-pub const ROW_CONTROL_GAP: Pixels = px(8.);
+pub const ROW_CONTROL_GAP: Rems = rems(0.5);
 /// From the page's right edge to the column of handles and insert buttons.
-pub const ROW_HANDLES_INSET: Pixels = px(56.);
+pub const ROW_HANDLES_INSET: Rems = rems(3.5);
 /// An inserted row's band: as much of it above and below its boxes as
 /// there is page between it and the rows next to it.
-pub const INSERTED_ROW_MARGIN: Pixels = px(24.);
+pub const INSERTED_ROW_MARGIN: Rems = rems(1.5);
 /// The button that turns row editing on and off, Zed's `IconButton` as in
 /// the tab bar: centred over the column of remove buttons, and in the strip
 /// above the rows. The play button mirrors it in the top left corner.
-pub const EDIT_ROWS_BUTTON_SIZE: Pixels = px(22.);
+pub const EDIT_ROWS_BUTTON_SIZE: Rems = rems(1.375);
 /// Between the button that shows the layout as JSON and the one that edits
 /// the rows, as between the buttons at a tab bar's end.
-pub const TOP_BAR_BUTTON_GAP: Pixels = px(4.);
+pub const TOP_BAR_BUTTON_GAP: Rems = rems(0.25);
 /// Between the play button, or its place, and the revision right of it.
-pub const REVISION_GAP: Pixels = px(8.);
+pub const REVISION_GAP: Rems = rems(0.5);
 /// Between a row's name and its boxes, at the least.
-pub const ROW_NAME_GAP: Pixels = px(16.);
+pub const ROW_NAME_GAP: Rems = rems(1.);
 /// The least room a row's name and counts show in: with less, they are
 /// hidden rather than cut down to a letter or two.
-pub const ROW_NAME_MIN_WIDTH: Pixels = px(48.);
+pub const ROW_NAME_MIN_WIDTH: Rems = rems(3.);
 /// What a row's name follows, as "Revision:" does the revision.
 pub const ROW_NAME_LABEL: &str = "Row Name:";
 /// What a row's counts of records follow.
@@ -291,11 +296,12 @@ pub const FORWARDED_LABEL: &str = "Total records forwarded:";
 pub const TOTAL_RECORDS_LABEL: &str = "Total records:";
 /// While the tree runs, its arrows' dashes and the gaps between them, as
 /// React Flow's animated edges' `stroke-dasharray: 5`, and how fast they
-/// flow, as its `dashdraw` animation: a dash and a gap each half second.
-pub const EDGE_DASH: Pixels = px(5.);
-pub const EDGE_FLOW_SPEED: f32 = 20.;
+/// flow, as its `dashdraw` animation, per second: a dash and a gap each
+/// half second.
+pub const EDGE_DASH: Rems = rems(0.3125);
+pub const EDGE_FLOW_SPEED: Rems = rems(1.25);
 /// Between a label and its value, as the revision's.
-const ROW_INFO_LABEL_GAP: Pixels = px(4.);
+const ROW_INFO_LABEL_GAP: Rems = rems(0.25);
 /// For the prototype, the records each data source's box sends on, and how
 /// many an AI filter row takes in for each it passes on.
 pub const RECORDS_PER_SOURCE: u64 = 100_000;
@@ -309,30 +315,30 @@ pub const GROUP_FROM_HERE_DOWN_LABEL: &str = "Group From Here Down";
 /// With two or more groups, how far in from the page's sides the border of
 /// the group shown is, and how much further in each group's inside it is
 /// than that of the group that holds it.
-pub const GROUP_INSET: Pixels = px(12.);
-pub const GROUP_NEST_INSET: Pixels = px(12.);
+pub const GROUP_INSET: Rems = rems(0.75);
+pub const GROUP_NEST_INSET: Rems = rems(0.75);
 /// Between a border and the bands of the rows in it, and between the
 /// borders of groups that start or end on the same row.
-pub const GROUP_PADDING: Pixels = px(8.);
+pub const GROUP_PADDING: Rems = rems(0.5);
 /// A border, a little heavier than a box's.
-pub const GROUP_BORDER: Pixels = px(1.5);
-const GROUP_RADIUS: Pixels = px(10.);
+pub const GROUP_BORDER: Rems = rems(0.09375);
+const GROUP_RADIUS: Rems = rems(0.625);
 /// While editing rows, how far a border's edge stops short of an insert
 /// button it would run under, either side.
-pub const GROUP_NOTCH: Pixels = px(4.);
+pub const GROUP_NOTCH: Rems = rems(0.25);
 /// A group's tab, on its border's top edge: how far it stands above the
 /// edge, which a group's own tab covers too, how far in from the border's
 /// left end the first is, and how far apart tabs side by side are. The
 /// tabs of groups that start on the same row go side by side, each a tab's
 /// height and a padding under the one before.
-pub const GROUP_TAB_HEIGHT: Pixels = px(20.);
-pub const GROUP_TAB_INSET: Pixels = px(12.);
-pub const GROUP_TAB_GAP: Pixels = px(4.);
-const GROUP_TAB_RADIUS: Pixels = px(6.);
+pub const GROUP_TAB_HEIGHT: Rems = rems(1.25);
+pub const GROUP_TAB_INSET: Rems = rems(0.75);
+pub const GROUP_TAB_GAP: Rems = rems(0.25);
+const GROUP_TAB_RADIUS: Rems = rems(0.375);
 /// The longest a tab's name runs before it is cut short with an ellipsis,
 /// and the narrowest a tab gets when there are more than fit.
-const GROUP_TAB_MAX_WIDTH: Pixels = px(240.);
-const GROUP_TAB_MIN_WIDTH: Pixels = px(40.);
+const GROUP_TAB_MAX_WIDTH: Rems = rems(15.);
+const GROUP_TAB_MIN_WIDTH: Rems = rems(2.5);
 /// How strongly a tab that isn't picked is tinted with its group's colour,
 /// and under the pointer.
 const GROUP_TAB_TINT: f32 = 0.18;
@@ -342,8 +348,8 @@ const GROUP_TAB_HOVER_TINT: f32 = 0.3;
 /// text's size in a square two pixels wider each side. It sits in a slot
 /// after the name, a gap from it, that it overflows by those two pixels as
 /// Zed's does its slot, and the tab keeps the slot, so its name stays put.
-pub const GROUP_TAB_CLOSE_SIZE: Pixels = px(16.);
-const GROUP_TAB_CLOSE_SLOT: Pixels = px(12.);
+pub const GROUP_TAB_CLOSE_SIZE: Rems = rems(1.);
+const GROUP_TAB_CLOSE_SLOT: Rems = rems(0.75);
 /// How strongly the close button under the pointer, and pressed, shows the
 /// tab's text colour, as Zed's ghost button shows a lighter grey.
 const GROUP_TAB_CLOSE_HOVER: f32 = 0.15;
@@ -919,7 +925,7 @@ struct GroupView {
     rows: usize,
     /// How far in from the page's sides the rows are: a padding in from the
     /// innermost border.
-    inset: Pixels,
+    inset: Rems,
 }
 
 impl GroupView {
@@ -942,38 +948,44 @@ impl GroupView {
     /// rows have between them: for the bottom edges of the sets that end on
     /// the row above, then the tabs and top edges of those that start on
     /// this one, with a padding between each two.
-    fn room_above(&self, ix: usize) -> Pixels {
+    fn room_above(&self, ix: usize) -> Rems {
         let ending = self.sets.iter().filter(|set| set.rows.end == ix);
         group_room(ending.count(), self.starting(ix).count())
     }
 
     /// The room made under the last row, for the bottom edges of the sets
     /// that end on it.
-    fn room_below(&self) -> Pixels {
+    fn room_below(&self) -> Rems {
         let ending = self.sets.iter().filter(|set| set.rows.end == self.rows);
         group_room(ending.count(), 0)
     }
 
     /// Where `set`'s border goes on `page`, around the bands of its rows,
     /// the rows having been laid out in `rows`, of which those `inserted`
-    /// hold their bands: its top edge under the tabs of the sets that start
-    /// on the same row and hold it, and its bottom edge under the edges of
-    /// those it holds that end on the same row, each a padding further out,
-    /// and its sides further in for each set that holds it.
+    /// hold their bands, at `rem_size`: its top edge under the tabs of the
+    /// sets that start on the same row and hold it, and its bottom edge
+    /// under the edges of those it holds that end on the same row, each a
+    /// padding further out, and its sides further in for each set that
+    /// holds it.
     fn border(
         &self,
         set: &ShownSet,
         page: Bounds<Pixels>,
         rows: &[Bounds<Pixels>],
         inserted: &[bool],
+        rem_size: Pixels,
     ) -> Option<Bounds<Pixels>> {
-        let band = |ix: usize| Some(row_band(*rows.get(ix)?, *inserted.get(ix)?));
+        let band = |ix: usize| Some(row_band(*rows.get(ix)?, *inserted.get(ix)?, rem_size));
         let Range { start, end } = set.rows;
         let (top, bottom) = (band(start)?, band(end.checked_sub(1)?)?);
         let above = set.starting - set.stair;
-        let top = top.top() - GROUP_PADDING * above as f32 - GROUP_TAB_HEIGHT * (above - 1) as f32;
-        let bottom = bottom.bottom() + GROUP_PADDING * (set.closing + 1) as f32;
-        let side = GROUP_INSET + GROUP_NEST_INSET * set.depth as f32;
+        let (padding, tab) = (
+            GROUP_PADDING.to_pixels(rem_size),
+            GROUP_TAB_HEIGHT.to_pixels(rem_size),
+        );
+        let top = top.top() - padding * above as f32 - tab * (above - 1) as f32;
+        let bottom = bottom.bottom() + padding * (set.closing + 1) as f32;
+        let side = (GROUP_INSET + GROUP_NEST_INSET * set.depth as f32).to_pixels(rem_size);
         Some(Bounds::from_corners(
             point(page.left() + side, top),
             point(page.right() - side, bottom),
@@ -984,9 +996,9 @@ impl GroupView {
 /// The room made between two rows, past what rows have between them, for
 /// the bottom edges of `ending` groups, then the tabs and top edges of
 /// `starting` ones, with a padding between each two and at either end.
-fn group_room(ending: usize, starting: usize) -> Pixels {
+fn group_room(ending: usize, starting: usize) -> Rems {
     if ending + starting == 0 {
-        return px(0.);
+        return Rems::ZERO;
     }
     GROUP_PADDING * (ending + starting + 1) as f32 + GROUP_TAB_HEIGHT * starting as f32
 }
@@ -994,13 +1006,13 @@ fn group_room(ending: usize, starting: usize) -> Pixels {
 /// The page above the row at `ix` of `levels`, under another row shown: a
 /// gap, of which an inserted row's band makes up half next to it, and the
 /// room made for the groups' edges and tabs.
-fn gap_above(ix: usize, levels: &[Level], view: Option<&GroupView>) -> Pixels {
+fn gap_above(ix: usize, levels: &[Level], view: Option<&GroupView>) -> Rems {
     let gap = if levels[ix].kind.is_none() || levels[ix - 1].kind.is_none() {
         INSERTED_ROW_MARGIN
     } else {
         LEVEL_GAP
     };
-    gap + view.map_or(px(0.), |view| view.room_above(ix))
+    gap + view.map_or(Rems::ZERO, |view| view.room_above(ix))
 }
 
 /// Something a level's page has chosen, shown as a box on the level: a data
@@ -1690,7 +1702,7 @@ impl TreeItem {
         } else if view.is_some_and(|view| view.starting(0).next().is_some()) {
             GROUP_PADDING + row_band_margin(level) - GROUP_BORDER
         } else {
-            px(0.)
+            Rems::ZERO
         };
         let row = div()
             .id(ElementId::NamedInteger(
@@ -1756,12 +1768,12 @@ impl TreeItem {
         let name_top = if level.kind.is_none() {
             INSERTED_ROW_MARGIN
         } else {
-            px(0.)
+            Rems::ZERO
         };
         let row = row.when(self.highlighted_row() == Some(level.id), |row| {
             row.child(
                 container_query(move |size, window, _| {
-                    let width = row_name_width(content, size.width);
+                    let width = row_name_width(content, size.width, window.rem_size());
                     render_row_info(ix, name, counts, width, colors, window).pt(name_top)
                 })
                 .absolute()
@@ -1803,7 +1815,7 @@ impl TreeItem {
         // go with it, but for a row being dragged, dimmed, with the row
         // above: the sets keep their places.
         .when_some(view.filter(|_| !self.is_dragged(level)), |row, view| {
-            row.children(self.render_row_tabs(ix, levels, view, px(0.), cx))
+            row.children(self.render_row_tabs(ix, levels, view, Rems::ZERO, cx))
         })
         .when_some(view.zip(levels.get(ix + 1)), |row, (view, next)| {
             let below = gap_above(ix + 1, levels, Some(view));
@@ -1869,7 +1881,7 @@ impl TreeItem {
         ix: usize,
         levels: &[Level],
         view: &GroupView,
-        below: Pixels,
+        below: Rems,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         if ix == 0 {
@@ -1901,7 +1913,7 @@ impl TreeItem {
     fn render_set_tabs(
         &self,
         set: &ShownSet,
-        top: Pixels,
+        top: Rems,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let first = set.tabs.first().map_or(0, |(id, _)| *id);
@@ -2052,9 +2064,10 @@ impl TreeItem {
             // which is only known once it is laid out: the row is built then.
             let anchors = anchors.clone();
             let tree = cx.entity();
-            let line = container_query(move |size, _, cx| {
+            let line = container_query(move |size, window, cx| {
+                let rem_size = window.rem_size();
                 tree.update(cx, |this, cx| {
-                    this.render_chosen_line(at, chosen, size, anchors, cx)
+                    this.render_chosen_line(at, chosen, size, rem_size, anchors, cx)
                 })
             });
             return row.px(NODE_GAP).child(line.h(NODE_HEIGHT));
@@ -2063,21 +2076,29 @@ impl TreeItem {
         // is only known once it is laid out: the row is built then. At its
         // longest the description is shorter than the box.
         let tree = cx.entity();
-        let line = container_query(move |size, _, cx| {
-            tree.update(cx, |this, cx| this.render_add_line(at, size, cx))
+        let line = container_query(move |size, window, cx| {
+            let rem_size = window.rem_size();
+            tree.update(cx, |this, cx| this.render_add_line(at, size, rem_size, cx))
         });
         row.child(line.h(NODE_HEIGHT))
     }
 
     /// A level's add box and, to its right, the description in a narrow
-    /// wrapping column, centred together in `size`. The description shows
-    /// only where it fits clear of the row's controls at either end, and
-    /// not while editing rows, when its place is kept so the add box stays
-    /// where it was; where it doesn't fit, the box is centred alone.
-    fn render_add_line(&self, at: RowRef, size: Size<Pixels>, cx: &mut Context<Self>) -> Div {
+    /// wrapping column, centred together in `size`, at `rem_size`. The
+    /// description shows only where it fits clear of the row's controls at
+    /// either end, and not while editing rows, when its place is kept so the
+    /// add box stays where it was; where it doesn't fit, the box is centred
+    /// alone.
+    fn render_add_line(
+        &self,
+        at: RowRef,
+        size: Size<Pixels>,
+        rem_size: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let colors = theme::colors(cx);
         let RowRef { ix, kind, .. } = at;
-        let fits = description_fits(size.width);
+        let fits = description_fits(size.width, rem_size);
         let description = fits.then(|| {
             div()
                 .flex_none()
@@ -2179,7 +2200,7 @@ impl TreeItem {
         &self,
         ix: usize,
         level: &Level,
-        gap: Pixels,
+        gap: Rems,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
@@ -2558,27 +2579,30 @@ impl TreeItem {
     }
 
     /// A level's chosen boxes, then its plus button, on one line centred
-    /// in `size`: as many boxes as fit beside the plus, the last of them
-    /// standing for the rest, which stack under it. Where the boxes end up
-    /// anchors the arrows; a stack's leave from its bottom. While editing
-    /// rows the plus is hidden, its place kept so the boxes stay put.
+    /// in `size`, at `rem_size`: as many boxes as fit beside the plus, the
+    /// last of them standing for the rest, which stack under it. Where the
+    /// boxes end up anchors the arrows; a stack's leave from its bottom.
+    /// While editing rows the plus is hidden, its place kept so the boxes
+    /// stay put.
     fn render_chosen_line(
         &self,
         at: RowRef,
         chosen: Vec<Chosen>,
         size: Size<Pixels>,
+        rem_size: Pixels,
         anchors: Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Div {
         let RowRef { ix, .. } = at;
-        let shown = boxes_shown(chosen.len(), size.width);
+        let shown = boxes_shown(chosen.len(), size.width, rem_size);
         let stacked = chosen.len() - shown;
+        let stack_offset = STACK_OFFSET.to_pixels(rem_size);
         let record = move |bounds: Vec<Bounds<Pixels>>, _: &mut Window, _: &mut App| {
             let mut boxes: Vec<_> = bounds.into_iter().take(shown).collect();
             if stacked > 0
                 && let Some(last) = boxes.last_mut()
             {
-                last.size.height += STACK_OFFSET;
+                last.size.height += stack_offset;
             }
             anchors.borrow_mut().rows.insert(ix, boxes);
         };
@@ -2906,17 +2930,23 @@ fn chosen(
 }
 
 /// Whether a level's description fits right of its add box on a row
-/// `width` wide, the two centred together: clear, at either end, of the
-/// column of the row's controls, the "…" button outermost.
-pub fn description_fits(width: Pixels) -> bool {
-    let controls = ROW_CONTROLS_INSET + ROW_CONTROL_SIZE + ROW_CONTROL_GAP;
-    NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH <= width - controls * 2.
+/// `width` wide, laid out at `rem_size`, the two centred together: clear,
+/// at either end, of the column of the row's controls, the "…" button
+/// outermost.
+pub fn description_fits(width: Pixels, rem_size: Pixels) -> bool {
+    let controls = (ROW_CONTROLS_INSET + ROW_CONTROL_SIZE + ROW_CONTROL_GAP).to_pixels(rem_size);
+    (NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH).to_pixels(rem_size) <= width - controls * 2.
 }
 
 /// How many of a level's `count` chosen boxes fit on its line, `width`
-/// wide, before the plus button, which always shows: at least one.
-pub fn boxes_shown(count: usize, width: Pixels) -> usize {
-    let fit = ((width - ADD_BUTTON_SIZE) / (NODE_WIDTH + CHOSEN_GAP)).floor();
+/// wide at `rem_size`, before the plus button, which always shows: at
+/// least one.
+pub fn boxes_shown(count: usize, width: Pixels, rem_size: Pixels) -> usize {
+    let (plus, step) = (
+        ADD_BUTTON_SIZE.to_pixels(rem_size),
+        (NODE_WIDTH + CHOSEN_GAP).to_pixels(rem_size),
+    );
+    let fit = ((width - plus) / step).floor();
     (fit.max(1.) as usize).min(count)
 }
 
@@ -2932,29 +2962,33 @@ pub enum RowContent {
 }
 
 impl RowContent {
-    /// How wide it is on a row `width` wide. The chosen boxes' line is a
-    /// box's gap in from either end of the row.
-    pub fn width(self, width: Pixels) -> Pixels {
-        match self {
+    /// How wide it is on a row `width` wide, laid out at `rem_size`. The
+    /// chosen boxes' line is a box's gap in from either end of the row.
+    pub fn width(self, width: Pixels, rem_size: Pixels) -> Pixels {
+        let content = match self {
             Self::Chosen(count) => {
-                let shown = boxes_shown(count, width - NODE_GAP * 2.);
+                let line = width - NODE_GAP.to_pixels(rem_size) * 2.;
+                let shown = boxes_shown(count, line, rem_size);
                 (NODE_WIDTH + CHOSEN_GAP) * shown as f32 + ADD_BUTTON_SIZE
             }
-            Self::Add if description_fits(width) => {
+            Self::Add if description_fits(width, rem_size) => {
                 NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH
             }
             Self::Add => NODE_WIDTH,
             Self::Choice => (NODE_WIDTH + CHOSEN_GAP) * 2. + ADD_BUTTON_SIZE,
-        }
+        };
+        content.to_pixels(rem_size)
     }
 }
 
-/// How wide a row's name may be on a row `width` wide holding `content`:
-/// from as far in as the "…" button to [`ROW_NAME_GAP`] short of the
-/// content. None where that is under [`ROW_NAME_MIN_WIDTH`].
-pub fn row_name_width(content: RowContent, width: Pixels) -> Option<Pixels> {
-    let room = (width - content.width(width)) / 2. - ROW_CONTROLS_INSET - ROW_NAME_GAP;
-    (room >= ROW_NAME_MIN_WIDTH).then_some(room)
+/// How wide a row's name may be on a row `width` wide holding `content`,
+/// laid out at `rem_size`: from as far in as the "…" button to
+/// [`ROW_NAME_GAP`] short of the content. None where that is under
+/// [`ROW_NAME_MIN_WIDTH`].
+pub fn row_name_width(content: RowContent, width: Pixels, rem_size: Pixels) -> Option<Pixels> {
+    let room = (width - content.width(width, rem_size)) / 2.
+        - (ROW_CONTROLS_INSET + ROW_NAME_GAP).to_pixels(rem_size);
+    (room >= ROW_NAME_MIN_WIDTH.to_pixels(rem_size)).then_some(room)
 }
 
 /// What shows in the row at `ix`'s top left corner while its "…" button is
@@ -2985,6 +3019,7 @@ fn render_row_info(
             ("forwarded", label, format_count(n).into())
         }),
     ];
+    let label_gap = ROW_INFO_LABEL_GAP.to_pixels(window.rem_size());
     div()
         .flex()
         .pl(ROW_CONTROLS_INSET)
@@ -2995,10 +3030,9 @@ fn render_row_info(
                     .flex_col()
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .children(lines.into_iter().flatten().map(|(part, label, value)| {
-                        let fits = text_width(label, window)
-                            + ROW_INFO_LABEL_GAP
-                            + text_width(&value, window)
-                            <= width;
+                        let fits =
+                            text_width(label, window) + label_gap + text_width(&value, window)
+                                <= width;
                         div()
                             .debug_selector(move || format!("tree-level-{ix}-{part}"))
                             .flex()
@@ -3028,8 +3062,10 @@ fn render_row_info(
         })
 }
 
-/// How wide `text` is in the row info's font.
+/// How wide `text` is in the row info's font, at the rem size it is drawn
+/// at.
 fn text_width(text: &str, window: &mut Window) -> Pixels {
+    let font_size = theme::TEXT_UI_SM_SIZE.to_pixels(window.rem_size());
     let run = TextRun {
         len: text.len(),
         font: font(theme::UI_FONT_FAMILY),
@@ -3042,7 +3078,7 @@ fn text_width(text: &str, window: &mut Window) -> Pixels {
         .text_system()
         .shape_line(
             SharedString::from(text.to_string()),
-            theme::TEXT_UI_SM_SIZE,
+            font_size,
             &[run],
             None,
         )
@@ -3365,8 +3401,10 @@ impl Render for TreeItem {
                 return px(0.);
             }
             window.request_animation_frame();
-            let flowed = now.saturating_duration_since(since).as_secs_f32() * EDGE_FLOW_SPEED;
-            px(flowed % (f32::from(EDGE_DASH) * 2.))
+            let rem_size = window.rem_size();
+            let speed = f32::from(EDGE_FLOW_SPEED.to_pixels(rem_size));
+            let flowed = now.saturating_duration_since(since).as_secs_f32() * speed;
+            px(flowed % (f32::from(EDGE_DASH.to_pixels(rem_size)) * 2.))
         });
         self.edge_flow.set(flow.filter(|_| show_edges));
         // The highlighted row's band, painted under the border and the
@@ -3383,7 +3421,7 @@ impl Render for TreeItem {
         // the tabs over the first come first.
         let (inset, tabs) = match &view {
             Some(view) => (view.inset, self.render_top_tabs(view, cx)),
-            None => (px(0.), None),
+            None => (Rems::ZERO, None),
         };
         let editing = self.editing_rows;
         let page_color = colors.editor_background;
@@ -3427,6 +3465,7 @@ impl Render for TreeItem {
                         canvas(|_, _, _| {}, {
                             let row_bounds = row_bounds.clone();
                             move |page, _, window, _| {
+                                let rem_size = window.rem_size();
                                 let rows = row_bounds.borrow();
                                 let across = |band: Bounds<Pixels>| {
                                     Bounds::from_corners(
@@ -3447,7 +3486,7 @@ impl Render for TreeItem {
                                     .collect();
                                 *new_row_bands.borrow_mut() = bands;
                                 let band = highlighted.and_then(|(ix, inserted)| {
-                                    Some(across(row_band(*rows.get(ix)?, inserted)))
+                                    Some(across(row_band(*rows.get(ix)?, inserted, rem_size)))
                                 });
                                 if let Some(band) = band {
                                     window.paint_quad(fill(band, highlight_color));
@@ -3458,7 +3497,7 @@ impl Render for TreeItem {
                                     .flat_map(|view| {
                                         view.sets.iter().filter_map(|set| {
                                             let border =
-                                                view.border(set, page, &rows, &inserted)?;
+                                                view.border(set, page, &rows, &inserted, rem_size)?;
                                             Some((set.shown, border))
                                         })
                                     })
@@ -3466,15 +3505,16 @@ impl Render for TreeItem {
                                 for &(id, bounds) in &borders {
                                     window.paint_quad(quad(
                                         bounds,
-                                        GROUP_RADIUS,
+                                        GROUP_RADIUS.to_pixels(rem_size),
                                         transparent_black(),
-                                        GROUP_BORDER,
+                                        GROUP_BORDER.to_pixels(rem_size),
                                         theme::group_color(id),
                                         BorderStyle::Solid,
                                     ));
                                 }
                                 if editing {
-                                    for notch in insert_button_notches(&rows, &borders) {
+                                    let notches = insert_button_notches(&rows, &borders, rem_size);
+                                    for notch in notches {
                                         window.paint_quad(fill(notch, page_color));
                                     }
                                 }
@@ -3528,28 +3568,32 @@ impl Render for TreeItem {
 }
 
 /// Where the groups' `borders` stop short of the insert buttons in the gaps
-/// between `rows`, which they would otherwise run under: the stretches of
-/// their top and bottom edges that cross a button, and [`GROUP_NOTCH`] to
-/// either side.
+/// between `rows`, which they would otherwise run under, at `rem_size`: the
+/// stretches of their top and bottom edges that cross a button, and
+/// [`GROUP_NOTCH`] to either side.
 fn insert_button_notches(
     rows: &[Bounds<Pixels>],
     borders: &[(usize, Bounds<Pixels>)],
+    rem_size: Pixels,
 ) -> Vec<Bounds<Pixels>> {
+    let (inset, notch, control, border_width) = (
+        ROW_HANDLES_INSET.to_pixels(rem_size),
+        GROUP_NOTCH.to_pixels(rem_size),
+        ROW_CONTROL_SIZE.to_pixels(rem_size),
+        GROUP_BORDER.to_pixels(rem_size),
+    );
     let mut notches = Vec::new();
     for pair in rows.windows(2) {
         let middle = (pair[0].bottom() + pair[1].top()) / 2.;
-        let right = pair[1].right() - ROW_HANDLES_INSET + GROUP_NOTCH;
-        let left = right - ROW_CONTROL_SIZE - GROUP_NOTCH * 2.;
-        let (top, bottom) = (
-            middle - ROW_CONTROL_SIZE / 2.,
-            middle + ROW_CONTROL_SIZE / 2.,
-        );
+        let right = pair[1].right() - inset + notch;
+        let left = right - control - notch * 2.;
+        let (top, bottom) = (middle - control / 2., middle + control / 2.);
         for (_, border) in borders {
-            for edge in [border.top(), border.bottom() - GROUP_BORDER] {
-                if edge + GROUP_BORDER > top && edge < bottom {
+            for edge in [border.top(), border.bottom() - border_width] {
+                if edge + border_width > top && edge < bottom {
                     notches.push(Bounds::from_corners(
                         point(left, edge - px(0.5)),
-                        point(right, edge + GROUP_BORDER + px(0.5)),
+                        point(right, edge + border_width + px(0.5)),
                     ));
                 }
             }
@@ -3560,33 +3604,37 @@ fn insert_button_notches(
 
 /// How far a row's band reaches above and below its boxes outside the row:
 /// an inserted row has it inside.
-fn row_band_margin(level: &Level) -> Pixels {
+fn row_band_margin(level: &Level) -> Rems {
     if level.kind.is_none() {
-        px(0.)
+        Rems::ZERO
     } else {
         INSERTED_ROW_MARGIN
     }
 }
 
-/// The band behind a row laid out in `row`, from top to bottom: an inserted
-/// row's, with [`INSERTED_ROW_MARGIN`] above and below its boxes. An
-/// inserted row has that margin inside it. It is drawn across the page.
-fn row_band(row: Bounds<Pixels>, inserted: bool) -> Bounds<Pixels> {
+/// The band behind a row laid out in `row` at `rem_size`, from top to
+/// bottom: an inserted row's, with [`INSERTED_ROW_MARGIN`] above and below
+/// its boxes. An inserted row has that margin inside it. It is drawn across
+/// the page.
+fn row_band(row: Bounds<Pixels>, inserted: bool, rem_size: Pixels) -> Bounds<Pixels> {
     if inserted {
         return row;
     }
+    let margin = INSERTED_ROW_MARGIN.to_pixels(rem_size);
     Bounds::from_corners(
-        point(row.left(), row.top() - INSERTED_ROW_MARGIN),
-        point(row.right(), row.bottom() + INSERTED_ROW_MARGIN),
+        point(row.left(), row.top() - margin),
+        point(row.right(), row.bottom() + margin),
     )
 }
 
 /// React Flow's dots background: a dot every [`GRID_GAP`] across and down,
 /// half a gap in from the top-left corner of the page scrolled by `offset`,
-/// on whole pixels.
+/// on whole pixels, at the rem size the page is drawn at.
 fn paint_dot_grid(bounds: Bounds<Pixels>, offset: Point<Pixels>, color: Hsla, window: &mut Window) {
-    let radius = DOT_SIZE / 2.;
-    let gap = f32::from(GRID_GAP);
+    let rem_size = window.rem_size();
+    let (dot_size, grid_gap) = (DOT_SIZE.to_pixels(rem_size), GRID_GAP.to_pixels(rem_size));
+    let radius = dot_size / 2.;
+    let gap = f32::from(grid_gap);
     let start = |edge: Pixels, offset: Pixels| {
         (edge + px((gap / 2. + f32::from(offset)).rem_euclid(gap))).round()
     };
@@ -3594,11 +3642,15 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, offset: Point<Pixels>, color: Hsla, wi
     while y < bounds.bottom() {
         let mut x = start(bounds.left(), offset.x);
         while x < bounds.right() {
-            let dot = Bounds::new(point(x - radius, y - radius), size(DOT_SIZE, DOT_SIZE));
+            let center = point(x.round(), y.round());
+            let dot = Bounds::new(
+                point(center.x - radius, center.y - radius),
+                size(dot_size, dot_size),
+            );
             window.paint_quad(fill(dot, color).corner_radii(radius));
-            x += GRID_GAP;
+            x += grid_gap;
         }
-        y += GRID_GAP;
+        y += grid_gap;
     }
 }
 
@@ -3607,18 +3659,21 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, offset: Point<Pixels>, color: Hsla, wi
 /// filter straight down, its control points half the drop away, then a
 /// filled arrowhead. The line stops at the head's base, so it doesn't show
 /// past the head's sides near the tip. While the tree runs, the line is
-/// dashed, its dashes shifted `flow` along it; the head stays whole.
+/// dashed, its dashes shifted `flow` along it; the head stays whole. Its
+/// line, head and dashes are as big as the rem size the page is drawn at
+/// makes them.
 fn paint_edge(edge: &Edge, color: Hsla, flow: Option<Pixels>, window: &mut Window) {
+    let rem_size = window.rem_size();
     let tip = edge.to;
-    let base = point(tip.x, tip.y - ARROW_LENGTH);
-    let offset = control_offset(base.y - edge.from.y);
+    let base = point(tip.x, tip.y - ARROW_LENGTH.to_pixels(rem_size));
+    let offset = control_offset(base.y - edge.from.y, rem_size);
     let controls = [
         edge.from,
         point(edge.from.x, edge.from.y + offset),
         point(base.x, base.y - offset),
         base,
     ];
-    let mut line = PathBuilder::stroke(EDGE_WIDTH);
+    let mut line = PathBuilder::stroke(EDGE_WIDTH.to_pixels(rem_size));
     if let Some(flow) = flow {
         // The curve is no longer than its control polygon.
         let length = controls
@@ -3628,19 +3683,21 @@ fn paint_edge(edge: &Edge, color: Hsla, flow: Option<Pixels>, window: &mut Windo
                 px((f32::from(d.x).powi(2) + f32::from(d.y).powi(2)).sqrt())
             })
             .fold(px(0.), |sum, side| sum + side);
-        line = line.dash_array(&flowing_dashes(flow, length));
+        let dash = EDGE_DASH.to_pixels(rem_size);
+        line = line.dash_array(&flowing_dashes(flow, length, dash));
     }
     line.move_to(edge.from);
     line.cubic_bezier_to(base, controls[1], controls[2]);
     if let Ok(path) = line.build() {
         window.paint_path(path, color);
     }
+    let half_width = ARROW_WIDTH.to_pixels(rem_size) / 2.;
     let mut head = PathBuilder::fill();
     head.add_polygon(
         &[
-            point(tip.x - ARROW_WIDTH / 2., base.y),
+            point(tip.x - half_width, base.y),
             tip,
-            point(tip.x + ARROW_WIDTH / 2., base.y),
+            point(tip.x + half_width, base.y),
         ],
         true,
     );
@@ -3650,12 +3707,13 @@ fn paint_edge(edge: &Edge, color: Hsla, flow: Option<Pixels>, window: &mut Windo
 }
 
 /// The dashes and gaps along an arrow `length` long, alternately, each
-/// [`EDGE_DASH`] long and shifted `flow` along it, within a dash and a gap,
-/// as a stroke's dash offset would: starting with what is left of the gap
-/// or the dash the shift leaves at the arrow's start.
-pub fn flowing_dashes(flow: Pixels, length: Pixels) -> Vec<Pixels> {
-    let mut dashes = if flow > EDGE_DASH {
-        vec![flow - EDGE_DASH, EDGE_DASH]
+/// `dash` long ([`EDGE_DASH`] at the page's rem size) and shifted `flow`
+/// along it, within a dash and a gap, as a stroke's dash offset would:
+/// starting with what is left of the gap or the dash the shift leaves at the
+/// arrow's start.
+pub fn flowing_dashes(flow: Pixels, length: Pixels, dash: Pixels) -> Vec<Pixels> {
+    let mut dashes = if flow > dash {
+        vec![flow - dash, dash]
     } else if flow > px(0.) {
         vec![px(0.), flow]
     } else {
@@ -3663,20 +3721,22 @@ pub fn flowing_dashes(flow: Pixels, length: Pixels) -> Vec<Pixels> {
     };
     let mut covered = dashes.iter().fold(px(0.), |sum, &d| sum + d);
     while covered < length {
-        dashes.extend([EDGE_DASH, EDGE_DASH]);
-        covered += EDGE_DASH * 2.;
+        dashes.extend([dash, dash]);
+        covered += dash * 2.;
     }
     dashes
 }
 
 /// How far a Bézier's control points sit from its ends, as React Flow's
 /// `calculateControlOffset` with its default curvature of 0.25: half the
-/// drop, or a loop out and back when the end is above the start.
-fn control_offset(drop: Pixels) -> Pixels {
+/// drop, or a loop out and back when the end is above the start, as wide
+/// as `rem_size` makes React Flow's 25px.
+fn control_offset(drop: Pixels, rem_size: Pixels) -> Pixels {
     if drop >= px(0.) {
         drop / 2.
     } else {
-        px(0.25 * 25. * (-f32::from(drop)).sqrt())
+        let scale = rem_size / theme::UI_FONT_SIZE;
+        px(0.25 * 25. * scale * (-f32::from(drop) / scale).sqrt())
     }
 }
 

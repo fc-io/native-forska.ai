@@ -27,7 +27,6 @@ use crate::{
     icons,
     panel::Panel,
     settings::{ModelRole, ProjectSettings, settings_store},
-    tab::TAB_CONTAINER_HEIGHT,
     theme,
     workspace::Workspace,
 };
@@ -68,7 +67,10 @@ const TEXTAREA_WRAP_MARGIN: Pixels = px(10.);
 /// Zed's `agent_buffer_font_size`, which its message editor and user
 /// messages use.
 const AGENT_BUFFER_FONT_SIZE: Pixels = px(12.);
-const BUTTON_SIZE: Pixels = px(22.);
+const BUTTON_SIZE: Rems = rems(1.375);
+/// The toolbar's height: the tab bar's 32px at the 16px rem, so that the
+/// two line up.
+const TOOLBAR_HEIGHT: Rems = rems(2.);
 /// How long the "Generating…" label takes to pulse once.
 const PULSE: Duration = Duration::from_millis(1600);
 
@@ -451,7 +453,7 @@ impl AgentPanel {
             .items_center()
             .justify_between()
             .gap_2()
-            .h(TAB_CONTAINER_HEIGHT)
+            .h(TOOLBAR_HEIGHT)
             .pl_2()
             .pr_1()
             .bg(colors.tab_bar_background)
@@ -673,7 +675,7 @@ impl AgentPanel {
                                 .size(theme::TEXT_UI_SIZE)
                                 .text_color(colors.error)
                                 .flex_none()
-                                .mt(px(2.)),
+                                .mt(rems(0.125)),
                         )
                         .child(
                             div()
