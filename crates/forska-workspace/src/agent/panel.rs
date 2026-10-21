@@ -50,11 +50,10 @@ pub const STOP_LABEL: &str = "Stop Generation";
 /// The composer's placeholder, after Zed's "Message {agent} — …".
 pub const PLACEHOLDER: &str = "Ask about the data and content in the app…";
 /// The questions the empty thread offers; a click sends one.
-pub const EXAMPLE_QUESTIONS: [&str; 4] = [
+pub const EXAMPLE_QUESTIONS: [&str; 3] = [
     "How many data sources are on and what are their record counts?",
     "Which AI filter prompts does the tree use, and what do they ask?",
     "Which models are picked in Project Settings?",
-    "Summarize Welcome.md.",
 ];
 /// Zed's `message_editor_min_lines`, and twice it as the most the composer
 /// grows to.

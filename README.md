@@ -51,7 +51,7 @@ description in the 1280×800 demo window, and resizes down to Zed's 300px.
   while it is empty, and a plus button, New Thread (Zed's
   `agent::NewThread`, `⌘N`, `Ctrl+N`, in the panel), which stops any answer
   and empties the thread and the composer.
-- An empty thread says what the assistant knows and offers four example
+- An empty thread says what the assistant knows and offers three example
   questions; a click sends one.
 - The composer at the bottom grows from four lines to eight. Enter sends,
   shift-enter starts a new line, as in Zed. Its placeholder, "Ask about
