@@ -54,6 +54,7 @@ pub mod tree;
 pub mod tree_json;
 mod window_controls;
 mod workspace;
+pub mod zoom;
 
 pub use actions::{
     Keymap, agent as agent_actions, app as app_actions, bind_keymap, bind_keys,

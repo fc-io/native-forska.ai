@@ -7,7 +7,10 @@ use std::{cell::RefCell, rc::Rc};
 use forska_workspace::{
     APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
     ai_filters::{PREVIEW_LINES, Prompt, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
-    app_actions::{OpenProjectSettings, OpenSettings, Quit},
+    app_actions::{
+        DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
+        ResetAllZoom, ResetBufferFontSize,
+    },
     app_menus,
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
@@ -21,7 +24,7 @@ use forska_workspace::{
     row_names,
     row_settings::{ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
-    theme::UI_FONT_SIZE,
+    theme::{BUFFER_FONT_SIZE, UI_FONT_SIZE},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH,
         EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER, GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET,
@@ -35,6 +38,7 @@ use forska_workspace::{
     },
     tree_json::{JsonView, Layout, LayoutRow, TreeLayout},
     workspace_actions::ToggleLeftDock,
+    zoom,
 };
 use gpui_kit::{
     AppContext, Axis, Bounds, ClipboardItem, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke,
@@ -1832,9 +1836,30 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
     assert_eq!(names, ["forska.ai", "File", "View"]);
     assert_eq!(APP_NAME, "forska.ai");
 
-    // Zed's label, and nothing else in View for now.
+    // Zed's zoom items first, then a separator and Zed's label, and nothing
+    // else in View for now.
     let action = match menus[2].items.as_slice() {
-        [OwnedMenuItem::Action { name, action, .. }] => {
+        [
+            zoom @ ..,
+            OwnedMenuItem::Separator,
+            OwnedMenuItem::Action { name, action, .. },
+        ] => {
+            let zoom: Vec<_> = zoom
+                .iter()
+                .map(|item| match item {
+                    OwnedMenuItem::Action { name, action, .. } => (name.clone(), action),
+                    _ => panic!("View's zoom items are actions"),
+                })
+                .collect();
+            let names: Vec<_> = zoom.iter().map(|(name, _)| name.as_str()).collect();
+            assert_eq!(
+                names,
+                ["Zoom In", "Zoom Out", "Reset Zoom", "Reset All Zoom"]
+            );
+            assert!(zoom[0].1.partial_eq(&IncreaseBufferFontSize));
+            assert!(zoom[1].1.partial_eq(&DecreaseBufferFontSize));
+            assert!(zoom[2].1.partial_eq(&ResetBufferFontSize));
+            assert!(zoom[3].1.partial_eq(&ResetAllZoom));
             assert_eq!(name, "Toggle Left Dock");
             assert!(action.partial_eq(&ToggleLeftDock));
             action.boxed_clone()
@@ -1869,6 +1894,47 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
     h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
     h.draw();
     assert!(!h.dock_open());
+}
+
+#[gpui_kit::test]
+fn the_zoom_keys_and_menu_items_adjust_the_sessions_font_size(cx: &mut TestAppContext) {
+    zoom_keys_adjust_the_font_size(cx, Keymap::MacOs, ["cmd-=", "cmd-+", "cmd--", "cmd-0"]);
+}
+
+#[gpui_kit::test]
+fn the_linux_zoom_keys_adjust_the_font_size(cx: &mut TestAppContext) {
+    zoom_keys_adjust_the_font_size(cx, Keymap::Linux, ["ctrl-=", "ctrl-+", "ctrl--", "ctrl-0"]);
+}
+
+#[gpui_kit::test]
+fn the_windows_zoom_keys_adjust_the_font_size(cx: &mut TestAppContext) {
+    let keys = ["ctrl-=", "ctrl-shift-=", "ctrl--", "ctrl-0"];
+    zoom_keys_adjust_the_font_size(cx, Keymap::Windows, keys);
+}
+
+/// Zed's zoom keys in `keymap`: both of its zoom-in keys, zoom out and
+/// reset, then Reset All Zoom from the View menu.
+fn zoom_keys_adjust_the_font_size(cx: &mut TestAppContext, keymap: Keymap, keys: [&str; 4]) {
+    let mut h = Harness::with_keymap(cx, &["A"], keymap);
+    let size = |h: &mut Harness| h.cx.read(|cx| zoom::zoom(cx).buffer_font_size());
+    let [zoom_in, zoom_in_too, zoom_out, reset] = keys;
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
+    // A pixel a step.
+    h.keys(zoom_in);
+    h.keys(zoom_in_too);
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE + px(2.));
+    h.keys(zoom_out);
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE + px(1.));
+    h.keys(reset);
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
+    // Never smaller than Zed's 6px.
+    for _ in 0..20 {
+        h.keys(zoom_out);
+    }
+    assert_eq!(size(&mut h), px(6.));
+    // Reset All Zoom, which has no key, from the View menu.
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(ResetAllZoom), cx));
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
 }
 
 #[gpui_kit::test]

@@ -12,7 +12,10 @@ use gpui_kit::*;
 
 use crate::{
     actions::{
-        app::{OpenProjectSettings, OpenSettings},
+        app::{
+            DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings,
+            ResetAllZoom, ResetBufferFontSize,
+        },
         pane::*,
         workspace::*,
     },
@@ -24,6 +27,7 @@ use crate::{
     panel::{Panel, PanelHandle},
     settings::{SettingsPage, SettingsScope},
     theme, window_controls,
+    zoom::{self, ZOOM_STEP, Zoom},
 };
 
 /// Zed's title bar height: 1.75 rem, at least 34px, and 32px on Windows.
@@ -918,6 +922,22 @@ impl Render for Workspace {
             .on_action(cx.listener(|ws, _: &OpenProjectSettings, window, cx| {
                 ws.open_settings(SettingsScope::Project, window, cx)
             }))
+            // Zed's zoom, for every page at once: the agent panel, focused,
+            // takes the first three itself.
+            .on_action(|_: &IncreaseBufferFontSize, _, cx| {
+                zoom::update_zoom(cx, |zoom| {
+                    zoom.adjust_buffer_font_size(|size| size + ZOOM_STEP)
+                })
+            })
+            .on_action(|_: &DecreaseBufferFontSize, _, cx| {
+                zoom::update_zoom(cx, |zoom| {
+                    zoom.adjust_buffer_font_size(|size| size - ZOOM_STEP)
+                })
+            })
+            .on_action(|_: &ResetBufferFontSize, _, cx| {
+                zoom::update_zoom(cx, Zoom::reset_buffer_font_size)
+            })
+            .on_action(|_: &ResetAllZoom, _, cx| zoom::update_zoom(cx, Zoom::reset_all))
             .on_action(cx.listener(|ws, _: &NewFile, window, cx| ws.new_file(window, cx)))
             .on_action(cx.listener(|ws, _: &Open, window, cx| ws.open(window, cx)))
             .on_action(cx.listener(|ws, _: &Save, window, cx| {
