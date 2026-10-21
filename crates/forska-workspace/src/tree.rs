@@ -114,10 +114,45 @@
 //! (see [`record_counts`]). Where a line would run under the row's boxes,
 //! its label goes first, then its value is cut short with an ellipsis; with
 //! too little room, none shows.
+//!
+//! The rows can be grouped into tabbed alternatives, each tab holding rows
+//! of its own (see [`crate::groups`]). A row's "…" menu's "Group Row" and
+//! "Group From Here Down" group the row, or it and the rows after it in its
+//! sequence: the rows go into a set of two tabs, the first holding them and
+//! the second a copy, or where they are all their sequence holds, its group
+//! gets another tab, a copy of itself. From here down, a row alone in its
+//! tab takes the tab's set with it, every tab of it, and on out while that
+//! set is all its own tab holds; on the first row, that wraps the whole
+//! tree. A copy takes what was set on its rows: their kinds, their data
+//! sources and their prompts. The page then shows the copy, and in it the
+//! tabs it showed in the original. With two or more groups, the menu's
+//! "Group Settings" shows the Group Settings page of the group whose tab
+//! the row is on (see [`crate::group_settings`]).
+//!
+//! The page shows one tab of each set at a time, its first until another is
+//! picked, and its rows are those of the tabs shown, from the top; the
+//! arrows run between them, across the sets' edges, and each row's counts of
+//! records follow them. Which tabs show is the page's own, as whether it
+//! shows the JSON is, and a split's clone starts with them. Each set has a
+//! rounded border around the rows of its tab shown, in that group's colour
+//! (see [`theme::group_color`]), inset from the page's sides, and further
+//! for each set that holds it, so that it stretches with the page. Its tabs
+//! stand along its top edge, from a little in from its left end: the one
+//! shown in its colour, joining the border, and the others tinted with
+//! theirs; a click on one shows its rows. The tabs of sets that start on the
+//! same row go side by side, each a step down on its own border. Room is
+//! made between the rows for the edges and tabs, and the rows are a padding
+//! in from the innermost border, the same for every row so that their
+//! controls line up. While editing rows, the insert buttons add a row under
+//! the row above, in its sequence, the edges stop short of them, and a row
+//! dragged trades places within its sequence. A row's bands, the new row's
+//! and the highlighted row's, span the page, under the borders. With the
+//! default group alone, none of this shows, and the page is as it was.
 
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap},
+    ops::Range,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -134,6 +169,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ai_filters::{self, Prompts},
     data_sources::{self, DataSources, DataSourcesPageEvent},
+    group_settings::{GROUP_SETTINGS_TITLE, open_group_settings},
+    groups::{DEFAULT_GROUP_ID, Group, GroupSet, Shown, ShownSet, Tree, TreeRow},
     icons,
     item::Item,
     pane::menu_entry,
@@ -258,6 +295,47 @@ pub const RECORDS_PER_SOURCE: u64 = 100_000;
 pub const FILTER_RATIO: u64 = 1_000;
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
+/// The items of a row's "…" menu that make a group of it, and of it and the
+/// rows under it.
+pub const GROUP_ROW_LABEL: &str = "Group Row";
+pub const GROUP_FROM_HERE_DOWN_LABEL: &str = "Group From Here Down";
+/// With two or more groups, how far in from the page's sides the border of
+/// the group shown is, and how much further in each group's inside it is
+/// than that of the group that holds it.
+pub const GROUP_INSET: Pixels = px(12.);
+pub const GROUP_NEST_INSET: Pixels = px(12.);
+/// Between a border and the bands of the rows in it, and between the
+/// borders of groups that start or end on the same row.
+pub const GROUP_PADDING: Pixels = px(8.);
+/// A border, a little heavier than a box's.
+pub const GROUP_BORDER: Pixels = px(1.5);
+const GROUP_RADIUS: Pixels = px(10.);
+/// While editing rows, how far a border's edge stops short of an insert
+/// button it would run under, either side.
+pub const GROUP_NOTCH: Pixels = px(4.);
+/// A group's tab, on its border's top edge: how far it stands above the
+/// edge, which a group's own tab covers too, how far in from the border's
+/// left end the first is, and how far apart tabs side by side are. The
+/// tabs of groups that start on the same row go side by side, each a tab's
+/// height and a padding under the one before.
+pub const GROUP_TAB_HEIGHT: Pixels = px(20.);
+pub const GROUP_TAB_INSET: Pixels = px(12.);
+pub const GROUP_TAB_GAP: Pixels = px(4.);
+const GROUP_TAB_RADIUS: Pixels = px(6.);
+/// The longest a tab's name runs before it is cut short with an ellipsis,
+/// and the narrowest a tab gets when there are more than fit.
+const GROUP_TAB_MAX_WIDTH: Pixels = px(240.);
+const GROUP_TAB_MIN_WIDTH: Pixels = px(40.);
+/// How strongly a tab that isn't picked is tinted with its group's colour,
+/// and under the pointer.
+const GROUP_TAB_TINT: f32 = 0.18;
+const GROUP_TAB_HOVER_TINT: f32 = 0.3;
+/// What screen readers call the tabs, and the tab of a group whose name is
+/// empty.
+pub const GROUP_TABS_LABEL: &str = "Groups";
+const UNNAMED_GROUP_LABEL: &str = "Unnamed group";
+/// How strongly a row being dragged by its handle shows, band and all.
+const DRAGGED_ROW_OPACITY: f32 = 0.5;
 /// How long a new row's band takes to fade away, easing in and out.
 pub const NEW_ROW_FADE: Duration = Duration::from_millis(1200);
 
@@ -387,11 +465,23 @@ impl Level {
     }
 }
 
-/// The tree's rows, from the top. The project's, so every page showing its
-/// tree shows the same rows.
+/// The tree's rows, from the top, and their groups. The project's, so every
+/// page showing its tree shows the same rows.
 pub struct Levels {
-    levels: Vec<Level>,
+    tree: Tree<Level>,
     next_id: usize,
+    /// The number the next group made gets.
+    next_group: usize,
+}
+
+impl TreeRow for Level {
+    fn row_id(&self) -> usize {
+        self.id
+    }
+
+    fn is_data_sources(&self) -> bool {
+        self.kind == Some(LevelKind::DataSources)
+    }
 }
 
 impl Levels {
@@ -399,17 +489,17 @@ impl Levels {
     /// last: data sources, AI filters and AI analysis.
     pub fn new() -> Self {
         let mut levels = Self {
-            levels: Vec::new(),
+            tree: Tree::new(Vec::new()),
             next_id: 0,
+            next_group: DEFAULT_GROUP_ID + 1,
         };
-        for kind in [
+        let rows = [
             LevelKind::DataSources,
             LevelKind::AiFilters,
             LevelKind::AiAnalysis,
-        ] {
-            let level = levels.level(Some(kind), false);
-            levels.levels.push(level);
-        }
+        ]
+        .map(|kind| levels.level(Some(kind), false));
+        levels.tree = Tree::new(rows.to_vec());
         levels
     }
 
@@ -426,127 +516,186 @@ impl Levels {
         }
     }
 
-    pub fn levels(&self) -> &[Level] {
-        &self.levels
+    /// The rows in their groups.
+    pub fn tree(&self) -> &Tree<Level> {
+        &self.tree
+    }
+
+    /// Every row, in every tab, from the top.
+    pub fn rows(&self) -> Vec<&Level> {
+        self.tree.rows()
     }
 
     /// The row `id`, if it is still there.
     pub fn level_by_id(&self, id: usize) -> Option<&Level> {
-        self.levels.iter().find(|level| level.id == id)
+        self.tree.row(id)
+    }
+
+    /// How many groups there are, the default among them.
+    pub fn group_count(&self) -> usize {
+        self.tree.groups().len()
+    }
+
+    /// The group whose tab the row `id` is on, whose Group Settings its
+    /// "…" menu shows.
+    pub fn group_of_row(&self, id: usize) -> Option<&Group<Level>> {
+        self.tree.group_of_row(id)
+    }
+
+    /// Groups the row `id` alone, as its "…" menu's "Group Row" does, or
+    /// with `down` the row and those after it in its sequence, as "Group
+    /// From Here Down" does (see [`Tree::add_group`]). Returns the id of the
+    /// new tab, a copy, and the ids of the rows copied with those of their
+    /// copies, which take what was set on them.
+    pub fn add_group(
+        &mut self,
+        id: usize,
+        down: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<(usize, Vec<(usize, usize)>)> {
+        let mut copies = Vec::new();
+        let mut next_id = self.next_id;
+        let mut copy = |level: &Level| {
+            next_id += 1;
+            copies.push((level.id, next_id));
+            Level {
+                id: next_id,
+                name: row_names::generate(next_id),
+                ..level.clone()
+            }
+        };
+        let shown = self
+            .tree
+            .add_group(id, down, &mut self.next_group, &mut copy)?;
+        self.next_id = next_id;
+        cx.notify();
+        Some((shown, copies))
+    }
+
+    /// Names the group `id` `name`, as its Group Settings page does.
+    pub fn rename_group(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
+        if self.tree.rename_group(id, name) {
+            cx.notify();
+        }
+    }
+
+    /// Removes the group `id`, a tab of a set with another, as its Group
+    /// Settings page's "Remove Group" does: a set left with one tab is
+    /// dissolved.
+    pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
+        if self.tree.remove_group(id) {
+            cx.notify();
+        }
     }
 
     /// Makes the row `id` an AI filter or an AI analysis row, as its
-    /// Row Settings page does. The first row stays the data sources'.
+    /// Row Settings page does. A data sources row stays one.
     pub fn set_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
         if kind != LevelKind::DataSources
-            && let Some(ix) = self.index_of(id)
-            && ix != 0
-            && self.levels[ix].kind != Some(kind)
+            && let Some(level) = self.tree.row_mut(id)
+            && level.kind != Some(LevelKind::DataSources)
+            && level.kind != Some(kind)
         {
-            self.levels[ix].kind = Some(kind);
+            level.kind = Some(kind);
             cx.notify();
         }
     }
 
     /// Names the row `id` `name`.
     pub fn rename(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
-        if let Some(ix) = self.index_of(id)
-            && self.levels[ix].name != name
+        if let Some(level) = self.tree.row_mut(id)
+            && level.name != name
         {
-            self.levels[ix].name = name;
+            level.name = name;
             cx.notify();
         }
     }
 
-    fn index_of(&self, id: usize) -> Option<usize> {
-        self.levels.iter().position(|level| level.id == id)
-    }
-
-    /// Inserts a row, with no kind yet, at `ix`, anywhere under the first
-    /// row, and returns its id.
-    pub fn insert(&mut self, ix: usize, cx: &mut Context<Self>) -> Option<usize> {
-        if !(1..=self.levels.len()).contains(&ix) {
-            return None;
-        }
-        let level = self.level(None, true);
-        let id = level.id;
-        self.levels.insert(ix, level);
-        cx.notify();
-        Some(id)
-    }
-
-    /// Inserts a row, with no kind yet, above or below the row `id`, as its
-    /// "…" menu does: anywhere but above the first row. Returns its id.
+    /// Inserts a row, with no kind yet, above or below the row `id`, in its
+    /// sequence, as its "…" menu does, or below it as the insert button
+    /// under it does: anywhere but above a data sources row. Returns its id.
     pub fn insert_next_to(
         &mut self,
         id: usize,
         below: bool,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let ix = self.index_of(id)?;
-        self.insert(ix + usize::from(below), cx)
+        let above_sources = !below && self.level_by_id(id)?.is_data_sources();
+        if above_sources {
+            return None;
+        }
+        let level = self.level(None, true);
+        let new = level.id;
+        if !self.tree.insert_next_to(id, below, level) {
+            return None;
+        }
+        cx.notify();
+        Some(new)
     }
 
-    /// Whether the row `id` can be removed: any row but the first, the data
-    /// sources', while another stays under it.
+    /// Whether the row `id` can be removed: every way through the tabs
+    /// still starts with a data sources row and has a row after it.
     pub fn can_remove(&self, id: usize) -> bool {
-        self.index_of(id)
-            .is_some_and(|ix| ix != 0 && self.levels.len() > 2)
+        self.tree.can_remove_row(id)
     }
 
-    /// Removes the row `id`, if it can be.
+    /// Removes the row `id`, if it can be, and the tab it was the last row
+    /// of.
     pub fn remove(&mut self, id: usize, cx: &mut Context<Self>) {
-        if self.can_remove(id)
-            && let Some(ix) = self.index_of(id)
-        {
-            self.levels.remove(ix);
+        if self.tree.remove_row(id) {
             cx.notify();
         }
     }
 
-    /// Makes the rows those given, by id, name and kind, from the top, as
-    /// the JSON page does: a row whose id is kept stays the row it was,
-    /// and one whose id is new is inserted. Rows made later are numbered on
-    /// from the highest id.
-    pub fn set_rows(
+    /// Makes the rows those of `tree`, by id, name and kind, as the JSON
+    /// page does: a row whose id is kept stays the row it was, and one whose
+    /// id is new is inserted. Rows and groups made later are numbered on
+    /// from the highest ids.
+    pub fn set_tree(
         &mut self,
-        rows: impl IntoIterator<Item = (usize, SharedString, Option<LevelKind>)>,
+        tree: &Tree<(usize, SharedString, Option<LevelKind>)>,
         cx: &mut Context<Self>,
     ) {
-        let levels: Vec<Level> = rows
-            .into_iter()
-            .map(|(id, name, kind)| match self.level_by_id(id) {
-                Some(level) => Level {
-                    kind,
-                    name,
-                    ..level.clone()
-                },
-                None => Level {
-                    id,
-                    kind,
-                    nodes: Vec::new(),
-                    inserted: true,
-                    name,
-                },
-            })
-            .collect();
-        if levels != self.levels {
-            self.next_id = levels
+        let tree = tree.map(&mut |(id, name, kind)| match self.level_by_id(*id) {
+            Some(level) => Level {
+                kind: *kind,
+                name: name.clone(),
+                ..level.clone()
+            },
+            None => Level {
+                id: *id,
+                kind: *kind,
+                nodes: Vec::new(),
+                inserted: true,
+                name: name.clone(),
+            },
+        });
+        if tree != self.tree {
+            self.next_id = tree
+                .rows()
                 .iter()
                 .map(|level| level.id)
                 .fold(self.next_id, usize::max);
-            self.levels = levels;
+            self.next_group = tree
+                .groups()
+                .iter()
+                .map(|group| group.id.saturating_add(1))
+                .fold(self.next_group, usize::max);
+            self.tree = tree;
             cx.notify();
         }
     }
 
-    /// Moves the row at `from` to `to`, shifting the rows between: neither
-    /// can be the first row or the last.
-    pub fn move_level(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
-        let middle = 1..self.levels.len().saturating_sub(1);
-        if from != to && middle.contains(&from) && middle.contains(&to) {
-            let level = self.levels.remove(from);
-            self.levels.insert(to, level);
+    /// Whether the row `id` can be dragged: it can trade places in its
+    /// sequence (see [`Tree::can_move_row`]).
+    pub fn can_move(&self, id: usize) -> bool {
+        self.tree.can_move_row(id)
+    }
+
+    /// Moves the row `id` to the place of the row `target`, in the same
+    /// sequence, shifting the items between.
+    pub fn move_level(&mut self, id: usize, target: usize, cx: &mut Context<Self>) {
+        if self.tree.move_row(id, target) {
             cx.notify();
         }
     }
@@ -629,11 +778,25 @@ pub struct TreeItem {
     actions_menu: Option<usize>,
     /// The band the last frame drew behind the highlighted row.
     highlight: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    /// The ids of the groups whose tabs were picked on this page: each set
+    /// shows the one of its tabs among them, or else its first. The page's
+    /// own state, which a split's clone keeps.
+    picked: Vec<usize>,
+    /// The borders the last frame drew, the group shown's first, by group
+    /// id.
+    group_borders: DrawnById,
+    /// The bands the last frame drew behind the rows it marked new, by row
+    /// id.
+    new_row_bands: DrawnById,
     /// The rows inserted on this page that its band still marks new, by
     /// id.
     new_rows: HashMap<usize, NewRow>,
     _observe_setup: [Subscription; 7],
 }
+
+/// Where a frame drew the groups' borders or the rows' bands, by the id of
+/// the group or row.
+type DrawnById = Rc<RefCell<Vec<(usize, Bounds<Pixels>)>>>;
 
 /// How an inserted row's band marks it new.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -704,6 +867,100 @@ impl Anchors {
             })
             .collect()
     }
+}
+
+/// While there are sets of tabs, what the page shows of them: a border
+/// around the rows of each set's tab shown, with the set's tabs on its top
+/// edge.
+struct GroupView {
+    /// The sets of two or more tabs, from the outside in and the top down.
+    sets: Vec<ShownSet>,
+    /// How many rows are shown.
+    rows: usize,
+    /// How far in from the page's sides the rows are: a padding in from the
+    /// innermost border.
+    inset: Pixels,
+}
+
+impl GroupView {
+    /// What the page shows of the sets of `shown`: none without one.
+    fn new(shown: &Shown<Level>) -> Option<Self> {
+        let depth = shown.sets.iter().map(|set| set.depth).max()?;
+        Some(Self {
+            sets: shown.sets.clone(),
+            rows: shown.rows.len(),
+            inset: GROUP_INSET + GROUP_NEST_INSET * depth as f32 + GROUP_PADDING,
+        })
+    }
+
+    /// The sets that start on the row at `ix`, from the outermost in.
+    fn starting(&self, ix: usize) -> impl Iterator<Item = &ShownSet> {
+        self.sets.iter().filter(move |set| set.rows.start == ix)
+    }
+
+    /// The room made above the row at `ix`, under the first row, past what
+    /// rows have between them: for the bottom edges of the sets that end on
+    /// the row above, then the tabs and top edges of those that start on
+    /// this one, with a padding between each two.
+    fn room_above(&self, ix: usize) -> Pixels {
+        let ending = self.sets.iter().filter(|set| set.rows.end == ix);
+        group_room(ending.count(), self.starting(ix).count())
+    }
+
+    /// The room made under the last row, for the bottom edges of the sets
+    /// that end on it.
+    fn room_below(&self) -> Pixels {
+        let ending = self.sets.iter().filter(|set| set.rows.end == self.rows);
+        group_room(ending.count(), 0)
+    }
+
+    /// Where `set`'s border goes on `page`, around the bands of its rows,
+    /// the rows having been laid out in `rows`, of which those `inserted`
+    /// hold their bands: its top edge under the tabs of the sets that start
+    /// on the same row and hold it, and its bottom edge under the edges of
+    /// those it holds that end on the same row, each a padding further out,
+    /// and its sides further in for each set that holds it.
+    fn border(
+        &self,
+        set: &ShownSet,
+        page: Bounds<Pixels>,
+        rows: &[Bounds<Pixels>],
+        inserted: &[bool],
+    ) -> Option<Bounds<Pixels>> {
+        let band = |ix: usize| Some(row_band(*rows.get(ix)?, *inserted.get(ix)?));
+        let Range { start, end } = set.rows;
+        let (top, bottom) = (band(start)?, band(end.checked_sub(1)?)?);
+        let above = set.starting - set.stair;
+        let top = top.top() - GROUP_PADDING * above as f32 - GROUP_TAB_HEIGHT * (above - 1) as f32;
+        let bottom = bottom.bottom() + GROUP_PADDING * (set.closing + 1) as f32;
+        let side = GROUP_INSET + GROUP_NEST_INSET * set.depth as f32;
+        Some(Bounds::from_corners(
+            point(page.left() + side, top),
+            point(page.right() - side, bottom),
+        ))
+    }
+}
+
+/// The room made between two rows, past what rows have between them, for
+/// the bottom edges of `ending` groups, then the tabs and top edges of
+/// `starting` ones, with a padding between each two and at either end.
+fn group_room(ending: usize, starting: usize) -> Pixels {
+    if ending + starting == 0 {
+        return px(0.);
+    }
+    GROUP_PADDING * (ending + starting + 1) as f32 + GROUP_TAB_HEIGHT * starting as f32
+}
+
+/// The page above the row at `ix` of `levels`, under another row shown: a
+/// gap, of which an inserted row's band makes up half next to it, and the
+/// room made for the groups' edges and tabs.
+fn gap_above(ix: usize, levels: &[Level], view: Option<&GroupView>) -> Pixels {
+    let gap = if levels[ix].kind.is_none() || levels[ix - 1].kind.is_none() {
+        INSERTED_ROW_MARGIN
+    } else {
+        LEVEL_GAP
+    };
+    gap + view.map_or(px(0.), |view| view.room_above(ix))
 }
 
 /// Something a level's page has chosen, shown as a box on the level: a data
@@ -957,6 +1214,9 @@ impl TreeItem {
             actions_hovered: None,
             actions_menu: None,
             highlight: Rc::default(),
+            picked: Vec::new(),
+            group_borders: Rc::default(),
+            new_row_bands: Rc::default(),
             new_rows: HashMap::new(),
             _observe_setup: observe_setup,
         }
@@ -984,6 +1244,51 @@ impl TreeItem {
     /// coordinates.
     pub fn row_highlight(&self) -> Option<Bounds<Pixels>> {
         *self.highlight.borrow()
+    }
+
+    /// The bands the page last drew behind the inserted rows it marks new,
+    /// by row id, in window coordinates.
+    pub fn new_row_bands(&self) -> Vec<(usize, Bounds<Pixels>)> {
+        self.new_row_bands.borrow().clone()
+    }
+
+    /// The borders the page last drew, by group id, in window coordinates:
+    /// the group shown's first, then those of the groups inside it. None
+    /// with only the default group, or while the JSON shows.
+    pub fn group_borders(&self) -> Vec<(usize, Bounds<Pixels>)> {
+        self.group_borders.borrow().clone()
+    }
+
+    /// The id of the group whose rows the page shows: the one whose tab was
+    /// picked, or the default group.
+    pub fn shown(&self, cx: &App) -> Shown<Level> {
+        let picked = &self.picked;
+        let pick = |set: &GroupSet<Level>| {
+            set.groups
+                .iter()
+                .position(|group| picked.contains(&group.id))
+                .unwrap_or(0)
+        };
+        self.setup.levels.read(cx).tree().shown(&pick)
+    }
+
+    /// The ids of the groups whose tabs the page shows, one for each set of
+    /// tabs, from the outside in and the top down.
+    pub fn shown_groups(&self, cx: &App) -> Vec<usize> {
+        self.shown(cx).sets.iter().map(|set| set.shown).collect()
+    }
+
+    /// Shows the tab of the group `id` in its set, as a click on the tab
+    /// does.
+    pub fn show_group(&mut self, id: usize, cx: &mut Context<Self>) {
+        let tabs = self.setup.levels.read(cx).tree().tabs_of(id);
+        if tabs.is_empty() || self.picked.last() == Some(&id) {
+            return;
+        }
+        self.picked.retain(|picked| !tabs.contains(picked));
+        self.picked.push(id);
+        self.clear_row_highlight();
+        cx.notify();
     }
 
     /// Whether the rows are being edited.
@@ -1113,18 +1418,21 @@ impl TreeItem {
     /// are not in it: they are the sources that are on in
     /// [`Self::data_sources`] and the prompts included in
     /// [`Self::ai_filters`].
-    pub fn levels<'a>(&self, cx: &'a App) -> &'a [Level] {
-        self.setup.levels.read(cx).levels()
+    pub fn levels(&self, cx: &App) -> Vec<Level> {
+        self.shown(cx).rows
     }
 
-    /// Inserts a row under the row at `ix`, as the insert button in the gap
-    /// under it does.
+    /// The rows in their groups.
+    pub fn tree<'a>(&self, cx: &'a App) -> &'a Tree<Level> {
+        self.setup.levels.read(cx).tree()
+    }
+
+    /// Inserts a row under the row at `ix` among those shown, in its
+    /// sequence, as the insert button in the gap under it does.
     pub fn insert_level_below(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let id = self
-            .setup
-            .levels
-            .update(cx, |levels, cx| levels.insert(ix + 1, cx));
-        self.mark_new(id, cx);
+        if let Some(above) = self.levels(cx).get(ix).map(|level| level.id) {
+            self.insert_level_next_to(above, true, cx);
+        }
     }
 
     /// Inserts a row above or below the row `id`, as its "…" menu's "Add
@@ -1135,6 +1443,66 @@ impl TreeItem {
             .levels
             .update(cx, |levels, cx| levels.insert_next_to(id, below, cx));
         self.mark_new(id, cx);
+    }
+
+    /// Groups the row `id` alone, as its "…" menu's "Group Row" does.
+    pub fn group_row(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.add_group(id, false, cx)
+    }
+
+    /// Groups the row `id` and those after it in its sequence, as its "…"
+    /// menu's "Group From Here Down" does.
+    pub fn group_from_here_down(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.add_group(id, true, cx)
+    }
+
+    /// Groups rows (see [`Levels::add_group`]): the rows copied give their
+    /// copies their data sources and prompts, and the page shows the new
+    /// tab, with the tabs in it that it showed in the original.
+    fn add_group(&mut self, id: usize, down: bool, cx: &mut Context<Self>) {
+        let added = self
+            .setup
+            .levels
+            .update(cx, |levels, cx| levels.add_group(id, down, cx));
+        let Some((shown, copies)) = added else {
+            return;
+        };
+        for (from, to) in copies {
+            self.setup
+                .data_sources
+                .update(cx, |sources, cx| sources.copy_row(from, to, cx));
+            for prompts in [&self.setup.ai_filters, &self.setup.ai_analysis] {
+                prompts.update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
+            }
+        }
+        let groups = self.setup.levels.read(cx).tree().groups_copied(shown);
+        for (group, copy) in groups {
+            if self.picked.contains(&group) {
+                self.picked.push(copy);
+            }
+        }
+        self.show_group(shown, cx);
+    }
+
+    /// Shows the Group Settings page of the group `group`, as a row's "…"
+    /// menu's "Group Settings" does for the group whose tab the row is on.
+    pub fn show_group_settings(
+        &mut self,
+        group: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // After this update: activating the page deactivates this tab.
+        if let Some(workspace) = self.workspace.clone() {
+            let setup = self.setup.clone();
+            window.defer(cx, move |window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| {
+                        open_group_settings(workspace, setup, group, window, cx)
+                    })
+                    .ok();
+            });
+        }
     }
 
     /// Makes the row `id` an AI filter or AI analysis row, as its Row
@@ -1182,15 +1550,16 @@ impl TreeItem {
         }
         let y = event.event.position.y;
         let middle = event.bounds.center().y;
-        self.setup.levels.update(cx, |levels, cx| {
-            let (Some(from), Some(to)) = (levels.index_of(dragged.id), levels.index_of(target))
-            else {
-                return;
-            };
-            if (to < from && y < middle) || (to > from && y > middle) {
-                levels.move_level(from, to, cx);
-            }
-        });
+        let rows = self.levels(cx);
+        let place = |id: usize| rows.iter().position(|level| level.id == id);
+        let (Some(from), Some(to)) = (place(dragged.id), place(target)) else {
+            return;
+        };
+        if (to < from && y < middle) || (to > from && y > middle) {
+            self.setup
+                .levels
+                .update(cx, |levels, cx| levels.move_level(dragged.id, target, cx));
+        }
     }
 
     /// The records each of `levels` receives and forwards, by its boxes.
@@ -1215,18 +1584,19 @@ impl TreeItem {
         levels: &[Level],
         counts: RecordCounts,
         anchors: &Rc<RefCell<Anchors>>,
+        view: Option<&GroupView>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colors = theme::colors(cx);
         let level = &levels[ix];
         let last = levels.len() - 1;
-        // Next to an inserted row, its band makes up half the gap.
-        let top = if ix == 0 {
-            px(0.)
-        } else if level.kind.is_none() || levels[ix - 1].kind.is_none() {
-            INSERTED_ROW_MARGIN
+        // The first row has no gap above it; under sets' tabs, its band is a
+        // padding under the innermost of their top edges.
+        let top = if ix > 0 {
+            gap_above(ix, levels, view)
+        } else if view.is_some_and(|view| view.starting(0).next().is_some()) {
+            GROUP_PADDING + row_band_margin(level) - GROUP_BORDER
         } else {
-            LEVEL_GAP
+            px(0.)
         };
         let row = div()
             .id(ElementId::NamedInteger(
@@ -1244,8 +1614,10 @@ impl TreeItem {
             .flex_none()
             .justify_center()
             .w_full()
-            .mt(top);
-        let band = self.new_row_opacity(level.id, cx);
+            .mt(top)
+            .when_some(view.filter(|_| ix == last), |row, view| {
+                row.mb(view.room_below())
+            });
         let (row, content) = match level.kind {
             Some(kind) => {
                 let at = RowRef {
@@ -1263,12 +1635,10 @@ impl TreeItem {
                     content,
                 )
             }
+            // Its band, while it is new, is painted under the page's
+            // groups, across the page.
             None => (
-                row.when(band > 0., |row| {
-                    row.bg(colors.inserted_row_background.opacity(band))
-                })
-                .py(INSERTED_ROW_MARGIN)
-                .child(
+                row.py(INSERTED_ROW_MARGIN).child(
                     // Where a level's first two boxes are, with the place
                     // of its plus after them.
                     div()
@@ -1306,8 +1676,11 @@ impl TreeItem {
             )
         });
         // The first and last rows stay put, so a row in between moves only
-        // when there is another to trade places with.
-        let draggable = ix != 0 && ix != last && levels.len() > 3;
+        // when there is another shown to trade places with.
+        // A row trades places within its sequence, never its first or its
+        // last, when there is another row to trade with.
+        let rows = self.setup.levels.read(cx);
+        let (draggable, removable) = (rows.can_move(level.id), rows.can_remove(level.id));
         let target = level.id;
         row.when(!self.editing_rows, |row| {
             row.child(self.render_row_actions_button(ix, level, cx))
@@ -1316,20 +1689,209 @@ impl TreeItem {
             row.on_drag_move(
                 cx.listener(move |this, event, _, cx| this.drag_row_over(target, event, cx)),
             )
-            .when(self.dragged == Some(level.id), |row| row.opacity(0.5))
+            .when(self.is_dragged(level), |row| {
+                row.opacity(DRAGGED_ROW_OPACITY)
+            })
             .child(self.render_drag_handle(ix, level, cx))
         })
         // The button in the gap above the row is the row's, not the one
-        // above's, so that it is painted over the band of an inserted row.
+        // above's, so that it is painted over the band of an inserted row. It
+        // inserts a row under the row above, in that row's sequence.
         .when(self.editing_rows && ix > 0, |row| {
             row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
         })
-        // Any row but the first, the data sources', goes, as long as
-        // another stays under it, as with its "…" menu's "Remove Row".
-        .when(self.editing_rows && ix != 0 && levels.len() > 2, |row| {
+        // A row goes if every way through the tabs keeps its data sources
+        // row and a row after it, as with its "…" menu's "Remove Row".
+        .when(self.editing_rows && removable, |row| {
             row.child(self.render_remove_row_button(ix, level, cx))
         })
+        // The tabs of the sets that start on the row, under the first row,
+        // go with it, but for a row being dragged, dimmed, with the row
+        // above: the sets keep their places.
+        .when_some(view.filter(|_| !self.is_dragged(level)), |row, view| {
+            row.children(self.render_row_tabs(ix, levels, view, px(0.), cx))
+        })
+        .when_some(view.zip(levels.get(ix + 1)), |row, (view, next)| {
+            let below = gap_above(ix + 1, levels, Some(view));
+            row.when(self.is_dragged(next), |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .top(relative(1.))
+                        .left_0()
+                        .children(self.render_row_tabs(ix + 1, levels, view, below, cx)),
+                )
+            })
+        })
         .into_any_element()
+    }
+
+    /// Whether `level` is the row being dragged on this page.
+    fn is_dragged(&self, level: &Level) -> bool {
+        self.dragged == Some(level.id)
+    }
+
+    /// The tabs of the sets that start on the first row, in the page's flow
+    /// above it: each set's tabs along its border's top edge, from a little
+    /// in from its left end, the strips of sets that start together side by
+    /// side, each a step down on its own border. When there are more than
+    /// fit, they narrow, their names cut short.
+    fn render_top_tabs(
+        &self,
+        view: &GroupView,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let starting: Vec<ShownSet> = view.starting(0).cloned().collect();
+        let step = GROUP_PADDING + GROUP_TAB_HEIGHT;
+        let strips: Vec<_> = starting
+            .iter()
+            .map(|set| self.render_set_tabs(set, step * set.stair as f32, cx))
+            .collect();
+        let stairs = strips.len().checked_sub(1)?;
+        let margin = GROUP_INSET + GROUP_TAB_INSET - view.inset;
+        Some(
+            div()
+                .debug_selector(|| "tree-group-tabs".into())
+                .flex()
+                .flex_none()
+                .items_start()
+                .gap(GROUP_TAB_GAP)
+                .h(step * stairs as f32 + GROUP_TAB_HEIGHT + GROUP_BORDER)
+                .ml(margin)
+                .mr(margin)
+                .overflow_hidden()
+                .children(strips),
+        )
+    }
+
+    /// The tabs of the sets that start on the row at `ix`, under the first
+    /// row, over its band, from the outermost in: each set's on its border's
+    /// top edge, side by side, so that each set's tabs are right of those of
+    /// the sets that hold it, and as far down as its top edge is under
+    /// theirs. They are placed from the top of what holds them, the row
+    /// itself, or `below` it, from the bottom of the row above.
+    fn render_row_tabs(
+        &self,
+        ix: usize,
+        levels: &[Level],
+        view: &GroupView,
+        below: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if ix == 0 {
+            return None;
+        }
+        let starting: Vec<ShownSet> = view.starting(ix).cloned().collect();
+        let first = starting.first()?;
+        let step = GROUP_PADDING + GROUP_TAB_HEIGHT;
+        let left = GROUP_INSET + GROUP_NEST_INSET * first.depth as f32 + GROUP_TAB_INSET;
+        let strips: Vec<_> = starting
+            .iter()
+            .map(|set| self.render_set_tabs(set, step * set.stair as f32, cx))
+            .collect();
+        Some(
+            div()
+                .absolute()
+                .top(below - row_band_margin(&levels[ix]) - step * starting.len() as f32)
+                .left(left - view.inset)
+                .flex()
+                .items_start()
+                .gap(GROUP_TAB_GAP)
+                .children(strips),
+        )
+    }
+
+    /// A set's tabs, `top` down, side by side: the one shown in its group's
+    /// colour, joining the border, and the others tinted with theirs,
+    /// stopping at it.
+    fn render_set_tabs(
+        &self,
+        set: &ShownSet,
+        top: Pixels,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let first = set.tabs.first().map_or(0, |(id, _)| *id);
+        let tabs: Vec<_> = set
+            .tabs
+            .iter()
+            .map(|(id, name)| self.render_group_tab(*id, name.clone(), *id == set.shown, cx))
+            .collect();
+        div()
+            .id(ElementId::NamedInteger(
+                "tree-group-set".into(),
+                first as u64,
+            ))
+            .debug_selector(move || format!("tree-group-set-{first}"))
+            .role(Role::TabList)
+            .aria_label(GROUP_TABS_LABEL)
+            .flex()
+            .flex_none()
+            .items_start()
+            .gap(GROUP_TAB_GAP)
+            .mt(top)
+            .children(tabs)
+    }
+
+    /// The tab of the group `id`, named `name`: a click shows its rows in
+    /// its set's place. Shown, it is in the group's colour and reaches over
+    /// the border's edge; otherwise it is tinted with its colour, and stops
+    /// at the edge.
+    fn render_group_tab(
+        &self,
+        id: usize,
+        name: SharedString,
+        shown: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let color = theme::group_color(id);
+        let tint = |amount: f32| colors.editor_background.blend(color.opacity(amount));
+        let label = if name.is_empty() {
+            SharedString::from(UNNAMED_GROUP_LABEL)
+        } else {
+            name.clone()
+        };
+        div()
+            .id(ElementId::NamedInteger("tree-group-tab".into(), id as u64))
+            .debug_selector(move || format!("tree-group-{id}-tab"))
+            .role(Role::Tab)
+            .aria_label(label)
+            .aria_selected(shown)
+            .focusable()
+            .flex()
+            .items_center()
+            .min_w(GROUP_TAB_MIN_WIDTH)
+            .max_w(GROUP_TAB_MAX_WIDTH)
+            .px_2()
+            .rounded_t(GROUP_TAB_RADIUS)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .font_weight(FontWeight::SEMIBOLD)
+            .map(|tab| {
+                if shown {
+                    tab.h(GROUP_TAB_HEIGHT + GROUP_BORDER)
+                        .bg(color)
+                        .text_color(colors.editor_background)
+                } else {
+                    tab.h(GROUP_TAB_HEIGHT)
+                        .bg(tint(GROUP_TAB_TINT))
+                        .text_color(color)
+                        .cursor_pointer()
+                        .hover(|style| style.bg(tint(GROUP_TAB_HOVER_TINT)))
+                }
+            })
+            .focus_visible(|style| style.border_1().border_color(colors.border_focused))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                // The page keeps the focus as the rows under the tab change.
+                window.focus(&this.focus_handle, cx);
+                this.show_group(id, cx)
+            }))
+            .child(
+                div()
+                    .debug_selector(move || format!("tree-group-{id}-tab-label"))
+                    .min_w_0()
+                    .truncate()
+                    .child(name),
+            )
     }
 
     /// A level's boxes: what its page has chosen, or its add box and
@@ -1555,11 +2117,16 @@ impl TreeItem {
     /// Unless the rows are being edited, a button at the right end of every
     /// row, where a row's remove button is while they are, for a
     /// menu of the row's actions, opening under it towards the page: "Add
-    /// Row Above" and "Add Row Below", disabled above the first row and
-    /// below the last, then "Row Settings", which shows the Row Settings
-    /// page, and on every row but the first, "Remove Row", disabled on the
-    /// only row under it. While the pointer is over it or its menu is open,
-    /// its row is highlighted.
+    /// Row Above" and "Add Row Below", which add a row to the row's sequence,
+    /// "Add Row Above" disabled on a data sources row, then "Row Settings",
+    /// which shows the Row Settings page, then "Group Row" and "Group From
+    /// Here Down", which group the row, or it and the rows after it in its
+    /// sequence (see [`Levels::add_group`]), and with two or more groups
+    /// "Group Settings", which shows the Group Settings page of the group
+    /// whose tab the row is on, and last "Remove Row", disabled where every
+    /// way through the tabs wouldn't keep a data sources row and a row after
+    /// it, and left out on a data sources row that can't go. While the
+    /// pointer is over it or its menu is open, its row is highlighted.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -1608,7 +2175,9 @@ impl TreeItem {
         let (tree, setup) = (cx.weak_entity(), self.setup.clone());
         // No row goes above the first, and the first stays, with a row
         // under it.
-        let removable = setup.levels.read(cx).can_remove(id);
+        let rows = setup.levels.read(cx);
+        let (removable, grouped) = (rows.can_remove(id), rows.group_count() > 1);
+        let sources = level.kind == Some(LevelKind::DataSources);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
                 base: button,
@@ -1618,11 +2187,38 @@ impl TreeItem {
                 let add = |label, below: bool| {
                     let tree = tree.clone();
                     menu_entry(label, None, focus.clone())
-                        .disabled(!below && ix == 0)
+                        .disabled(!below && sources)
                         .on_click(move |_, _, cx| {
                             tree.update(cx, |tree, cx| tree.insert_level_next_to(id, below, cx))
                                 .ok();
                         })
+                };
+                let group = |label, down: bool| {
+                    let tree = tree.clone();
+                    menu_entry(label, None, focus.clone()).on_click(move |_, _, cx| {
+                        tree.update(cx, |tree, cx| {
+                            if down {
+                                tree.group_from_here_down(id, cx)
+                            } else {
+                                tree.group_row(id, cx)
+                            }
+                        })
+                        .ok();
+                    })
+                };
+                let group_settings = {
+                    let tree = tree.clone();
+                    menu_entry(GROUP_SETTINGS_TITLE, None, focus.clone()).on_click(
+                        move |_, window, cx| {
+                            tree.update(cx, |tree, cx| {
+                                let group = tree.setup.levels.read(cx).group_of_row(id);
+                                if let Some(group) = group.map(|group| group.id) {
+                                    tree.show_group_settings(group, window, cx)
+                                }
+                            })
+                            .ok();
+                        },
+                    )
                 };
                 let (workspace, setup) = (workspace.clone(), setup.clone());
                 let remove = {
@@ -1656,7 +2252,11 @@ impl TreeItem {
                             },
                         ),
                     )
-                    .when(ix != 0, |menu| menu.separator().item(remove))
+                    .separator()
+                    .item(group(GROUP_ROW_LABEL, false))
+                    .item(group(GROUP_FROM_HERE_DOWN_LABEL, true))
+                    .when(grouped, |menu| menu.item(group_settings))
+                    .when(removable || !sources, |menu| menu.separator().item(remove))
             })
             .on_open_change(on_open_change),
         )
@@ -1712,6 +2312,8 @@ impl TreeItem {
         self.edges.borrow_mut().clear();
         self.edge_flow.set(None);
         *self.highlight.borrow_mut() = None;
+        self.group_borders.borrow_mut().clear();
+        self.new_row_bands.borrow_mut().clear();
         let colors = theme::colors(cx);
         div()
             .id("tree-item")
@@ -1925,7 +2527,7 @@ impl TreeItem {
             LevelKind::DataSources => self
                 .setup
                 .data_sources
-                .update(cx, |sources, cx| sources.disable(key, cx)),
+                .update(cx, |sources, cx| sources.disable(at.id, key, cx)),
             LevelKind::AiFilters | LevelKind::AiAnalysis => {
                 if let Some(prompts) = self.setup.prompts(at.kind).cloned() {
                     prompts.update(cx, |prompts, cx| prompts.exclude(at.id, key, cx))
@@ -2140,7 +2742,7 @@ fn chosen(
 ) -> Vec<Chosen> {
     match kind {
         LevelKind::DataSources => sources
-            .enabled_sources()
+            .enabled_sources(row)
             .map(|source| Chosen {
                 key: source.route.clone(),
                 name: source.display_name(),
@@ -2525,8 +3127,10 @@ impl Item for TreeItem {
     /// editor on the same buffer, showing the JSON if the page does.
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
         let (setup, json) = (self.setup.clone(), self.json.clone());
+        let picked = self.picked.clone();
         Some(cx.new(|cx| {
             let mut page = Self::on_setup(setup, false, cx);
+            page.picked = picked;
             let id = cx.entity_id();
             page.json = json.map(|json| json.update(cx, |json, cx| json.split(id, window, cx)));
             page
@@ -2567,7 +3171,8 @@ impl Render for TreeItem {
         if !cx.has_active_drag() {
             self.dragged = None;
         }
-        let rows = self.levels(cx).to_vec();
+        let shown = self.shown(cx);
+        let rows = shown.rows.clone();
         // New rows' bands that have faded, or whose rows are gone, are
         // forgotten; while one fades, the page is drawn again each frame.
         let (now, reduce_motion) = (cx.background_executor().now(), cx.reduce_motion());
@@ -2582,9 +3187,32 @@ impl Render for TreeItem {
             window.request_animation_frame();
         }
         let counts = self.record_counts(&rows, cx);
+        // The rows of the tabs shown, and the sets they are in.
+        let view = GroupView::new(&shown);
         let levels: Vec<_> = (0..rows.len())
-            .map(|ix| self.render_level(ix, &rows, counts[ix], &anchors, cx))
+            .map(|ix| self.render_level(ix, &rows, counts[ix], &anchors, view.as_ref(), cx))
             .collect();
+        // The groups' borders, painted over the rows' bands and under the
+        // arrows, from where the rows shown were laid out.
+        let inserted: Vec<bool> = rows.iter().map(|level| level.kind.is_none()).collect();
+        let group_borders = self.group_borders.clone();
+        // The bands of the inserted rows that are new, as strongly as they
+        // show, and half that for a row being dragged, which is dimmed.
+        let new_bands: Vec<(usize, usize, f32)> = (0..rows.len())
+            .filter(|&ix| rows[ix].kind.is_none())
+            .filter_map(|ix| {
+                let level = &rows[ix];
+                let band = self.new_row_opacity(level.id, cx);
+                let dimmed = self.editing_rows && self.is_dragged(level);
+                let band = if dimmed {
+                    band * DRAGGED_ROW_OPACITY
+                } else {
+                    band
+                };
+                (band > 0.).then_some((ix, level.id, band))
+            })
+            .collect();
+        let new_row_bands = self.new_row_bands.clone();
         let drawn = self.edges.clone();
         let show_edges = !self.editing_rows;
         // While the tree runs, the arrows' dashes flow, drawn again each
@@ -2598,8 +3226,9 @@ impl Render for TreeItem {
             px(flowed % (f32::from(EDGE_DASH) * 2.))
         });
         self.edge_flow.set(flow.filter(|_| show_edges));
-        // The highlighted row's band, painted under the arrows, from where
-        // the rows were laid out.
+        // The highlighted row's band, painted under the border and the
+        // arrows, from where the rows shown were laid out, by their places
+        // among them.
         let row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
         let highlighted = self
             .highlighted_row()
@@ -2607,6 +3236,15 @@ impl Render for TreeItem {
             .map(|ix| (ix, rows[ix].kind.is_none()));
         let (highlight, highlight_color) = (self.highlight.clone(), colors.inserted_row_background);
         let scroll = self.scroll.clone();
+        // The rows shown are a padding in from the innermost border, and
+        // the tabs over the first come first.
+        let (inset, tabs) = match &view {
+            Some(view) => (view.inset, self.render_top_tabs(view, cx)),
+            None => (px(0.), None),
+        };
+        let editing = self.editing_rows;
+        let page_color = colors.editor_background;
+        let skipped = usize::from(tabs.is_some());
         div()
             .id("tree-item")
             .track_focus(&self.focus_handle)
@@ -2639,20 +3277,65 @@ impl Render for TreeItem {
                     .flex_col()
                     .child(
                         // The arrows, under the boxes, hidden while editing
-                        // rows, over the highlighted row's band. In the
-                        // scrolling levels, so that the page's edge clips
-                        // them as it does the boxes.
+                        // rows, over the group's border, and it over the
+                        // rows' bands, which span the page. In the scrolling
+                        // levels, so that the page's edge clips them as it
+                        // does the boxes.
                         canvas(|_, _, _| {}, {
                             let row_bounds = row_bounds.clone();
-                            move |_, _, window, _| {
+                            move |page, _, window, _| {
+                                let rows = row_bounds.borrow();
+                                let across = |band: Bounds<Pixels>| {
+                                    Bounds::from_corners(
+                                        point(page.left(), band.top()),
+                                        point(page.right(), band.bottom()),
+                                    )
+                                };
+                                let bands: Vec<_> = new_bands
+                                    .iter()
+                                    .filter_map(|&(ix, id, opacity)| {
+                                        let band = across(*rows.get(ix)?);
+                                        window.paint_quad(fill(
+                                            band,
+                                            highlight_color.opacity(opacity),
+                                        ));
+                                        Some((id, band))
+                                    })
+                                    .collect();
+                                *new_row_bands.borrow_mut() = bands;
                                 let band = highlighted.and_then(|(ix, inserted)| {
-                                    let row = *row_bounds.borrow().get(ix)?;
-                                    Some(row_band(row, inserted))
+                                    Some(across(row_band(*rows.get(ix)?, inserted)))
                                 });
                                 if let Some(band) = band {
                                     window.paint_quad(fill(band, highlight_color));
                                 }
                                 *highlight.borrow_mut() = band;
+                                let borders: Vec<_> = view
+                                    .iter()
+                                    .flat_map(|view| {
+                                        view.sets.iter().filter_map(|set| {
+                                            let border =
+                                                view.border(set, page, &rows, &inserted)?;
+                                            Some((set.shown, border))
+                                        })
+                                    })
+                                    .collect();
+                                for &(id, bounds) in &borders {
+                                    window.paint_quad(quad(
+                                        bounds,
+                                        GROUP_RADIUS,
+                                        transparent_black(),
+                                        GROUP_BORDER,
+                                        theme::group_color(id),
+                                        BorderStyle::Solid,
+                                    ));
+                                }
+                                if editing {
+                                    for notch in insert_button_notches(&rows, &borders) {
+                                        window.paint_quad(fill(notch, page_color));
+                                    }
+                                }
+                                *group_borders.borrow_mut() = borders;
                                 let edges = if show_edges {
                                     anchors.borrow().edges()
                                 } else {
@@ -2672,17 +3355,26 @@ impl Render for TreeItem {
                     .child(
                         // Padded in a column of its own: GPUI would count
                         // the scrolling element's top padding twice in how
-                        // far it scrolls.
+                        // far it scrolls. The tabs are as far under the
+                        // strip of buttons as the buttons are under the
+                        // page's top.
                         div()
                             .flex()
                             .flex_col()
                             .flex_none()
                             .w_full()
-                            .pt(LEVELS_TOP)
-                            .pb(LEVELS_TOP)
-                            .on_children_prepainted(move |bounds, _, _| {
-                                *row_bounds.borrow_mut() = bounds
+                            .pt(if tabs.is_some() {
+                                TOP_BAR_HEIGHT + GROUP_PADDING
+                            } else {
+                                LEVELS_TOP
                             })
+                            .pb(LEVELS_TOP)
+                            .px(inset)
+                            .on_children_prepainted(move |bounds, _, _| {
+                                *row_bounds.borrow_mut() =
+                                    bounds.into_iter().skip(skipped).collect()
+                            })
+                            .children(tabs)
                             .children(levels),
                     )
                     .child(self.render_run_bar(cx))
@@ -2692,9 +3384,50 @@ impl Render for TreeItem {
     }
 }
 
-/// The band behind a row laid out in `row`: an inserted row's, across the
-/// page with [`INSERTED_ROW_MARGIN`] above and below its boxes. An inserted
-/// row has that margin inside it.
+/// Where the groups' `borders` stop short of the insert buttons in the gaps
+/// between `rows`, which they would otherwise run under: the stretches of
+/// their top and bottom edges that cross a button, and [`GROUP_NOTCH`] to
+/// either side.
+fn insert_button_notches(
+    rows: &[Bounds<Pixels>],
+    borders: &[(usize, Bounds<Pixels>)],
+) -> Vec<Bounds<Pixels>> {
+    let mut notches = Vec::new();
+    for pair in rows.windows(2) {
+        let middle = (pair[0].bottom() + pair[1].top()) / 2.;
+        let right = pair[1].right() - ROW_HANDLES_INSET + GROUP_NOTCH;
+        let left = right - ROW_CONTROL_SIZE - GROUP_NOTCH * 2.;
+        let (top, bottom) = (
+            middle - ROW_CONTROL_SIZE / 2.,
+            middle + ROW_CONTROL_SIZE / 2.,
+        );
+        for (_, border) in borders {
+            for edge in [border.top(), border.bottom() - GROUP_BORDER] {
+                if edge + GROUP_BORDER > top && edge < bottom {
+                    notches.push(Bounds::from_corners(
+                        point(left, edge - px(0.5)),
+                        point(right, edge + GROUP_BORDER + px(0.5)),
+                    ));
+                }
+            }
+        }
+    }
+    notches
+}
+
+/// How far a row's band reaches above and below its boxes outside the row:
+/// an inserted row has it inside.
+fn row_band_margin(level: &Level) -> Pixels {
+    if level.kind.is_none() {
+        px(0.)
+    } else {
+        INSERTED_ROW_MARGIN
+    }
+}
+
+/// The band behind a row laid out in `row`, from top to bottom: an inserted
+/// row's, with [`INSERTED_ROW_MARGIN`] above and below its boxes. An
+/// inserted row has that margin inside it. It is drawn across the page.
 fn row_band(row: Bounds<Pixels>, inserted: bool) -> Bounds<Pixels> {
     if inserted {
         return row;
@@ -2904,6 +3637,7 @@ impl Render for LevelPage {
         match self.kind {
             LevelKind::DataSources => page.child(data_sources::render_page(
                 &self.setup.data_sources,
+                self.row,
                 window,
                 cx,
             )),

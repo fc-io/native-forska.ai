@@ -13,6 +13,8 @@ use forska_workspace::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
         EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
     },
+    group_settings::{GROUP_SETTINGS_TITLE, GroupSettingsPage, REMOVE_GROUP_LABEL},
+    groups::{GroupSet, Item},
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     prompt_page::{PromptPage, prompt_page_prefix},
@@ -21,7 +23,9 @@ use forska_workspace::{
     settings::{ModelRole, SettingsPage},
     tree::{
         ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH,
-        EDIT_ROWS_BUTTON_SIZE, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelKind, LevelPage,
+        EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER, GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET,
+        GROUP_NEST_INSET, GROUP_PADDING, GROUP_ROW_LABEL, GROUP_TAB_GAP, GROUP_TAB_HEIGHT,
+        GROUP_TAB_INSET, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, Level, LevelKind, LevelPage,
         NEW_ROW_FADE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
         REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET,
         ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET,
@@ -373,25 +377,32 @@ impl Harness {
     /// Switches on the data sources at `indices` in the list, as the Data
     /// Source page's switches do.
     fn switch_on(&mut self, indices: &[usize]) {
-        let sources = self.data_sources();
+        let (sources, row) = (self.data_sources(), self.sources_row());
         self.cx.update(|_, cx| {
             sources.update(cx, |sources, cx| {
                 for &ix in indices {
                     let route = sources.sources()[ix].route.clone();
-                    sources.toggle(&route, cx);
+                    sources.toggle(row, &route, cx);
                 }
             })
         });
         self.draw();
     }
 
-    /// The names of the data sources that are on.
+    /// The id of the data sources row the 🔬 page shows first.
+    fn sources_row(&mut self) -> usize {
+        let tree = self.tree();
+        self.cx.read(|cx| tree.read(cx).levels(cx)[0].id)
+    }
+
+    /// The names of the data sources that are on for the data sources row
+    /// the 🔬 page shows first.
     fn sources_on(&mut self) -> Vec<String> {
-        let sources = self.data_sources();
+        let (sources, row) = (self.data_sources(), self.sources_row());
         self.cx.read(|cx| {
             sources
                 .read(cx)
-                .enabled_sources()
+                .enabled_sources(row)
                 .map(|source| source.display_name().to_string())
                 .collect()
         })
@@ -514,6 +525,20 @@ impl Harness {
             keystroke: Keystroke::parse(key).unwrap(),
         });
     }
+}
+
+/// Edits the rows of `layout`, which has no sets of groups, from the top.
+fn edit_rows(layout: &mut Layout, edit: impl FnOnce(&mut Vec<LayoutRow>)) {
+    let items = &mut layout.tree.top.groups[0].items;
+    let mut rows: Vec<LayoutRow> = items
+        .drain(..)
+        .map(|item| match item {
+            Item::Row(row) => row,
+            Item::Set(_) => panic!("a set of groups among the rows"),
+        })
+        .collect();
+    edit(&mut rows);
+    *items = rows.into_iter().map(Item::Row).collect();
 }
 
 fn strings(labels: &[&str]) -> Vec<String> {
@@ -3285,7 +3310,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
     );
 
     // Beside a line of boxes, it is cut short to stay clear of them.
-    let sources = h.data_sources();
+    let (sources, row) = (h.data_sources(), h.sources_row());
     let add_sources = |h: &mut Harness, numbers: std::ops::RangeInclusive<usize>| {
         h.cx.update(|_, cx| {
             sources.update(cx, |sources, cx| {
@@ -3299,7 +3324,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
                         },
                         cx,
                     );
-                    sources.toggle(&route.into(), cx);
+                    sources.toggle(row, &route.into(), cx);
                 }
             })
         });
@@ -3474,6 +3499,13 @@ fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
     assert!(!h.running());
     assert!(h.drawn("tree-run".into()));
 
+    // So does a group made.
+    h.play();
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(id, cx));
+    h.draw();
+    assert!(!h.running());
+    assert!(h.drawn("tree-run".into()));
+
     // What isn't the layout leaves it running: a prompt group opened, a
     // prompt shown whole.
     h.play();
@@ -3497,7 +3529,7 @@ fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
     h.replace_json(&text.replace("Screening", "Screened"));
     assert!(!h.running());
     assert_eq!(
-        h.cx.read(|cx| tree.read(cx).levels(cx)[1].name.to_string()),
+        h.cx.read(|cx| tree.read(cx).tree(cx).row(id).unwrap().name.to_string()),
         "Screened"
     );
     assert!(h.drawn("tree-run".into()));
@@ -3552,7 +3584,7 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     let levels = h.cx.read(|cx| tree.read(cx).levels(cx).to_vec());
     assert_eq!(
         layout
-            .rows
+            .rows()
             .iter()
             .map(|row| (row.id, row.name.clone(), row.kind))
             .collect::<Vec<_>>(),
@@ -3561,9 +3593,10 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
             .map(|level| (level.id, level.name.to_string(), level.kind))
             .collect::<Vec<_>>()
     );
-    assert_eq!(layout.rows[0].data_sources, Some(Vec::new()));
-    assert_eq!(layout.rows[1].prompts, Some(Vec::new()));
-    assert_eq!(layout.rows[2].prompts, Some(Vec::new()));
+    let rows = layout.rows();
+    assert_eq!(rows[0].data_sources, Some(Vec::new()));
+    assert_eq!(rows[1].prompts, Some(Vec::new()));
+    assert_eq!(rows[2].prompts, Some(Vec::new()));
 
     // From another tab and back, it still shows, focused.
     let other = h.tab("A").center();
@@ -3656,8 +3689,8 @@ fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
     h.click(actions, MouseButton::Left);
     h.keys("down down enter");
     let layout = h.layout();
-    assert_eq!(layout.rows.len(), 4);
-    assert_eq!(layout.rows[3].kind, None);
+    assert_eq!(layout.rows().len(), 4);
+    assert_eq!(layout.rows()[3].kind, None);
     assert_eq!(h.json_text(&right), layout.to_json());
     assert_eq!(h.json_text(&clone), layout.to_json());
 }
@@ -3686,23 +3719,25 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     // isn't the project's, the AI filters row renamed with a prompt, and a
     // new AI analysis row under it.
     let mut edited = h.layout();
-    edited.rows[0].data_sources = Some(vec![
-        routes[2].clone(),
-        "covidence:not-a-source".into(),
-        routes[0].clone(),
-    ]);
-    edited.rows[1].name = "Screening".into();
-    edited.rows[1].prompts = Some(vec![prompts[1].clone(), prompts[0].clone()]);
-    edited.rows.insert(
-        2,
-        LayoutRow {
-            id: 9,
-            name: "Extraction".into(),
-            kind: Some(LevelKind::AiAnalysis),
-            data_sources: None,
-            prompts: Some(Vec::new()),
-        },
-    );
+    edit_rows(&mut edited, |rows| {
+        rows[0].data_sources = Some(vec![
+            routes[2].clone(),
+            "covidence:not-a-source".into(),
+            routes[0].clone(),
+        ]);
+        rows[1].name = "Screening".into();
+        rows[1].prompts = Some(vec![prompts[1].clone(), prompts[0].clone()]);
+        rows.insert(
+            2,
+            LayoutRow {
+                id: 9,
+                name: "Extraction".into(),
+                kind: Some(LevelKind::AiAnalysis),
+                data_sources: None,
+                prompts: Some(Vec::new()),
+            },
+        );
+    });
     let typed = serde_json::to_string(&edited).unwrap();
     h.replace_json(&typed);
 
@@ -3744,10 +3779,10 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     assert!(!h.drawn("tree-json-error".into()));
     let layout = h.layout();
     assert_eq!(
-        layout.rows[0].data_sources,
+        layout.rows()[0].data_sources,
         Some(vec![routes[0].clone(), routes[2].clone()])
     );
-    assert_eq!(layout.rows[1].prompts, Some(prompts.clone()));
+    assert_eq!(layout.rows()[1].prompts, Some(prompts.clone()));
 
     // Typed key by key, each edit that leaves a layout applies, and the
     // text is left as typed.
@@ -3764,11 +3799,13 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
         h.json_text(&right),
         typed.replace("Screening", "Screenings")
     );
-    edited.rows[1].name = "Screenings".into();
+    edit_rows(&mut edited, |rows| rows[1].name = "Screenings".into());
 
     // A row left out is removed, and the next row inserted is numbered on
     // from the highest id.
-    edited.rows.remove(2);
+    edit_rows(&mut edited, |rows| {
+        rows.remove(2);
+    });
     h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
     assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 3);
     tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
@@ -4069,12 +4106,20 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
     };
 
     // The data sources' row has no "Remove Row": up from the top, the keys
-    // pick its menu's last item, "Row Settings".
+    // pick its menu's last item, "Group From Here Down", which gives Group 1
+    // a second tab, a copy of its rows, rather than removing one. Taken out
+    // again, Group 1 is alone.
     pick(&mut h, 0, "up enter");
-    let title = h.active_label(&pane).unwrap();
-    assert!(title.starts_with(ROW_SETTINGS_TITLE), "{title}");
-    h.click(tab, MouseButton::Left);
     assert_eq!(levels(&mut h), [sources, filters, analysis]);
+    assert_eq!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)), [2]);
+    let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
+    h.cx.update(|_, cx| {
+        setup
+            .levels
+            .update(cx, |levels, cx| levels.remove_group(2, cx))
+    });
+    h.draw();
+    assert!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)).is_empty());
 
     // On every other row it is the last item. It removes a row the tree
     // started with as well as an inserted one, the last row too, without
@@ -4094,8 +4139,8 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
 
     // The only row under the data sources' stays: its "Remove Row" is
     // disabled, and while the rows are edited it has no remove button.
-    pick(&mut h, 1, "up enter");
-    h.click(tab, MouseButton::Left);
+    let only = h.cx.read(|cx| tree.read(cx).levels(cx)[1].id);
+    assert!(!h.cx.read(|cx| setup.levels.read(cx).can_remove(only)));
     assert_eq!(levels(&mut h), [sources, new]);
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
@@ -4955,9 +5000,11 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     h.click(add, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
 
-    // The sources, grouped as the web app groups them, all off.
+    // The sources, grouped as the web app groups them, all off, for the
+    // data sources row it was opened for.
     let tree = h.tree();
     let sources = h.cx.read(|cx| tree.read(cx).data_sources().clone());
+    let row = h.sources_row();
     let groups = h.cx.read(|cx| {
         sources
             .read(cx)
@@ -5009,24 +5056,27 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
 
     // A click on a row switches it on, moving the thumb right; another
     // switches it off.
-    let row = h.bounds("data-source-0".into()).center();
+    let switch = h.bounds("data-source-0".into()).center();
     let off = h.bounds("data-source-0-thumb".into());
-    h.click(row, MouseButton::Left);
+    h.click(switch, MouseButton::Left);
     let on = h.bounds("data-source-0-thumb".into());
-    assert!(h.cx.read(|cx| sources.read(cx).is_enabled(&first.route)));
+    assert!(h.cx.read(|cx| sources.read(cx).is_enabled(row, &first.route)));
     assert!(on.left() > off.left(), "{off:?} → {on:?}");
-    h.click(row, MouseButton::Left);
-    assert!(!h.cx.read(|cx| sources.read(cx).is_enabled(&first.route)));
+    h.click(switch, MouseButton::Left);
+    assert!(
+        !h.cx
+            .read(|cx| sources.read(cx).is_enabled(row, &first.route))
+    );
 
     // What is on outlives the page: close it and open it again.
-    h.click(row, MouseButton::Left);
+    h.click(switch, MouseButton::Left);
     h.keys("cmd-w");
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     let plus = h.bounds("tree-level-0-add-button".into()).center();
     h.click(plus, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     assert_eq!(h.bounds("data-source-0-thumb".into()), on);
-    assert_eq!(h.cx.read(|cx| sources.read(cx).enabled_count()), 1);
+    assert_eq!(h.cx.read(|cx| sources.read(cx).enabled_count(row)), 1);
 }
 
 #[gpui_kit::test]
@@ -5191,4 +5241,698 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     h.click(button.center(), MouseButton::Left);
     assert!(!menu_shown(&mut h));
     assert_eq!(picked.borrow().len(), 2);
+}
+
+/// Picks the item `downs` presses of the down key into the menu of the 🔬
+/// row at `ix`'s "…" button: 1 "Add Row Above", 2 "Add Row Below", 3 "Row
+/// Settings", 4 "Group Row", 5 "Group From Here Down" and, with two or more
+/// groups, 6 "Group Settings". The pointer then goes to the page's top left
+/// corner, so that it selects no item where the menu opens over it.
+fn row_menu(h: &mut Harness, ix: usize, downs: usize) {
+    let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+    h.click(actions, MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+    h.move_to(page.origin + point(px(4.), px(4.)), None);
+    let downs = vec!["down"; downs].join(" ");
+    h.keys(&format!("{downs} enter"));
+}
+
+/// The ids of the rows the 🔬 page shows, from the top.
+fn row_ids(h: &mut Harness) -> Vec<usize> {
+    let tree = h.tree();
+    h.cx.read(|cx| {
+        let levels = tree.read(cx).levels(cx);
+        levels.iter().map(|level| level.id).collect()
+    })
+}
+
+/// The 🔬 rows' tree written out: rows by id, sets as "{G2: … | G3: …}",
+/// and the top set's tabs as "G1: … | G2: …".
+fn outline(h: &mut Harness) -> String {
+    fn items(items: &[Item<Level>]) -> String {
+        let parts: Vec<String> = items
+            .iter()
+            .map(|item| match item {
+                Item::Row(row) => row.id.to_string(),
+                Item::Set(set) => format!("{{{}}}", groups(set)),
+            })
+            .collect();
+        parts.join(" ")
+    }
+    fn groups(set: &GroupSet<Level>) -> String {
+        let parts: Vec<String> = set
+            .groups
+            .iter()
+            .map(|group| format!("G{}: {}", group.id, items(&group.items)))
+            .collect();
+        parts.join(" | ")
+    }
+    let tree = h.tree();
+    h.cx.read(|cx| groups(&tree.read(cx).tree(cx).top))
+}
+
+/// The borders the 🔬 page last drew, by the id of each set's group shown.
+fn group_borders(h: &mut Harness) -> Vec<(usize, Bounds<Pixels>)> {
+    let tree = h.tree();
+    h.cx.read(|cx| tree.read(cx).group_borders())
+}
+
+/// The ids of the groups whose tabs the 🔬 page shows, one for each set.
+fn shown_groups(h: &mut Harness) -> Vec<usize> {
+    let tree = h.tree();
+    h.cx.read(|cx| tree.read(cx).shown_groups(cx))
+}
+
+/// Clicks the tab of the group `id`.
+fn click_group_tab(h: &mut Harness, id: usize) {
+    let tab = h.bounds(format!("tree-group-{id}-tab")).center();
+    h.click(tab, MouseButton::Left);
+}
+
+/// The 🔬 rows shown laid out, from the top.
+fn row_bounds(h: &mut Harness) -> Vec<Bounds<Pixels>> {
+    (0..row_ids(h).len())
+        .map(|ix| h.bounds(format!("tree-level-{ix}")))
+        .collect()
+}
+
+#[gpui_kit::test]
+fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+    let ungrouped = row_bounds(&mut h);
+    // With the default group alone, no tabs and no borders.
+    assert!(group_borders(&mut h).is_empty());
+    assert!(!h.drawn("tree-group-tabs".into()));
+
+    // "Group Row", after "Row Settings", on the data sources row: a set of
+    // two tabs, Group 2 holding the row and Group 3 a copy, which shows.
+    assert_eq!(GROUP_ROW_LABEL, "Group Row");
+    row_menu(&mut h, 0, 4);
+    assert_eq!(outline(&mut h), "G1: {G2: 1 | G3: 4} 2 3");
+    assert_eq!(shown_groups(&mut h), [3]);
+    assert_eq!(row_ids(&mut h), [4, 2, 3]);
+    // Each tab holds a data sources row with its add box.
+    assert!(h.drawn("tree-level-0-add".into()));
+    click_group_tab(&mut h, 2);
+    assert_eq!(row_ids(&mut h), [1, 2, 3]);
+    assert!(h.drawn("tree-level-0-add".into()));
+
+    // One border, around the first row only, in from the page's sides, with
+    // the set's two tabs on its top edge, and none for Group 1.
+    let rows = row_bounds(&mut h);
+    let borders = group_borders(&mut h);
+    let [(id, border)] = borders[..] else {
+        panic!("one border: {borders:?}");
+    };
+    assert_eq!(id, 2);
+    assert_eq!(border.left(), page.left() + GROUP_INSET);
+    assert_eq!(border.right(), page.right() - GROUP_INSET);
+    let band = INSERTED_ROW_MARGIN + GROUP_PADDING;
+    assert_eq!(border.top(), rows[0].top() - band);
+    assert_eq!(border.bottom(), rows[0].bottom() + band);
+    assert!(border.bottom() < rows[1].top());
+    assert!(!h.drawn("tree-group-1-tab".into()));
+    let (tab2, tab3) = (
+        h.bounds("tree-group-2-tab".into()),
+        h.bounds("tree-group-3-tab".into()),
+    );
+    assert_eq!(tab2.left(), border.left() + GROUP_TAB_INSET);
+    assert_eq!(tab3.left(), tab2.right() + GROUP_TAB_GAP);
+    // The tab shown covers the border's edge; the other stops at it.
+    assert_eq!(tab2.bottom(), border.top() + GROUP_BORDER);
+    assert_eq!(tab3.bottom(), border.top());
+    assert_eq!(tab2.top(), page.top() + TOP_BAR_HEIGHT + GROUP_PADDING);
+    // The rows are in from the border, and the first lower by the tabs.
+    for (ix, row) in rows.iter().enumerate() {
+        assert_eq!(row.left(), border.left() + GROUP_PADDING, "row {ix}");
+    }
+    assert_eq!(
+        rows[0].top(),
+        ungrouped[0].top() + GROUP_PADDING * 2. + GROUP_TAB_HEIGHT
+    );
+    // The arrows run between the rows shown: from the first tab's sources.
+    h.switch_on(&[0]);
+    let existing = h.existing_prompts();
+    h.include_prompts(&existing[..1]);
+    let tree = h.tree();
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
+    click_group_tab(&mut h, 3);
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 0);
+}
+
+#[gpui_kit::test]
+fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+    // A source on and a prompt included, which the copy takes.
+    h.switch_on(&[0]);
+    let existing = h.existing_prompts();
+    h.include_prompts(&existing[..1]);
+    let (sources, filters) = (h.data_sources(), h.ai_filters());
+
+    assert_eq!(GROUP_FROM_HERE_DOWN_LABEL, "Group From Here Down");
+    row_menu(&mut h, 0, 5);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6");
+    assert_eq!(shown_groups(&mut h), [2]);
+    let tabs = h.bounds("tree-group-tabs".into());
+    for id in [1, 2] {
+        assert!(tabs.contains(&h.bounds(format!("tree-group-{id}-tab")).center()));
+    }
+    // One border, around every row.
+    let rows = row_bounds(&mut h);
+    let borders = group_borders(&mut h);
+    let [(2, border)] = borders[..] else {
+        panic!("one border, Group 2's: {borders:?}");
+    };
+    assert_eq!(border.left(), page.left() + GROUP_INSET);
+    assert!(border.top() < rows[0].top() && border.bottom() > rows[2].bottom());
+    // The copy has what was set: its source and its prompt.
+    assert!(h.drawn("tree-level-0-node-0".into()));
+    assert!(h.drawn("tree-level-1-node-0".into()));
+    h.cx.read(|cx| {
+        let first = sources.read(cx).sources()[0].route.clone();
+        assert!(sources.read(cx).is_enabled(4, &first));
+        let prompt = filters.read(cx).prompts()[existing[0]].id.clone();
+        assert!(filters.read(cx).is_included(5, &prompt));
+    });
+
+    // Copies are their own: a second source on in Group 2's tab leaves
+    // Group 1's as it was.
+    h.switch_on(&[1]);
+    assert!(h.drawn("tree-level-0-node-1".into()));
+    click_group_tab(&mut h, 1);
+    assert_eq!(row_ids(&mut h), [1, 2, 3]);
+    assert!(h.drawn("tree-level-0-node-0".into()));
+    assert!(!h.drawn("tree-level-0-node-1".into()));
+    assert_eq!(group_borders(&mut h)[0].0, 1);
+
+    // "Group From Here Down" on a tab's top row adds a third tab, a copy of
+    // that tab, after it, which shows.
+    click_group_tab(&mut h, 2);
+    row_menu(&mut h, 0, 5);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6 | G3: 7 8 9");
+    assert_eq!(shown_groups(&mut h), [3]);
+    assert!(h.drawn("tree-level-0-node-1".into()));
+}
+
+#[gpui_kit::test]
+fn grouping_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+
+    // "Group Row": a border around the AI filters row alone, the data
+    // sources row above it and the AI analysis row under it outside.
+    row_menu(&mut h, 1, 4);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
+    let rows = row_bounds(&mut h);
+    let [(3, border)] = group_borders(&mut h)[..] else {
+        panic!("one border");
+    };
+    assert!(border.top() > rows[0].bottom() && border.top() < rows[1].top());
+    assert!(border.bottom() > rows[1].bottom() && border.bottom() < rows[2].top());
+    // Its tabs over its row, not in a strip over the first.
+    assert!(!h.drawn("tree-group-tabs".into()));
+    assert!(h.bounds("tree-group-2-tab".into()).top() > rows[0].bottom());
+
+    // "Group From Here Down" on the row under it, the AI analysis row, the
+    // last of the sequence: a set around it alone, beside the first.
+    row_menu(&mut h, 2, 5);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} {G4: 3 | G5: 5}");
+}
+
+#[gpui_kit::test]
+fn group_from_here_down_on_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // From the AI filters row down: a set around it and the AI analysis row,
+    // the data sources row above outside.
+    row_menu(&mut h, 1, 5);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
+    let rows = row_bounds(&mut h);
+    let [(3, border)] = group_borders(&mut h)[..] else {
+        panic!("one border");
+    };
+    assert!(border.top() > rows[0].bottom());
+    assert!(border.bottom() > rows[2].bottom());
+}
+
+#[gpui_kit::test]
+fn group_from_here_down_on_a_row_alone_in_its_tab_groups_its_set_with_every_tab(
+    cx: &mut TestAppContext,
+) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+    // The AI filters row alone in Group 3's tab, shown: "Group From Here
+    // Down" on it groups its set and the row under it, every tab with them.
+    row_menu(&mut h, 1, 4);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
+    row_menu(&mut h, 1, 5);
+    assert_eq!(
+        outline(&mut h),
+        "G1: 1 {G4: {G2: 2 | G3: 4} 3 | G5: {G6: 5 | G7: 6} 7}"
+    );
+    // The copy shows, and in it the copy of the tab that showed.
+    assert_eq!(shown_groups(&mut h), [5, 7]);
+    assert_eq!(row_ids(&mut h), [1, 6, 7]);
+
+    // The data sources row alone in its tab too: on the first row, the
+    // whole tree, Group 1 given a tab, a copy of it with every set in it.
+    row_menu(&mut h, 0, 4);
+    assert_eq!(shown_groups(&mut h), [9, 5, 7]);
+    assert_eq!(row_ids(&mut h), [8, 6, 7]);
+    h.switch_on(&[0]);
+    row_menu(&mut h, 0, 5);
+    assert_eq!(
+        outline(&mut h),
+        "G1: {G8: 1 | G9: 8} {G4: {G2: 2 | G3: 4} 3 | G5: {G6: 5 | G7: 6} 7} \
+         | G10: {G11: 9 | G12: 10} {G13: {G14: 11 | G15: 12} 13 | G16: {G17: 14 | G18: 15} 16}"
+    );
+    // The copies of the rows that showed, the source on in its copy.
+    assert_eq!(shown_groups(&mut h), [10, 12, 16, 18]);
+    assert_eq!(row_ids(&mut h), [10, 15, 16]);
+    assert!(h.drawn("tree-level-0-node-0".into()));
+    // An outer border with Group 1's and Group 10's tabs, around every row,
+    // and the sets inside it a step in.
+    let tabs = h.bounds("tree-group-tabs".into());
+    for id in [1, 10] {
+        assert!(tabs.contains(&h.bounds(format!("tree-group-{id}-tab")).center()));
+    }
+    let rows = row_bounds(&mut h);
+    let borders = group_borders(&mut h);
+    let [(10, outer), (12, first), (16, second), (18, third)] = borders[..] else {
+        panic!("four borders: {borders:?}");
+    };
+    assert_eq!(outer.left(), page.left() + GROUP_INSET);
+    assert!(outer.top() < rows[0].top() && outer.bottom() > rows[2].bottom());
+    assert_eq!(first.left(), outer.left() + GROUP_NEST_INSET);
+    assert_eq!(second.left(), first.left());
+    assert_eq!(third.left(), second.left() + GROUP_NEST_INSET);
+    // Group 1's tab shows the original as it was.
+    click_group_tab(&mut h, 1);
+    assert_eq!(shown_groups(&mut h), [1, 9, 5, 7]);
+    assert_eq!(row_ids(&mut h), [8, 6, 7]);
+
+    // "Group Row" on a row alone in its tab still gives its set a tab.
+    click_group_tab(&mut h, 10);
+    row_menu(&mut h, 0, 4);
+    let tree = h.tree();
+    assert_eq!(
+        h.cx.read(|cx| tree.read(cx).tree(cx).tabs_of(12)),
+        [11, 12, 19]
+    );
+    assert_eq!(shown_groups(&mut h), [10, 19, 16, 18]);
+}
+
+#[gpui_kit::test]
+fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let page = h.bounds("tree-levels".into());
+    // Group 1 and Group 2 around every row, then in Group 2's tab, the AI
+    // filters row grouped: a set inside the tab.
+    row_menu(&mut h, 0, 5);
+    row_menu(&mut h, 1, 4);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 {G3: 5 | G4: 7} 6");
+    assert_eq!(shown_groups(&mut h), [2, 4]);
+    let (outer, inner) = (group_borders(&mut h)[0].1, group_borders(&mut h)[1].1);
+    assert_eq!(outer.left(), page.left() + GROUP_INSET);
+    assert_eq!(inner.left(), outer.left() + GROUP_NEST_INSET);
+    let row = h.bounds("tree-level-1".into());
+    assert!(inner.top() < row.top() && inner.bottom() > row.bottom());
+    // Every row is a padding in from the innermost border.
+    assert_eq!(row.left(), inner.left() + GROUP_PADDING);
+
+    // Grouped again on the tab's first row, a set there starts with
+    // Group 2's: its tabs beside the outer set's, a step down, on its own
+    // border.
+    row_menu(&mut h, 0, 4);
+    assert_eq!(
+        outline(&mut h),
+        "G1: 1 2 3 | G2: {G5: 4 | G6: 8} {G3: 5 | G4: 7} 6"
+    );
+    let (outer_tabs, inner_tab) = (
+        h.bounds("tree-group-set-1".into()),
+        h.bounds("tree-group-5-tab".into()),
+    );
+    assert_eq!(inner_tab.left(), outer_tabs.right() + GROUP_TAB_GAP);
+    assert_eq!(
+        inner_tab.top(),
+        outer_tabs.top() + GROUP_TAB_HEIGHT + GROUP_PADDING
+    );
+    let first = h.bounds("tree-level-0".into());
+    let (_, nested) = group_borders(&mut h)[1];
+    assert_eq!(inner_tab.bottom(), nested.top());
+    assert!(nested.bottom() < h.bounds("tree-level-1".into()).top());
+    assert!(nested.top() < first.top());
+
+    // A split's clone shows the same tabs, then each page its own.
+    h.click(tab, MouseButton::Left);
+    h.keys("cmd-k right");
+    let right = {
+        let panes = h.panes();
+        h.cx.read(|cx| {
+            panes[1]
+                .read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                .expect("the 🔬 page's clone")
+        })
+    };
+    let tree = h.tree();
+    let shown =
+        |h: &mut Harness, page: &Entity<TreeItem>| h.cx.read(|cx| page.read(cx).shown_groups(cx));
+    assert_eq!(shown(&mut h, &right), shown(&mut h, &tree));
+    right.update_in(&mut h.cx, |page, _, cx| page.show_group(1, cx));
+    h.draw();
+    assert_eq!(shown(&mut h, &right), [1]);
+    assert_eq!(shown(&mut h, &tree), [2, 6, 4]);
+}
+
+#[gpui_kit::test]
+fn tabs_switch_between_copies_edited_apart(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let pane = h.active_pane();
+    let existing = h.existing_prompts();
+    h.switch_on(&[0]);
+    h.include_prompts(&existing[..1]);
+    let filters = h.ai_filters();
+
+    // "Group Row" on the AI filters row: the copy shows, with the prompt.
+    row_menu(&mut h, 1, 4);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
+    assert!(h.drawn("tree-level-1-node-0".into()));
+    // Another prompt in the copy, by its row's AI filter page.
+    let copy = row_ids(&mut h)[1];
+    h.cx.update(|_, cx| {
+        filters.update(cx, |filters, cx| {
+            let id = filters.prompts()[existing[1]].id.clone();
+            filters.toggle(copy, &id, cx)
+        })
+    });
+    h.draw();
+    assert!(h.drawn("tree-level-1-node-1".into()));
+    // Made an AI analysis row, the copy shows its add box; Group 2's tab
+    // shows the AI filters row with its one prompt.
+    let tree = h.tree();
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        tree.set_level_kind(copy, LevelKind::AiAnalysis, cx)
+    });
+    h.draw();
+    assert!(h.drawn("tree-level-1-add".into()));
+    click_group_tab(&mut h, 2);
+    assert!(h.drawn("tree-level-1-node-0".into()));
+    assert!(!h.drawn("tree-level-1-node-1".into()));
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    // The page keeps the focus as the rows change.
+    assert!(h.pane_focused(&pane));
+}
+
+#[gpui_kit::test]
+fn each_data_sources_row_has_its_own_sources(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // Two tabs, each with a data sources row.
+    row_menu(&mut h, 0, 4);
+    assert_eq!(row_ids(&mut h)[0], 4);
+    // The copy's add box opens its Data Source page, whose switch turns a
+    // source on for it alone.
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+    let switch = h.bounds("data-source-0".into()).center();
+    h.click(switch, MouseButton::Left);
+    h.click(tab, MouseButton::Left);
+    assert!(h.drawn("tree-level-0-node-0".into()));
+    click_group_tab(&mut h, 2);
+    assert!(h.drawn("tree-level-0-add".into()));
+    // Group 2's row opens a Data Source page of its own, all off.
+    let add = h.bounds("tree-level-0-add".into()).center();
+    h.click(add, MouseButton::Left);
+    let pages = h.labels(&pane);
+    assert_eq!(
+        pages.iter().filter(|label| *label == "Data Source").count(),
+        2
+    );
+    let sources = h.data_sources();
+    h.cx.read(|cx| {
+        let sources = sources.read(cx);
+        assert_eq!(sources.enabled_count(1), 0);
+        assert_eq!(sources.enabled_count(4), 1);
+        let first = sources.sources()[0].route.clone();
+        assert!(sources.is_enabled_anywhere(&first));
+    });
+}
+
+#[gpui_kit::test]
+fn removing_a_tabs_last_row_removes_it_and_a_lone_tab_dissolves(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let ungrouped = row_bounds(&mut h);
+    let tree = h.tree();
+    // The AI filters row in tabs of three, the third showing.
+    row_menu(&mut h, 1, 4);
+    row_menu(&mut h, 1, 4);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 | G4: 5} 3");
+    assert_eq!(shown_groups(&mut h), [4]);
+
+    // "Group Settings" opens the page of the group whose tab the row is on;
+    // for a row in no set, Group 1's, which can't be removed.
+    assert_eq!(GROUP_SETTINGS_TITLE, "Group Settings");
+    row_menu(&mut h, 1, 6);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Group Settings: Group 4")
+    );
+    assert!(h.drawn("group-settings-remove".into()));
+    h.click(tab, MouseButton::Left);
+    row_menu(&mut h, 0, 6);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Group Settings: Group 1")
+    );
+    assert!(!h.drawn("group-settings-remove".into()));
+    // Renamed there, the tab follows.
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<GroupSettingsPage>().ok())
+            .expect("a Group Settings page")
+    });
+    h.click(tab, MouseButton::Left);
+    row_menu(&mut h, 1, 6);
+    let page4 = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<GroupSettingsPage>().ok())
+            .expect("a Group Settings page")
+    });
+    let input = h.cx.read(|cx| page4.read(cx).name().clone());
+    h.cx.update(|window, cx| {
+        input.update(cx, |input, cx| input.set_value("", window, cx));
+        window.focus(&input.read(cx).focus_handle(cx), cx);
+    });
+    h.draw();
+    h.cx.simulate_input("Extraction");
+    h.draw();
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Group Settings: Extraction")
+    );
+    let _ = page;
+
+    // "Remove Group" removes the tab and its row; the page shows the first
+    // tab of the set.
+    assert_eq!(REMOVE_GROUP_LABEL, "Remove Group");
+    let remove = h.bounds("group-settings-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Group Settings: removed")
+    );
+    h.click(tab, MouseButton::Left);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
+    // Removing a tab's last row removes the tab, and the set, left with
+    // one, gives way to its rows.
+    click_group_tab(&mut h, 3);
+    let last = h.bounds("tree-level-1-actions".into()).center();
+    h.click(last, MouseButton::Left);
+    h.keys("up enter");
+    assert_eq!(outline(&mut h), "G1: 1 2 3");
+    assert!(group_borders(&mut h).is_empty());
+    assert!(!h.drawn("tree-group-2-tab".into()));
+    assert_eq!(row_bounds(&mut h), ungrouped);
+    let _ = tree;
+}
+
+#[gpui_kit::test]
+fn rows_are_added_and_dragged_within_their_sequence(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // The AI filters row in a set; "Add Row Below" on it adds to its tab.
+    row_menu(&mut h, 1, 4);
+    row_menu(&mut h, 1, 2);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5} 3");
+    // In edit mode, the insert button under the tab's last row adds to the
+    // tab too, and those under the data sources row to Group 1.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    let insert = h.bounds("tree-level-2-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5 6} 3");
+    let insert = h.bounds("tree-level-0-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 4 5 6} 3");
+    // With another row in the tab, its rows between its first and last
+    // trade places, with each other only.
+    assert!(!h.drawn("tree-level-3-drag-handle".into()));
+    let insert = h.bounds("tree-level-3-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 4 5 8 6} 3");
+    let handle = h.bounds("tree-level-3-drag-handle".into()).center();
+    let target = h.bounds("tree-level-4".into()).center().y + px(10.);
+    h.drag(handle, point(handle.x, target));
+    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 4 8 5 6} 3");
+    // In Group 1, the only row between its first and last is the new one,
+    // beside the set: it has no row to trade places with.
+    assert!(!h.drawn("tree-level-1-drag-handle".into()));
+}
+
+#[gpui_kit::test]
+fn a_rows_bands_span_the_page_under_the_borders(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let page = h.bounds("tree-levels".into());
+    row_menu(&mut h, 1, 4);
+    let (_, border) = group_borders(&mut h)[0];
+
+    // Over a grouped row's "…" button, its band spans the page, past the
+    // border, from as far above its boxes to as far below.
+    let actions = h.bounds("tree-level-1-actions".into()).center();
+    h.move_to(actions, None);
+    let row = h.bounds("tree-level-1".into());
+    let band =
+        h.cx.read(|cx| tree.read(cx).row_highlight())
+            .expect("a band");
+    assert_eq!((band.left(), band.right()), (page.left(), page.right()));
+    assert!(band.left() < border.left() && border.right() < band.right());
+    assert_eq!(row.top() - band.top(), INSERTED_ROW_MARGIN);
+    assert!(band.top() > border.top() && band.bottom() < border.bottom());
+
+    // So does the band of a row inserted while it is new.
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    let insert = h.bounds("tree-level-1-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    let new = row_ids(&mut h)[2];
+    let row = h.bounds("tree-level-2".into());
+    let bands = h.cx.read(|cx| tree.read(cx).new_row_bands());
+    let [(id, band)] = bands[..] else {
+        panic!("one new row's band: {bands:?}");
+    };
+    assert_eq!(id, new);
+    assert_eq!((band.left(), band.right()), (page.left(), page.right()));
+    assert_eq!((band.top(), band.bottom()), (row.top(), row.bottom()));
+    h.click(edit, MouseButton::Left);
+    h.cx.executor().advance_clock(NEW_ROW_FADE);
+    h.draw();
+    assert!(h.cx.read(|cx| tree.read(cx).new_row_bands()).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_json_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tree = h.tree();
+    let right = h.json_beside_tree();
+    let error = |h: &mut Harness| {
+        let layout = h.tree_layout();
+        h.cx.read(|cx| layout.read(cx).error().map(|error| error.to_string()))
+    };
+    // With the default group alone, as before there were groups.
+    assert!(!h.json_text(&right).contains("groups"));
+    // A set made on the 🔬 page shows as an item of the rows.
+    let filters = row_ids(&mut h)[1];
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(filters, cx));
+    h.draw();
+    let text = h.json_text(&right);
+    assert_eq!(text, h.layout().to_json());
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["rows"][1]["groups"][0]["id"], 2);
+    assert_eq!(value["rows"][1]["groups"][1]["rows"][0]["id"], 4);
+
+    // An edit applies at once: Group 3 renamed and a third tab typed in.
+    let mut edited = h.layout();
+    if let Item::Set(set) = &mut edited.tree.top.groups[0].items[1] {
+        set.groups[1].name = "Extraction".into();
+        let mut third = set.groups[1].clone();
+        third.id = 9;
+        third.name = "Group 9".into();
+        if let Item::Row(row) = &mut third.items[0] {
+            row.id = 20;
+        }
+        set.groups.push(third);
+    }
+    let typed = edited.to_json();
+    h.replace_json(&typed);
+    assert_eq!(error(&mut h), None);
+    assert_eq!(h.json_text(&right), typed);
+    let tabs: Vec<_> = h.cx.read(|cx| {
+        let tree = tree.read(cx).tree(cx);
+        tree.groups()
+            .iter()
+            .map(|group| (group.id, group.name.to_string()))
+            .collect()
+    });
+    assert_eq!(
+        tabs,
+        [
+            (1, "Group 1".into()),
+            (2, "Group 2".into()),
+            (3, "Extraction".into()),
+            (9, "Group 9".into())
+        ]
+    );
+    // A set of one group applies nothing, and says why under the text.
+    let mut lone = edited.clone();
+    if let Item::Set(set) = &mut lone.tree.top.groups[0].items[1] {
+        set.groups.truncate(1);
+    }
+    h.replace_json(&lone.to_json());
+    assert!(
+        error(&mut h).is_some_and(|why| why.contains("two or more")),
+        "{:?}",
+        error(&mut h)
+    );
+    assert!(h.drawn("tree-json-error".into()));
+    // Without sets, as before there were groups, the tree is as it was.
+    let mut old = h.layout();
+    old.tree = forska_workspace::groups::Tree::new(
+        old.first_tabs()
+            .into_iter()
+            .filter(|row| row.id != 4 && row.id != 20)
+            .collect(),
+    );
+    let text = old.to_json();
+    assert!(!text.contains("groups"), "{text}");
+    h.replace_json(&text);
+    assert_eq!(error(&mut h), None);
+    assert!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)).is_empty());
 }

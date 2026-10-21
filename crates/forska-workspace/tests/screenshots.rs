@@ -379,10 +379,11 @@ mod macos {
                     .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
                     .expect("the 🔬 tab");
                 let sources = tree.read(cx).data_sources().clone();
+                let row = tree.read(cx).levels(cx)[0].id;
                 sources.update(cx, |sources, cx| {
                     let route = source.route.clone();
                     sources.add(source, cx);
-                    sources.toggle(&route, cx);
+                    sources.toggle(row, &route, cx);
                 });
             });
             self.draw();
@@ -399,12 +400,13 @@ mod macos {
                     .find_map(|item| item.to_any_view().downcast::<TreeItem>().ok())
                     .expect("the 🔬 tab");
                 let sources = tree.read(cx).data_sources().clone();
+                let row = tree.read(cx).levels(cx)[0].id;
                 sources.update(cx, |sources, cx| {
                     for route in [
                         "/api/datasources/import/europe-pmc-ppr",
                         "/api/datasources/import/pubmed",
                     ] {
-                        sources.toggle(&route.into(), cx);
+                        sources.toggle(row, &route.into(), cx);
                     }
                 });
             });
@@ -453,6 +455,72 @@ mod macos {
                     }
                 });
             });
+            self.draw();
+        }
+
+        /// The 🔬 tab, first in the first pane.
+        fn tree(&mut self) -> gpui_kit::Entity<TreeItem> {
+            let workspace = self._workspace.clone();
+            self.cx.update(|cx| {
+                let pane = workspace.read(cx).panes()[0].clone();
+                pane.read(cx)
+                    .items()
+                    .next()
+                    .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
+                    .expect("the 🔬 tab")
+            })
+        }
+
+        /// Groups the 🔬 tab's rows as their "…" menus do: for each of
+        /// `groups`, the row at its place from there down, or alone.
+        fn group_rows(&mut self, groups: &'static [(usize, bool)]) {
+            let tree = self.tree();
+            self.cx.update(|cx| {
+                tree.update(cx, |tree, cx| {
+                    for &(ix, down) in groups {
+                        let id = tree.levels(cx)[ix].id;
+                        if down {
+                            tree.group_from_here_down(id, cx)
+                        } else {
+                            tree.group_row(id, cx)
+                        }
+                    }
+                })
+            });
+            self.draw();
+        }
+
+        /// Shows the Group Settings page of the group `group`, as a row's
+        /// "…" menu does for the innermost group that holds it.
+        fn show_group_settings(&mut self, group: usize) {
+            let tree = self.tree();
+            self.cx
+                .update_window(self.window, |_, window, cx| {
+                    tree.update(cx, |tree, cx| tree.show_group_settings(group, window, cx))
+                })
+                .unwrap();
+            self.draw();
+        }
+
+        /// Makes the row at `ix` on the 🔬 tab an AI analysis row, as its Row
+        /// Settings page does.
+        fn make_analysis(&mut self, ix: usize) {
+            let tree = self.tree();
+            self.cx.update(|cx| {
+                tree.update(cx, |tree, cx| {
+                    let id = tree.levels(cx)[ix].id;
+                    tree.set_level_kind(id, LevelKind::AiAnalysis, cx)
+                })
+            });
+            self.draw();
+        }
+
+        /// Inserts a row on the 🔬 tab under the row at `ix`, as the insert
+        /// button in the gap under it does.
+        fn insert_row_below(&mut self, ix: usize) {
+            let tree = self.tree();
+            self.cx
+                .update(|cx| tree.update(cx, |tree, cx| tree.insert_level_below(ix, cx)));
             self.draw();
         }
 
@@ -1135,6 +1203,151 @@ mod macos {
                 shot.europe_pmc_on();
                 shot.ask("How many data sources are on and what are their record counts?");
                 shot.ask("Which AI filter prompts does the tree use?");
+            }),
+            // "Group Row" on the data sources row: a border around it
+            // alone, with two tabs, Group 2 and Group 3, each holding a data
+            // sources row with its add box, Group 3, the copy, shown, and no
+            // border around the rows under it.
+            tree_snapshot("49-tree-group-row", false, |shot| {
+                shot.group_rows(&[(0, false)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // Two sources on and two prompts included, then "Group From Here
+            // Down" on the data sources row: one border around every row,
+            // Group 1's set, with tabs Group 1 and Group 2, Group 2's copy
+            // shown, with the same sources and prompts.
+            tree_snapshot("50-tree-group-from-here-down", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // The sources and prompts of "50-tree-group-from-here-down",
+            // "Group Row" on the AI filters row: a border around it alone,
+            // its tabs over it, the data sources row above and the AI
+            // analysis row under it outside, the arrows running across the
+            // border's edges.
+            tree_snapshot("51-tree-group-row-second", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(1, false)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // "Group From Here Down" on the AI filters row: a border around
+            // it and the AI analysis row, the data sources row above it
+            // outside.
+            tree_snapshot("52-tree-group-from-here-down-second", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(1, true)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // "Group From Here Down" on the data sources row, then again on
+            // Group 2's top row: a third tab, a copy of Group 2, after it,
+            // shown.
+            tree_snapshot("53-tree-group-third-tab", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.group_rows(&[(0, true), (0, true)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // Group 1 and Group 2 around every row, then in Group 2's tab
+            // the AI filters row grouped, and the data sources row: two sets
+            // inside the tab, each with its border further in, the data
+            // sources row's tabs beside the outer set's, a step down.
+            tree_snapshot("54-tree-group-nested", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true), (1, false), (0, false)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+                for _ in 0..3 {
+                    shot.settle();
+                }
+            }),
+            // The AI filters row grouped, then its copy, shown, made an AI
+            // analysis row and Group 2's tab clicked: the AI filters row
+            // with its two prompts, while Group 3 holds the AI analysis
+            // row.
+            tree_snapshot("55-tree-group-tabs-switched", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(1, false)]);
+                shot.make_analysis(1);
+                shot.click(point(px(294.), px(289.)));
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // The groups of "54-tree-group-nested", the AI analysis row's
+            // "…" button clicked: the row highlighted across the page,
+            // under the borders, and its menu, with "Group Settings" now
+            // that there are groups.
+            tree_snapshot("56-tree-groups-row-actions-menu", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true), (1, false), (0, false)]);
+                shot.click(point(px(1216.), px(628.)));
+                shot.move_to(point(px(100.), px(780.)), None);
+                shot.settle();
+            }),
+            // The groups of "54-tree-group-nested" while editing rows, with
+            // a row inserted under the AI filters row, in its tab: the new
+            // row's band across the page, under the borders, and the
+            // borders stopping short of the insert buttons.
+            tree_snapshot("57-tree-groups-edit-rows", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true), (1, false), (0, false)]);
+                shot.click(point(px(1248.), px(90.)));
+                shot.insert_row_below(1);
+                shot.move_to(point(px(100.), px(780.)), None);
+            }),
+            // The Group Settings page of the AI filters row's tab, Group 4,
+            // with its name to change, its row, and "Remove Group" top right.
+            tree_snapshot("58-group-settings", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true), (1, false)]);
+                shot.show_group_settings(4);
+                shot.move_to(point(px(640.), px(30.)), None);
+                shot.settle();
+            }),
+            // The groups of "54-tree-group-nested" on the 🔬 page split
+            // right, and the page on the right showing the JSON, its cursor
+            // gone down to the first set: Group 1's set is the top level,
+            // and each set an item of the rows, its "groups".
+            tree_snapshot("59-tree-groups-json", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(0, true), (1, false), (0, false)]);
+                shot.key("cmd-k");
+                shot.key("right");
+                shot.click(point(px(1222.), px(90.)));
+                for _ in 0..40 {
+                    shot.key("down");
+                }
+                shot.move_to(point(px(100.), px(780.)), None);
+                shot.hide_scrollbars();
+            }),
+            // The AI filters row and the data sources row grouped, then
+            // "Group From Here Down" on the data sources row, alone in its
+            // tab: the whole tree copied, a border around every row with
+            // tabs Group 1 and Group 6, the copy, shown, and in it copies of
+            // both sets, each showing the copy of the tab that showed.
+            tree_snapshot("60-tree-group-from-here-down-wraps-sets", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 2");
+                shot.include_prompts(2);
+                shot.group_rows(&[(1, false), (0, false), (0, true)]);
+                shot.move_to(point(px(100.), px(780.)), None);
+                for _ in 0..3 {
+                    shot.settle();
+                }
             }),
         ]
     }
