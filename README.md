@@ -477,10 +477,14 @@ The shell is tested in three tiers:
    follow-ups, New Thread from the button and the key, errors, a missing
    `claude`, the model picker, the panel's width and focus, the composer's
    placeholder wrapping in a narrow panel and its growth, and the snapshot
-   of the app each send gives the model. Unit tests cover the snapshot
-   builder, and the stream parser on output recorded from `claude`.
+   of the app each send gives the model; and zoom: each platform's keys and
+   Reset All Zoom, the pages growing together while the tab bar stays, a
+   description that no longer fits once zoomed in, and the agent panel,
+   focused, zooming itself and not the pages. Unit tests cover the snapshot
+   builder, the stream parser on output recorded from `claude`, and zoom's
+   steps, limits and resets.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Sixty-two states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Sixty-five states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -504,8 +508,9 @@ The shell is tested in three tiers:
    row inserted, a group's Group Settings page, the JSON beside them,
    "Group From Here Down" on a data sources row alone in its tab, copying
    the whole tree; the agent panel's empty thread at its narrowest, its
-   placeholder wrapped; and a group's tab under the pointer with its close
-   button) are
+   placeholder wrapped; a group's tab under the pointer with its close
+   button; and zoomed in three steps, the 🔬 page with its arrows, the
+   agent panel answering with a table, and an editor) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
@@ -516,8 +521,9 @@ The shell is tested in three tiers:
    they are skipped.
 3. **End to end** (`tests/e2e.rs`). These launch the release binary, drive it
    with real mouse and key events (CGEvent), and read tab titles and order,
-   panes, the dock, an editor's text and the agent panel's buttons and
-   messages from the macOS accessibility tree. The shell's tests run the
+   panes, the dock, an editor's text, the agent panel's buttons and
+   messages and the 🔬 page's add box, as `⌘=`, `⌘+`, `⌘-` and `⌘0` zoom
+   it, from the macOS accessibility tree. The shell's tests run the
    placeholder demo, and the editor's and the agent panel's the default one;
    the agent panel answers from a script there. They are ignored by
    default: they take over the mouse and keyboard, need an unlocked screen,

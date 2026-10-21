@@ -2,8 +2,8 @@
 //! launches `target/release/forska-workspace`, drives it with CoreGraphics
 //! mouse and key events, and reads the result back through the macOS
 //! accessibility API: tab titles and order per pane, the pane count, the
-//! dock's presence and width, an editor's text, and the agent panel's
-//! buttons and messages. The agent panel answers from a script
+//! dock's presence and width, an editor's text, the agent panel's buttons
+//! and messages, and the size of a page's box as it zooms. The agent panel answers from a script
 //! (`FORSKA_AGENT_BACKEND=scripted`), not the Claude Code CLI.
 //!
 //! ```sh
@@ -297,6 +297,45 @@ fn the_tree_page_has_an_add_data_source_button() {
     tabs.insert(1, "Data Source");
     assert_eq!(ui.titles(), [tabs]);
     assert_eq!(ui.selected(0), Some("Data Source"));
+}
+
+#[test]
+#[ignore = "drives the real app: needs Accessibility permission and the keyboard"]
+fn cmd_plus_zooms_the_page_and_cmd_0_puts_it_back() {
+    let mut app = App::launch("cmd_plus_zooms_the_page_and_cmd_0_puts_it_back");
+    input::click(app.ui().tab(TREE).frame.center());
+    let ui = app.wait("the Add Data Source box", |ui| {
+        ui.selected(0) == Some(TREE) && ui.panes[0].page_button(ADD_DATA_SOURCE).is_some()
+    });
+    let add = ui.panes[0].page_button(ADD_DATA_SOURCE).unwrap();
+    let tab = ui.tab(TREE).frame;
+    let width = |ui: &Ui| {
+        ui.panes[0]
+            .page_button(ADD_DATA_SOURCE)
+            .map(|add| add.width)
+    };
+
+    // cmd-= and cmd-+, shift-= on the US layout, each zoom in a step, the
+    // buffer font from 15px to 17px, and the page as much.
+    input::key(input::KEY_EQUAL, input::COMMAND);
+    input::key(input::KEY_EQUAL, input::COMMAND | input::SHIFT);
+    let zoomed = add.width * 17. / 15.;
+    let ui = app.wait("the box two steps larger", |ui| {
+        width(ui).is_some_and(|width| (width - zoomed).abs() <= 1.)
+    });
+    // The tab bar doesn't zoom.
+    assert_eq!(ui.tab(TREE).frame, tab);
+
+    // cmd-- zooms out a step, and cmd-0 puts the page back.
+    input::key(input::KEY_MINUS, input::COMMAND);
+    let out = add.width * 16. / 15.;
+    app.wait("the box a step smaller", |ui| {
+        width(ui).is_some_and(|width| (width - out).abs() <= 1.)
+    });
+    input::key(input::KEY_0, input::COMMAND);
+    app.wait("the box as it was", |ui| {
+        ui.panes[0].page_button(ADD_DATA_SOURCE) == Some(add)
+    });
 }
 
 #[test]
@@ -1228,14 +1267,18 @@ mod input {
     use super::{Point, point};
 
     // Virtual key codes of the ANSI layout (`kVK_ANSI_*`, `kVK_DownArrow`).
+    pub const KEY_0: u16 = 0x1d;
     pub const KEY_B: u16 = 0x0b;
     pub const KEY_E: u16 = 0x0e;
     pub const KEY_H: u16 = 0x04;
     pub const KEY_L: u16 = 0x25;
     pub const KEY_O: u16 = 0x1f;
     pub const KEY_W: u16 = 0x0d;
+    pub const KEY_EQUAL: u16 = 0x18;
+    pub const KEY_MINUS: u16 = 0x1b;
     pub const KEY_DOWN: u16 = 0x7d;
     pub const COMMAND: CGEventFlags = CGEventFlags::MaskCommand;
+    pub const SHIFT: CGEventFlags = CGEventFlags::MaskShift;
     pub const NO_FLAGS: CGEventFlags = CGEventFlags::empty();
 
     fn mouse(kind: CGEventType, at: Point, button: CGMouseButton, click_state: i64) {

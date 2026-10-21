@@ -1382,6 +1382,47 @@ mod macos {
                 shot.group_rows(&[(0, true), (1, false)]);
                 shot.move_to(point(px(290.), px(132.)), None);
             }),
+            // "26-tree-arrows" zoomed in three steps with cmd-=, to an 18px
+            // buffer font: the page, its boxes, text, arrows, dots and
+            // buttons a fifth larger, the tab bar and dock as they were.
+            tree_snapshot("63-tree-zoomed", false, |shot| {
+                shot.click(point(px(623.), px(169.)));
+                shot.click(point(px(700.), px(170.)));
+                shot.click(point(px(700.), px(323.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.add_source_on("cov | GPT 5.5 xhigh | 4");
+                shot.move_to(point(px(640.), px(780.)), None);
+                for _ in 0..3 {
+                    shot.key("cmd-=");
+                }
+            }),
+            // The first question of "48-agent-conversation" answered, then
+            // the panel, focused, zoomed in three steps: its
+            // UI font 19px and its buffer font 15px, the table's columns
+            // still fitting their text; the 🔬 page as it was.
+            agent_snapshot("64-agent-panel-zoomed", |shot| {
+                shot.europe_pmc_on();
+                shot.ask("How many data sources are on and what are their record counts?");
+                // A click in the composer, at about 200 by 690, focuses it.
+                shot.click(point(px(200.), px(690.)));
+                for _ in 0..3 {
+                    shot.key("cmd-=");
+                }
+            }),
+            // "10-editor" zoomed in three steps: the buffer font 18px, its
+            // lines and line numbers taller.
+            editor_snapshot("65-editor-zoomed", |shot| {
+                for _ in 0..5 {
+                    shot.key("down");
+                }
+                for _ in 0..3 {
+                    shot.key("cmd-=");
+                }
+            }),
         ]
     }
 
