@@ -175,7 +175,7 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
                 route: source.route.to_string(),
                 group: ImportGroup::of(&source.route).label().to_string(),
                 date_range: source.date_range.as_ref().map(ToString::to_string),
-                on: sources.is_enabled(&source.route),
+                on: sources.is_enabled_anywhere(&source.route),
             })
             .collect();
         snapshot.ai_filter_prompts = prompts(setup.ai_filters.read(cx));
@@ -353,9 +353,11 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
             .flatten()
             .count()
     };
+    // With sets of groups, the rows of each set's first tab: the JSON
+    // below has every tab.
+    let rows = layout.first_tabs();
     let counts = record_counts(
-        &layout
-            .rows
+        &rows
             .iter()
             .map(|row| (row.kind, boxes(row)))
             .collect::<Vec<_>>(),
@@ -369,7 +371,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         format_count(RECORDS_PER_SOURCE),
         format_count(FILTER_RATIO),
     ));
-    for (ix, (row, counts)) in layout.rows.iter().zip(&counts).enumerate() {
+    for (ix, (row, counts)) in rows.iter().zip(&counts).enumerate() {
         let kind = match row.kind {
             Some(LevelKind::DataSources) => "data sources",
             Some(LevelKind::AiFilters) => "AI filter",
@@ -503,7 +505,7 @@ fn render_prompts(
     }
     // The rows that include each prompt, by id.
     let mut rows: HashMap<&str, Vec<&str>> = HashMap::new();
-    for row in snapshot.layout.iter().flat_map(|layout| &layout.rows) {
+    for row in snapshot.layout.iter().flat_map(Layout::rows) {
         if row.kind == Some(kind) {
             for id in row.prompts.iter().flatten() {
                 rows.entry(id.as_str()).or_default().push(row.name.as_str());
@@ -673,7 +675,7 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::*;
-    use crate::tree_json::LayoutRow;
+    use crate::{groups::Tree, tree_json::LayoutRow};
 
     const PUBMED: &str = "/api/datasources/import/pubmed";
     const PREPRINTS: &str = "/api/datasources/import/europe-pmc-ppr";
@@ -706,7 +708,7 @@ mod tests {
     fn snapshot() -> AppSnapshot {
         AppSnapshot {
             layout: Some(Layout {
-                rows: vec![
+                tree: Tree::new(vec![
                     LayoutRow {
                         id: 1,
                         name: "1 Ascorbic Karolinska".into(),
@@ -728,7 +730,7 @@ mod tests {
                         data_sources: None,
                         prompts: Some(vec![]),
                     },
-                ],
+                ]),
             }),
             layout_error: None,
             running: false,

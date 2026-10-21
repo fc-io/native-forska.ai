@@ -6,9 +6,16 @@
 //!
 //! The list is local for now: [`SAMPLE_IMPORT_ROUTES`] mirrors the server's
 //! `/api/import-routes`, and the selection lives in a [`DataSources`] entity
-//! that the 🔬 tab owns, so it outlives the Data Source page.
+//! that the 🔬 tab owns, so it outlives the Data Source page. Each data
+//! sources row has its own selection: a tab of a group of rows holds a row of
+//! its own (see [`crate::groups`]), and its Data Source page switches its
+//! sources.
 
-use std::{collections::HashSet, rc::Rc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    time::Duration,
+};
 
 use gpui_kit::base::{DeferredPopover, GlobalState, Popup};
 use gpui_kit::component::{
@@ -159,17 +166,18 @@ pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
     ),
 ];
 
-/// The data sources and which of them are on.
+/// The data sources, and which of them are on for each data sources row,
+/// by row id.
 pub struct DataSources {
     sources: Vec<DataSource>,
-    enabled: HashSet<SharedString>,
+    enabled: HashMap<usize, HashSet<SharedString>>,
 }
 
 impl DataSources {
     pub fn new(sources: Vec<DataSource>) -> Self {
         Self {
             sources,
-            enabled: HashSet::default(),
+            enabled: HashMap::default(),
         }
     }
 
@@ -210,19 +218,38 @@ impl DataSources {
             .collect()
     }
 
-    pub fn is_enabled(&self, route: &str) -> bool {
-        self.enabled.contains(route)
+    /// Whether the source `route` is on for the row `row`.
+    pub fn is_enabled(&self, row: usize, route: &str) -> bool {
+        self.enabled
+            .get(&row)
+            .is_some_and(|routes| routes.contains(route))
     }
 
-    pub fn enabled_count(&self) -> usize {
-        self.enabled.len()
+    /// Whether the source `route` is on for any row.
+    pub fn is_enabled_anywhere(&self, route: &str) -> bool {
+        self.enabled.values().any(|routes| routes.contains(route))
     }
 
-    pub fn toggle(&mut self, route: &SharedString, cx: &mut Context<Self>) {
-        if !self.enabled.remove(route) {
-            self.enabled.insert(route.clone());
+    pub fn enabled_count(&self, row: usize) -> usize {
+        self.enabled.get(&row).map_or(0, HashSet::len)
+    }
+
+    /// Switches the source `route` on or off for the row `row`.
+    pub fn toggle(&mut self, row: usize, route: &SharedString, cx: &mut Context<Self>) {
+        let routes = self.enabled.entry(row).or_default();
+        if !routes.remove(route) {
+            routes.insert(route.clone());
         }
         cx.notify();
+    }
+
+    /// Gives the row `to` the sources the row `from` has on, as a copy of
+    /// the row does.
+    pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if let Some(routes) = self.enabled.get(&from).cloned() {
+            self.enabled.insert(to, routes);
+            cx.notify();
+        }
     }
 
     /// Adds a source at the end of the list, off.
@@ -231,27 +258,41 @@ impl DataSources {
         cx.notify();
     }
 
-    /// Switches on the sources whose routes are `routes`, and the others
-    /// off.
-    pub fn set_enabled(&mut self, routes: HashSet<SharedString>, cx: &mut Context<Self>) {
-        if routes != self.enabled {
-            self.enabled = routes;
+    /// Switches on, for the row `row`, the sources whose routes are
+    /// `routes`, and the others off.
+    pub fn set_enabled(
+        &mut self,
+        row: usize,
+        routes: HashSet<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .enabled
+            .get(&row)
+            .map_or(routes.is_empty(), |on| *on == routes)
+        {
+            return;
+        }
+        self.enabled.insert(row, routes);
+        cx.notify();
+    }
+
+    /// Switches a source off for the row `row`.
+    pub fn disable(&mut self, row: usize, route: &str, cx: &mut Context<Self>) {
+        if self
+            .enabled
+            .get_mut(&row)
+            .is_some_and(|routes| routes.remove(route))
+        {
             cx.notify();
         }
     }
 
-    /// Switches a source off.
-    pub fn disable(&mut self, route: &str, cx: &mut Context<Self>) {
-        if self.enabled.remove(route) {
-            cx.notify();
-        }
-    }
-
-    /// The sources that are on, in the list's order.
-    pub fn enabled_sources(&self) -> impl Iterator<Item = &DataSource> {
+    /// The sources that are on for the row `row`, in the list's order.
+    pub fn enabled_sources(&self, row: usize) -> impl Iterator<Item = &DataSource> {
         self.sources
             .iter()
-            .filter(|source| self.is_enabled(&source.route))
+            .filter(move |source| self.is_enabled(row, &source.route))
     }
 
     /// The "Add Data Source" menu's entries, in its order: "New…", the
@@ -500,22 +541,30 @@ impl AddMenu {
     }
 }
 
-/// The Data Source page's content: a header with the "Add Data Source"
-/// button top right, then the sources by group, each with a switch.
+/// The Data Source page's content for the data sources row `row`: a header
+/// with the "Add Data Source" button top right, then the sources by group,
+/// each with a switch.
 pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
     sources: &Entity<DataSources>,
+    row: usize,
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
     let colors = theme::colors(cx);
     let model = sources.read(cx);
-    let summary = format!("{} of {} on", model.enabled_count(), model.sources().len());
+    let summary = format!(
+        "{} of {} on",
+        model.enabled_count(row),
+        model.sources().len()
+    );
     let groups: Vec<AnyElement> = model
         .groups()
         .into_iter()
-        .map(|(group, rows)| render_group(sources, model, group, rows, colors).into_any_element())
+        .map(|(group, rows)| {
+            render_group(sources, row, model, group, rows, colors).into_any_element()
+        })
         .collect();
-    let button = render_add_button(sources, window, cx);
+    let button = render_add_button(sources, row, window, cx);
     list_page::render_page(
         "data-sources",
         "Data sources",
@@ -529,6 +578,7 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
 /// The "Add Data Source" button, with its menu under it, right-aligned.
 fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
     sources: &Entity<DataSources>,
+    row: usize,
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
@@ -545,7 +595,7 @@ fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
             let items: Vec<_> = entries
                 .into_iter()
                 .enumerate()
-                .map(|(ix, entry)| add_menu_item(ix, entry, &model, page.clone(), cx))
+                .map(|(ix, entry)| add_menu_item(ix, entry, &model, row, page.clone(), cx))
                 .collect();
             PopupMenu::build(window, cx, move |menu, _, _| {
                 // A separator between each two sections.
@@ -616,6 +666,7 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
     ix: usize,
     entry: AddMenuEntry,
     sources: &Entity<DataSources>,
+    row: usize,
     page: WeakEntity<V>,
     cx: &App,
 ) -> (AddMenuEntry, PopupMenuItem) {
@@ -646,11 +697,11 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
     };
     let item = match &entry {
         AddMenuEntry::Source { route, .. } => {
-            let on = sources.read(cx).is_enabled(route);
+            let on = sources.read(cx).is_enabled(row, route);
             let (sources, route) = (sources.downgrade(), route.clone());
             item.checked(on).on_click(move |_, _, cx| {
                 sources
-                    .update(cx, |sources, cx| sources.toggle(&route, cx))
+                    .update(cx, |sources, cx| sources.toggle(row, &route, cx))
                     .ok();
             })
         }
@@ -664,6 +715,7 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
 
 fn render_group(
     sources: &Entity<DataSources>,
+    row: usize,
     model: &DataSources,
     group: ImportGroup,
     rows: Vec<(usize, &DataSource)>,
@@ -671,7 +723,7 @@ fn render_group(
 ) -> impl IntoElement + use<> {
     let on = rows
         .iter()
-        .filter(|(_, source)| model.is_enabled(&source.route))
+        .filter(|(_, source)| model.is_enabled(row, &source.route))
         .count();
     let total = rows.len();
     let last = total.saturating_sub(1);
@@ -679,8 +731,9 @@ fn render_group(
         .into_iter()
         .enumerate()
         .map(|(position, (ix, source))| {
-            let enabled = model.is_enabled(&source.route);
-            render_row(sources, ix, source, enabled, position == last, colors).into_any_element()
+            let enabled = model.is_enabled(row, &source.route);
+            render_row(sources, row, ix, source, enabled, position == last, colors)
+                .into_any_element()
         })
         .collect();
     let id = SharedString::from(format!("data-source-group-{}", group.label()));
@@ -694,6 +747,7 @@ fn render_group(
 
 fn render_row(
     sources: &Entity<DataSources>,
+    row: usize,
     ix: usize,
     source: &DataSource,
     enabled: bool,
@@ -713,7 +767,7 @@ fn render_row(
     .items_center()
     .on_click(move |_, _, cx| {
         sources
-            .update(cx, |sources, cx| sources.toggle(&route, cx))
+            .update(cx, |sources, cx| sources.toggle(row, &route, cx))
             .ok();
     })
     .child(

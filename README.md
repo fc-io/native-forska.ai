@@ -128,8 +128,9 @@ analysis"). A click opens the level's page in a tab titled without "Add"
 already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them ("Life
 Sciences Databases", "Covidence imports"), each with a switch, under a header with an "Add
-Data Source" button top right; which are on is kept by the 🔬 tab, so it
-outlives the page. Hovering the button opens its menu, its sections parted
+Data Source" button top right; which are on is kept by the 🔬 tab for each
+data sources row, so it outlives the page, and each row's page switches its
+own. Hovering the button opens its menu, its sections parted
 by separators: "New…"; the Europe PMC sources, checked while on, which an
 entry switches on and off; two patient records ("Patient Records – Heart
 Failure Cohort" and "Patient Records – ECGs") with a closed lock at the
@@ -223,6 +224,55 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI filters leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
+The rows can be grouped into tabbed alternatives (`src/groups.rs`), each tab
+holding rows of its own. The rows are a tree: a sequence holds rows and sets
+of groups, and each group of a set, a tab, holds a sequence of its own, so
+sets nest. The top is the default group, "Group 1". A row's "…" menu, after
+"Row Settings", groups rows of the sequence that holds it: "Group Row" the
+row alone, and "Group From Here Down" the row and those after it in its
+sequence, never the rows above it. If that is all the sequence holds, its
+group gets another tab, a copy of itself, after it: on the first row,
+"Group From Here Down" puts every row in a set with tabs Group 1 and Group
+2. Otherwise the rows go into a new set in their place, its first tab
+holding them and its second a copy: "Group Row" on the first of several
+rows makes a set around it alone, with tabs Group 2 and Group 3, each with a
+data sources row, and no set around the rest. From here down, a row alone
+in its tab takes the tab's set with it, every tab of it, and on out while
+that set is all its own tab holds: on the first row, alone in its tab,
+"Group From Here Down" copies the whole tree, every set in it, and puts it
+in a set with tabs Group 1 and the copy. A copy is deep and its own: new
+rows, named as new rows are, with their kinds, data sources and prompts,
+and new groups. New groups are "Group 2", "Group 3" and so on, a number
+never used twice, and the page shows the copy, and in it the copies of the
+tabs it showed. Every way through the tabs
+starts with a data sources row, has no other, and has a row after it; edits
+that would break that are refused. A row added next to another goes in its
+sequence, as does one from an insert button, under the row above, and a
+dragged row trades places within its sequence. Removing a tab's last row
+removes the tab, and a set left with one tab gives way to that tab's rows.
+
+The 🔬 page shows one tab of each set at a time, its first until another is
+picked, and its rows are those of the tabs shown; arrows run between them,
+across the sets' edges. Which tabs show is the page's own, as whether it
+shows the JSON is, and a split's clone starts with them. Each set has a
+rounded border around its shown tab's rows, in that group's colour (One
+Dark's accents by the group's number, then hues a golden angle apart), inset
+from the page's sides and further for each set that holds it, so that it
+stretches with the page. Its tabs stand along its top edge: the one shown
+in its colour, joining the border, the others tinted with theirs, and a
+click on one shows its rows. The tabs of sets that start on the same row go
+side by side, each a step down on its own border. While editing rows, the
+borders stop short of the insert buttons. A new row's band and a
+highlighted row's span the page, under the borders. With one group there
+are no tabs or borders, and the page is as it was. The menu then also has
+"Group Settings", which shows the Group Settings page
+(`src/group_settings.rs`) of the group whose tab the row is on, Group 1 for
+a row in no set: "Group Settings: <name>", with the group's name to change
+and its rows, and while its set has another tab, a "Remove Group" button top
+right, after which the page says "Group Settings: removed". The groups
+belong to the layout: a split's clone shows the same ones, and a change to
+them pauses the run.
+
 Left of the button that edits the rows, a `{}` button ("Show JSON") switches
 the 🔬 page from the rows to the tree's layout as JSON (`src/tree_json.rs`),
 in a code editor under the page's buttons, and back again when pressed again;
@@ -231,7 +281,14 @@ page shows the rows or the JSON on its own, and a split's clone shows what its
 page did. The JSON lists the rows from the top, each with its id, name and
 kind (`data_sources`, `ai_filter`, `ai_analysis`, or `null` for a new row),
 with the routes of the data sources that are on and the ids of the prompts
-each AI row includes. A change to the rows writes it anew on every page that
+each AI row includes. A set of groups is an item among the rows, in its
+place, `{"groups": [{"id": 2, "name": "Group 2", "rows": [...]}, ...]}`,
+each group with its own `"rows"`. The top level is Group 1's `"rows"`, or
+once Group 1 is in a set of tabs, or named otherwise, that set's
+`"groups"`, Group 1 first; so JSON without sets is as it was before there
+were groups. A set needs two or more groups, a group rows, the ids their
+own, and every way through the tabs its data sources row first and alone,
+or the JSON doesn't fit the schema. A change to the rows writes it anew on every page that
 shows it, keeping each cursor on its text. Editing the JSON edits the rows:
 each edit that leaves a layout applies at once, and the text stays as typed;
 one that doesn't, JSON that doesn't parse or doesn't fit the schema, changes
@@ -374,7 +431,13 @@ The shell is tested in three tiers:
    the layout makes, the JSON that the `{}` button shows in the rows' place,
    which follows the rows across a split and whose edits apply, or with JSON
    that isn't a layout, change nothing and leave nothing to run, each AI filter row's own
-   prompts, and
+   prompts, the sets of tabs the rows' menus make, around one row, from a
+   row down or adding a tab, their copies, which keep what was set and are
+   their own, each data sources row's sources, the tabs that switch the
+   rows shown, their borders and stacked tabs, the rows' bands across them,
+   adding, dragging and removing rows in their sequences, the tabs and sets
+   that go with their last rows, their Group Settings pages that rename and
+   remove them, and the JSON that mirrors the tree, and
    the AI filter page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
@@ -390,7 +453,7 @@ The shell is tested in three tiers:
    of the app each send gives the model. Unit tests cover the snapshot
    builder, and the stream parser on output recorded from `claude`.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Forty-eight states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Sixty states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -405,9 +468,15 @@ The shell is tested in three tiers:
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; arrows down three
    rows; the play button as a stop sign, with nothing to run; the Data
-   Source page's "Add Data Source" menu; and a 🔬 page showing the JSON
+   Source page's "Add Data Source" menu; a 🔬 page showing the JSON
    beside one showing the rows, as it opens and with JSON that doesn't apply;
-   the agent panel's empty thread, and a conversation with Markdown answers) are
+   the agent panel's empty thread, and a conversation with Markdown answers;
+   and "Group Row" and "Group From Here Down" on the first row and on the
+   second, a third tab, sets nested in a tab with their tabs stacked, tabs
+   switched after a copy was edited, a row's "…" menu, editing rows with a
+   row inserted, a group's Group Settings page, the JSON beside them, and
+   "Group From Here Down" on a data sources row alone in its tab, copying
+   the whole tree) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

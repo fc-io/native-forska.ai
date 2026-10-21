@@ -34,6 +34,8 @@ pub mod ai_filters;
 pub mod data_sources;
 mod dock;
 pub mod editor;
+pub mod group_settings;
+pub mod groups;
 mod icons;
 mod item;
 mod list_page;

@@ -296,6 +296,15 @@ impl Prompts {
         }
     }
 
+    /// Includes in the row `to` the prompts the row `from` includes, as a
+    /// copy of the row does.
+    pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if let Some(ids) = self.included.get(&from).cloned() {
+            self.included.insert(to, ids);
+            cx.notify();
+        }
+    }
+
     /// Includes a prompt in the row `row`, or leaves it out.
     pub fn toggle(&mut self, row: usize, id: &SharedString, cx: &mut Context<Self>) {
         let included = self.included.entry(row).or_default();

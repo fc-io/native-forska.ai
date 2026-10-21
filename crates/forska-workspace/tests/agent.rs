@@ -359,9 +359,10 @@ fn the_model_is_told_about_the_app_as_it_is_on_each_send(cx: &mut TestAppContext
     let mut h = Harness::new(cx);
     let tree = h.tree();
     let sources = h.cx.read(|cx| tree.read(cx).data_sources().clone());
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[0].id);
     h.cx.update(|_, cx| {
         sources.update(cx, |sources, cx| {
-            sources.toggle(&"/api/datasources/import/pubmed".into(), cx)
+            sources.toggle(row, &"/api/datasources/import/pubmed".into(), cx)
         })
     });
     h.ask("How many data sources are on and what are their record counts?");
@@ -385,7 +386,7 @@ fn the_model_is_told_about_the_app_as_it_is_on_each_send(cx: &mut TestAppContext
     // A second source on: the next send's snapshot has it.
     h.cx.update(|_, cx| {
         sources.update(cx, |sources, cx| {
-            sources.toggle(&"/api/datasources/import/europe-pmc-ppr".into(), cx)
+            sources.toggle(row, &"/api/datasources/import/europe-pmc-ppr".into(), cx)
         })
     });
     h.ask("And now?");
@@ -648,13 +649,14 @@ fn live_claude_code_answers_from_the_app_s_state(cx: &mut TestAppContext) {
     let mut h = Harness::with_backend(cx, ClaudeCodeBackend::default());
     let tree = h.tree();
     let sources = h.cx.read(|cx| tree.read(cx).data_sources().clone());
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[0].id);
     h.cx.update(|_, cx| {
         sources.update(cx, |sources, cx| {
             for route in [
                 "/api/datasources/import/europe-pmc-ppr",
                 "/api/datasources/import/pubmed",
             ] {
-                sources.toggle(&route.into(), cx);
+                sources.toggle(row, &route.into(), cx);
             }
         })
     });

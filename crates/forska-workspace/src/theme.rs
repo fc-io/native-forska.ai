@@ -157,6 +157,35 @@ pub fn colors(cx: &App) -> ThemeColors {
     *cx.global::<ThemeColors>()
 }
 
+/// The colours of the 🔬 page's groups, by their numbers from 1: One Dark's
+/// accents, which Zed gives its collaborators' cursors, ordered so that
+/// groups made one after the other differ the most. Each is light enough for
+/// the editor's background to read on it, as a group's tab's text does.
+pub const GROUP_PALETTE: [u32; 7] = [
+    0x74ade8, // blue
+    0xa1c181, // green
+    0xb477cf, // purple
+    0xdec184, // yellow
+    0x6eb4bf, // cyan
+    0xd07277, // red
+    0xbf956a, // orange
+];
+
+/// The colour of the group numbered `number`: its colour in
+/// [`GROUP_PALETTE`], and past its end, hues a golden angle apart, which
+/// never meet, a little lighter than the palette's so that none matches one
+/// of them, so that no two groups share a colour.
+pub fn group_color(number: usize) -> Hsla {
+    match number.checked_sub(1).and_then(|ix| GROUP_PALETTE.get(ix)) {
+        Some(&rgb) => rgba(rgb << 8 | 0xff).into(),
+        None => {
+            const GOLDEN_ANGLE: f64 = 137.507_764;
+            let turns = (number as f64 * GOLDEN_ANGLE / 360.).fract();
+            hsla(turns as f32, 0.6, 0.78, 1.)
+        }
+    }
+}
+
 /// gpui-component's theme, mapped onto One Dark so its menus match the shell.
 const COMPONENT_THEME: &str = r##"{
   "name": "One Dark",
@@ -285,4 +314,30 @@ pub fn init(cx: &mut App) {
         serde_json::from_str(COMPONENT_THEME).expect("the bundled One Dark theme parses");
     Theme::global_mut(cx).dark_theme = Rc::new(config);
     Theme::change(ThemeMode::Dark, None, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GROUP_PALETTE, group_color};
+
+    #[test]
+    fn every_group_has_a_colour_of_its_own() {
+        let colors: Vec<_> = (0..=60).map(group_color).collect();
+        for (a, first) in colors.iter().enumerate() {
+            for (b, second) in colors.iter().enumerate().skip(a + 1) {
+                let apart = (first.h - second.h)
+                    .abs()
+                    .min(1. - (first.h - second.h).abs());
+                let lighter = (first.l - second.l).abs();
+                assert!(
+                    apart > 0.003 || lighter > 0.02,
+                    "groups {a} and {b} share a colour: {first:?}"
+                );
+            }
+        }
+        assert_eq!(
+            group_color(1),
+            gpui_kit::rgba(GROUP_PALETTE[0] << 8 | 0xff).into()
+        );
+    }
 }
