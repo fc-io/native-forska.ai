@@ -1,8 +1,14 @@
 //! The menu bar, after Zed's `app_menus`: the app menu, with Zed's Settings
 //! submenu, File, and a View menu that starts, as Zed's does, with Zoom In,
-//! Zoom Out, Reset Zoom and Reset All Zoom, and for now then holds only
-//! Toggle Left Dock. macOS shows each item's bound shortcut beside it, so
-//! Toggle Left Dock reads ⌘B and Open Settings ⌘,.
+//! Zoom Out, Reset Zoom and Reset All Zoom, and after a separator for now
+//! holds only Toggle Left Dock.
+//!
+//! macOS shows each item's shortcut beside it: GPUI picks the action's
+//! first binding with no context or one a workspace's editor matches, not
+//! the last, which wins and which the app's own menus show. So Zoom In
+//! reads ⌘+ (bound before ⌘=, unlike Zed), Zoom Out ⌘-, Reset Zoom ⌘0,
+//! Toggle Left Dock ⌘B and Open Settings ⌘,; Reset All Zoom has no key, as
+//! in Zed.
 
 use gpui_kit::*;
 
@@ -62,4 +68,103 @@ pub fn app_menus() -> Vec<Menu> {
             disabled: false,
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Action, KeyBinding, KeyContext, Keystroke, MenuItem};
+
+    use super::app_menus;
+    use crate::{actions::Keymap, pane::binding_label};
+
+    /// The binding the macOS menu bar shows for `action`, picked as GPUI's
+    /// `create_menu_item` does: the first with no context or one that a
+    /// workspace's pane's editor matches, else the first.
+    fn menu_bar_binding(keymap: Keymap, action: &dyn Action) -> Option<KeyBinding> {
+        let mut workspace = KeyContext::new_with_defaults();
+        workspace.add("Workspace");
+        let mut pane = KeyContext::new_with_defaults();
+        pane.add("Pane");
+        let mut editor = KeyContext::new_with_defaults();
+        editor.add("Editor");
+        pane.extend(&editor);
+        workspace.extend(&pane);
+        let contexts = [workspace];
+        let bindings: Vec<_> = keymap
+            .bindings()
+            .into_iter()
+            .filter(|binding| binding.action().partial_eq(action))
+            .collect();
+        bindings
+            .iter()
+            .find(|binding| {
+                let predicate = binding.predicate();
+                predicate.is_none_or(|predicate| predicate.eval(&contexts))
+            })
+            .or(bindings.first())
+            .cloned()
+    }
+
+    #[test]
+    fn the_view_menu_shows_the_zoom_shortcuts() {
+        let view = app_menus()
+            .into_iter()
+            .find(|menu| menu.name.as_ref() == "View")
+            .expect("a View menu");
+        // Each row's name and binding; `None` for the separator.
+        let rows: Vec<_> = view
+            .items
+            .iter()
+            .map(|item| match item {
+                MenuItem::Action { name, action, .. } => {
+                    Some((name.as_ref(), menu_bar_binding(Keymap::MacOs, &**action)))
+                }
+                MenuItem::Separator => None,
+                _ => panic!("View holds actions and separators"),
+            })
+            .collect();
+
+        // Compared as keystrokes, which read the same on every platform.
+        let keys: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                row.as_ref().map(|(name, binding)| {
+                    let key = binding.as_ref().map(|b| b.keystrokes()[0].inner().clone());
+                    (*name, key)
+                })
+            })
+            .collect();
+        let key = |key: &str| Some(Keystroke::parse(key).unwrap());
+        assert_eq!(
+            keys,
+            [
+                Some(("Zoom In", key("cmd-+"))),
+                Some(("Zoom Out", key("cmd--"))),
+                Some(("Reset Zoom", key("cmd-0"))),
+                Some(("Reset All Zoom", None)),
+                None,
+                Some(("Toggle Left Dock", key("cmd-b"))),
+            ]
+        );
+
+        // And as the menu bar writes them, which only macOS has.
+        if cfg!(target_os = "macos") {
+            let labels: Vec<_> = rows
+                .iter()
+                .flatten()
+                .map(|(name, binding)| (*name, binding.as_ref().map(binding_label)))
+                .collect();
+            let label = |label: &str| Some(label.to_string());
+            assert_eq!(
+                labels,
+                [
+                    ("Zoom In", label("⌘+")),
+                    ("Zoom Out", label("⌘-")),
+                    ("Reset Zoom", label("⌘0")),
+                    ("Reset All Zoom", None),
+                    ("Toggle Left Dock", label("⌘B")),
+                ]
+            );
+        }
+    }
 }
