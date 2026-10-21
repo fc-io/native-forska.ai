@@ -34,7 +34,7 @@ This is the agreed direction. Some of it is not built yet. Build new data flow t
   - Views never retry on their own.
 - Local DB, in the style of Linear and TanStack DB:
   - A `Store` GPUI entity is the in-memory store. It holds projects, rows by id, details by id, and list windows by query key.
-  - Views subscribe to the `Store` and never call the backend directly. The ad-hoc `detail_cache`/LRU and generation counter in `review_screen.rs` move into it.
+  - Views subscribe to the `Store` and never call the backend directly.
   - The `Store` is persisted to SQLite (`rusqlite` bundled, WAL mode) through a single background writer.
   - On launch, load the `Store` from SQLite, render immediately, then revalidate in the background (stale-while-revalidate).
 - Cache keys:

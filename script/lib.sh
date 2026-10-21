@@ -35,7 +35,7 @@ package_version() {
   (cd "$root" && cargo pkgid -p "$1") | sed 's/.*[@#]//'
 }
 
-# "Forska Review" 0.1.0 -> Forska-Review-0.1.0, the stem of artifact names.
+# "forska.ai" 0.1.0 -> forska.ai-0.1.0, the stem of artifact names.
 artifact_stem() {
   local product
   product=$(packager_field "$1" product-name)

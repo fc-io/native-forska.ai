@@ -3,6 +3,7 @@ name = "forska-workspace"
 description = "The forska.ai desktop app"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish.workspace = true
 # Embeds the icon and version info into the Windows executable.
 build = "../../resources/windows/build.rs"

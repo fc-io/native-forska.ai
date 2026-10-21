@@ -39,7 +39,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Tests cover forska-workspace only; clippy still builds every crate.
       # GPUI tests run on its headless test platform.
       - run: cargo test -p forska-workspace --locked
 
