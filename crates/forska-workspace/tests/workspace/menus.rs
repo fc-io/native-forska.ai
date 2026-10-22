@@ -1,0 +1,409 @@
+//! The app's menus, zooming and the settings pages.
+
+use super::*;
+
+#[gpui_kit::test]
+fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    let menus = h.cx.update(|_, cx| {
+        cx.set_menus(app_menus());
+        cx.get_menus().expect("the test platform keeps its menus")
+    });
+    let names: Vec<_> = menus.iter().map(|menu| menu.name.to_string()).collect();
+    assert_eq!(names, ["forska.ai", "File", "View"]);
+    assert_eq!(APP_NAME, "forska.ai");
+
+    // Zed's zoom items first, then a separator and Zed's label, and nothing
+    // else in View for now.
+    let action = match menus[2].items.as_slice() {
+        [
+            zoom @ ..,
+            OwnedMenuItem::Separator,
+            OwnedMenuItem::Action { name, action, .. },
+        ] => {
+            let zoom: Vec<_> = zoom
+                .iter()
+                .map(|item| match item {
+                    OwnedMenuItem::Action { name, action, .. } => (name.clone(), action),
+                    _ => panic!("View's zoom items are actions"),
+                })
+                .collect();
+            let names: Vec<_> = zoom.iter().map(|(name, _)| name.as_str()).collect();
+            assert_eq!(
+                names,
+                ["Zoom In", "Zoom Out", "Reset Zoom", "Reset All Zoom"]
+            );
+            assert!(zoom[0].1.partial_eq(&IncreaseBufferFontSize));
+            assert!(zoom[1].1.partial_eq(&DecreaseBufferFontSize));
+            assert!(zoom[2].1.partial_eq(&ResetBufferFontSize));
+            assert!(zoom[3].1.partial_eq(&ResetAllZoom));
+            assert_eq!(name, "Toggle Left Dock");
+            assert!(action.partial_eq(&ToggleLeftDock));
+            action.boxed_clone()
+        }
+        items => panic!("View holds {} items", items.len()),
+    };
+    // macOS shows the earliest binding for the item's action: cmd-b. The
+    // platform modifier prints as "super" off macOS, so compare its parts.
+    let shortcut = h.cx.update(|_, cx| {
+        cx.key_bindings()
+            .borrow()
+            .bindings_for_action(&ToggleLeftDock)
+            .next()
+            .map(|binding| {
+                binding
+                    .keystrokes()
+                    .iter()
+                    .map(|k| (k.inner().modifiers, k.inner().key.clone()))
+                    .collect::<Vec<_>>()
+            })
+    });
+    assert_eq!(
+        shortcut,
+        Some(vec![(Modifiers::command(), "b".to_string())])
+    );
+
+    // Choosing it dispatches to the focused window, as the menu bar does.
+    assert!(!h.dock_open());
+    h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+    h.draw();
+    assert!(h.dock_open());
+    h.cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+    h.draw();
+    assert!(!h.dock_open());
+}
+
+#[gpui_kit::test]
+fn the_zoom_keys_and_menu_items_adjust_the_sessions_font_size(cx: &mut TestAppContext) {
+    zoom_keys_adjust_the_font_size(cx, Keymap::MacOs, ["cmd-=", "cmd-+", "cmd--", "cmd-0"]);
+}
+
+#[gpui_kit::test]
+fn the_linux_zoom_keys_adjust_the_font_size(cx: &mut TestAppContext) {
+    zoom_keys_adjust_the_font_size(cx, Keymap::Linux, ["ctrl-=", "ctrl-+", "ctrl--", "ctrl-0"]);
+}
+
+#[gpui_kit::test]
+fn the_windows_zoom_keys_adjust_the_font_size(cx: &mut TestAppContext) {
+    let keys = ["ctrl-=", "ctrl-shift-=", "ctrl--", "ctrl-0"];
+    zoom_keys_adjust_the_font_size(cx, Keymap::Windows, keys);
+}
+
+/// Zed's zoom keys in `keymap`: both of its zoom-in keys, zoom out and
+/// reset, then Reset All Zoom from the View menu.
+fn zoom_keys_adjust_the_font_size(cx: &mut TestAppContext, keymap: Keymap, keys: [&str; 4]) {
+    let mut h = Harness::with_keymap(cx, &["A"], keymap);
+    let size = |h: &mut Harness| h.cx.read(|cx| zoom::zoom(cx).buffer_font_size());
+    let [zoom_in, zoom_in_too, zoom_out, reset] = keys;
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
+    // A pixel a step.
+    h.keys(zoom_in);
+    h.keys(zoom_in_too);
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE + px(2.));
+    h.keys(zoom_out);
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE + px(1.));
+    h.keys(reset);
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
+    // Never smaller than Zed's 6px.
+    for _ in 0..20 {
+        h.keys(zoom_out);
+    }
+    assert_eq!(size(&mut h), px(6.));
+    // Reset All Zoom, which has no key, from the View menu.
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(ResetAllZoom), cx));
+    assert_eq!(size(&mut h), BUFFER_FONT_SIZE);
+}
+
+/// Whether `actual` is `expected` laid out on whole device pixels.
+fn assert_laid_out(actual: Pixels, expected: Pixels, what: &str) {
+    assert!(
+        (actual - expected).abs() <= px(0.5),
+        "{what}: {actual:?}, expected about {expected:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn zooming_scales_the_pages_but_not_the_tab_bar(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree_tab = h.tab(TREE_TITLE);
+    let content = h.content(&pane);
+    let add = h.bounds("tree-level-0-add".into());
+    assert_eq!(add.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
+    assert!(h.drawn("tree-level-0-description".into()));
+
+    // Two steps in: the buffer font size 17px, and the page drawn at a rem
+    // size zoomed as much, 16 × 17 / 15.
+    h.keys("cmd-=");
+    h.keys("cmd-+");
+    let rem = h.cx.read(|cx| zoom::zoom(cx).page_rem_size());
+    assert_eq!(rem, UI_FONT_SIZE * (17. / 15.));
+    let zoomed = h.bounds("tree-level-0-add".into());
+    assert_laid_out(zoomed.size.width, NODE_WIDTH.to_pixels(rem), "box width");
+    assert_laid_out(zoomed.size.height, NODE_HEIGHT.to_pixels(rem), "box height");
+    // From the page's top, the first row is as much further down.
+    assert_laid_out(
+        zoomed.top() - content.top(),
+        LEVELS_TOP.to_pixels(rem),
+        "the first row's top",
+    );
+    // The tab bar and the pane stay as they were.
+    assert_eq!(h.tab(TREE_TITLE), tree_tab);
+    assert_eq!(h.content(&pane), content);
+
+    // Every page zooms together: the Data Source page, opened now, has its
+    // header at the same zoom.
+    h.click(zoomed.center(), MouseButton::Left);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
+    let header = h.bounds("data-sources-header".into());
+    assert_laid_out(header.size.height, rems(2.5).to_pixels(rem), "header");
+    // Back on the 🔬 page, zoomed far in, the description no longer fits
+    // beside the box, as on a narrower page.
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    for _ in 0..18 {
+        h.keys("cmd-=");
+    }
+    assert!(!h.drawn("tree-level-0-description".into()));
+
+    // cmd-0 puts the page back as it was.
+    h.keys("cmd-0");
+    assert_eq!(h.bounds("tree-level-0-add".into()), add);
+    assert!(h.drawn("tree-level-0-description".into()));
+    assert_eq!(h.tab(TREE_TITLE), tree_tab);
+}
+
+#[gpui_kit::test]
+fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A", "B"]);
+    let pane = h.active_pane();
+    let menus = h.cx.update(|_, cx| {
+        cx.set_menus(app_menus());
+        cx.get_menus().expect("the test platform keeps its menus")
+    });
+
+    // As Zed's: a Settings submenu, then Quit, named for the app.
+    let (settings, project) = match menus[0].items.as_slice() {
+        [
+            OwnedMenuItem::Submenu(submenu),
+            OwnedMenuItem::Separator,
+            OwnedMenuItem::Action { name, action, .. },
+        ] => {
+            assert_eq!(submenu.name.as_ref(), "Settings");
+            assert_eq!(name, "Quit forska.ai");
+            assert!(action.partial_eq(&Quit));
+            match submenu.items.as_slice() {
+                [
+                    OwnedMenuItem::Action {
+                        name: open,
+                        action: settings,
+                        ..
+                    },
+                    OwnedMenuItem::Action {
+                        name: open_project,
+                        action: project,
+                        ..
+                    },
+                ] => {
+                    assert_eq!(
+                        (open.as_str(), open_project.as_str()),
+                        ("Open Settings", "Open Project Settings")
+                    );
+                    assert!(settings.partial_eq(&OpenSettings));
+                    assert!(project.partial_eq(&OpenProjectSettings));
+                    (settings.boxed_clone(), project.boxed_clone())
+                }
+                items => panic!("Settings holds {} items", items.len()),
+            }
+        }
+        items => panic!("the app menu holds {} items", items.len()),
+    };
+
+    // Open Settings opens a Settings tab after the active one, active and
+    // focused, as the menu bar dispatches it to the focused window.
+    h.cx.update(|window, cx| window.dispatch_action(settings.boxed_clone(), cx));
+    h.draw();
+    assert_eq!(h.labels(&pane), strings(&["A", "B", "Settings"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Settings"));
+    assert!(h.pane_focused(&pane));
+
+    // Open Project Settings opens its own.
+    h.cx.update(|window, cx| window.dispatch_action(project.boxed_clone(), cx));
+    h.draw();
+    assert_eq!(
+        h.labels(&pane),
+        strings(&["A", "B", "Settings", "Project Settings"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+
+    // Each shows its open page rather than opening another; cmd-, opens
+    // Settings, as in Zed.
+    let a = h.tab("A").center();
+    h.click(a, MouseButton::Left);
+    h.keys("cmd-,");
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Settings"));
+    h.cx.update(|window, cx| window.dispatch_action(project.boxed_clone(), cx));
+    h.draw();
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+    assert_eq!(h.labels(&pane).len(), 4);
+}
+
+#[gpui_kit::test]
+fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    let pane = h.active_pane();
+    let page = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            pane.read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<SettingsPage>().ok())
+                .expect("a settings page")
+        })
+    };
+
+    // Settings lists the providers as the web app's /providers page does,
+    // each with its kind and its details, under a Providers heading with
+    // the "Add Provider" button on its right.
+    h.keys("cmd-,");
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Settings"));
+    let settings = page(&mut h);
+    let providers = h.cx.read(|cx| settings.read(cx).providers().clone());
+    let (count, first, sglang) = h.cx.read(|cx| {
+        let providers = providers.read(cx).providers();
+        let sglang = providers
+            .iter()
+            .find(|provider| provider.kind == "SGLang")
+            .cloned()
+            .expect("an SGLang provider");
+        (providers.len(), providers[0].clone(), sglang)
+    });
+    assert_eq!(count, 7);
+    assert_eq!(
+        (first.label.as_ref(), first.kind.as_ref()),
+        ("Anthropic", "Anthropic")
+    );
+    assert!(first.enabled);
+    let keys: Vec<_> = first.details.iter().map(|(key, _)| *key).collect();
+    assert_eq!(
+        keys,
+        [
+            "Base URL",
+            "Auth",
+            "Prompts in progress limit",
+            "Secret",
+            "Worker URLs",
+            "Last check"
+        ]
+    );
+    assert_eq!(first.details[3].1, "Key stored");
+    assert_eq!(first.details[5].1, "2026-04-24 19:32 UTC");
+    // Only SGLang and vLLM say how they find their workers.
+    assert_eq!(
+        sglang
+            .details
+            .last()
+            .map(|(key, value)| (*key, value.as_ref())),
+        Some(("Worker mode", "Runtime-only"))
+    );
+    let content = h.content(&pane);
+    let section = h.bounds("providers".into());
+    let button = h.bounds("add-provider-button".into());
+    let row = h.bounds("provider-0".into());
+    assert!(section.contains(&row.center()) && button.bottom() < row.top());
+    assert!(
+        (section.right() - button.right()).abs() <= px(0.5),
+        "{button:?}"
+    );
+    assert!(content.contains(&section.origin));
+
+    // Its switch turns a provider off and on again.
+    let off = h.bounds("provider-0-thumb".into());
+    let switch = h.bounds("provider-0-enabled".into()).center();
+    h.click(switch, MouseButton::Left);
+    assert!(!h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
+    assert!(h.bounds("provider-0-thumb".into()).left() < off.left());
+    h.click(switch, MouseButton::Left);
+    assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
+
+    // Project Settings has an AI suggestions section and, under it, a
+    // Default AI Classifier model section and a Default AI analysis
+    // model section, each "Using model:" and a select of the models in the
+    // web app's order, all but Codex's by name and then Codex's, the first
+    // picked.
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
+    h.draw();
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+    let settings = page(&mut h);
+    let project = h.cx.read(|cx| settings.read(cx).project().clone());
+    let (labels, picked) = h.cx.read(|cx| {
+        let project = project.read(cx);
+        let labels: Vec<String> = project
+            .models()
+            .iter()
+            .map(|model| model.label.to_string())
+            .collect();
+        let picked = ModelRole::ALL.map(|role| project.model(role).cloned());
+        (labels, picked)
+    });
+    assert_eq!(
+        ModelRole::ALL.map(ModelRole::title),
+        [
+            "AI suggestions",
+            "Default AI Classifier model",
+            "Default AI analysis model"
+        ]
+    );
+    assert_eq!(labels.len(), 16);
+    assert_eq!(labels[0], "Claude Opus 4.7 (thinking: max)");
+    let codex = labels.iter().position(|label| label.starts_with("Codex:"));
+    assert_eq!(codex, Some(8));
+    assert!(labels[8..].iter().all(|label| label.starts_with("Codex:")));
+    let first_id = h.cx.read(|cx| project.read(cx).models()[0].id.clone());
+    assert_eq!(picked, ModelRole::ALL.map(|_| Some(first_id.clone())));
+    let label = h.bounds("ai-suggestions-label".into());
+    let select = h.bounds("ai-suggestions-model".into());
+    assert!(label.right() < select.left());
+    assert!((label.center().y - select.center().y).abs() <= px(1.));
+    let suggestions = h.bounds("ai-suggestions".into());
+    let classifier = h.bounds("default-ai-classifier".into());
+    let classifier_select = h.bounds("default-ai-classifier-model".into());
+    let analysis = h.bounds("default-ai-analysis".into());
+    let analysis_select = h.bounds("default-ai-analysis-model".into());
+    assert!(suggestions.bottom() < classifier.top());
+    assert!(classifier.bottom() < analysis.top());
+    for other in [classifier_select, analysis_select] {
+        assert_eq!(
+            (other.left(), other.right()),
+            (select.left(), select.right())
+        );
+    }
+
+    // Picking another model in a select sets it for that section only, and
+    // it outlives the page.
+    h.click(classifier_select.center(), MouseButton::Left);
+    h.keys("down");
+    h.keys("down");
+    h.keys("enter");
+    h.click(select.center(), MouseButton::Left);
+    h.keys("down");
+    h.keys("enter");
+    h.click(analysis_select.center(), MouseButton::Left);
+    h.keys("down");
+    h.keys("down");
+    h.keys("down");
+    h.keys("enter");
+    let model =
+        |ix: usize, h: &mut Harness| h.cx.read(|cx| project.read(cx).models()[ix].id.clone());
+    let expected = [1, 2, 3].map(|ix| Some(model(ix, &mut h)));
+    let picked = |h: &mut Harness| {
+        h.cx.read(|cx| ModelRole::ALL.map(|role| project.read(cx).model(role).cloned()))
+    };
+    assert_eq!(picked(&mut h), expected);
+    h.keys("cmd-w");
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenProjectSettings), cx));
+    h.draw();
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
+    assert_eq!(picked(&mut h), expected);
+}

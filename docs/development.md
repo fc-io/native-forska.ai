@@ -483,7 +483,7 @@ window (see "Screenshots" below).
 
 The shell is tested in three tiers:
 
-1. **Behaviour** (`tests/workspace.rs`, `tests/editor.rs`,
+1. **Behaviour** (`tests/workspace/`, `tests/editor.rs`,
    `tests/splits.rs`, `tests/agent.rs`). GPUI tests drive
    a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
