@@ -472,10 +472,8 @@ impl LevelKind {
                 "Records of interest, such as scientific articles from PubMed or preprint \
                  servers. You can also add a plugin to access other types of data records."
             }
-            Self::AiClassifiers => "Classify records in data sources against your criteria.",
-            Self::AiAnalysis => {
-                "Analyze, extract and/or summarize content from classified records."
-            }
+            Self::AiClassifiers => "Label records in data sources against your criteria.",
+            Self::AiAnalysis => "Analyze, extract, filter and/or summarize content from records.",
         }
     }
 
