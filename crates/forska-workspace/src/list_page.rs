@@ -28,6 +28,39 @@ pub fn render_page(
     groups: Vec<AnyElement>,
     colors: theme::ThemeColors,
 ) -> impl IntoElement {
+    render_page_within(
+        name,
+        title,
+        summary,
+        button,
+        groups,
+        Some(LIST_MAX_WIDTH),
+        colors,
+    )
+}
+
+/// [`render_page`] with its column as wide as the pane, for a table.
+pub fn render_wide_page(
+    name: &'static str,
+    title: impl Into<SharedString>,
+    summary: Option<String>,
+    groups: Vec<AnyElement>,
+    colors: theme::ThemeColors,
+) -> impl IntoElement {
+    render_page_within(name, title, summary, None, groups, None, colors)
+}
+
+/// [`render_page`] with its column at most `max_width` wide, centred, or
+/// with none, as wide as the pane.
+fn render_page_within(
+    name: &'static str,
+    title: impl Into<SharedString>,
+    summary: Option<String>,
+    button: Option<AnyElement>,
+    groups: Vec<AnyElement>,
+    max_width: Option<Rems>,
+    colors: theme::ThemeColors,
+) -> impl IntoElement {
     div()
         .id(SharedString::from(format!("{name}-page")))
         .size_full()
@@ -68,11 +101,14 @@ pub fn render_page(
                 .debug_selector(move || format!("{name}-list"))
                 .flex_1()
                 .overflow_y_scroll()
+                // A wide page's table scrolls sideways: a sideways swipe
+                // over it scrolls only the table.
+                .when(max_width.is_none(), |list| list.restrict_scroll_to_axis())
                 .child(
                     div()
                         .mx_auto()
                         .w_full()
-                        .max_w(LIST_MAX_WIDTH)
+                        .when_some(max_width, |column, width| column.max_w(width))
                         .p_4()
                         .flex()
                         .flex_col()

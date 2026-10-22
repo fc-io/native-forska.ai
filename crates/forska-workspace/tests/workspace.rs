@@ -24,6 +24,7 @@ use forska_workspace::{
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     prompt_page::{PromptPage, prompt_page_prefix},
+    reviews::{LlmStatus, ReviewsView},
     row_names,
     row_settings::{ROW_NAME_FIELD_LABEL, ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
@@ -5026,7 +5027,8 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         assert_eq!((page.row(), page.analysis()), (row, Analysis::AiFilter));
     });
     assert!(h.drawn("analysis-page-summary".into()));
-    assert!(h.drawn("analysis-page-notice".into()));
+    assert!(h.drawn("reviews-table".into()));
+    assert!(!h.drawn("analysis-page-notice".into()));
     h.click(tab, MouseButton::Left);
     h.click(show, MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), 4);
@@ -5065,6 +5067,7 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     h.click(filter_page, MouseButton::Left);
     assert!(!h.drawn("analysis-page-summary".into()));
     assert!(h.drawn("analysis-page-notice".into()));
+    assert!(!h.drawn("reviews-table".into()));
 
     // Run again, the box's remove button takes it out too.
     h.click(tab, MouseButton::Left);
@@ -5111,6 +5114,235 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         h.cx.read(|cx| analyses.read(cx).analysis(copy)),
         Some(Analysis::AiFilter)
     );
+}
+
+/// The Filter analysis page of a row running the AI filter, shown from its
+/// box's eye button, and the list on it.
+fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<ReviewsView>) {
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.include_prompts(&[0]);
+    let tree = h.tree();
+    let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::AiFilter), cx)
+        })
+    });
+    h.draw();
+    let show = h.bounds("tree-level-2-node-0-show".into()).center();
+    h.click(show, MouseButton::Left);
+    let pane = h.active_pane();
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the Filter analysis page")
+    });
+    let reviews = h.cx.read(|cx| page.read(cx).reviews().clone());
+    (page, reviews)
+}
+
+#[gpui_kit::test]
+fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (_, reviews) = filter_analysis_page(&mut h);
+    let read = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let view = reviews.read(cx);
+            (view.results().len(), view.shown(), view.selected().len())
+        })
+    };
+
+    // As the web page opens, with "Complete" picked: the 74 articles the
+    // LLM judged on every prompt, 50 of them shown, the filters over them.
+    assert_eq!(read(&mut h), (74, 50, 0));
+    for selector in [
+        "reviews-filters",
+        "reviews-heading",
+        "reviews-count",
+        "reviews-top-toolbar",
+        "reviews-table",
+        "reviews-header",
+        "reviews-row-0",
+        "reviews-row-0-title",
+        "reviews-row-49",
+        "reviews-bottom-toolbar",
+    ] {
+        assert!(h.drawn(selector.into()), "{selector} is drawn");
+    }
+    assert!(!h.drawn("reviews-row-50".into()));
+    assert!(!h.drawn("reviews-selection".into()));
+    assert!(!h.drawn("reviews-empty".into()));
+    // The title column takes what room the others leave.
+    let table = h.bounds("reviews-table".into());
+    let row = h.bounds("reviews-row-0".into());
+    assert_eq!(row.size.width, table.size.width - px(2.));
+    // With the dock open, the pane is narrower than the columns, and the
+    // table scrolls sideways.
+    h.keys("cmd-b");
+    let table = h.bounds("reviews-table".into());
+    let row = h.bounds("reviews-row-0".into());
+    assert!(row.size.width > table.size.width);
+    assert_eq!(row.left(), table.left() + px(1.));
+    // A sideways scroll over it scrolls it alone, and an upright one the
+    // page alone.
+    let header = h.bounds("reviews-header".into());
+    let over = header.origin + point(px(100.), px(4.));
+    h.scroll(over, point(px(-200.), px(0.)));
+    let scrolled = h.bounds("reviews-row-0".into());
+    assert_eq!(scrolled.left(), row.left() - px(200.));
+    assert_eq!(scrolled.top(), row.top());
+    h.scroll(over, point(px(0.), px(-100.)));
+    let scrolled = h.bounds("reviews-row-0".into());
+    assert_eq!(scrolled.left(), row.left() - px(200.));
+    assert_eq!(scrolled.top(), row.top() - px(100.));
+    h.scroll(over, point(px(200.), px(0.)));
+    h.scroll(over, point(px(0.), px(100.)));
+    assert_eq!(h.bounds("reviews-row-0".into()).origin, row.origin);
+    h.keys("cmd-b");
+
+    // "Load More" shows the rest, and then reads "All Loaded".
+    let more = h.bounds("reviews-top-load-more".into()).center();
+    h.click(more, MouseButton::Left);
+    assert_eq!(read(&mut h), (74, 74, 0));
+    assert!(h.drawn("reviews-row-73".into()));
+    h.click(more, MouseButton::Left);
+    assert_eq!(read(&mut h), (74, 74, 0));
+
+    // "Both" lists every article judged, from the first page again;
+    // "Only Partial" those judged on some prompts.
+    let both = h.bounds("reviews-llm-status-1".into()).center();
+    h.click(both, MouseButton::Left);
+    assert_eq!(
+        h.cx.read(|cx| reviews.read(cx).query().llm_status),
+        LlmStatus::Both
+    );
+    assert_eq!(read(&mut h), (100, 50, 0));
+    let partial = h.bounds("reviews-llm-status-2".into()).center();
+    h.click(partial, MouseButton::Left);
+    assert_eq!(read(&mut h), (26, 26, 0));
+    assert!(!h.drawn("reviews-row-26".into()));
+    h.click(both, MouseButton::Left);
+
+    // "Select all rows" checks the shown rows; then a note says so and
+    // offers every article the filters keep. A row's checkbox unchecks it.
+    // The page scrolled down a little, the first rows are in the window.
+    let list = h.bounds("analysis-page-list".into()).center();
+    h.scroll(list, point(px(0.), px(-300.)));
+    let select_all = h.bounds("reviews-top-select-all".into()).center();
+    h.click(select_all, MouseButton::Left);
+    assert_eq!(read(&mut h), (100, 50, 50));
+    assert!(h.drawn("reviews-selection".into()));
+    let matching = h.bounds("reviews-select-matching".into()).center();
+    h.click(matching, MouseButton::Left);
+    assert!(h.cx.read(|cx| reviews.read(cx).all_matching()));
+    let check = h.bounds("reviews-row-0-check".into()).center();
+    h.click(check, MouseButton::Left);
+    assert_eq!(read(&mut h), (100, 50, 49));
+    assert!(!h.cx.read(|cx| reviews.read(cx).all_matching()));
+    assert!(!h.drawn("reviews-selection".into()));
+    // The note gone, the table moved up.
+    let check = h.bounds("reviews-row-0-check".into()).center();
+    h.click(check, MouseButton::Left);
+    assert_eq!(read(&mut h), (100, 50, 50));
+    h.click(select_all, MouseButton::Left);
+    assert_eq!(read(&mut h), (100, 50, 0));
+    let check = h.bounds("reviews-row-0-check".into()).center();
+    h.click(check, MouseButton::Left);
+    assert_eq!(read(&mut h), (100, 50, 1));
+    h.scroll(list, point(px(0.), px(300.)));
+
+    // A filter starts over, none selected: the Covidence duplicates.
+    let duplicates = h.bounds("reviews-duplicates".into()).center();
+    h.click(duplicates, MouseButton::Left);
+    let found = read(&mut h);
+    assert!(0 < found.0 && found.0 < 100);
+    assert_eq!(found.2, 0);
+    h.cx.read(|cx| {
+        assert!(
+            reviews
+                .read(cx)
+                .results()
+                .all(|article| article.has_duplicates())
+        );
+    });
+    h.click(duplicates, MouseButton::Left);
+    assert_eq!(read(&mut h).0, 100);
+
+    // A prompt's answers: "yes" to the first, then "no" too.
+    let yes = h.bounds("reviews-answer-0-0".into()).center();
+    h.click(yes, MouseButton::Left);
+    let only_yes = read(&mut h).0;
+    assert!(0 < only_yes && only_yes < 100);
+    assert!(h.cx.read(|cx| reviews.read(cx).query().has_answer_filters()));
+    let no = h.bounds("reviews-answer-0-1".into()).center();
+    h.click(no, MouseButton::Left);
+    assert!(read(&mut h).0 > only_yes);
+    h.click(yes, MouseButton::Left);
+    h.click(no, MouseButton::Left);
+    assert_eq!(read(&mut h).0, 100);
+
+    // The title search applies on enter, or the Search button.
+    let search = h.cx.read(|cx| reviews.read(cx).search().clone());
+    h.cx.update(|window, cx| window.focus(&search.read(cx).focus_handle(cx), cx));
+    h.draw();
+    h.cx.simulate_input("procalcitonin");
+    assert_eq!(h.cx.read(|cx| search.read(cx).value()), "procalcitonin");
+    assert_eq!(read(&mut h).0, 100);
+    h.keys("enter");
+    assert_eq!(
+        h.cx.read(|cx| reviews.read(cx).query().search.clone()),
+        "procalcitonin"
+    );
+    let found = read(&mut h).0;
+    assert!(0 < found && found < 100);
+    h.cx.read(|cx| {
+        assert!(
+            reviews
+                .read(cx)
+                .results()
+                .all(|article| { article.title().to_lowercase().contains("procalcitonin") })
+        );
+    });
+    h.cx.simulate_input(" zebra");
+    assert_eq!(
+        h.cx.read(|cx| search.read(cx).value()),
+        "procalcitonin zebra"
+    );
+    assert!(read(&mut h).0 > 0);
+    let button = h.bounds("reviews-search-button".into()).center();
+    h.click(button, MouseButton::Left);
+    assert_eq!(read(&mut h).0, 0);
+    assert!(h.drawn("reviews-empty".into()));
+    assert!(!h.drawn("reviews-table".into()));
+}
+
+#[gpui_kit::test]
+fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (page, reviews) = filter_analysis_page(&mut h);
+    let partial = h.bounds("reviews-llm-status-2".into()).center();
+    h.click(partial, MouseButton::Left);
+    h.keys("cmd-k right");
+    let panes = h.panes();
+    assert_eq!(panes.len(), 2);
+    let clone = h.cx.read(|cx| {
+        panes[1]
+            .read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the clone of the Filter analysis page")
+    });
+    assert_ne!(clone, page);
+    let copy = h.cx.read(|cx| clone.read(cx).reviews().clone());
+    assert_ne!(copy, reviews);
+    h.cx.read(|cx| {
+        assert_eq!(copy.read(cx).query(), reviews.read(cx).query());
+        assert_eq!(copy.read(cx).results().len(), 26);
+    });
 }
 
 /// The name of the row `id`.

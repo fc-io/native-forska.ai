@@ -180,11 +180,37 @@ none. The row's analysis shows on the 🔬 page's AI analysis level as a box
 named after it, the arrows running into it, with the remove button, and
 under its name three square buttons side by side: an eye ("Show Filter
 analysis") that opens a "Filter analysis" tab for the row, or shows the
-open one, where the analysis's results are to show (nothing runs yet); a
+open one, where the analysis's results show (below); a
 cog wheel ("Analysis Settings") that shows the row's AI analysis page; and
 a "…" button whose menu has "Show Filter analysis", "Analysis Settings"
 and "Remove Analysis". Once the row no longer runs it, the Filter analysis
-page says it was removed. Arrows run from each data source's box down
+page says it was removed. Until then it lists the records the analysis
+judged (`src/reviews.rs`) as the web app's reviews page lists those the LLM
+assessed (`/projects/:id/reviews-llm`), on mock data for now: 100 articles
+on antibiotic stewardship, the sample prompts' topic, in the shape of the
+server's `/api/articles/reviews` rows, with three prompts' filter controls.
+Under the page's header, a box of filters in bands that wrap in a narrow
+pane: the title search (enter or Search; every word in the title), the first
+and last upload days, applied once they are dates, and the page size (50,
+100, 200 or 500); the LLM status, Complete (judged on every prompt, at
+first), Both or Only Partial, and Covidence duplicates or conflicts only;
+and the answers to keep for each prompt, any of a prompt's and all
+prompts'. Then how many show of how many, and a bar with "Select all rows",
+"Add to sub-project" and "Download PDFs for selected" once rows are checked
+(they don't act yet), and "Load More", which adds a page, as the web page's
+cursor pagination does, until it reads "All Loaded". With every shown row
+checked, a note offers every article the filters keep. The table has the
+web page's columns: a checkbox, the status (Complete or Partial), the title
+on at most three lines with Covidence's Conflict and Duplicate badges, the
+journal, the days it was uploaded and updated, its ID, the PDF (PDF, PDF
+Converted, or No PDF with when it was looked for and the site that wants a
+subscription) and the first three judgments, each the AI Classifier's
+answer beside the human reviewers' (Y, N, M; "Y x2" for two who agree),
+green where they agree, yellow where some do and red where none do. The
+title takes the room the other columns leave; in a pane narrower than
+them, the table scrolls sideways, and a sideways scroll over it moves it
+alone. A change to the filters starts again from the first page, nothing
+checked, and a split's clone starts with the page's filters. Arrows run from each data source's box down
 to each AI Classifier's, as every classifier screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
 a Bézier curve from the middle of the source's bottom to the middle of the
@@ -487,7 +513,10 @@ The shell is tested in three tiers:
    remove them, and the JSON that mirrors the tree, and
    the AI Classifier page's prompts, and the AI analysis page's analyses,
    one to a row, whose box's eye, cog wheel and "…" menu show the Filter
-   analysis and AI analysis pages or take the analysis out; and in
+   analysis and AI analysis pages or take the analysis out, and the Filter
+   analysis page's articles: the first page, "Load More", the LLM status,
+   the Covidence and answer filters, the title search, selecting rows, the
+   table scrolling sideways, and a split keeping the filters; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -505,10 +534,10 @@ The shell is tested in three tiers:
    description that no longer fits once zoomed in, and the agent panel,
    focused, zooming itself and not the pages. Unit tests cover the snapshot
    builder, the stream parser on output recorded from `claude`, zoom's
-   steps, limits and resets, and the shortcuts the macOS menu bar shows
+   steps, limits and resets, the mock reviews and their filters, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Seventy states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Seventy-one states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -537,7 +566,8 @@ The shell is tested in three tiers:
    button; zoomed in three steps, the 🔬 page with its arrows, the
    agent panel answering with a table, and an editor; and the AI analysis
    page, as it opens and with the AI filter on, the AI filter's box with its
-   three buttons, its "…" menu, and the Filter analysis page) are
+   three buttons, its "…" menu, and the Filter analysis page, as it opens
+   and with the dock hidden, "Both" picked and its rows scrolled to) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
