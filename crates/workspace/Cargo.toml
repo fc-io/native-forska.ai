@@ -1,0 +1,19 @@
+[package]
+name = "workspace"
+description = "The forska.ai workspace shell, after Zed's: panes, tabs, the dock, actions and keymap"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+ui.workspace = true
+
+# Picks the caption-button font by Windows version, as Zed does.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+] }

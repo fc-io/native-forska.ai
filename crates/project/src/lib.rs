@@ -1,0 +1,25 @@
+//! The 🔬 project: what it is set up with, and the pages that show and
+//! edit it, a folder per feature.
+//!
+//! The model the pages share is at the top: the rows and their kinds
+//! ([`level`]), the setup with its run and revision ([`setup`]), and the
+//! record counts ([`records`]). Each feature's folder holds its model in
+//! `mod.rs` and its pages beside it: [`tree`] is the 🔬 page, [`layout`]
+//! its JSON, [`groups`] the tabbed groups of rows, [`rows`] a row's name
+//! and settings, and [`data_sources`], [`ai_classifiers`], [`analyses`]
+//! and [`reviews`] what a row draws on, screens with, runs and judged.
+//!
+//! It depends on `ui`, `workspace` and `editor`, whose code editor shows
+//! the JSON.
+
+pub mod ai_classifiers;
+pub mod analyses;
+pub mod data_sources;
+pub mod groups;
+pub mod layout;
+pub mod level;
+pub mod records;
+pub mod reviews;
+pub mod rows;
+pub mod setup;
+pub mod tree;

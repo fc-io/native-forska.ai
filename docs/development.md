@@ -6,18 +6,19 @@ production bundles are built, signed and released. See the
 
 ## Workspace shell
 
-`forska-workspace` is the app, a copy of Zed's workspace shell: tabbed
-panes that split and nest, and a left dock. Content plugs in through two
-traits: `Item` for what a tab shows and `Panel` for what the dock shows. The
-items so far are a text editor and the 🔬 tab; the dock holds the agent
-panel, a chat about the app's data and content. Behaviour follows Zed's
-source (`crates/workspace`, `crates/editor`, `crates/agent_ui`) with Zed's
+`forska` is the app. Its shell, the `workspace` crate, is a copy of Zed's
+workspace shell: tabbed panes that split and nest, and a left dock. Content
+plugs in through two traits: `Item` for what a tab shows and `Panel` for
+what the dock shows (see "Architecture" for the crates). The items so far
+are a text editor and the 🔬 tab; the dock holds the agent panel, a chat
+about the app's data and content. Behaviour follows Zed's source (its
+`crates/workspace`, `crates/editor` and `crates/agent_ui`) with Zed's
 default settings, and the look follows One Dark.
 
 ```bash
-cargo run --release -p forska-workspace
-FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬, five placeholder tabs and a placeholder panel
-FORSKA_AGENT_BACKEND=scripted cargo run --release -p forska-workspace  # the agent panel answers from a script, not Claude Code
+cargo run --release -p forska
+FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska  # 🔬, five placeholder tabs and a placeholder panel
+FORSKA_AGENT_BACKEND=scripted cargo run --release -p forska  # the agent panel answers from a script, not Claude Code
 script/run-latest  # fast-forward main, build, and quit and reopen a running instance (on macOS as a forska.ai.app dev bundle)
 script/run-preview  # the same, for main with every open PR merged in, in a worktree of its own
 ```
@@ -28,7 +29,7 @@ the agent panel in the dock.
 
 ### The agent panel
 
-The left dock's panel (`src/agent/`) is a chat, after Zed's agent panel,
+The left dock's panel (`crates/agent/`) is a chat, after Zed's agent panel,
 for questions about what the app holds. It opens 440px wide, from Zed's
 640px agent panel cut down so the 🔬 page keeps room for a row's boxes and
 description in the 1280×800 demo window, and resizes down to Zed's 300px.
@@ -60,7 +61,7 @@ description in the 1280×800 demo window, and resizes down to Zed's 300px.
   thread as an error with the reason; the thread goes on.
 
 On each send the model gets a fresh snapshot of the app as its system
-prompt (`src/agent/context.rs`): the open tabs; the 🔬 tab's rows, their
+prompt (`crates/agent/src/context.rs`): the open tabs; the 🔬 tab's rows, their
 names, kinds, boxes and the records they receive and forward, whether it
 runs and its revision, and its layout as the `{}` view's JSON; the Data
 Source page's sources, grouped, on or off; the AI Classifier prompts (whole
@@ -73,7 +74,7 @@ doesn't hold the answer.
 
 The model is behind the `AgentBackend` trait, held as a GPUI Global. The
 app runs the local Claude Code CLI, the "claude-code" provider
-(`src/agent/claude_code.rs`): `claude -p` once per send, on the background
+(`crates/agent/src/claude_code.rs`): `claude -p` once per send, on the background
 executor, in an empty directory under the temporary directory, with
 stream-json output and partial messages, the system prompt in a file, the
 conversation on stdin, the model's `--model` and `--effort`, no tools, MCP
@@ -108,7 +109,7 @@ An item can be permanent (`Item::is_permanent`): always pinned and first in
 its pane. Nothing closes it, it has no close button or pin entries, it
 can't be dragged, and a tab dropped on it lands after it. A split from it,
 even Split and Move, clones it into the new pane, pinned but not permanent,
-so that pane closes once its tabs do. The 🔬 tab (`src/tree/`) is one; its
+so that pane closes once its tabs do. The 🔬 tab (`crates/project/src/tree/`) is one; its
 clone is a second view of the same setup. Its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
 The levels are data sources, AI Classifiers and AI analysis. An empty
@@ -140,8 +141,8 @@ name. A name too long
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
-(`src/data_sources/`), not yet fetched. The AI Classifier page offers the
-prompts as the same web page does (`src/ai_classifiers/`): new prompts to
+(`crates/project/src/data_sources/`), not yet fetched. The AI Classifier page offers the
+prompts as the same web page does (`crates/project/src/ai_classifiers/`): new prompts to
 write (a heading, the answers and the prompt; "Add Prompt", right of the
 "New prompt" heading, adds another), then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
@@ -151,10 +152,10 @@ the prompt's heading, its answers only when they aren't the usual
 the buffer font, with a chevron to show it all. The included prompts show
 on the 🔬 page's AI Classifiers level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button.
-A click on one opens its page (`src/ai_classifiers/prompt_page.rs`), "AI Classifier:
+A click on one opens its page (`crates/project/src/ai_classifiers/prompt_page.rs`), "AI Classifier:
 <heading>": the prompt's details (group, saved, ID and length), then its
 heading, allowed answers and text to edit. "Allowed Answers" is a
-select (`src/ai_classifiers/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
+select (`crates/project/src/ai_classifiers/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
 or Unsure, Custom text (its classifications under it, one to a row, each
 with a button on its right that removes it while there are others, and
 "Add Classification", which adds a row, under them, as does enter in a
@@ -169,7 +170,7 @@ on the tab while edited, a prompt to save on closing) or discarded, and a
 button top right that takes it out of the row, keeping it among the
 prompts, or puts it back. The
 prompts are a local copy of the server's `/api/prompts`. The AI analysis
-page (`src/analyses/`) lists the analyses a row can run, as the AI
+page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
 Classifier page lists its prompts, under "Analyses": so far the AI filter,
 with an icon, what it does and a switch. A row runs one at a time, so
 switching one on switches off the one it ran, and switching it off leaves
@@ -179,7 +180,7 @@ under its name three square buttons side by side: an eye ("Show AI filter
 analysis") that opens an "AI filter analysis" tab for the row, or shows the
 open one, where the analysis's results show (below); a
 cog wheel ("Show AI filter settings") that opens an "AI filter settings"
-tab for the row, or shows the open one (`src/analyses/settings_page.rs`); and
+tab for the row, or shows the open one (`crates/project/src/analyses/settings_page.rs`); and
 a "…" button whose menu has "Show AI filter analysis", "Show AI filter
 settings" and "Remove Analysis". The AI filter settings page lists the AI
 Classifiers added on the 🔬 page, each prompt an AI Classifier row includes,
@@ -195,7 +196,7 @@ that passes no records on (an AI Classifier with no prompt, an AI analysis
 row running nothing, or an inserted row with no type), by name. Records
 flow as the 🔬 page counts them, and with sets of tabs, any way through
 them that feeds the row will do. Once it is fed, it lists the records the analysis
-judged (`src/reviews/`), after the web app's reviews page for those the
+judged (`crates/project/src/reviews/`), after the web app's reviews page for those the
 LLM assessed (`/projects/:id/reviews-llm`), cut down, on mock data for now:
 100 articles on antibiotic stewardship, the sample prompts' topic, in the
 shape of the server's `/api/articles/reviews` rows. Under the page's header,
@@ -225,7 +226,7 @@ level is for; boxes and description are centred together across the page. At
 each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 "Add Row Below" insert a row as the insert buttons do (not above the first row
 or below the last), and "Row Settings" opens the row's Row Settings page
-(`src/rows/settings_page.rs`), or shows it where it is open: "Row Settings: <name>",
+(`crates/project/src/rows/settings_page.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change under "Row Name" and, on every row but the data
 sources', a select of its type, AI Classifier or AI analysis, which makes it one.
 A new row's
@@ -240,7 +241,7 @@ sources to the AI Classifier row just under them. Last in the menu, on every row
 but the data sources', "Remove Row" removes the row, unless it is the only one
 under the data sources'. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
-university picked at random from the lists in `src/rows/names/` (the 13
+university picked at random from the lists in `crates/project/src/rows/names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known
 for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 "Row Name:", while the pointer is over the row's "…" button or its menu is
@@ -269,7 +270,7 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI Classifiers leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
-The rows can be grouped into tabbed alternatives (`src/groups/`), each tab
+The rows can be grouped into tabbed alternatives (`crates/project/src/groups/`), each tab
 holding rows of its own. The rows are a tree: a sequence holds rows and sets
 of groups, and each group of a set, a tab, holds a sequence of its own, so
 sets nest. The top is the default group, "Group 1". A row's "…" menu, after
@@ -325,7 +326,7 @@ borders stop short of the insert buttons. A new row's band and a
 highlighted row's span the page, under the borders. With one group there
 are no tabs or borders, and the page is as it was. The menu then also has
 "Group Settings", which shows the Group Settings page
-(`src/groups/settings_page.rs`) of the group whose tab the row is on, Group 1 for
+(`crates/project/src/groups/settings_page.rs`) of the group whose tab the row is on, Group 1 for
 a row in no set: "Group Settings: <name>", with the group's name to change
 under "Group Name" and its rows, and while its set has another tab, a "Remove Group" button top
 right, after which the page says "Group Settings: removed". The groups
@@ -333,7 +334,7 @@ belong to the layout: a split's clone shows the same ones, and a change to
 them pauses the run.
 
 Left of the button that edits the rows, a `{}` button ("Show JSON") switches
-the 🔬 page from the rows to the tree's layout as JSON (`src/layout/`),
+the 🔬 page from the rows to the tree's layout as JSON (`crates/project/src/layout/`),
 in a code editor under the page's buttons, and back again when pressed again;
 the button that edits the rows also shows them again. No tab opens: each 🔬
 page shows the rows or the JSON on its own, and a split's clone shows what its
@@ -358,7 +359,7 @@ the project's are left out of the layout, for now. There is nothing to save.
 
 ### The editor
 
-An editor tab (`src/editor/`) is gpui-component's code editor in Zed's
+An editor tab (`crates/editor/`) is gpui-component's code editor in Zed's
 default settings: Lilex (Zed's `.ZedMono`) at 15px with the `comfortable`
 line height, line numbers, the cursor's line highlighted, One Dark's editor
 and syntax colors, tab size 4, auto-indent and undo. Zed's soft wrap is off
@@ -427,7 +428,7 @@ between 6 and 100 pixels, for the session only (Zed's `persist: false`;
 nothing is saved yet). Every page zooms together, as every editor does in
 Zed: an editor's text is the buffer font size, and the other pages, the 🔬
 page with its arrows and borders included, are drawn at a rem size zoomed
-as much (`src/zoom.rs`), as are the menus, selects and popovers opened from
+as much (`crates/ui/src/zoom.rs`), as are the menus, selects and popovers opened from
 them. The title bar, tab bars and dock stay as they are. The agent panel
 zooms on its own, as Zed's does: with the focus in it, the keys change its
 UI and buffer font sizes, from 16 and 12 pixels, and leave the pages alone.
@@ -440,9 +441,9 @@ starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
 menus show the last, so `⌘+` is bound before `⌘=`; Zed binds `⌘=` first,
-and its Zoom In reads `⌘=`. `forska_workspace::app_menus()` builds it.
+and its Zoom In reads `⌘=`. `forska::app_menus()` builds it.
 
-The Settings page (`src/settings.rs`) lists the providers as the web app's
+The Settings page (`crates/settings/`) lists the providers as the web app's
 `/providers` page does: each with its kind, a switch to turn it on or off,
 its details (base URL, auth, the prompts in progress limit, secret, worker
 URLs, last check and, for SGLang and vLLM, the worker mode) and its Open,
@@ -490,9 +491,9 @@ window (see "Screenshots" below).
 
 The shell is tested in three tiers:
 
-1. **Behaviour** (`tests/workspace/`, `tests/editor.rs`,
-   `tests/splits.rs`, `tests/agent.rs`). GPUI tests drive
-   a headless window with pointer and key events and check the result
+1. **Behaviour** (`crates/forska/tests/workspace/` and `splits.rs`,
+   `crates/editor/tests/editor.rs` and `crates/agent/tests/agent.rs`). GPUI
+   tests drive a headless window with pointer and key events and check the result
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
@@ -543,8 +544,8 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots/`). Seventy-five states (default, panel
-   hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Seventy-five states
+   (default, panel hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
@@ -580,12 +581,12 @@ The shell is tested in three tiers:
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
-   compared with the baselines in `crates/forska-workspace/tests/snapshots/`.
+   compared with the baselines in `crates/forska/tests/snapshots/`.
    A pixel counts as changed when a channel differs by more than 4. A render
    fails when more than 0.005% of its pixels change, and the render and a diff
-   go to `target/forska-workspace-snapshots/`. macOS only; on other platforms
+   go to `target/forska-snapshots/`. macOS only; on other platforms
    they are skipped.
-3. **End to end** (`tests/e2e/`). These launch the release binary, drive it
+3. **End to end** (`crates/forska/tests/e2e/`). These launch the release binary, drive it
    with real mouse and key events (CGEvent), and read tab titles and order,
    panes, the dock, an editor's text, the agent panel's buttons and
    messages and the 🔬 page's add box, as `⌘=`, `⌘+`, `⌘-` and `⌘0` zoom
@@ -596,33 +597,87 @@ The shell is tested in three tiers:
    and need the Accessibility permission for the app that runs cargo (System
    Settings → Privacy & Security → Accessibility; Screen Recording too, for
    screenshots of failures). A failure leaves a screenshot and the
-   accessibility tree in `target/forska-workspace-e2e/`.
+   accessibility tree in `target/forska-e2e/`.
 
 ```bash
-cargo test -p forska-workspace                                     # behaviour and snapshots
-UPDATE_SNAPSHOTS=1 cargo test -p forska-workspace --test screenshots  # rewrite the baselines
-cargo test -p forska-workspace --test e2e -- --ignored --test-threads=1
-cargo test -p forska-workspace --test agent -- --ignored live --nocapture  # ask the real Claude Code CLI
+cargo test --workspace                                   # behaviour and snapshots
+UPDATE_SNAPSHOTS=1 cargo test -p forska --test screenshots  # rewrite the baselines
+cargo test -p forska --test e2e -- --ignored --test-threads=1
+cargo test -p agent --test agent -- --ignored live --nocapture  # ask the real Claude Code CLI
 ```
 
-## Layout
+## Architecture
 
-- `crates/forska-workspace`: the app, a Zed-style workspace shell (library
-  and binary). `pane.rs` holds tabs, closing (with the unsaved-changes prompts)
-  and tab drag and drop; `pane_group.rs` holds the split tree and dividers;
-  `dock.rs` holds the dock; `editor/` holds the text editor and its buffer;
-  `agent/` holds the agent panel, its snapshot of the app, its backend
-  trait and the Claude Code backend; and `workspace.rs` ties them together
-  and opens and saves files.
-- `script/`: production bundle scripts; `resources/`: app icons, the shared
-  Windows build script and the .deb dependency list.
+The app is a Cargo workspace of seven crates under `crates/`, after Zed's.
+They depend one way, each only on those before it:
+
+```
+ui ← workspace ← editor ┐
+               ← settings ┘ ← project ← agent ← forska
+```
+
+(`project` needs `editor`, whose code editor shows the 🔬 page's JSON, but
+not `settings`.)
+
+- `ui`: the look every crate shares: One Dark's colours and the fonts
+  (`theme`), the icons, zoom, and `list_page`, the page chrome of the
+  settings and project pages. It holds the fonts in `assets/fonts/`.
+- `workspace`: the Zed-style shell: the workspace, panes, the split tree,
+  the dock, tabs, the window controls and the placeholder item and panel.
+  `actions.rs` holds every action and the keymap, as Zed's `zed_actions`
+  and default keymaps do.
+- `editor`: `Buffer` and `Editor`.
+- `settings`: the providers, the models and Project Settings, kept in a
+  store (`lib.rs`), and their pages (`page.rs`), with the sample JSON.
+- `project`: the 🔬 project's setup and its pages, a folder per feature.
+  The model the pages share is at the top: the rows and their kinds
+  (`level.rs`), the setup with its run and revision (`setup.rs`) and the
+  record counts (`records.rs`). Each folder holds its model in `mod.rs`
+  and its pages beside it: `tree/` (the 🔬 page), `layout/` (its JSON and
+  the JSON view), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/`,
+  `analyses/` and `reviews/`.
+- `agent`: the agent panel, its snapshot of the app, its backend trait and
+  the Claude Code backend.
+- `forska`: the app: `lib.rs` runs each crate's `init` in order and builds
+  the menu bar, `main.rs` opens the window, and its `tests/` hold the
+  tests that need the whole app, with the snapshot baselines. It is the
+  only crate with `[package.metadata.packager]`.
+
+A crate never depends on one after it. Where the shell has to reach a
+later crate, the later crate plugs in from its `init`, as in Zed: it
+handles a workspace action with `Workspace::register_action` (as
+`settings` handles Open Settings), and the editor registers what files
+open as with `register_path_opener`. Each crate's `lib.rs` says what it
+holds and what it may depend on. A test goes in the lowest crate whose
+dependencies cover it.
+
+Where a new aspect goes:
+
+- A new kind of row: a `LevelKind` variant (`crates/project/src/level.rs`)
+  and a folder of its own, `crates/project/src/<kind>/`, with its model in
+  `mod.rs` and its page beside it.
+- A new analysis: an `Analysis` in `crates/project/src/analyses/`.
+- A new kind of tab: an `Item`, in the crate of the feature it shows.
+- A new dock panel: a `Panel`, in its feature's crate, added in
+  `crates/forska/src/main.rs`.
+- A new workspace action: defined and bound in `crates/workspace/src/actions.rs`,
+  and handled with `register_action` from the `init` of the crate that
+  owns what it does.
+- The target architecture's data layer ("State and retries" in
+  `AGENTS.md`) slots in under `project` and `agent`: `crates/api` for the
+  `Backend` trait, `ApiError` and `Retrying`, and `crates/store` for the
+  `Store` and its SQLite persistence, each depending on `ui` at most.
+
+Outside the crates: `script/` holds the run and production bundle scripts,
+and `resources/` the app icons, the shared Windows build script and the
+.deb dependency list.
 
 ## Checks
 
 ```bash
 cargo fmt --check
 cargo clippy --workspace --all-targets
-cargo test -p forska-workspace
+cargo test --workspace
 ```
 
 CI (`.github/workflows/ci.yml`) runs these on Linux for every push and pull
@@ -632,12 +687,12 @@ because their minutes cost 10x and 2x.
 ## Screenshots
 
 The `screenshot` feature runs a script of keystrokes and clicks
-(`src/screenshot.rs`) and saves offscreen renders, which needs no
+(`crates/forska/src/screenshot.rs`) and saves offscreen renders, which needs no
 screen-recording permission:
 
 ```bash
 FORSKA_SCREENSHOT_STEPS="wait:800,shot:/tmp/a.png,key:cmd-b,wait:300,shot:/tmp/b.png,quit" \
-cargo run --release -p forska-workspace --features screenshot
+cargo run --release -p forska --features screenshot
 ```
 
 ## Production builds
@@ -645,9 +700,9 @@ cargo run --release -p forska-workspace --features screenshot
 Production bundles use the `dist` profile (`release` plus fat LTO, one codegen
 unit and stripped symbols) and are packaged with
 [cargo-packager](https://github.com/crabnebula-dev/cargo-packager). Every crate
-with a `[package.metadata.packager]` table is an app: `forska-workspace`
+with a `[package.metadata.packager]` table is an app: `forska`
 ships as "forska.ai" (`ai.forska.app`). The bundle scripts build every app, or only the packages
-you name (`script/bundle-mac forska-workspace`), and put the results in
+you name (`script/bundle-mac forska`), and put the results in
 `target/packages/`, named after the product and version.
 
 Install the packager once: `cargo install cargo-packager --version 0.11.8 --locked`.
@@ -750,7 +805,7 @@ The scripts and both workflows pick up every crate that has a
 `[package.metadata.packager]` table. To ship another app:
 
 1. Copy the `[package.metadata.packager]` tables from
-   `crates/forska-workspace/Cargo.toml`. Change `product-name`, `identifier` and
+   `crates/forska/Cargo.toml`. Change `product-name`, `identifier` and
    `package-name`, and add a `description`.
 2. Copy `build = "../../resources/windows/build.rs"` and the
    `[target.'cfg(windows)'.build-dependencies]` entry. They embed the icon

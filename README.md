@@ -40,7 +40,7 @@ the agent panel, the [Claude Code](https://claude.com/claude-code) CLI
 ```bash
 git clone https://github.com/fc-io/native-forska.ai.git
 cd native-forska.ai
-cargo run --release -p forska-workspace
+cargo run --release -p forska
 ```
 
 To build an installable bundle (`.app` and `.dmg`, AppImage, `.deb` and

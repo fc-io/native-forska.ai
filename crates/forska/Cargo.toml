@@ -1,0 +1,75 @@
+[package]
+name = "forska"
+description = "The forska.ai desktop app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+# Embeds the icon and version info into the Windows executable.
+build = "../../resources/windows/build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "forska"
+path = "src/main.rs"
+
+[features]
+# Scripted offscreen screenshots for development; see src/screenshot.rs.
+screenshot = ["gpui-kit/test-support", "dep:image"]
+
+[dependencies]
+agent.workspace = true
+editor.workspace = true
+gpui-kit.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+project.workspace = true
+settings.workspace = true
+ui.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+fastrand.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+libtest-mimic = "0.8.2"
+serde_json.workspace = true
+
+# The end-to-end tests drive the release binary through the macOS
+# accessibility API and CoreGraphics events.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "libc", "HIServices", "AXUIElement", "AXError", "AXValue"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFNumber", "CFString", "CFDictionary", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "libc", "CGDirectDisplay", "CGDisplayConfiguration", "CGEvent", "CGEventTypes", "CGRemoteOperation", "CGSession", "CGWindow"] }
+
+# Snapshot tests through GPUI's Metal headless renderer. They must run on
+# the main thread, so they have their own harness; on other platforms they
+# are skipped.
+[[test]]
+name = "screenshots"
+path = "tests/screenshots/main.rs"
+harness = false
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
+# Bundle settings for cargo-packager; see "Production builds" in docs/development.md.
+# Paths are relative to this directory.
+[package.metadata.packager]
+product-name = "forska.ai"
+identifier = "ai.forska.app"
+publisher = "forska.ai"
+authors = ["forska.ai"]
+homepage = "https://forska.ai"
+category = "Productivity"
+icons = ["../../resources/icons/*.png", "../../resources/icons/icon.icns", "../../resources/icons/icon.ico"]
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+
+[package.metadata.packager.deb]
+package-name = "forska"
+section = "science"
+depends = "../../resources/linux/deb-depends"

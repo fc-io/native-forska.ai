@@ -1,0 +1,20 @@
+[package]
+name = "project"
+description = "The forska.ai project's setup and its pages: the 🔬 tree and one folder per feature"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The Filter analysis page's upload days; gpui-component's calendar already
+# builds on it.
+chrono.workspace = true
+editor.workspace = true
+# Picks the vitamin and university in a new row's name.
+fastrand.workspace = true
+gpui-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ui.workspace = true
+workspace.workspace = true

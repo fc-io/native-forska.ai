@@ -5,7 +5,7 @@
 #   script/run-latest              # fast-forward main, build, relaunch
 #   script/run-latest --no-pull    # build and relaunch what is checked out
 #
-# A running forska-workspace is quit first: SIGTERM, then SIGKILL after 5 s.
+# A running app (`forska`) is quit first: SIGTERM, then SIGKILL after 5 s.
 # Unsaved edits in it are lost. The new instance runs in its own session, so
 # it outlives the shell that started it; its output goes to
 # run-latest.log in the target directory.
@@ -36,28 +36,28 @@ if [ "$pull" = 1 ]; then
   git pull --ff-only --quiet
 fi
 
-cargo build --release -p forska-workspace
+cargo build --release -p forska
 
-if pkill -x forska-workspace; then
+if pkill -x forska; then
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    pgrep -x forska-workspace >/dev/null || break
+    pgrep -x forska >/dev/null || break
     sleep 0.5
   done
-  pkill -KILL -x forska-workspace || true
+  pkill -KILL -x forska || true
 fi
 
 target=${CARGO_TARGET_DIR:-target}
-binary=$target/release/forska-workspace
+binary=$target/release/forska
 if [ "$(uname -s)" = Darwin ]; then
-  manifest=crates/forska-workspace/Cargo.toml
+  manifest=crates/forska/Cargo.toml
   field() { sed -n "s/^$1 = \"\(.*\)\"$/\1/p" "$manifest" | head -n 1; }
   product=$(field product-name)
   app=$target/release/$product.app
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   # A copy-on-write clone where the file system has them.
-  cp -c "$binary" "$app/Contents/MacOS/forska-workspace" 2>/dev/null \
-    || cp "$binary" "$app/Contents/MacOS/forska-workspace"
+  cp -c "$binary" "$app/Contents/MacOS/forska" 2>/dev/null \
+    || cp "$binary" "$app/Contents/MacOS/forska"
   cp resources/icons/icon.icns "$app/Contents/Resources/icon.icns"
   cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -67,7 +67,7 @@ if [ "$(uname -s)" = Darwin ]; then
   <key>CFBundleName</key><string>$product</string>
   <key>CFBundleDisplayName</key><string>$product</string>
   <key>CFBundleIdentifier</key><string>$(field identifier).dev</string>
-  <key>CFBundleExecutable</key><string>forska-workspace</string>
+  <key>CFBundleExecutable</key><string>forska</string>
   <key>CFBundleIconFile</key><string>icon.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)</string>
@@ -76,7 +76,7 @@ if [ "$(uname -s)" = Darwin ]; then
 </dict>
 </plist>
 PLIST
-  binary=$app/Contents/MacOS/forska-workspace
+  binary=$app/Contents/MacOS/forska
 fi
 log=$target/run-latest.log
 python3 -c '
@@ -85,4 +85,4 @@ with open(sys.argv[2], "w") as log:
     subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL, stdout=log,
                      stderr=subprocess.STDOUT, start_new_session=True)
 ' "$binary" "$log"
-echo "run-latest: forska-workspace $(git rev-parse --short HEAD) is open; log in $log"
+echo "run-latest: forska $(git rev-parse --short HEAD) is open; log in $log"

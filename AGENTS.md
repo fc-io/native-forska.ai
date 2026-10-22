@@ -2,20 +2,24 @@
 
 Native forska.ai client in Rust on GPUI (`gpui-kit`). The web app and API server live in `../forska.ai` (Bun, DuckDB). See `README.md` for installing and `docs/development.md` for running and testing.
 
-`crates/forska-workspace` is a Zed-style workspace shell (panes, tabs, left dock). Zed's source (`crates/workspace`, GPL-3) is its spec: check Zed's behaviour before changing it, and re-implement rather than copy code.
+The app (`crates/forska`) is built on a Zed-style workspace shell, `crates/workspace` (panes, tabs, left dock). Zed's source (its `crates/workspace`, GPL-3) is the spec: check Zed's behaviour before changing it, and re-implement rather than copy code.
 
-Its tests have three tiers (`docs/development.md`, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
+The tests have three tiers (`docs/development.md`, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
 
 Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see "Production builds" in `docs/development.md`).
+
+## Where code goes
+
+The crates depend one way: `ui` ← `workspace` ← `editor`, `settings` ← `project` ← `agent` ← `forska` ("Architecture" in `docs/development.md`). Never add a dependency on a later crate: a crate the shell must reach plugs in from its `init` instead, through `Workspace::register_action` or `register_path_opener`. Put code in the crate of the feature it serves, and a project feature in its folder under `crates/project/src/` (its model in `mod.rs`, its pages beside it); a new row kind is a `LevelKind` variant and a folder of its own. Put a test in the lowest crate whose dependencies cover it.
 
 ## File length
 
 Keep files under 1,000 lines (about 40 KB). An edit costs about the size of its file: the agent has to read the file, often in several parts, and Claude Code echoes the whole file back after every Edit. Under OpenClaw those echoes count toward an 8 MiB limit on a turn's output, and a turn that passes it loses its reply (openclaw/openclaw#159929).
 
-- If a change would take a file past 1,000 lines, split the file first, in a commit of its own. Move whole items, unchanged, into child modules (`foo/mod.rs` and `foo/<part>.rs`, as in `src/tree/`), make what the new files share `pub(super)`, and re-export public items from `mod.rs`, so paths outside the module stay the same.
+- If a change would take a file past 1,000 lines, split the file first, in a commit of its own. Move whole items, unchanged, into child modules (`foo/mod.rs` and `foo/<part>.rs`, as in `crates/project/src/tree/`), make what the new files share `pub(super)`, and re-export public items from `mod.rs`, so paths outside the module stay the same.
 - Split a test file the same way, into `tests/<name>/main.rs` and its modules, so `cargo test --test <name>` still runs it.
 - Some files are already past the limit. Split one, in its own commit, before the next change that edits it.
-- Data files are exempt: the JSON fixtures in `src/` and the snapshot PNGs.
+- Data files are exempt: the JSON fixtures in the crates' `src/` and the snapshot PNGs.
 
 ## Landing changes
 

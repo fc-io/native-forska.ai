@@ -1,0 +1,23 @@
+[package]
+name = "agent"
+description = "The forska.ai agent panel: a chat about the app's data and content"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+editor.workspace = true
+gpui-kit.workspace = true
+project.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+settings.workspace = true
+# The agent panel's Claude Code process and its streams; GPUI already
+# builds on it.
+smol = "2.0"
+ui.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
