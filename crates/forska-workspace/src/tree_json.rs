@@ -1145,6 +1145,27 @@ mod tests {
     }
 
     #[test]
+    fn the_welcome_example_is_a_layout_of_the_projects_boxes_that_runs() {
+        let welcome = include_str!("../assets/demo/Welcome.md");
+        let start = welcome.find("```json\n").expect("an example") + "```json\n".len();
+        let example = &welcome[start..start + welcome[start..].find("```\n").expect("its end")];
+        let layout = Layout::parse(example).expect("a layout");
+        assert_eq!(layout.to_json(), example);
+        assert!(layout.can_run());
+        // Its boxes are the sample project's, which the rows keep.
+        for row in layout.rows() {
+            for route in row.data_sources.iter().flatten() {
+                let sources = crate::data_sources::SAMPLE_IMPORT_ROUTES;
+                assert!(sources.iter().any(|(_, sample)| sample == route), "{route}");
+            }
+            for id in row.prompts.iter().flatten() {
+                let prompts = crate::ai_classifiers::SAMPLE_PROMPTS;
+                assert!(prompts.contains(&format!(r#""id": "{id}""#)), "{id}");
+            }
+        }
+    }
+
+    #[test]
     fn sets_of_groups_that_dont_fit_the_schema_are_no_layout() {
         let first = r#"{ "id": 1, "kind": "data_sources" }"#;
         let tab = |id: usize, rows: &str| format!(r#"{{ "id": {id}, "rows": [{rows}] }}"#);
