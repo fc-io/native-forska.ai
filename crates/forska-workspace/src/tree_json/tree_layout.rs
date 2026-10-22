@@ -1,0 +1,291 @@
+//! The layout and the JSON views' text, kept by the 🔬 tab, and reading the text back into a layout.
+
+use super::*;
+
+/// The project's layout and the JSON views' text, which the 🔬 tab owns
+/// with the rest of its setup. It reports each change to the layout,
+/// however it was made.
+pub struct TreeLayout {
+    /// What the rows hold now.
+    layout: Layout,
+    /// The text every JSON view of the project shows.
+    text: Entity<Buffer>,
+    /// Why the text is not applied, while it isn't a layout.
+    error: Option<SharedString>,
+    /// The JSON views whose 🔬 pages are in a pane, by entity.
+    open_views: HashSet<EntityId>,
+    levels: Entity<Levels>,
+    data_sources: Entity<DataSources>,
+    ai_classifiers: Entity<Prompts>,
+    analyses: Entity<Analyses>,
+    _subscriptions: [Subscription; 5],
+}
+
+/// What a [`TreeLayout`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeLayoutEvent {
+    /// The layout changed: the rows, a row's name or kind, or the boxes.
+    Changed,
+}
+
+impl EventEmitter<TreeLayoutEvent> for TreeLayout {}
+
+impl TreeLayout {
+    pub fn new(
+        levels: Entity<Levels>,
+        data_sources: Entity<DataSources>,
+        ai_classifiers: Entity<Prompts>,
+        analyses: Entity<Analyses>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let layout = read(
+            levels.read(cx),
+            data_sources.read(cx),
+            ai_classifiers.read(cx),
+            analyses.read(cx),
+        );
+        let text = cx.new(|cx| Buffer::new(&layout.to_json(), None, cx));
+        let subscriptions = [
+            cx.observe(&levels, |this, _, cx| this.refresh(cx)),
+            cx.observe(&data_sources, |this, _, cx| this.refresh(cx)),
+            cx.observe(&ai_classifiers, |this, _, cx| this.refresh(cx)),
+            cx.observe(&analyses, |this, _, cx| this.refresh(cx)),
+            // A view's edit, not the text written here.
+            cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
+                if let BufferEvent::Edited {
+                    origin: Some(_), ..
+                } = event
+                {
+                    this.take_text(cx)
+                }
+            }),
+        ];
+        Self {
+            layout,
+            text,
+            error: None,
+            open_views: HashSet::new(),
+            levels,
+            data_sources,
+            ai_classifiers,
+            analyses,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// What the rows hold now.
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// The text the JSON views show.
+    pub fn text(&self) -> &Entity<Buffer> {
+        &self.text
+    }
+
+    /// Why the text is not applied, while it isn't a layout.
+    pub fn error(&self) -> Option<&SharedString> {
+        self.error.as_ref()
+    }
+
+    /// Whether there is something to run: the layout can run, and the
+    /// text is that layout, not JSON that doesn't apply.
+    pub fn can_run(&self) -> bool {
+        self.error.is_none() && self.layout.can_run()
+    }
+
+    /// Takes in a change to the rows, the data sources, the prompts or the
+    /// analyses: if the layout changed, writes the text anew and reports
+    /// it.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let layout = read(
+            self.levels.read(cx),
+            self.data_sources.read(cx),
+            self.ai_classifiers.read(cx),
+            self.analyses.read(cx),
+        );
+        if layout != self.layout {
+            self.layout = layout;
+            self.write_text(cx);
+            cx.emit(TreeLayoutEvent::Changed);
+            cx.notify();
+        }
+    }
+
+    /// Writes the layout into the text, which applies.
+    fn write_text(&mut self, cx: &mut Context<Self>) {
+        let json = self.layout.to_json();
+        self.text.update(cx, |text, cx| text.set_text(&json, cx));
+        self.error = None;
+    }
+
+    /// Takes in a view's edit to the text: applies the layout in it, if it
+    /// is one, and otherwise says why not.
+    fn take_text(&mut self, cx: &mut Context<Self>) {
+        let text = self.text.read(cx).text().to_string();
+        self.error = match Layout::parse(&text) {
+            Ok(layout) => {
+                let layout = self.resolve(layout, cx);
+                if layout != self.layout {
+                    // Set first: the rows' changes are then no change.
+                    self.layout = layout;
+                    self.apply(cx);
+                    cx.emit(TreeLayoutEvent::Changed);
+                }
+                None
+            }
+            Err(error) => Some(error.into()),
+        };
+        cx.notify();
+    }
+
+    /// `layout` as the rows can hold it: each row's boxes those of the
+    /// project's data sources or prompts that it lists, in their pages'
+    /// order, and the analysis it names.
+    fn resolve(&self, layout: Layout, cx: &App) -> Layout {
+        let (sources, classifiers) = (self.data_sources.read(cx), self.ai_classifiers.read(cx));
+        Layout {
+            tree: layout.tree.map(&mut |row: &LayoutRow| {
+                let listed: HashSet<&String> = row
+                    .data_sources
+                    .iter()
+                    .chain(&row.prompts)
+                    .flatten()
+                    .collect();
+                layout_row(
+                    row.id,
+                    row.name.clone(),
+                    row.kind,
+                    sources,
+                    classifiers,
+                    |_, key| listed.iter().any(|listed| listed.as_str() == key),
+                    row.analysis.flatten(),
+                )
+            }),
+        }
+    }
+
+    /// Gives the rows, their groups, the data sources, the prompts and the
+    /// analyses the layout.
+    fn apply(&self, cx: &mut App) {
+        let tree = self
+            .layout
+            .tree
+            .map(&mut |row: &LayoutRow| (row.id, SharedString::from(row.name.clone()), row.kind));
+        self.levels
+            .update(cx, |levels, cx| levels.set_tree(&tree, cx));
+        for row in self.layout.rows() {
+            let keys = || {
+                row.data_sources
+                    .iter()
+                    .chain(&row.prompts)
+                    .flatten()
+                    .map(|key| SharedString::from(key.clone()))
+                    .collect::<HashSet<_>>()
+            };
+            match row.kind {
+                Some(LevelKind::DataSources) => self
+                    .data_sources
+                    .update(cx, |sources, cx| sources.set_enabled(row.id, keys(), cx)),
+                Some(LevelKind::AiClassifiers) => self
+                    .ai_classifiers
+                    .update(cx, |prompts, cx| prompts.set_included(row.id, keys(), cx)),
+                Some(LevelKind::AiAnalysis) => self.analyses.update(cx, |analyses, cx| {
+                    analyses.set(row.id, row.analysis.flatten(), cx)
+                }),
+                None => {}
+            }
+        }
+    }
+
+    /// Takes in whether the JSON view `view` is on a 🔬 page in a pane.
+    /// Once none is, the text is written anew from the layout.
+    pub(crate) fn set_view_open(&mut self, view: EntityId, open: bool, cx: &mut Context<Self>) {
+        let changed = if open {
+            self.open_views.insert(view)
+        } else {
+            self.open_views.remove(&view)
+        };
+        if changed
+            && self.open_views.is_empty()
+            && *self.text.read(cx).text() != self.layout.to_json()
+        {
+            self.write_text(cx);
+            cx.notify();
+        }
+    }
+}
+
+/// What `levels` hold, in their groups, with the data sources each data
+/// sources row has on, the prompts each AI Classifier row includes and the
+/// analysis each AI analysis row runs.
+fn read(
+    levels: &Levels,
+    sources: &DataSources,
+    classifiers: &Prompts,
+    analyses: &Analyses,
+) -> Layout {
+    Layout {
+        tree: levels.tree().map(&mut |level| {
+            let row = level.id;
+            layout_row(
+                row,
+                level.name.to_string(),
+                level.kind,
+                sources,
+                classifiers,
+                |kind, key| match kind {
+                    LevelKind::DataSources => sources.is_enabled(row, key),
+                    _ => classifiers.is_included(row, key),
+                },
+                analyses.analysis(row),
+            )
+        }),
+    }
+}
+
+/// A row of a layout: its boxes those of its kind's data sources or
+/// prompts that are `chosen`, in their pages' order, or on an AI analysis
+/// row, `analysis`.
+fn layout_row(
+    id: usize,
+    name: String,
+    kind: Option<LevelKind>,
+    sources: &DataSources,
+    classifiers: &Prompts,
+    chosen: impl Fn(LevelKind, &str) -> bool,
+    analysis: Option<Analysis>,
+) -> LayoutRow {
+    let mut row = LayoutRow {
+        id,
+        name,
+        kind,
+        data_sources: None,
+        prompts: None,
+        analysis: None,
+    };
+    match kind {
+        Some(LevelKind::DataSources) => {
+            row.data_sources = Some(
+                sources
+                    .sources()
+                    .iter()
+                    .filter(|source| chosen(LevelKind::DataSources, &source.route))
+                    .map(|source| source.route.to_string())
+                    .collect(),
+            )
+        }
+        Some(LevelKind::AiClassifiers) => {
+            row.prompts = Some(
+                classifiers
+                    .in_page_order()
+                    .filter(|prompt| chosen(LevelKind::AiClassifiers, &prompt.id))
+                    .map(|prompt| prompt.id.to_string())
+                    .collect(),
+            )
+        }
+        Some(LevelKind::AiAnalysis) => row.analysis = Some(analysis),
+        None => {}
+    }
+    row
+}
