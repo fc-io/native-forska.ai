@@ -46,6 +46,7 @@ mod pane_group;
 mod panel;
 pub mod placeholder;
 pub mod prompt_page;
+pub mod reviews;
 pub mod row_names;
 pub mod row_settings;
 pub mod settings;

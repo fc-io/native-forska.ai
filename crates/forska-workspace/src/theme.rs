@@ -90,6 +90,14 @@ pub struct ThemeColors {
     /// Zed's `error` status color: why the 🔬 tab's JSON page doesn't
     /// apply.
     pub error: Hsla,
+    /// Zed's `error.background`, `success` and `warning` status colors and
+    /// their backgrounds: the Filter analysis page's badges, as a mismatch,
+    /// a complete article and a partly judged one.
+    pub error_background: Hsla,
+    pub success: Hsla,
+    pub success_background: Hsla,
+    pub warning: Hsla,
+    pub warning_background: Hsla,
     /// Zed's `element.background`, for filled buttons.
     pub element_background: Hsla,
     /// The data-source switches: the track takes the accent colour when on,
@@ -144,6 +152,11 @@ impl ThemeColors {
             revision: rgba(0xdfc184ff).into(),
             revision_number: rgba(0x74ade8ff).into(),
             error: rgba(0xd07277ff).into(),
+            error_background: rgba(0xd072771a).into(),
+            success: rgba(0xa1c181ff).into(),
+            success_background: rgba(0xa1c1811a).into(),
+            warning: rgba(0xdec184ff).into(),
+            warning_background: rgba(0xdec1841a).into(),
             element_background: rgba(0x2e343eff).into(),
             switch_on_background: rgba(0x74ade8ff).into(),
             switch_on_thumb: rgba(0xffffffff).into(),

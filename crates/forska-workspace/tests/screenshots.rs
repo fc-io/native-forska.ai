@@ -1473,13 +1473,28 @@ mod macos {
                 shot.settle();
             }),
             // Its eye clicked: the "Filter analysis" page, after the 🔬 tab,
-            // under the row's name, where the AI filter's results will show.
+            // under the row's name: the mock articles the LLM judged on
+            // every prompt, as the web app's reviews page lists them, the
+            // filters over the first 50, the table scrolling sideways.
             tree_snapshot("70-filter-analysis-page", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
                 shot.include_prompts(1);
                 shot.run_ai_filter(2);
                 shot.click(point(px(685.), px(520.)));
-                shot.move_to(point(px(640.), px(700.)), None);
+                shot.move_to(point(px(120.), px(400.)), None);
+            }),
+            // The dock hidden, so that the table fits, "Both" picked and the
+            // page scrolled to the rows.
+            tree_snapshot("71-filter-analysis-table", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(1);
+                shot.run_ai_filter(2);
+                shot.click(point(px(685.), px(520.)));
+                shot.key("cmd-b");
+                // "Both", at about 214 by 232.
+                shot.click(point(px(214.), px(232.)));
+                shot.scroll(point(px(640.), px(500.)), point(px(0.), px(-300.)));
+                shot.move_to(point(px(900.), px(86.)), None);
             }),
         ]
     }

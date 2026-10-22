@@ -9,7 +9,7 @@
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
 //! that opens the row's AI analysis page, and a "…" button with a menu of
 //! the analysis's actions. Nothing runs yet, and nothing here talks to the
-//! API.
+//! API: the page lists mock articles.
 
 use std::collections::HashMap;
 
@@ -17,7 +17,10 @@ use gpui_kit::component::Icon;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{icons, item::Item, list_page, theme, tree::ProjectSetup, workspace::Workspace};
+use crate::{
+    icons, item::Item, list_page, reviews::ReviewsView, theme, tree::ProjectSetup,
+    workspace::Workspace,
+};
 
 /// The heading of the AI analysis page's list, and what screen readers call
 /// it.
@@ -252,7 +255,7 @@ pub fn open_analysis_page(
 ) {
     workspace.show_or_add_item(
         |page: &AnalysisPage| page.row == row && page.analysis == analysis,
-        |_, cx| AnalysisPage::new(setup, row, analysis, cx),
+        |window, cx| AnalysisPage::new(setup, row, analysis, window, cx),
         window,
         cx,
     );
@@ -260,14 +263,16 @@ pub fn open_analysis_page(
 
 /// An analysis's page, such as "Filter analysis", which its box on an AI
 /// analysis row shows: what the analysis made of the records the row
-/// received, under the row's name. Nothing runs yet, so it says that its
-/// results will show there. Once the row no longer runs the analysis, it
+/// received, under the row's name. For now that is the web app's list of
+/// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
+/// filters, then the table. Once the row no longer runs the analysis, it
 /// says so.
 pub struct AnalysisPage {
     setup: ProjectSetup,
     /// The id of the row whose box opened the page.
     row: usize,
     analysis: Analysis,
+    reviews: Entity<ReviewsView>,
     focus_handle: FocusHandle,
     _observe: [Subscription; 2],
 }
@@ -277,6 +282,18 @@ impl AnalysisPage {
         setup: ProjectSetup,
         row: usize,
         analysis: Analysis,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let reviews = cx.new(|cx| ReviewsView::new(window, cx));
+        Self::with_reviews(setup, row, analysis, reviews, cx)
+    }
+
+    fn with_reviews(
+        setup: ProjectSetup,
+        row: usize,
+        analysis: Analysis,
+        reviews: Entity<ReviewsView>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
@@ -287,6 +304,7 @@ impl AnalysisPage {
             setup,
             row,
             analysis,
+            reviews,
             focus_handle: cx.focus_handle(),
         }
     }
@@ -299,6 +317,11 @@ impl AnalysisPage {
     /// The analysis the page shows.
     pub fn analysis(&self) -> Analysis {
         self.analysis
+    }
+
+    /// The articles it lists, with their filters.
+    pub fn reviews(&self) -> &Entity<ReviewsView> {
+        &self.reviews
     }
 
     /// The row's name, while it is there and runs the analysis.
@@ -324,59 +347,68 @@ impl Item for AnalysisPage {
         true
     }
 
-    fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
+    /// A split's clone starts with the page's filters.
+    fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
         let (setup, row, analysis) = (self.setup.clone(), self.row, self.analysis);
-        Some(cx.new(|cx| Self::new(setup, row, analysis, cx)))
+        let query = self.reviews.read(cx).query().clone();
+        let reviews = cx.new(|cx| ReviewsView::with_query(query, window, cx));
+        Some(cx.new(|cx| Self::with_reviews(setup, row, analysis, reviews, cx)))
     }
 }
 
 impl Render for AnalysisPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let name = self.analysis.name();
-        let row = self.row_name(cx);
-        let (heading, text) = match row {
-            Some(_) => (
-                "No results yet".to_string(),
-                format!("The records the {name} keeps, and those it filters out, will show here."),
-            ),
-            None => (
-                "Removed".to_string(),
-                format!("The row no longer runs the {name}."),
-            ),
-        };
-        let notice = div()
-            .debug_selector(|| "analysis-page-notice".into())
-            .flex()
-            .flex_col()
-            .gap_1()
-            .p_4()
-            .rounded(rems(0.375))
-            .border_1()
-            .border_color(colors.border_variant)
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(colors.text)
-                    .child(heading),
+        let title = self.analysis.page_title();
+        let page = match self.row_name(cx) {
+            Some(name) => list_page::render_wide_page(
+                "analysis-page",
+                title,
+                Some(format!("Row Name: {name}")),
+                vec![self.reviews.clone().into_any_element()],
+                colors,
             )
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_muted)
-                    .child(text),
-            );
+            .into_any_element(),
+            None => {
+                let notice = div()
+                    .debug_selector(|| "analysis-page-notice".into())
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_4()
+                    .rounded(rems(0.375))
+                    .border_1()
+                    .border_color(colors.border_variant)
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colors.text)
+                            .child("Removed"),
+                    )
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_muted)
+                            .child(format!(
+                                "The row no longer runs the {}.",
+                                self.analysis.name()
+                            )),
+                    );
+                list_page::render_page(
+                    "analysis-page",
+                    title,
+                    None,
+                    None,
+                    vec![notice.into_any_element()],
+                    colors,
+                )
+                .into_any_element()
+            }
+        };
         div()
             .id("analysis-page")
             .track_focus(&self.focus_handle)
             .size_full()
-            .child(list_page::render_page(
-                "analysis-page",
-                self.analysis.page_title(),
-                row.map(|name| format!("Row Name: {name}")),
-                None,
-                vec![notice.into_any_element()],
-                colors,
-            ))
+            .child(page)
     }
 }

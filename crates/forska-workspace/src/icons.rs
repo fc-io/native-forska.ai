@@ -8,6 +8,12 @@ pub const PLUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" h
 /// A push pin: a pinned tab's button, in place of its close button.
 pub const PIN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5.6" y="3" width="4.8" height="1.8" rx="0.9" fill="black"/><path d="M6.7 4.5V7.1L5.1 8.8V10H10.9V8.8L9.3 7.1V4.5" fill="black" stroke="black" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 10V13" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
 
+/// A check mark, Zed's `check`: a checked checkbox.
+pub const CHECK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
+
+/// A dash, Zed's `dash`: a checkbox for several rows, some checked.
+pub const DASH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12" stroke="black" stroke-width="1.6" stroke-linecap="round"/></svg>"#;
+
 /// A disclosure chevron, pointing right when closed and down when open.
 pub const CHEVRON_RIGHT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6.5 4.5L10 8L6.5 11.5" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
