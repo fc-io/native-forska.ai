@@ -1299,7 +1299,8 @@ mod macos {
             // The groups of "54-tree-group-nested", the AI analysis row's
             // "…" button clicked: the row highlighted across the page,
             // under the borders, and its menu, with "Group Settings" now
-            // that there are groups.
+            // that there are groups, and "Group From Here Down" disabled,
+            // the row the last of its tab's.
             tree_snapshot("56-tree-groups-row-actions-menu", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 2");

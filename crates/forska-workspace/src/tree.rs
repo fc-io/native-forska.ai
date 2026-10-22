@@ -123,11 +123,15 @@
 //! gets another tab, a copy of itself. From here down, a row alone in its
 //! tab takes the tab's set with it, every tab of it, and on out while that
 //! set is all its own tab holds; on the first row, that wraps the whole
-//! tree. A copy takes what was set on its rows: their kinds, their data
-//! sources and their prompts. The page then shows the copy, and in it the
-//! tabs it showed in the original. With two or more groups, the menu's
-//! "Group Settings" shows the Group Settings page of the group whose tab
-//! the row is on (see [`crate::group_settings`]).
+//! tree. Where that leaves the last of several items, as on the page's last
+//! row or the last row of a tab of several, there is nothing under it, and
+//! "Group From Here Down" is disabled, as "Remove Row" is where the row
+//! can't go, and the keys pass over it. A copy takes what was set on its
+//! rows: their kinds, their data sources and their prompts. The page then
+//! shows the copy, and in it the tabs it showed in the original. With two
+//! or more groups, the menu's "Group Settings" shows the Group Settings
+//! page of the group whose tab the row is on (see
+//! [`crate::group_settings`]).
 //!
 //! The page shows one tab of each set at a time, its first until another is
 //! picked, then the one picked last, and its rows are those of the tabs
@@ -578,6 +582,13 @@ impl Levels {
     /// "…" menu shows.
     pub fn group_of_row(&self, id: usize) -> Option<&Group<Level>> {
         self.tree.group_of_row(id)
+    }
+
+    /// Whether the row `id`'s "Group From Here Down" has rows under it to
+    /// group, so that its "…" menu offers it (see
+    /// [`Tree::can_group_from_here_down`]).
+    pub fn can_group_from_here_down(&self, id: usize) -> bool {
+        self.tree.can_group_from_here_down(id)
     }
 
     /// Groups the row `id` alone, as its "…" menu's "Group Row" does, or
@@ -2289,7 +2300,9 @@ impl TreeItem {
     /// "Add Row Above" disabled on a data sources row, then "Row Settings",
     /// which shows the Row Settings page, then "Group Row" and "Group From
     /// Here Down", which group the row, or it and the rows after it in its
-    /// sequence (see [`Levels::add_group`]), and with two or more groups
+    /// sequence (see [`Levels::add_group`]), "Group From Here Down" disabled
+    /// where there is nothing under the row to group, as on the last row,
+    /// and with two or more groups
     /// "Group Settings", which shows the Group Settings page of the group
     /// whose tab the row is on, and last "Remove Row", disabled where every
     /// way through the tabs wouldn't keep a data sources row and a row after
@@ -2345,6 +2358,7 @@ impl TreeItem {
         // under it.
         let rows = setup.levels.read(cx);
         let (removable, grouped) = (rows.can_remove(id), rows.group_count() > 1);
+        let down = rows.can_group_from_here_down(id);
         let sources = level.kind == Some(LevelKind::DataSources);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
@@ -2422,7 +2436,7 @@ impl TreeItem {
                     )
                     .separator()
                     .item(group(GROUP_ROW_LABEL, false))
-                    .item(group(GROUP_FROM_HERE_DOWN_LABEL, true))
+                    .item(group(GROUP_FROM_HERE_DOWN_LABEL, true).disabled(!down))
                     .when(grouped, |menu| menu.item(group_settings))
                     .when(removable || !sources, |menu| menu.separator().item(remove))
             })
