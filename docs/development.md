@@ -108,7 +108,7 @@ An item can be permanent (`Item::is_permanent`): always pinned and first in
 its pane. Nothing closes it, it has no close button or pin entries, it
 can't be dragged, and a tab dropped on it lands after it. A split from it,
 even Split and Move, clones it into the new pane, pinned but not permanent,
-so that pane closes once its tabs do. The 🔬 tab (`src/tree.rs`) is one; its
+so that pane closes once its tabs do. The 🔬 tab (`src/tree/`) is one; its
 clone is a second view of the same setup. Its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
 The levels are data sources, AI Classifiers and AI analysis. An empty

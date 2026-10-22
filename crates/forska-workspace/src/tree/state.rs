@@ -1,0 +1,479 @@
+//! The page's state, and what changes it: groups, row editing, the JSON view and the rows.
+
+use super::*;
+
+impl TreeItem {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let levels = cx.new(|_| Levels::new());
+        let data_sources = cx.new(|_| DataSources::sample());
+        let ai_classifiers = cx.new(|_| Prompts::sample());
+        let analyses = cx.new(|_| Analyses::default());
+        let layout = cx.new(|cx| {
+            TreeLayout::new(
+                levels.clone(),
+                data_sources.clone(),
+                ai_classifiers.clone(),
+                analyses.clone(),
+                cx,
+            )
+        });
+        let run = cx.new(|cx| Run::new(layout.clone(), cx));
+        let setup = ProjectSetup {
+            revision: cx.new(|cx| Revision::new(layout.clone(), &run, cx)),
+            run,
+            layout,
+            levels,
+            data_sources,
+            ai_classifiers,
+            analyses,
+        };
+        Self::on_setup(setup, true, cx)
+    }
+
+    /// A page showing `setup`, which a split's clone shares with the page
+    /// it was cloned from.
+    pub(super) fn on_setup(setup: ProjectSetup, permanent: bool, cx: &mut Context<Self>) -> Self {
+        // The levels show what is chosen on their pages, and the play
+        // button whether the JSON applies.
+        let observe_setup = [
+            cx.observe(&setup.levels, |_, _, cx| cx.notify()),
+            cx.observe(&setup.layout, |_, _, cx| cx.notify()),
+            cx.observe(&setup.run, |_, _, cx| cx.notify()),
+            cx.observe(&setup.revision, |_, _, cx| cx.notify()),
+            cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
+            cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+            cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
+            cx.subscribe(&setup.levels, |this, _, removed: &GroupRemoved, cx| {
+                this.group_removed(removed, cx)
+            }),
+        ];
+        Self {
+            focus_handle: cx.focus_handle(),
+            permanent,
+            workspace: None,
+            setup,
+            editing_rows: false,
+            json: None,
+            dragged: None,
+            scroll: ScrollHandle::new(),
+            edges: Rc::default(),
+            edge_flow: Rc::default(),
+            actions_hovered: None,
+            actions_menu: None,
+            highlight: Rc::default(),
+            picked: Vec::new(),
+            group_borders: Rc::default(),
+            new_row_bands: Rc::default(),
+            new_rows: HashMap::new(),
+            _observe_setup: observe_setup,
+        }
+    }
+
+    /// The arrows from the data sources to the AI Classifiers, as the page last
+    /// drew them: none while the rows are being edited.
+    pub fn edges(&self) -> Vec<Edge> {
+        self.edges.borrow().clone()
+    }
+
+    /// While the tree runs, how far the last frame's dashes had flowed
+    /// along the arrows, within a dash and a gap: none while it doesn't.
+    pub fn edge_flow(&self) -> Option<Pixels> {
+        self.edge_flow.get()
+    }
+
+    /// The id of the row highlighted because the pointer is over its "…"
+    /// button or its menu is open: the open menu's row, if there is one.
+    pub fn highlighted_row(&self) -> Option<usize> {
+        self.actions_menu.or(self.actions_hovered)
+    }
+
+    /// The band the page last drew behind the highlighted row, in window
+    /// coordinates.
+    pub fn row_highlight(&self) -> Option<Bounds<Pixels>> {
+        *self.highlight.borrow()
+    }
+
+    /// The bands the page last drew behind the inserted rows it marks new,
+    /// by row id, in window coordinates.
+    pub fn new_row_bands(&self) -> Vec<(usize, Bounds<Pixels>)> {
+        self.new_row_bands.borrow().clone()
+    }
+
+    /// The borders the page last drew, by group id, in window coordinates:
+    /// the group shown's first, then those of the groups inside it. None
+    /// with only the default group, or while the JSON shows.
+    pub fn group_borders(&self) -> Vec<(usize, Bounds<Pixels>)> {
+        self.group_borders.borrow().clone()
+    }
+
+    /// The id of the group whose rows the page shows: the one whose tab was
+    /// picked, or the default group.
+    pub fn shown(&self, cx: &App) -> Shown<Level> {
+        let pick = |set: &GroupSet<Level>| {
+            self.last_picked(set.groups.iter().map(|group| group.id))
+                .unwrap_or(0)
+        };
+        self.setup.levels.read(cx).tree().shown(&pick)
+    }
+
+    /// The place among `tabs` of the one picked last on this page, if any
+    /// was.
+    fn last_picked(&self, tabs: impl IntoIterator<Item = usize>) -> Option<usize> {
+        tabs.into_iter()
+            .enumerate()
+            .filter_map(|(ix, id)| Some((self.picked.iter().position(|&p| p == id)?, ix)))
+            .max()
+            .map(|(_, ix)| ix)
+    }
+
+    /// The ids of the groups whose tabs the page shows, one for each set of
+    /// tabs, from the outside in and the top down.
+    pub fn shown_groups(&self, cx: &App) -> Vec<usize> {
+        self.shown(cx).sets.iter().map(|set| set.shown).collect()
+    }
+
+    /// Shows the tab of the group `id` in its set, as a click on the tab
+    /// does.
+    pub fn show_group(&mut self, id: usize, cx: &mut Context<Self>) {
+        let tabs = self.setup.levels.read(cx).tree().tabs_of(id);
+        if tabs.is_empty() || self.picked.last() == Some(&id) {
+            return;
+        }
+        self.picked.retain(|&picked| picked != id);
+        self.picked.push(id);
+        self.clear_row_highlight();
+        cx.notify();
+    }
+
+    /// Removes the group `id`, as its tab's close button does (see
+    /// [`Levels::remove_group`]).
+    pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.remove_group(id, cx));
+    }
+
+    /// After a group went from its set: if the page showed it, it shows the
+    /// tab left that it showed last, or else the tab left of it, or the one
+    /// right of it, as a pane picks the tab to activate when its active tab
+    /// closes, after Zed's `activate_on_close: history`.
+    fn group_removed(&mut self, removed: &GroupRemoved, cx: &mut Context<Self>) {
+        let GroupRemoved { id, tabs } = removed;
+        let Some(ix) = tabs.iter().position(|tab| tab == id) else {
+            return;
+        };
+        let shown = self.last_picked(tabs.iter().copied()).unwrap_or(0) == ix;
+        self.picked.retain(|picked| picked != id);
+        if !shown {
+            return;
+        }
+        let others: Vec<usize> = tabs.iter().copied().filter(|tab| tab != id).collect();
+        let next = self
+            .last_picked(others.iter().copied())
+            .map(|other| others[other])
+            .or_else(|| ix.checked_sub(1).map(|left| tabs[left]))
+            .or_else(|| tabs.get(ix + 1).copied());
+        if let Some(next) = next {
+            self.picked.retain(|&picked| picked != next);
+            self.picked.push(next);
+        }
+        cx.notify();
+    }
+
+    /// Whether the rows are being edited.
+    pub fn is_editing_rows(&self) -> bool {
+        self.editing_rows
+    }
+
+    /// The layout as JSON, while the page shows it in the rows' place.
+    pub fn json_view(&self) -> Option<&Entity<JsonView>> {
+        self.json.as_ref()
+    }
+
+    /// Shows the layout as JSON in the rows' place, focused, as the `{}`
+    /// button does, ending row editing; or, while it shows, the rows
+    /// again.
+    pub fn toggle_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.json.take() {
+            // Closed now rather than once the view is released, so that
+            // text that doesn't apply goes as the rows show.
+            let id = view.entity_id();
+            self.setup
+                .layout
+                .update(cx, |layout, cx| layout.set_view_open(id, false, cx));
+            window.focus(&self.focus_handle, cx);
+        } else {
+            if self.editing_rows {
+                self.toggle_editing_rows(cx);
+            }
+            self.clear_row_highlight();
+            let (layout, page, workspace) = (
+                self.setup.layout.clone(),
+                cx.entity_id(),
+                self.workspace.clone(),
+            );
+            let view = cx.new(|cx| JsonView::new(layout, page, workspace, window, cx));
+            window.focus(&view.read(cx).focus_handle(cx), cx);
+            self.json = Some(view);
+        }
+        cx.notify();
+    }
+
+    /// Turns row editing on or off, as the button in the page's top right
+    /// corner does. Its controls take the place of the "…" buttons. Turned
+    /// off, the bands of the rows inserted while it was on fade away.
+    pub fn toggle_editing_rows(&mut self, cx: &mut Context<Self>) {
+        self.editing_rows = !self.editing_rows;
+        self.clear_row_highlight();
+        if !self.editing_rows {
+            let now = cx.background_executor().now();
+            for new in self.new_rows.values_mut() {
+                if *new == NewRow::Held {
+                    *new = NewRow::Fading(now);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Marks the row `id`, just inserted on this page, new: its band shows
+    /// in full while the rows are being edited, and otherwise fades away
+    /// from now.
+    fn mark_new(&mut self, id: Option<usize>, cx: &mut Context<Self>) {
+        if let Some(id) = id {
+            let new = if self.editing_rows {
+                NewRow::Held
+            } else {
+                NewRow::Fading(cx.background_executor().now())
+            };
+            self.new_rows.insert(id, new);
+            cx.notify();
+        }
+    }
+
+    /// How strongly the band of the row `id` shows: 1 while it is new and
+    /// the rows are being edited, then fading to 0, at which it stays, as
+    /// for every row not inserted on this page.
+    pub fn new_row_opacity(&self, id: usize, cx: &App) -> f32 {
+        self.new_rows.get(&id).map_or(0., |new| {
+            new.opacity(cx.background_executor().now(), cx.reduce_motion())
+        })
+    }
+
+    /// Forgets the "…" button hovered and the menu open, as the buttons go.
+    /// One that goes from under the pointer reports no hover end.
+    pub(super) fn clear_row_highlight(&mut self) {
+        self.actions_hovered = None;
+        self.actions_menu = None;
+    }
+
+    /// What the project is set up with, which the page's split clones and
+    /// the agent panel share.
+    pub fn setup(&self) -> &ProjectSetup {
+        &self.setup
+    }
+
+    /// The data sources and which are on.
+    pub fn data_sources(&self) -> &Entity<DataSources> {
+        &self.setup.data_sources
+    }
+
+    /// Whether the tree runs.
+    pub fn run(&self) -> &Entity<Run> {
+        &self.setup.run
+    }
+
+    /// The project's revision.
+    pub fn revision(&self) -> &Entity<Revision> {
+        &self.setup.revision
+    }
+
+    /// The project's layout, which the JSON shows.
+    pub fn layout(&self) -> &Entity<TreeLayout> {
+        &self.setup.layout
+    }
+
+    /// The AI Classifiers' prompts and which each row includes.
+    pub fn ai_classifiers(&self) -> &Entity<Prompts> {
+        &self.setup.ai_classifiers
+    }
+
+    /// The analysis each AI analysis row runs.
+    pub fn analyses(&self) -> &Entity<Analyses> {
+        &self.setup.analyses
+    }
+
+    /// The levels, from the top. The boxes of what the pages have chosen
+    /// are not in it: they are the sources that are on in
+    /// [`Self::data_sources`], the prompts included in
+    /// [`Self::ai_classifiers`] and the analyses in [`Self::analyses`].
+    pub fn levels(&self, cx: &App) -> Vec<Level> {
+        self.shown(cx).rows
+    }
+
+    /// The rows in their groups.
+    pub fn tree<'a>(&self, cx: &'a App) -> &'a Tree<Level> {
+        self.setup.levels.read(cx).tree()
+    }
+
+    /// Inserts a row under the row at `ix` among those shown, in its
+    /// sequence, as the insert button in the gap under it does.
+    pub fn insert_level_below(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(above) = self.levels(cx).get(ix).map(|level| level.id) {
+            self.insert_level_next_to(above, true, cx);
+        }
+    }
+
+    /// Inserts a row above or below the row `id`, as its "…" menu's "Add
+    /// Row Above" and "Add Row Below" do.
+    pub fn insert_level_next_to(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
+        let id = self
+            .setup
+            .levels
+            .update(cx, |levels, cx| levels.insert_next_to(id, below, cx));
+        self.mark_new(id, cx);
+    }
+
+    /// Groups the row `id` alone, as its "…" menu's "Group Row" does.
+    pub fn group_row(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.add_group(id, false, cx)
+    }
+
+    /// Groups the row `id` and those after it in its sequence, as its "…"
+    /// menu's "Group From Here Down" does.
+    pub fn group_from_here_down(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.add_group(id, true, cx)
+    }
+
+    /// Groups rows (see [`Levels::add_group`]): the rows copied give their
+    /// copies their data sources, prompts and analyses, and the page shows
+    /// the new tab, with the tabs in it that it showed in the original.
+    fn add_group(&mut self, id: usize, down: bool, cx: &mut Context<Self>) {
+        let added = self
+            .setup
+            .levels
+            .update(cx, |levels, cx| levels.add_group(id, down, cx));
+        let Some((shown, copies)) = added else {
+            return;
+        };
+        for (from, to) in copies {
+            self.setup
+                .data_sources
+                .update(cx, |sources, cx| sources.copy_row(from, to, cx));
+            self.setup
+                .ai_classifiers
+                .update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
+            self.setup
+                .analyses
+                .update(cx, |analyses, cx| analyses.copy_row(from, to, cx));
+        }
+        // The copies are picked in the order their originals were.
+        let groups: HashMap<usize, usize> = self
+            .setup
+            .levels
+            .read(cx)
+            .tree()
+            .groups_copied(shown)
+            .into_iter()
+            .collect();
+        let copies: Vec<usize> = self
+            .picked
+            .iter()
+            .filter_map(|group| groups.get(group).copied())
+            .collect();
+        self.picked.extend(copies);
+        self.show_group(shown, cx);
+    }
+
+    /// Shows the Group Settings page of the group `group`, as a row's "…"
+    /// menu's "Group Settings" does for the group whose tab the row is on.
+    pub fn show_group_settings(
+        &mut self,
+        group: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // After this update: activating the page deactivates this tab.
+        if let Some(workspace) = self.workspace.clone() {
+            let setup = self.setup.clone();
+            window.defer(cx, move |window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| {
+                        open_group_settings(workspace, setup, group, window, cx)
+                    })
+                    .ok();
+            });
+        }
+    }
+
+    /// Makes the row `id` an AI Classifier or AI analysis row, as its Row
+    /// Settings page does.
+    pub fn set_level_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.set_kind(id, kind, cx));
+    }
+
+    /// Names the row `id` `name`, as its Row Settings page does.
+    pub fn rename_level(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.rename(id, name, cx));
+    }
+
+    /// Removes the row `id`, as an inserted row's remove button and a row's
+    /// "Remove Row" do.
+    pub fn remove_level(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.setup
+            .levels
+            .update(cx, |levels, cx| levels.remove(id, cx));
+        // Its "…" button goes, and the rows under it move up.
+        self.clear_row_highlight();
+    }
+
+    /// While a row is dragged, moves it into the place of the row `target`,
+    /// whose row was last drawn in `bounds`, when the pointer is past the
+    /// target's middle in the direction it is moving from: above it for a
+    /// row from below, below it for a row from above.
+    pub(super) fn drag_row_over(
+        &mut self,
+        target: usize,
+        event: &DragMoveEvent<DraggedRow>,
+        cx: &mut Context<Self>,
+    ) {
+        let dragged = event.drag(cx).clone();
+        if dragged.tree != cx.entity_id() {
+            return;
+        }
+        if self.dragged != Some(dragged.id) {
+            self.dragged = Some(dragged.id);
+            cx.notify();
+        }
+        let y = event.event.position.y;
+        let middle = event.bounds.center().y;
+        let rows = self.levels(cx);
+        let place = |id: usize| rows.iter().position(|level| level.id == id);
+        let (Some(from), Some(to)) = (place(dragged.id), place(target)) else {
+            return;
+        };
+        if (to < from && y < middle) || (to > from && y > middle) {
+            self.setup
+                .levels
+                .update(cx, |levels, cx| levels.move_level(dragged.id, target, cx));
+        }
+    }
+
+    /// The records each of `levels` receives and forwards, by its boxes.
+    pub(super) fn record_counts(&self, levels: &[Level], cx: &App) -> Vec<RecordCounts> {
+        let rows: Vec<_> = levels
+            .iter()
+            .map(|level| {
+                let boxes = level
+                    .kind
+                    .map_or(0, |kind| chosen(kind, level.id, &self.setup, cx).len());
+                (level.kind, boxes)
+            })
+            .collect();
+        record_counts(&rows)
+    }
+}

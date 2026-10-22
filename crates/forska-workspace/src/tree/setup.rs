@@ -1,0 +1,185 @@
+//! What the tree's pages share: the project's setup, its run and its revision.
+
+use super::*;
+
+/// What a project is set up with: the tree's rows, its layout, whether it
+/// runs, its revision, and on the level pages its data sources, the
+/// prompts of its AI Classifiers and the analyses of its AI analysis rows.
+/// The 🔬 tab owns it, so it outlives the pages.
+#[derive(Clone)]
+pub struct ProjectSetup {
+    pub levels: Entity<Levels>,
+    /// What the rows hold, as the JSON shows it.
+    pub layout: Entity<TreeLayout>,
+    pub run: Entity<Run>,
+    pub revision: Entity<Revision>,
+    pub data_sources: Entity<DataSources>,
+    pub ai_classifiers: Entity<Prompts>,
+    pub analyses: Entity<Analyses>,
+}
+
+impl ProjectSetup {
+    /// The prompts of the rows of `kind`: the AI Classifiers' only.
+    pub fn prompts(&self, kind: LevelKind) -> Option<&Entity<Prompts>> {
+        (kind == LevelKind::AiClassifiers).then_some(&self.ai_classifiers)
+    }
+}
+
+/// Whether the project's tree runs, its AI Classifiers and AI analysis taking
+/// in its data sources' records. A run is of the layout it started on: any
+/// change to the layout pauses it, made on the 🔬 page, a level's or a
+/// row's page or in the JSON, and it starts again only from the play
+/// button.
+pub struct Run {
+    running: bool,
+    /// When the play button last started the run.
+    since: Option<Instant>,
+    /// Whether there has been something to run, since when the play button
+    /// shows, if only as a stop sign.
+    shown: bool,
+    layout: Entity<TreeLayout>,
+    _subscriptions: [Subscription; 2],
+}
+
+/// What a [`Run`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunEvent {
+    /// The play button started a run.
+    Started,
+}
+
+impl EventEmitter<RunEvent> for Run {}
+
+impl Run {
+    pub fn new(layout: Entity<TreeLayout>, cx: &mut Context<Self>) -> Self {
+        let subscriptions = [
+            cx.subscribe(&layout, |this, _, _: &TreeLayoutEvent, cx| {
+                if this.running {
+                    this.running = false;
+                    cx.notify();
+                }
+            }),
+            // A run stops when nothing is left to run: the last source
+            // switched off, the boxes under the sources gone, or JSON that
+            // doesn't apply. The button shows once there is something.
+            cx.observe(&layout, |this, _, cx| {
+                let can_run = this.can_run(cx);
+                if (this.running && !can_run) || (can_run && !this.shown) {
+                    this.running &= can_run;
+                    this.shown |= can_run;
+                    cx.notify();
+                }
+            }),
+        ];
+        Self {
+            running: false,
+            since: None,
+            shown: layout.read(cx).can_run(),
+            layout,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Whether there is something to run: a data source that is on, and
+    /// under it, connected by the arrows, boxes on the next row, AI Classifiers
+    /// or AI analysis; and no JSON shown holding text that doesn't apply.
+    pub fn can_run(&self, cx: &App) -> bool {
+        self.layout.read(cx).can_run()
+    }
+
+    /// Whether the play button shows: once there has been something to run,
+    /// it stays, a stop sign while there is nothing.
+    pub fn is_shown(&self) -> bool {
+        self.shown
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// While the tree runs, when the play button started it.
+    pub fn running_since(&self) -> Option<Instant> {
+        self.since.filter(|_| self.running)
+    }
+
+    /// Runs the tree, if there is something to run, or pauses it.
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        if self.running {
+            self.running = false;
+        } else if self.can_run(cx) {
+            self.running = true;
+            self.since = Some(cx.background_executor().now());
+            cx.emit(RunEvent::Started);
+        } else {
+            return;
+        }
+        cx.notify();
+    }
+}
+
+/// The project's revision, shown right of the play button once it has
+/// first been clicked: a number and a hash for the layout the tree runs, as
+/// a commit's for a tree of files. The first click makes the first, 1,
+/// from the layout it runs. From then on, a click that runs a layout other
+/// than the revision's, with rows added, removed, moved, renamed or made
+/// the other type, or boxes added or taken away, makes a new one, the
+/// number one up and a new hash picked at random; one that runs the same
+/// layout leaves it. Changes between clicks make none.
+pub struct Revision {
+    number: usize,
+    hash: SharedString,
+    /// The layout the revision is of, once the tree has run.
+    layout_run: Option<Layout>,
+    layout: Entity<TreeLayout>,
+    _subscription: Subscription,
+}
+
+impl Revision {
+    /// The first revision, 1, which `run` makes of the layout it first
+    /// runs.
+    pub fn new(layout: Entity<TreeLayout>, run: &Entity<Run>, cx: &mut Context<Self>) -> Self {
+        Self {
+            number: 1,
+            hash: new_hash(),
+            layout_run: None,
+            layout,
+            _subscription: cx.subscribe(run, |this, _, _: &RunEvent, cx| this.run(cx)),
+        }
+    }
+
+    /// Whether the tree has run, so that the revision shows.
+    pub fn is_shown(&self) -> bool {
+        self.layout_run.is_some()
+    }
+
+    /// One for the first revision, and one up for each after it.
+    pub fn number(&self) -> usize {
+        self.number
+    }
+
+    /// Seven hex digits, as git shortens a commit's hash.
+    pub fn hash(&self) -> &SharedString {
+        &self.hash
+    }
+
+    /// Takes in a run of the layout as it is now: a new revision if the
+    /// layout isn't the revision's.
+    fn run(&mut self, cx: &mut Context<Self>) {
+        let layout = self.layout.read(cx).layout().clone();
+        match &self.layout_run {
+            Some(run) if *run == layout => return,
+            Some(_) => {
+                self.number += 1;
+                self.hash = new_hash();
+            }
+            None => {}
+        }
+        self.layout_run = Some(layout);
+        cx.notify();
+    }
+}
+
+/// A new revision's hash, picked at random: seven hex digits.
+fn new_hash() -> SharedString {
+    format!("{:07x}", fastrand::u32(..1 << 28)).into()
+}
