@@ -1,9 +1,9 @@
 //! A 🔬 row's Row Settings page, which the "Row Settings" item of the row's
 //! "…" menu opens, or shows where it is open, as does a click on one of an
 //! inserted row's add boxes, once it has made the row that type: "Row
-//! Settings: <name>", with the row's name to change and, on every row but
-//! the data sources', its type: AI filter or AI analysis. An AI
-//! filter row's page then shows what its AI filter page does: the new
+//! Settings: <name>", with the row's name to change, under "Row Name", and,
+//! on every row but the data sources', its type: AI filter or AI analysis.
+//! An AI filter row's page then shows what its AI filter page does: the new
 //! prompts being written, with "Add Prompt" right of their heading, and the
 //! saved prompts, each with a switch that includes it in the row. Changes
 //! are the row's at once, and the tab's title follows its name. Once the
@@ -25,6 +25,9 @@ use crate::{
 
 /// The menu item that opens the page, and its title's prefix.
 pub const ROW_SETTINGS_TITLE: &str = "Row Settings";
+/// The row's name field: its heading, what screen readers call it, and
+/// what it shows while empty.
+pub const ROW_NAME_FIELD_LABEL: &str = "Row Name";
 
 /// The types the type select offers, by their pages' titles.
 pub const ROW_TYPES: [LevelKind; 2] = [LevelKind::AiFilters, LevelKind::AiAnalysis];
@@ -58,7 +61,7 @@ impl RowSettingsPage {
         let (value, picked) = level(&levels, cx).unwrap_or_default();
         let name = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Name")
+                .placeholder(ROW_NAME_FIELD_LABEL)
                 .default_value(value)
         });
         let titles = ROW_TYPES.map(|kind| SharedString::from(kind.page_title()));
@@ -155,8 +158,10 @@ impl RowSettingsPage {
     fn render_name(&self, colors: theme::ThemeColors) -> impl IntoElement + use<> {
         section(
             "row-settings-name",
-            "Name",
-            Input::new(&self.name).aria_label("Name").into_any_element(),
+            ROW_NAME_FIELD_LABEL,
+            Input::new(&self.name)
+                .aria_label(ROW_NAME_FIELD_LABEL)
+                .into_any_element(),
             colors,
         )
     }
