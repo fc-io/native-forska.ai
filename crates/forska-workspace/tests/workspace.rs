@@ -5644,28 +5644,76 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
     assert!(!dirty(&mut h));
     assert_eq!(saved(&mut h).as_deref(), Some("'yes' | 'no' | 'unsure'"));
 
-    // Custom text starts from the answers picked before, in a field of
-    // its own, comma separated.
+    // Custom text starts from the answers picked before, one to a row,
+    // with "Add Classification" under them.
     pick(&mut h, ClassificationKind::CustomText);
     assert!(h.drawn("valid-classifications-custom".into()));
-    let custom =
-        h.cx.read(|cx| editor.read(cx).custom().read(cx).value().to_string());
-    assert_eq!(custom, "yes, no, unsure");
+    let rows = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let rows = editor.read(cx).custom_rows();
+            rows.iter()
+                .map(|row| row.read(cx).value().to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(rows(&mut h), ["yes", "no", "unsure"]);
+    let row = |h: &mut Harness, ix: usize| h.bounds(format!("valid-classifications-custom-{ix}"));
+    let add = |h: &mut Harness| h.bounds("add-classification-button".into());
+    let (first, second, third) = (row(&mut h, 0), row(&mut h, 1), row(&mut h, 2));
+    assert!(first.bottom() <= second.top() && second.bottom() <= third.top());
+    assert!(third.bottom() <= add(&mut h).top());
     // Unchanged, they are what was saved.
     assert!(!dirty(&mut h));
-    h.cx.update(|window, cx| {
-        let custom = editor.read(cx).custom().clone();
-        custom.update(cx, |input, cx| {
-            input.set_value("include, exclude, it's unclear", window, cx)
-        });
-    });
-    h.draw();
+
+    // A row's remove button takes it out.
+    let remove = h.bounds("valid-classifications-custom-1-remove".into());
+    assert!(remove.left() >= second.left() && remove.right() <= second.right());
+    h.click(remove.center(), MouseButton::Left);
+    assert_eq!(rows(&mut h), ["yes", "unsure"]);
     assert!(dirty(&mut h));
+
+    // "Add Classification" adds an empty row last, to type in, and enter in
+    // a row adds another under it. Commas are a row's own.
+    let button = add(&mut h).center();
+    h.click(button, MouseButton::Left);
+    assert_eq!(rows(&mut h), ["yes", "unsure", ""]);
+    h.cx.simulate_input("it's unclear");
+    h.keys("enter");
+    h.cx.simulate_input("unclear, maybe");
+    h.draw();
+    assert_eq!(
+        rows(&mut h),
+        ["yes", "unsure", "it's unclear", "unclear, maybe"]
+    );
+    // An empty row, or one that repeats another, adds nothing.
+    let button = add(&mut h).center();
+    h.click(button, MouseButton::Left);
+    h.click(button, MouseButton::Left);
+    h.cx.simulate_input("yes ");
+    h.draw();
     h.keys("cmd-s");
     assert_eq!(
         saved(&mut h).as_deref(),
-        Some("'include' | 'exclude' | 'it\\'s unclear'")
+        Some("'yes' | 'unsure' | 'it\\'s unclear' | 'unclear, maybe'")
     );
+    // Saved, the rows show what was: the empty and repeated rows go.
+    assert_eq!(
+        rows(&mut h),
+        ["yes", "unsure", "it's unclear", "unclear, maybe"]
+    );
+    assert!(!dirty(&mut h));
+
+    // The last row left has no remove button.
+    for _ in 0..3 {
+        let remove = h
+            .bounds("valid-classifications-custom-0-remove".into())
+            .center();
+        h.click(remove, MouseButton::Left);
+    }
+    assert_eq!(rows(&mut h), ["unclear, maybe"]);
+    assert!(!h.drawn("valid-classifications-custom-0-remove".into()));
+    h.keys("cmd-s");
+    assert_eq!(saved(&mut h).as_deref(), Some("'unclear, maybe'"));
 
     // A range starts from 1 to 10, its bounds in fields side by side, and
     // is saved in order.

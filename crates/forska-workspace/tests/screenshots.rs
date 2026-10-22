@@ -1551,6 +1551,22 @@ mod macos {
                 }
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
+            // "31-prompt-page" with Custom text picked, two items down from
+            // "Yes, No or Maybe": its answers, yes, no and maybe, one to a
+            // row, each with a remove button on its right, and "Add
+            // Classification" under them.
+            tree_snapshot("75-prompt-page-custom-text", false, |shot| {
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(758.), px(252.)));
+                for key in ["down", "down", "enter"] {
+                    shot.key(key);
+                }
+                shot.move_to(point(px(640.), px(30.)), None);
+            }),
         ]
     }
 
