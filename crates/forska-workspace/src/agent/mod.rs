@@ -12,7 +12,7 @@
 //! Each send gives the model a snapshot of the app as it is then
 //! ([`context`]): the 🔬 tab's rows, data sources, prompts and record
 //! counts, and its layout as JSON; the Data Source page's list; the AI
-//! filter and AI analysis prompts; the providers and Project Settings'
+//! Classifier and AI analysis prompts; the providers and Project Settings'
 //! models; and the open tabs and documents. The model is behind
 //! [`AgentBackend`], a GPUI Global ([`backend`]): the app asks the local
 //! Claude Code CLI ([`claude_code`]), tests and screenshots a scripted

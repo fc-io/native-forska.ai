@@ -2,7 +2,7 @@
 //! manner of React Flow, on its dot-grid background in One Dark's colours.
 //!
 //! The graph is a stack of levels, rows of boxes from the top down: the
-//! data sources, then AI filters, then AI analysis. A level with no
+//! data sources, then AI Classifiers, then AI analysis. A level with no
 //! boxes shows one to add the first, with what the level is for to its
 //! right, unless the page is too narrow for it to clear the row's "…"
 //! button; once it has boxes, a small plus-minus button right of them opens
@@ -11,16 +11,16 @@
 //! those that don't fit stack under the last one that does, which says how
 //! many more there are. The boxes are what the level's page has chosen:
 //! on the data-sources level the sources switched on on the Data Source
-//! page, on an AI-filters level the prompts the row includes on its AI
-//! filter page, named by their headings: each AI filter row has its own,
-//! and an AI analysis row likewise its analysis prompts, of which
+//! page, on an AI Classifiers level the prompts the row includes on its AI
+//! Classifier page, named by their headings: each AI Classifier row has its
+//! own, and an AI analysis row likewise its analysis prompts, of which
 //! there are none yet. Each has a button that takes it out again, and a
-//! prompt's box opens the prompt's page, "AI filter: <heading>" or "AI
+//! prompt's box opens the prompt's page, "AI Classifier: <heading>" or "AI
 //! analysis: <heading>". The levels are local state: nothing here talks
 //! to the API.
 //!
 //! Arrows run from each box of a row down to each box of the row under it,
-//! as the records flow down the rows: every AI filter screens every
+//! as the records flow down the rows: every AI Classifier screens every
 //! source's records, and the next row takes what the row above it gives.
 //! They are drawn as React Flow's default edges: a Bézier curve from the
 //! middle of the upper box's bottom to the middle of the lower box's top,
@@ -30,7 +30,7 @@
 //! leaves none, as no arrow crosses a row.
 //!
 //! A button in the page's top right corner turns row editing on, to add
-//! AI filter and AI analysis rows and reorder them. Left of it, a `{}`
+//! AI Classifier and AI analysis rows and reorder them. Left of it, a `{}`
 //! button shows the layout, the rows and their boxes, as JSON in the rows'
 //! place, under the strip of buttons, where editing the JSON edits them
 //! (see [`crate::tree_json`]); pressed again, or the button that edits the
@@ -43,7 +43,7 @@
 //! last a handle to drag it by, once there are two such rows to trade
 //! places.
 //!
-//! An inserted row holds two add boxes, one for an AI filter and one for an
+//! An inserted row holds two add boxes, one for an AI Classifier and one for an
 //! AI analysis. A click on one makes the row that type and shows its Row
 //! Settings page, with the type picked. While it is new it is a
 //! band of darker background across the page: above and below its boxes it
@@ -65,7 +65,7 @@
 //! buttons in its top corners with it.
 //!
 //! Once a data source is on and the row under the data sources' has boxes,
-//! AI filters or AI analysis that the arrows connect to the sources, a play
+//! AI Classifiers or AI analysis that the arrows connect to the sources, a play
 //! button in the page's top left corner, the size of the one that edits the
 //! rows, runs the tree, and while it runs, a pause button in its place
 //! pauses it. The run is the project's too, and of the layout it started
@@ -94,7 +94,7 @@
 //! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
 //! buttons do, and below the last row too, but not above the first, and its
 //! "Row Settings" shows the row's Row Settings page, which names the row
-//! and, but on the data sources' row, makes it an AI filter or AI analysis
+//! and, but on the data sources' row, makes it an AI Classifier or AI analysis
 //! row. Last, on every row but the data sources', "Remove Row" removes it,
 //! unless it is the only row under the data sources'. While the pointer is
 //! over the button or its menu is open, the row has the band of a new row,
@@ -183,7 +183,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ai_filters::{self, Prompts},
+    ai_classifiers::{self, Prompts},
     data_sources::{self, DataSources, DataSourcesPageEvent},
     group_settings::{GROUP_SETTINGS_TITLE, open_group_settings},
     groups::{DEFAULT_GROUP_ID, Group, GroupSet, Shown, ShownSet, Tree, TreeRow},
@@ -259,7 +259,7 @@ pub const STACK_OFFSET: Rems = rems(0.375);
 pub const STACK_INSET: Rems = rems(0.5);
 /// An arrow's line.
 pub const EDGE_WIDTH: Rems = rems(0.09375);
-/// Its head, from the base to the tip, which touches the filter's box, and
+/// Its head, from the base to the tip, which touches the classifier's box, and
 /// across the base.
 pub const ARROW_LENGTH: Rems = rems(0.5);
 pub const ARROW_WIDTH: Rems = rems(0.625);
@@ -308,9 +308,9 @@ pub const EDGE_FLOW_SPEED: Rems = rems(1.25);
 /// Between a label and its value, as the revision's.
 const ROW_INFO_LABEL_GAP: Rems = rems(0.25);
 /// For the prototype, the records each data source's box sends on, and how
-/// many an AI filter row takes in for each it passes on.
+/// many an AI Classifier row takes in for each it passes on.
 pub const RECORDS_PER_SOURCE: u64 = 100_000;
-pub const FILTER_RATIO: u64 = 1_000;
+pub const CLASSIFIER_RATIO: u64 = 1_000;
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
 /// The items of a row's "…" menu that make a group of it, and of it and the
@@ -377,10 +377,10 @@ pub enum LevelKind {
     /// The data sources the tree grows from.
     #[serde(rename = "data_sources")]
     DataSources,
-    /// AI filters over the data sources' records.
-    #[serde(rename = "ai_filter")]
-    AiFilters,
-    /// AI analysis of the filtered records.
+    /// AI Classifiers over the data sources' records.
+    #[serde(rename = "ai_classifier")]
+    AiClassifiers,
+    /// AI analysis of the classified records.
     #[serde(rename = "ai_analysis")]
     AiAnalysis,
 }
@@ -390,7 +390,7 @@ impl LevelKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::DataSources => "Data sources",
-            Self::AiFilters => "AI filters",
+            Self::AiClassifiers => "AI Classifiers",
             Self::AiAnalysis => "AI analysis",
         }
     }
@@ -399,7 +399,7 @@ impl LevelKind {
     pub fn add_label(self) -> &'static str {
         match self {
             Self::DataSources => "Add Data Source",
-            Self::AiFilters => "Add AI filter",
+            Self::AiClassifiers => "Add AI Classifier",
             Self::AiAnalysis => "Add AI analysis",
         }
     }
@@ -409,7 +409,7 @@ impl LevelKind {
     pub fn edit_label(self) -> &'static str {
         match self {
             Self::DataSources => "Add or remove data sources",
-            Self::AiFilters => "Add or remove AI filters",
+            Self::AiClassifiers => "Add or remove AI Classifiers",
             Self::AiAnalysis => "Add or remove AI analyses",
         }
     }
@@ -419,7 +419,7 @@ impl LevelKind {
     pub fn page_title(self) -> &'static str {
         match self {
             Self::DataSources => "Data Source",
-            Self::AiFilters => "AI filter",
+            Self::AiClassifiers => "AI Classifier",
             Self::AiAnalysis => "AI analysis",
         }
     }
@@ -431,17 +431,19 @@ impl LevelKind {
                 "Records of interest, such as scientific articles from PubMed or preprint \
                  servers. You can also add a plugin to access other types of data records."
             }
-            Self::AiFilters => "Filter records in data sources against your criteria.",
-            Self::AiAnalysis => "Analyze, extract and/or summarize content from filtered records.",
+            Self::AiClassifiers => "Classify records in data sources against your criteria.",
+            Self::AiAnalysis => {
+                "Analyze, extract and/or summarize content from classified records."
+            }
         }
     }
 
     /// What the last box on the level's line says under its name when
-    /// `count` boxes don't fit: "…and 1 additional filter".
+    /// `count` boxes don't fit: "…and 1 additional classifier".
     pub fn more_label(self, count: usize) -> String {
         let (one, many) = match self {
             Self::DataSources => ("data source", "data sources"),
-            Self::AiFilters => ("filter", "filters"),
+            Self::AiClassifiers => ("classifier", "classifiers"),
             Self::AiAnalysis => ("analysis", "analyses"),
         };
         let noun = if count == 1 { one } else { many };
@@ -451,7 +453,7 @@ impl LevelKind {
     fn add_event(self) -> TreeEvent {
         match self {
             Self::DataSources => TreeEvent::AddDataSource,
-            Self::AiFilters => TreeEvent::AddAiFilter,
+            Self::AiClassifiers => TreeEvent::AddAiClassifier,
             Self::AiAnalysis => TreeEvent::AddAiAnalysis,
         }
     }
@@ -478,7 +480,7 @@ pub struct Level {
     /// The row's own, which stays with it as rows move.
     pub id: usize,
     /// What its boxes stand for: none yet on an inserted row, which offers
-    /// to add an AI filter or AI analysis.
+    /// to add an AI Classifier or AI analysis.
     pub kind: Option<LevelKind>,
     pub nodes: Vec<Node>,
     /// Whether it was inserted, rather than one the tree starts with.
@@ -528,7 +530,7 @@ impl TreeRow for Level {
 
 impl Levels {
     /// The rows the tree starts with, which stay first, in the middle and
-    /// last: data sources, AI filters and AI analysis.
+    /// last: data sources, AI Classifiers and AI analysis.
     pub fn new() -> Self {
         let mut levels = Self {
             tree: Tree::new(Vec::new()),
@@ -537,7 +539,7 @@ impl Levels {
         };
         let rows = [
             LevelKind::DataSources,
-            LevelKind::AiFilters,
+            LevelKind::AiClassifiers,
             LevelKind::AiAnalysis,
         ]
         .map(|kind| levels.level(Some(kind), false));
@@ -639,7 +641,7 @@ impl Levels {
         }
     }
 
-    /// Makes the row `id` an AI filter or an AI analysis row, as its
+    /// Makes the row `id` an AI Classifier or an AI analysis row, as its
     /// Row Settings page does. A data sources row stays one.
     pub fn set_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
         if kind != LevelKind::DataSources
@@ -803,7 +805,7 @@ pub enum TreeEvent {
     /// A level's add box or plus button was clicked, or pressed with enter
     /// or space.
     AddDataSource,
-    AddAiFilter,
+    AddAiClassifier,
     AddAiAnalysis,
 }
 
@@ -1040,8 +1042,8 @@ struct Chosen {
 
 /// What a project is set up with: the tree's rows, its layout, whether it
 /// runs, its revision, and on the level pages its data sources and the
-/// prompts of its AI filters and its AI analysis. The 🔬 tab owns it, so it
-/// outlives the pages.
+/// prompts of its AI Classifiers and its AI analysis. The 🔬 tab owns it,
+/// so it outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
     pub levels: Entity<Levels>,
@@ -1050,7 +1052,7 @@ pub struct ProjectSetup {
     pub run: Entity<Run>,
     pub revision: Entity<Revision>,
     pub data_sources: Entity<DataSources>,
-    pub ai_filters: Entity<Prompts>,
+    pub ai_classifiers: Entity<Prompts>,
     /// None yet: there are no AI analysis prompts to start from.
     pub ai_analysis: Entity<Prompts>,
 }
@@ -1060,13 +1062,13 @@ impl ProjectSetup {
     pub fn prompts(&self, kind: LevelKind) -> Option<&Entity<Prompts>> {
         match kind {
             LevelKind::DataSources => None,
-            LevelKind::AiFilters => Some(&self.ai_filters),
+            LevelKind::AiClassifiers => Some(&self.ai_classifiers),
             LevelKind::AiAnalysis => Some(&self.ai_analysis),
         }
     }
 }
 
-/// Whether the project's tree runs, its AI filters and AI analysis taking
+/// Whether the project's tree runs, its AI Classifiers and AI analysis taking
 /// in its data sources' records. A run is of the layout it started on: any
 /// change to the layout pauses it, made on the 🔬 page, a level's or a
 /// row's page or in the JSON, and it starts again only from the play
@@ -1122,7 +1124,7 @@ impl Run {
     }
 
     /// Whether there is something to run: a data source that is on, and
-    /// under it, connected by the arrows, boxes on the next row, AI filters
+    /// under it, connected by the arrows, boxes on the next row, AI Classifiers
     /// or AI analysis; and no JSON shown holding text that doesn't apply.
     pub fn can_run(&self, cx: &App) -> bool {
         self.layout.read(cx).can_run()
@@ -1229,13 +1231,13 @@ impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let levels = cx.new(|_| Levels::new());
         let data_sources = cx.new(|_| DataSources::sample());
-        let ai_filters = cx.new(|_| Prompts::sample());
+        let ai_classifiers = cx.new(|_| Prompts::sample());
         let ai_analysis = cx.new(|_| Prompts::new(Vec::new()));
         let layout = cx.new(|cx| {
             TreeLayout::new(
                 levels.clone(),
                 data_sources.clone(),
-                ai_filters.clone(),
+                ai_classifiers.clone(),
                 ai_analysis.clone(),
                 cx,
             )
@@ -1247,7 +1249,7 @@ impl TreeItem {
             layout,
             levels,
             data_sources,
-            ai_filters,
+            ai_classifiers,
             ai_analysis,
         };
         Self::on_setup(setup, true, cx)
@@ -1264,7 +1266,7 @@ impl TreeItem {
             cx.observe(&setup.run, |_, _, cx| cx.notify()),
             cx.observe(&setup.revision, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
-            cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
+            cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_analysis, |_, _, cx| cx.notify()),
             cx.subscribe(&setup.levels, |this, _, removed: &GroupRemoved, cx| {
                 this.group_removed(removed, cx)
@@ -1292,7 +1294,7 @@ impl TreeItem {
         }
     }
 
-    /// The arrows from the data sources to the AI filters, as the page last
+    /// The arrows from the data sources to the AI Classifiers, as the page last
     /// drew them: none while the rows are being edited.
     pub fn edges(&self) -> Vec<Edge> {
         self.edges.borrow().clone()
@@ -1516,9 +1518,9 @@ impl TreeItem {
         &self.setup.layout
     }
 
-    /// The AI filters' prompts and which each row includes.
-    pub fn ai_filters(&self) -> &Entity<Prompts> {
-        &self.setup.ai_filters
+    /// The AI Classifiers' prompts and which each row includes.
+    pub fn ai_classifiers(&self) -> &Entity<Prompts> {
+        &self.setup.ai_classifiers
     }
 
     /// The AI analysis prompts and which each row includes.
@@ -1529,7 +1531,7 @@ impl TreeItem {
     /// The levels, from the top. The boxes of what the pages have chosen
     /// are not in it: they are the sources that are on in
     /// [`Self::data_sources`] and the prompts included in
-    /// [`Self::ai_filters`].
+    /// [`Self::ai_classifiers`].
     pub fn levels(&self, cx: &App) -> Vec<Level> {
         self.shown(cx).rows
     }
@@ -1583,7 +1585,7 @@ impl TreeItem {
             self.setup
                 .data_sources
                 .update(cx, |sources, cx| sources.copy_row(from, to, cx));
-            for prompts in [&self.setup.ai_filters, &self.setup.ai_analysis] {
+            for prompts in [&self.setup.ai_classifiers, &self.setup.ai_analysis] {
                 prompts.update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
             }
         }
@@ -1626,7 +1628,7 @@ impl TreeItem {
         }
     }
 
-    /// Makes the row `id` an AI filter or AI analysis row, as its Row
+    /// Makes the row `id` an AI Classifier or AI analysis row, as its Row
     /// Settings page does.
     pub fn set_level_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
         self.setup
@@ -1768,7 +1770,7 @@ impl TreeItem {
                         .flex_none()
                         .items_center()
                         .gap(CHOSEN_GAP)
-                        .child(self.render_choice_box(ix, level.id, LevelKind::AiFilters, cx))
+                        .child(self.render_choice_box(ix, level.id, LevelKind::AiClassifiers, cx))
                         .child(self.render_choice_box(ix, level.id, LevelKind::AiAnalysis, cx))
                         .child(div().flex_none().size(ADD_BUTTON_SIZE)),
                 ),
@@ -2159,7 +2161,7 @@ impl TreeItem {
     ) -> impl IntoElement + use<> {
         let slug = match kind {
             LevelKind::DataSources => "data-source",
-            LevelKind::AiFilters => "ai-filter",
+            LevelKind::AiClassifiers => "ai-classifier",
             LevelKind::AiAnalysis => "ai-analysis",
         };
         add_box(
@@ -2713,7 +2715,7 @@ impl TreeItem {
                 .setup
                 .data_sources
                 .update(cx, |sources, cx| sources.disable(at.id, key, cx)),
-            LevelKind::AiFilters | LevelKind::AiAnalysis => {
+            LevelKind::AiClassifiers | LevelKind::AiAnalysis => {
                 if let Some(prompts) = self.setup.prompts(at.kind).cloned() {
                     prompts.update(cx, |prompts, cx| prompts.exclude(at.id, key, cx))
                 }
@@ -2736,7 +2738,7 @@ impl TreeItem {
         let RowRef { ix, kind, .. } = at;
         let colors = theme::colors(cx);
         let Chosen { key, name } = chosen;
-        // A prompt's box, on an AI filter or AI analysis row, opens
+        // A prompt's box, on an AI Classifier or AI analysis row, opens
         // its page.
         let opens = kind != LevelKind::DataSources;
         let open = key.clone();
@@ -2841,7 +2843,7 @@ impl TreeItem {
     }
 
     /// Opens the page of the prompt whose id is `id` in the row `at`, an AI
-    /// filter or AI analysis row, or shows the open one.
+    /// Classifier or AI analysis row, or shows the open one.
     fn open_prompt(
         &mut self,
         at: RowRef,
@@ -2933,7 +2935,7 @@ fn chosen(
                 name: source.display_name(),
             })
             .collect(),
-        LevelKind::AiFilters | LevelKind::AiAnalysis => prompts
+        LevelKind::AiClassifiers | LevelKind::AiAnalysis => prompts
             .map(|prompts| {
                 prompts
                     .included_prompts(row)
@@ -3126,8 +3128,8 @@ pub struct RecordCounts {
 
 /// The records each row receives and forwards, from each row's kind and
 /// number of boxes, faked for the prototype: each data source's box sends
-/// [`RECORDS_PER_SOURCE`], an AI filter row forwards one in each
-/// [`FILTER_RATIO`] it receives, and an AI analysis row all of them. A row
+/// [`RECORDS_PER_SOURCE`], an AI Classifier row forwards one in each
+/// [`CLASSIFIER_RATIO`] it receives, and an AI analysis row all of them. A row
 /// takes in what the row above forwards when it has boxes for the arrows to
 /// run to; one with none receives and forwards nothing.
 pub fn record_counts(rows: &[(Option<LevelKind>, usize)]) -> Vec<RecordCounts> {
@@ -3140,7 +3142,7 @@ pub fn record_counts(rows: &[(Option<LevelKind>, usize)]) -> Vec<RecordCounts> {
             forwarded = match kind {
                 _ if boxes == 0 => 0,
                 Some(LevelKind::DataSources) => RECORDS_PER_SOURCE * boxes as u64,
-                Some(LevelKind::AiFilters) => received / FILTER_RATIO,
+                Some(LevelKind::AiClassifiers) => received / CLASSIFIER_RATIO,
                 Some(LevelKind::AiAnalysis) | None => received,
             };
             RecordCounts {
@@ -3267,7 +3269,7 @@ fn control_background(band: f32, colors: theme::ThemeColors) -> Hsla {
         .blend(colors.inserted_row_background.opacity(band))
 }
 
-/// How a row's controls name it: "AI filters row", or "new row".
+/// How a row's controls name it: "AI Classifiers row", or "new row".
 fn row_name(level: &Level) -> String {
     match level.kind {
         Some(kind) => format!("{} row", kind.label()),
@@ -3674,7 +3676,7 @@ fn paint_dot_grid(bounds: Bounds<Pixels>, offset: Point<Pixels>, color: Hsla, wi
 
 /// An arrow as React Flow's default edge between a bottom and a top handle:
 /// a cubic Bézier that leaves the source straight down and comes into the
-/// filter straight down, its control points half the drop away, then a
+/// classifier straight down, its control points half the drop away, then a
 /// filled arrowhead. The line stops at the head's base, so it doesn't show
 /// past the head's sides near the tip. While the tree runs, the line is
 /// dashed, its dashes shifted `flow` along it; the head stays whole. Its
@@ -3778,7 +3780,7 @@ pub fn open_level_page(
 }
 
 /// A level's page, opened from its add box. The Data Source page lists the
-/// data sources to switch on, and the AI filter page the prompts the row
+/// data sources to switch on, and the AI Classifier page the prompts the row
 /// includes and new ones to write; the AI analysis page has no
 /// content yet.
 pub struct LevelPage {
@@ -3798,17 +3800,17 @@ impl LevelPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        if kind == LevelKind::AiFilters {
+        if kind == LevelKind::AiClassifiers {
             setup
-                .ai_filters
-                .update(cx, |filters, cx| filters.ensure_draft(window, cx));
+                .ai_classifiers
+                .update(cx, |classifiers, cx| classifiers.ensure_draft(window, cx));
         }
         Self {
             kind,
             row,
             _observe: [
                 cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
-                cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
+                cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
             ],
             setup,
             focus_handle: cx.focus_handle(),
@@ -3862,8 +3864,8 @@ impl Render for LevelPage {
                 window,
                 cx,
             )),
-            LevelKind::AiFilters => page.child(ai_filters::render_page(
-                &self.setup.ai_filters,
+            LevelKind::AiClassifiers => page.child(ai_classifiers::render_page(
+                &self.setup.ai_classifiers,
                 self.row,
                 cx,
             )),

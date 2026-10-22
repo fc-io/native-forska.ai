@@ -77,7 +77,7 @@ On each send the model gets a fresh snapshot of the app as its system
 prompt (`src/agent/context.rs`): the open tabs; the 🔬 tab's rows, their
 names, kinds, boxes and the records they receive and forward, whether it
 runs and its revision, and its layout as the `{}` view's JSON; the Data
-Source page's sources, grouped, on or off; the AI filter and AI analysis
+Source page's sources, grouped, on or off; the AI Classifier and AI analysis
 prompts (whole when a row includes them, else their first 400 characters),
 and new prompts being written; the providers and Project Settings' models;
 and the text of every open document. It is told it is Forska's assistant in
@@ -124,10 +124,10 @@ even Split and Move, clones it into the new pane, pinned but not permanent,
 so that pane closes once its tabs do. The 🔬 tab (`src/tree.rs`) is one; its
 clone is a second view of the same setup. Its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
-The levels are data sources, AI filters and AI analysis. An empty
-level shows an add box ("Add Data Source", "Add AI filter", "Add AI
+The levels are data sources, AI Classifiers and AI analysis. An empty
+level shows an add box ("Add Data Source", "Add AI Classifier", "Add AI
 analysis"). A click opens the level's page in a tab titled without "Add"
-("Data Source", "AI filter", "AI analysis"), or shows it if it is
+("Data Source", "AI Classifier", "AI analysis"), or shows it if it is
 already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them ("Life
 Sciences Databases", "Covidence imports"), each with a switch, under a header with an "Add
@@ -148,13 +148,13 @@ small plus button on their right that opens the page too, spaced so that
 two boxes and the plus line up with the add box and description below. The
 boxes and the plus stay on one line: the boxes that don't fit beside the
 plus stack under the last one that does, as one outline showing below it,
-and that box says "…and 2 additional data sources" (or filters) under its
+and that box says "…and 2 additional data sources" (or classifiers) under its
 name. A name too long
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
-(`src/data_sources.rs`), not yet fetched. The AI filter page offers the
-prompts as the same web page does (`src/ai_filters.rs`): new prompts to
+(`src/data_sources.rs`), not yet fetched. The AI Classifier page offers the
+prompts as the same web page does (`src/ai_classifiers.rs`): new prompts to
 write (a heading, the answers and the prompt; "Add Prompt", right of the
 "New prompt" heading, adds another), then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
@@ -162,9 +162,9 @@ each with a switch to include it. A row shows
 the prompt's heading, its answers only when they aren't the usual
 `'yes' | 'no' | 'maybe'`, the day it was saved and the start of its text in
 the buffer font, with a chevron to show it all. The included prompts show
-on the 🔬 page's AI-filters level as the data sources do on theirs: a box
+on the 🔬 page's AI Classifiers level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button.
-A click on one opens its page (`src/prompt_page.rs`), "AI filter:
+A click on one opens its page (`src/prompt_page.rs`), "AI Classifier:
 <heading>": the prompt's details (group, saved, ID and length), then its
 heading, answers and text to edit, saved as a file is (`⌘S` or Save, a dot
 on the tab while edited, a prompt to save on closing) or discarded, and a
@@ -173,10 +173,10 @@ prompts, or puts it back. A box on an AI analysis row opens the same
 page, "AI analysis: <heading>", for the analysis prompts the row
 includes; there are none yet, as the server has no analysis prompts. The
 prompts are a local copy of the server's `/api/prompts`. Arrows run from each data source's box down
-to each AI filter's, as every filter screens every source's records (the
+to each AI Classifier's, as every classifier screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
 a Bézier curve from the middle of the source's bottom to the middle of the
-filter's top, with a filled arrowhead. The boxes are laid out
+classifier's top, with a filled arrowhead. The boxes are laid out
 first and the arrows drawn under them from where they ended up, in the same
 frame. The AI analysis page has no content
 yet. To the right of
@@ -187,15 +187,15 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 or below the last), and "Row Settings" opens the row's Row Settings page
 (`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change under "Row Name" and, on every row but the data
-sources', a select of its type, AI filter or AI analysis, which makes it one.
+sources', a select of its type, AI Classifier or AI analysis, which makes it one.
 A new row's
-two add boxes, "Add AI filter" and "Add AI analysis", do that too: a
+two add boxes, "Add AI Classifier" and "Add AI analysis", do that too: a
 click makes the row that type and shows its Row Settings page, the type
-picked. An AI filter
-row's page then shows what its AI filter page does: the new prompts to write,
-with "Add Prompt", and the saved prompts with their switches. Each AI filter row
+picked. An AI Classifier
+row's page then shows what its AI Classifier page does: the new prompts to write,
+with "Add Prompt", and the saved prompts with their switches. Each AI Classifier row
 includes its own prompts, from the project's, and the arrows run from the data
-sources to the AI filter row just under them. Last in the menu, on every row
+sources to the AI Classifier row just under them. Last in the menu, on every row
 but the data sources', "Remove Row" removes the row, unless it is the only one
 under the data sources'. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
@@ -206,7 +206,7 @@ for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 open, in the row's top left corner, level with the top of its boxes. Under it
 come the records the row received and forwarded ("Total records received:",
 "Total records forwarded:"; the last row only receives, and the data sources'
-row shows what they hold in all, "Total records:"), faked for now: each data source's box sends 100 000, an AI filter
+row shows what they hold in all, "Total records:"), faked for now: each data source's box sends 100 000, an AI Classifier
 row forwards one in 1 000 and an AI analysis row all it receives. Where a line
 would run under the boxes, its label goes first, then its value is cut short
 with an ellipsis. Once there is something to run, a play button in the page's
@@ -225,7 +225,7 @@ only: it shows on a row inserted while editing rows, and fades away, easing in
 and out, once editing is turned off; a row inserted from a "…" menu fades at
 once. While the pointer is over a "…" button or its menu is open, the row has
 the same band. Arrows run from one row to the next only, so a row inserted
-between the data sources and the AI filters leaves none. The levels are
+between the data sources and the AI Classifiers leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
 The rows can be grouped into tabbed alternatives (`src/groups.rs`), each tab
@@ -297,7 +297,7 @@ in a code editor under the page's buttons, and back again when pressed again;
 the button that edits the rows also shows them again. No tab opens: each 🔬
 page shows the rows or the JSON on its own, and a split's clone shows what its
 page did. The JSON lists the rows from the top, each with its id, name and
-kind (`data_sources`, `ai_filter`, `ai_analysis`, or `null` for a new row),
+kind (`data_sources`, `ai_classifier`, `ai_analysis`, or `null` for a new row),
 with the routes of the data sources that are on and the ids of the prompts
 each AI row includes. A set of groups is an item among the rows, in its
 place, `{"groups": [{"id": 2, "name": "Group 2", "rows": [...]}, ...]}`,
@@ -406,7 +406,7 @@ its details (base URL, auth, the prompts in progress limit, secret, worker
 URLs, last check and, for SGLang and vLLM, the worker mode) and its Open,
 Test, Sync Models and Remove buttons, under a Providers heading with "Add
 Provider" on its right. The Project Settings page has three sections, AI
-suggestions, Default AI filter model and Default AI analysis model,
+suggestions, Default AI Classifier model and Default AI analysis model,
 each "Using model:" and a select of the models, in the order of the web app's project creation page. Both are local copies of the server's
 `/api/provider-connections` and `/api/models`; what is picked outlives the
 pages, and the buttons don't act yet.
@@ -464,7 +464,7 @@ The shell is tested in three tiers:
    that moves on only when a new layout is played, the pause each change to
    the layout makes, the JSON that the `{}` button shows in the rows' place,
    which follows the rows across a split and whose edits apply, or with JSON
-   that isn't a layout, change nothing and leave nothing to run, each AI filter row's own
+   that isn't a layout, change nothing and leave nothing to run, each AI Classifier row's own
    prompts, the sets of tabs the rows' menus make, around one row, from a
    row down or adding a tab, their copies, which keep what was set and are
    their own, each data sources row's sources, the tabs that switch the
@@ -472,7 +472,7 @@ The shell is tested in three tiers:
    adding, dragging and removing rows in their sequences, the tabs and sets
    that go with their last rows, their Group Settings pages that rename and
    remove them, and the JSON that mirrors the tree, and
-   the AI filter page's prompts; and in
+   the AI Classifier page's prompts; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -498,11 +498,11 @@ The shell is tested in three tiers:
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
-   on the 🔬 page; the AI filter page, as it opens and with a prompt included, the included
-   prompts' boxes, the arrows from sources to filters, and the boxes that
+   on the 🔬 page; the AI Classifier page, as it opens and with a prompt included, the included
+   prompts' boxes, the arrows from sources to classifiers, and the boxes that
    don't fit stacked; the Settings
    page, and the Project Settings page with its select closed and open; an
-   AI filter's page; the 🔬 page editing rows, with a row inserted,
+   AI Classifier's page; the 🔬 page editing rows, with a row inserted,
    with a row being dragged, and scrolled; running, the revision right of
    the play button; a row's "…" menu; a row highlighted; an inserted row once its band
    has faded; a row's Row Settings page; and two

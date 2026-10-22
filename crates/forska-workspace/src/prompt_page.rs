@@ -1,5 +1,5 @@
-//! A prompt's page, opened from its box on an AI filter or AI analysis
-//! row of the 🔬 page: "AI filter: <name>" or "AI analysis: <name>",
+//! A prompt's page, opened from its box on an AI Classifier or AI analysis
+//! row of the 🔬 page: "AI Classifier: <name>" or "AI analysis: <name>",
 //! with the prompt to edit. Edits are saved as a file is in Zed: ⌘S, a dot
 //! on the tab while there are some, and a prompt to save them on closing.
 //! They stay in [`Prompts`]: nothing here talks to the API.
@@ -10,13 +10,13 @@ use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, Textar
 use gpui_kit::*;
 
 use crate::{
-    ai_filters::{Prompt, Prompts},
+    ai_classifiers::{Prompt, Prompts},
     item::Item,
     list_page, theme,
     tree::LevelKind,
 };
 
-/// The tab title's prefix, before the prompt's name: "AI filter: " or "AI
+/// The tab title's prefix, before the prompt's name: "AI Classifier: " or "AI
 /// analysis: ", by the kind of the row whose box opened the page.
 pub fn prompt_page_prefix(kind: LevelKind) -> String {
     format!("{}: ", kind.page_title())
@@ -26,10 +26,10 @@ pub struct PromptPage {
     id: SharedString,
     /// The id of the row whose box opened the page.
     row: usize,
-    /// The row's kind: AI filter or AI analysis.
+    /// The row's kind: AI Classifier or AI analysis.
     kind: LevelKind,
     /// The prompts of the row's kind.
-    filters: Entity<Prompts>,
+    classifiers: Entity<Prompts>,
     focus_handle: FocusHandle,
     heading: Entity<InputState>,
     answer_type: Entity<InputState>,
@@ -42,11 +42,11 @@ impl PromptPage {
         id: SharedString,
         row: usize,
         kind: LevelKind,
-        filters: Entity<Prompts>,
+        classifiers: Entity<Prompts>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let prompt = filters.read(cx).prompt(&id).cloned();
+        let prompt = classifiers.read(cx).prompt(&id).cloned();
         let value = |field: Option<SharedString>| field.unwrap_or_default();
         let (heading, answer_type, text) = match &prompt {
             Some(prompt) => (
@@ -74,7 +74,7 @@ impl PromptPage {
         });
         // Typing changes whether there is anything to save.
         let subscriptions = vec![
-            cx.observe(&filters, |_, _, cx| cx.notify()),
+            cx.observe(&classifiers, |_, _, cx| cx.notify()),
             cx.subscribe(&heading, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&answer_type, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify()),
@@ -83,7 +83,7 @@ impl PromptPage {
             id,
             row,
             kind,
-            filters,
+            classifiers,
             focus_handle: cx.focus_handle(),
             heading,
             answer_type,
@@ -102,7 +102,7 @@ impl PromptPage {
         self.row
     }
 
-    /// The kind of the row: AI filter or AI analysis.
+    /// The kind of the row: AI Classifier or AI analysis.
     pub fn kind(&self) -> LevelKind {
         self.kind
     }
@@ -120,7 +120,7 @@ impl PromptPage {
     }
 
     fn prompt(&self, cx: &App) -> Option<Prompt> {
-        self.filters.read(cx).prompt(&self.id).cloned()
+        self.classifiers.read(cx).prompt(&self.id).cloned()
     }
 
     /// The edits, as heading, answers and text, when they differ from the
@@ -147,8 +147,8 @@ impl PromptPage {
     pub fn save_edits(&mut self, cx: &mut Context<Self>) {
         if let Some((heading, answer_type, text)) = self.edits(cx) {
             let id = self.id.clone();
-            self.filters.update(cx, |filters, cx| {
-                filters.edit_prompt(&id, &heading, &answer_type, &text, cx)
+            self.classifiers.update(cx, |classifiers, cx| {
+                classifiers.edit_prompt(&id, &heading, &answer_type, &text, cx)
             });
         }
     }
@@ -235,8 +235,13 @@ impl Item for PromptPage {
     }
 
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (id, row, kind, filters) = (self.id.clone(), self.row, self.kind, self.filters.clone());
-        Some(cx.new(|cx| Self::new(id, row, kind, filters, window, cx)))
+        let (id, row, kind, classifiers) = (
+            self.id.clone(),
+            self.row,
+            self.kind,
+            self.classifiers.clone(),
+        );
+        Some(cx.new(|cx| Self::new(id, row, kind, classifiers, window, cx)))
     }
 
     fn is_dirty(&self, cx: &App) -> bool {

@@ -2,7 +2,7 @@
 //! right corner shows in the page's place, under the strip of buttons: the
 //! rows from the top, each with its id, name and kind, and its boxes, the
 //! data sources switched on on a data sources row, and the prompts an AI
-//! filter or AI analysis row includes; and the sets of groups the rows are
+//! Classifier or AI analysis row includes; and the sets of groups the rows are
 //! in, each where it is, its groups' own rows in it.
 //!
 //! ```json
@@ -25,7 +25,7 @@
 //!             {
 //!               "id": 2,
 //!               "name": "2 Retinol Uppsala",
-//!               "kind": "ai_filter",
+//!               "kind": "ai_classifier",
 //!               "prompts": [
 //!                 "4530d7df-19f1-42ad-8d60-7d2e6498c29a"
 //!               ]
@@ -49,9 +49,9 @@
 //! }
 //! ```
 //!
-//! A row's `"kind"` is `"data_sources"`, `"ai_filter"`, `"ai_analysis"` or,
+//! A row's `"kind"` is `"data_sources"`, `"ai_classifier"`, `"ai_analysis"` or,
 //! for a new row that offers both, `null`. A data sources row lists the
-//! routes of its sources that are on in `"data_sources"`, and an AI filter
+//! routes of its sources that are on in `"data_sources"`, and an AI Classifier
 //! or AI analysis row the ids of the prompts it includes in `"prompts"`; no
 //! other row has either. Each id is its row's own, up to [`MAX_ROW_ID`]. A
 //! row whose id is new is a new row, and a row left out is removed. A
@@ -93,7 +93,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::{
-    ai_filters::Prompts,
+    ai_classifiers::Prompts,
     data_sources::DataSources,
     editor::{self, Buffer, BufferEvent},
     groups::{DEFAULT_GROUP_ID, Group, GroupSet, Item, MAX_GROUP_ID, Tree, TreeRow, group_name},
@@ -286,7 +286,7 @@ pub struct LayoutRow {
     /// On the data sources' row, the routes of the sources that are on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_sources: Option<Vec<String>>,
-    /// On an AI filter or AI analysis row, the ids of the prompts it
+    /// On an AI Classifier or AI analysis row, the ids of the prompts it
     /// includes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompts: Option<Vec<String>>,
@@ -353,10 +353,13 @@ impl Layout {
                 ));
             }
             if row.prompts.is_some()
-                && !matches!(row.kind, Some(LevelKind::AiFilters | LevelKind::AiAnalysis))
+                && !matches!(
+                    row.kind,
+                    Some(LevelKind::AiClassifiers | LevelKind::AiAnalysis)
+                )
             {
                 return Err(format!(
-                    r#"row {id}: only AI filter and AI analysis rows have "prompts""#
+                    r#"row {id}: only AI Classifier and AI analysis rows have "prompts""#
                 ));
             }
         }
@@ -420,7 +423,7 @@ impl Layout {
 
     /// Whether there is something to run: on some way through the tabs, a
     /// data source that is on, and under it, connected by the arrows, boxes
-    /// on the next row, AI filters or AI analysis.
+    /// on the next row, AI Classifiers or AI analysis.
     pub fn can_run(&self) -> bool {
         self.tree.paths().iter().any(|path| {
             matches!(
@@ -445,7 +448,7 @@ pub struct TreeLayout {
     open_views: HashSet<EntityId>,
     levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
-    ai_filters: Entity<Prompts>,
+    ai_classifiers: Entity<Prompts>,
     ai_analysis: Entity<Prompts>,
     _subscriptions: [Subscription; 5],
 }
@@ -463,21 +466,21 @@ impl TreeLayout {
     pub fn new(
         levels: Entity<Levels>,
         data_sources: Entity<DataSources>,
-        ai_filters: Entity<Prompts>,
+        ai_classifiers: Entity<Prompts>,
         ai_analysis: Entity<Prompts>,
         cx: &mut Context<Self>,
     ) -> Self {
         let layout = read(
             levels.read(cx),
             data_sources.read(cx),
-            ai_filters.read(cx),
+            ai_classifiers.read(cx),
             ai_analysis.read(cx),
         );
         let text = cx.new(|cx| Buffer::new(&layout.to_json(), None, cx));
         let subscriptions = [
             cx.observe(&levels, |this, _, cx| this.refresh(cx)),
             cx.observe(&data_sources, |this, _, cx| this.refresh(cx)),
-            cx.observe(&ai_filters, |this, _, cx| this.refresh(cx)),
+            cx.observe(&ai_classifiers, |this, _, cx| this.refresh(cx)),
             cx.observe(&ai_analysis, |this, _, cx| this.refresh(cx)),
             // A view's edit, not the text written here.
             cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
@@ -496,7 +499,7 @@ impl TreeLayout {
             open_views: HashSet::new(),
             levels,
             data_sources,
-            ai_filters,
+            ai_classifiers,
             ai_analysis,
             _subscriptions: subscriptions,
         }
@@ -527,7 +530,7 @@ impl TreeLayout {
     fn prompts(&self, kind: LevelKind) -> Option<&Entity<Prompts>> {
         match kind {
             LevelKind::DataSources => None,
-            LevelKind::AiFilters => Some(&self.ai_filters),
+            LevelKind::AiClassifiers => Some(&self.ai_classifiers),
             LevelKind::AiAnalysis => Some(&self.ai_analysis),
         }
     }
@@ -538,7 +541,7 @@ impl TreeLayout {
         let layout = read(
             self.levels.read(cx),
             self.data_sources.read(cx),
-            self.ai_filters.read(cx),
+            self.ai_classifiers.read(cx),
             self.ai_analysis.read(cx),
         );
         if layout != self.layout {
@@ -580,9 +583,9 @@ impl TreeLayout {
     /// project's data sources or prompts that it lists, in their pages'
     /// order.
     fn resolve(&self, layout: Layout, cx: &App) -> Layout {
-        let (sources, filters, analysis) = (
+        let (sources, classifiers, analysis) = (
             self.data_sources.read(cx),
-            self.ai_filters.read(cx),
+            self.ai_classifiers.read(cx),
             self.ai_analysis.read(cx),
         );
         Layout {
@@ -598,7 +601,7 @@ impl TreeLayout {
                     row.name.clone(),
                     row.kind,
                     sources,
-                    [filters, analysis],
+                    [classifiers, analysis],
                     |_, key| listed.iter().any(|listed| listed.as_str() == key),
                 )
             }),
@@ -657,7 +660,12 @@ impl TreeLayout {
 
 /// What `levels` hold, in their groups, with the data sources each data
 /// sources row has on and the prompts each AI row includes.
-fn read(levels: &Levels, sources: &DataSources, filters: &Prompts, analysis: &Prompts) -> Layout {
+fn read(
+    levels: &Levels,
+    sources: &DataSources,
+    classifiers: &Prompts,
+    analysis: &Prompts,
+) -> Layout {
     Layout {
         tree: levels.tree().map(&mut |level| {
             let row = level.id;
@@ -666,10 +674,10 @@ fn read(levels: &Levels, sources: &DataSources, filters: &Prompts, analysis: &Pr
                 level.name.to_string(),
                 level.kind,
                 sources,
-                [filters, analysis],
+                [classifiers, analysis],
                 |kind, key| match kind {
                     LevelKind::DataSources => sources.is_enabled(row, key),
-                    LevelKind::AiFilters => filters.is_included(row, key),
+                    LevelKind::AiClassifiers => classifiers.is_included(row, key),
                     LevelKind::AiAnalysis => analysis.is_included(row, key),
                 },
             )
@@ -684,7 +692,7 @@ fn layout_row(
     name: String,
     kind: Option<LevelKind>,
     sources: &DataSources,
-    [filters, analysis]: [&Prompts; 2],
+    [classifiers, analysis]: [&Prompts; 2],
     chosen: impl Fn(LevelKind, &str) -> bool,
 ) -> LayoutRow {
     let mut row = LayoutRow {
@@ -706,8 +714,8 @@ fn layout_row(
             )
         }
         Some(kind) => {
-            let prompts = if kind == LevelKind::AiFilters {
-                filters
+            let prompts = if kind == LevelKind::AiClassifiers {
+                classifiers
             } else {
                 analysis
             };
@@ -944,7 +952,7 @@ mod tests {
             data_sources: (kind == Some(LevelKind::DataSources))
                 .then(|| boxes.clone())
                 .flatten(),
-            prompts: matches!(kind, Some(LevelKind::AiFilters | LevelKind::AiAnalysis))
+            prompts: matches!(kind, Some(LevelKind::AiClassifiers | LevelKind::AiAnalysis))
                 .then_some(boxes)
                 .flatten(),
         }
@@ -957,7 +965,7 @@ mod tests {
                 Some(LevelKind::DataSources),
                 &["/api/datasources/import/pubmed"],
             ),
-            row(2, Some(LevelKind::AiFilters), &["a", "b"]),
+            row(2, Some(LevelKind::AiClassifiers), &["a", "b"]),
             row(4, None, &[]),
             row(3, Some(LevelKind::AiAnalysis), &[]),
         ]
@@ -973,7 +981,7 @@ mod tests {
         layout.rows()
     }
 
-    /// [`sample`]'s rows, the AI filters row and the new row under it in a
+    /// [`sample`]'s rows, the AI Classifiers row and the new row under it in a
     /// set of two tabs, Group 2 holding them, and Group 3 a copy, rows 5 and
     /// 6.
     fn grouped() -> Layout {
@@ -1252,7 +1260,7 @@ mod tests {
         assert!(json.ends_with("]\n}\n"), "{json}");
         for kind in [
             r#""kind": "data_sources""#,
-            r#""kind": "ai_filter""#,
+            r#""kind": "ai_classifier""#,
             r#""kind": "ai_analysis""#,
             r#""kind": null"#,
         ] {
@@ -1284,7 +1292,7 @@ mod tests {
             (r#"{ "rows": [ "#.into(), "EOF while parsing"),
             (r#"{ "rows": [] }"#.into(), "there are no rows"),
             (
-                r#"{ "rows": [{ "id": 1, "kind": "ai_filter" }, { "id": 2 }] }"#.into(),
+                r#"{ "rows": [{ "id": 1, "kind": "ai_classifier" }, { "id": 2 }] }"#.into(),
                 "the first row is the data sources'",
             ),
             (
@@ -1306,11 +1314,11 @@ mod tests {
             (
                 r#"{ "rows": [{ "id": 1, "kind": "data_sources", "prompts": [] }, { "id": 2 }] }"#
                     .into(),
-                r#"row 1: only AI filter and AI analysis rows have "prompts""#,
+                r#"row 1: only AI Classifier and AI analysis rows have "prompts""#,
             ),
             (
-                format!(r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_filters" }}] }}"#),
-                "unknown variant `ai_filters`",
+                format!(r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_classifiers" }}] }}"#),
+                "unknown variant `ai_classifiers`",
             ),
             (
                 format!(r#"{{ "rows": [{first}, {{ "id": 2, "colour": "red" }}] }}"#),
@@ -1348,7 +1356,7 @@ mod tests {
             tree: Tree::new(rows.clone()),
         };
         assert!(!layout.can_run(), "a row without boxes under the sources");
-        // A tab with the AI filters row under the sources runs.
+        // A tab with the AI Classifiers row under the sources runs.
         let tab = Group::new(
             2,
             vec![Item::Row(LayoutRow {

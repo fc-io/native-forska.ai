@@ -206,15 +206,15 @@ mod macos {
              | --- | ---: |\n\
              | Europe PMC preprints | 100 000 |\n\
              | Europe PMC PubMed Mirror | 100 000 |\n\n\
-             Together they hold **200 000** records, which the AI filter row under \
+             Together they hold **200 000** records, which the AI Classifier row under \
              them receives."
                 .into()
         } else {
-            "No AI filter prompts are included yet, so the row forwards nothing. To add \
+            "No AI Classifier prompts are included yet, so the row forwards nothing. To add \
              one:\n\n\
-             1. Open the **AI filter** page from the row's add box.\n\
+             1. Open the **AI Classifier** page from the row's add box.\n\
              2. Switch on a prompt under *Prompts*.\n\n\
-             The `Default AI filter model` in Project Settings would then judge the records."
+             The `Default AI Classifier model` in Project Settings would then judge the records."
                 .into()
         })
     }
@@ -439,9 +439,9 @@ mod macos {
             self.settle();
         }
 
-        /// Inserts an AI filter row on the 🔬 tab at `ix` that includes the
-        /// prompts in `prompts` of its list.
-        fn add_filter_row(&mut self, ix: usize, prompts: std::ops::Range<usize>) {
+        /// Inserts an AI Classifier row on the 🔬 tab at `ix` that includes
+        /// the prompts in `prompts` of its list.
+        fn add_classifier_row(&mut self, ix: usize, prompts: std::ops::Range<usize>) {
             let workspace = self._workspace.clone();
             self.cx.update(|cx| {
                 let pane = workspace.read(cx).panes()[0].clone();
@@ -454,17 +454,17 @@ mod macos {
                 let row = tree.update(cx, |tree, cx| {
                     tree.insert_level_below(ix - 1, cx);
                     let id = tree.levels(cx)[ix].id;
-                    tree.set_level_kind(id, LevelKind::AiFilters, cx);
+                    tree.set_level_kind(id, LevelKind::AiClassifiers, cx);
                     id
                 });
-                let filters = tree.read(cx).ai_filters().clone();
-                filters.update(cx, |filters, cx| {
-                    let ids: Vec<_> = filters.prompts()[prompts]
+                let classifiers = tree.read(cx).ai_classifiers().clone();
+                classifiers.update(cx, |classifiers, cx| {
+                    let ids: Vec<_> = classifiers.prompts()[prompts]
                         .iter()
                         .map(|prompt| prompt.id.clone())
                         .collect();
                     for id in ids {
-                        filters.include(row, &id, cx);
+                        classifiers.include(row, &id, cx);
                     }
                 });
             });
@@ -548,21 +548,21 @@ mod macos {
                     .next()
                     .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
                     .expect("the 🔬 tab");
-                let filters = tree.read(cx).ai_filters().clone();
+                let classifiers = tree.read(cx).ai_classifiers().clone();
                 let row = tree
                     .read(cx)
                     .levels(cx)
                     .iter()
-                    .find(|level| level.kind == Some(LevelKind::AiFilters))
-                    .expect("an AI filters row")
+                    .find(|level| level.kind == Some(LevelKind::AiClassifiers))
+                    .expect("an AI Classifiers row")
                     .id;
-                filters.update(cx, |filters, cx| {
-                    let ids: Vec<_> = filters.prompts()[..count]
+                classifiers.update(cx, |classifiers, cx| {
+                    let ids: Vec<_> = classifiers.prompts()[..count]
                         .iter()
                         .map(|prompt| prompt.id.clone())
                         .collect();
                     for id in ids {
-                        filters.toggle(row, &id, cx);
+                        classifiers.toggle(row, &id, cx);
                     }
                 });
             });
@@ -902,26 +902,26 @@ mod macos {
                 shot.key("cmd-w");
                 shot.move_to(point(px(640.), px(600.)), None);
             }),
-            // The AI filter page, opened from its add box: a new prompt to
+            // The AI Classifier page, opened from its add box: a new prompt to
             // write under "New prompt", with "Add Prompt" on its right, then
             // the saved prompts' groups, "Prompts" open.
-            tree_snapshot("23-ai-filter-page", false, |shot| {
+            tree_snapshot("23-ai-classifier-page", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
             // The first prompt included: each shows its heading and the day
             // it was saved, then the start of its text in the buffer font,
             // with a chevron to show it all.
-            tree_snapshot("24-ai-filter-prompts", false, |shot| {
+            tree_snapshot("24-ai-classifier-prompts", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
             // The first two prompts included, back on the 🔬 tab:
-            // a box each on the AI-filters level, named by its heading, left
-            // of a small plus button. The first box is hovered, which shows
-            // its remove button.
-            tree_snapshot("25-tree-ai-filters", false, |shot| {
+            // a box each on the AI Classifiers level, named by its heading,
+            // left of a small plus button. The first box is hovered, which
+            // shows its remove button.
+            tree_snapshot("25-tree-ai-classifiers", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
                 shot.click(point(px(640.), px(524.)));
@@ -929,8 +929,8 @@ mod macos {
                 shot.move_to(point(px(623.), px(325.)), None);
             }),
             // Three sources on and two prompts included: an arrow from each
-            // source down to each filter, curving out of the middle of the
-            // source's bottom and into the middle of the filter's top.
+            // source down to each classifier, curving out of the middle of the
+            // source's bottom and into the middle of the classifier's top.
             tree_snapshot("26-tree-arrows", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
@@ -950,7 +950,7 @@ mod macos {
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
             // Project Settings, from the app menu: the models for AI
-            // suggestions and, by default, AI filters and AI analysis,
+            // suggestions and, by default, AI Classifiers and AI analysis,
             // each in a select.
             snapshot("28-project-settings", |shot| {
                 shot.dispatch(Box::new(OpenProjectSettings));
@@ -973,9 +973,9 @@ mod macos {
                 shot.include_prompts(5);
                 shot.move_to(point(px(640.), px(700.)), None);
             }),
-            // The first included prompt's box clicked: its page, "AI filter:
-            // Study Design Criteria", with the prompt to edit: its heading,
-            // answers and text under section headings.
+            // The first included prompt's box clicked: its page, "AI
+            // Classifier: Study Design Criteria", with the prompt to edit: its
+            // heading, answers and text under section headings.
             tree_snapshot("31-prompt-page", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -984,7 +984,7 @@ mod macos {
                 shot.click(point(px(623.), px(325.)));
                 shot.move_to(point(px(640.), px(30.)), None);
             }),
-            // The sources and filters of "26-tree-arrows", with the button
+            // The sources and classifiers of "26-tree-arrows", with the button
             // in the page's top right corner turned on: no arrows, plus
             // buttons or description, and down the page's right side a
             // button to insert a row in each gap between rows, and at its
@@ -1005,7 +1005,7 @@ mod macos {
             }),
             // "32-tree-edit-rows" with the insert button under the data
             // sources clicked: a row there, in a darker band with as much
-            // band above and below its add boxes, for an AI filter and an
+            // band above and below its add boxes, for an AI Classifier and an
             // AI analysis, as there is page between it and the rows
             // next to it; its handle where the insert button was, and its
             // remove button right of that, as the rows under it have.
@@ -1023,8 +1023,8 @@ mod macos {
                 shot.click(point(px(1208.), px(270.)));
                 shot.move_to(point(px(640.), px(780.)), None);
             }),
-            // A row inserted under the AI filters, dragged by its handle up
-            // past the AI filters' middle and not yet dropped: it has
+            // A row inserted under the AI Classifiers, dragged by its handle up
+            // past the AI Classifiers' middle and not yet dropped: it has
             // traded places with them, dimmed, and the pointer carries its
             // handle.
             tree_snapshot("34-tree-drag-row", false, |shot| {
@@ -1054,7 +1054,7 @@ mod macos {
                 shot.scroll(point(px(640.), px(400.)), point(px(0.), px(-10000.)));
                 shot.move_to(point(px(100.), px(700.)), None);
             }),
-            // The sources and filters of "26-tree-arrows", running: the
+            // The sources and classifiers of "26-tree-arrows", running: the
             // play button in the page's top left corner clicked, a pause
             // button in its place, and the arrows dashed, at the start of
             // their flow. The data sources' "…" button is hovered: the
@@ -1072,15 +1072,15 @@ mod macos {
                 shot.click(point(px(272.), px(90.)));
                 shot.move_to(point(px(1248.), px(192.)), None);
             }),
-            // The AI filters row's "…" button clicked: pressed, with its
+            // The AI Classifiers row's "…" button clicked: pressed, with its
             // menu under it, "Row Settings" and "Remove Row", and the row
             // highlighted.
             tree_snapshot("37-tree-row-actions-menu", false, |shot| {
                 shot.click(point(px(1248.), px(348.)));
                 shot.settle();
             }),
-            // The sources and filters of "26-tree-arrows", the pointer over
-            // the AI filters row's "…" button: the row's band, under the
+            // The sources and classifiers of "26-tree-arrows", the pointer over
+            // the AI Classifiers row's "…" button: the row's band, under the
             // arrows, half way to the rows above and below.
             tree_snapshot("38-tree-row-highlight", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
@@ -1116,8 +1116,8 @@ mod macos {
                     shot.settle();
                 }
             }),
-            // The AI filters row's Row Settings page, from its "…" menu: the
-            // row's name to change.
+            // The AI Classifiers row's Row Settings page, from its "…" menu:
+            // the row's name to change.
             tree_snapshot("40-row-settings", false, |shot| {
                 shot.click(point(px(1248.), px(348.)));
                 shot.settle();
@@ -1134,15 +1134,15 @@ mod macos {
                 shot.key("right");
                 shot.move_to(point(px(100.), px(700.)), None);
             }),
-            // Two sources, two prompts in the AI filters row, and a second
-            // AI filter row under it with a fourth, its band faded: arrows
-            // from each source to each filter of the first row, and from
+            // Two sources, two prompts in the AI Classifiers row, and a second
+            // AI Classifier row under it with a fourth, its band faded: arrows
+            // from each source to each classifier of the first row, and from
             // each of those to the second row's.
             tree_snapshot("42-tree-arrows-rows", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
                 shot.add_source_on("cov | GPT 5.5 xhigh | 2");
                 shot.include_prompts(2);
-                shot.add_filter_row(2, 3..4);
+                shot.add_classifier_row(2, 3..4);
                 shot.move_to(point(px(100.), px(780.)), None);
                 for _ in 0..3 {
                     shot.settle();
@@ -1167,10 +1167,10 @@ mod macos {
                 shot.move_to(point(px(1194.), px(86.)), None);
                 shot.settle();
             }),
-            // The sources and filters of "26-tree-arrows", the 🔬 tab split
-            // right, and the `{}` button of the page on the right clicked,
-            // which spans about 1211 to 1233 across: that page shows the
-            // layout as JSON in its rows' place, the data sources' routes
+            // The sources and classifiers of "26-tree-arrows", the 🔬 tab
+            // split right, and the `{}` button of the page on the right
+            // clicked, which spans about 1211 to 1233 across: that page shows
+            // the layout as JSON in its rows' place, the data sources' routes
             // and the prompts' ids in the rows, under its buttons, the `{}`
             // pressed, beside the rows of the 🔬 page on the left.
             tree_snapshot("45-tree-json", false, |shot| {
@@ -1218,7 +1218,7 @@ mod macos {
             agent_snapshot("48-agent-conversation", |shot| {
                 shot.europe_pmc_on();
                 shot.ask("How many data sources are on and what are their record counts?");
-                shot.ask("Which AI filter prompts does the tree use?");
+                shot.ask("Which AI Classifier prompts does the tree use?");
             }),
             // "Group Row" on the data sources row: a border around it
             // alone, with two tabs, Group 2 and Group 3, each holding a data
@@ -1240,7 +1240,7 @@ mod macos {
                 shot.move_to(point(px(100.), px(780.)), None);
             }),
             // The sources and prompts of "50-tree-group-from-here-down",
-            // "Group Row" on the AI filters row: a border around it alone,
+            // "Group Row" on the AI Classifiers row: a border around it alone,
             // its tabs over it, the data sources row above and the AI
             // analysis row under it outside, the arrows running across the
             // border's edges.
@@ -1251,7 +1251,7 @@ mod macos {
                 shot.group_rows(&[(1, false)]);
                 shot.move_to(point(px(100.), px(780.)), None);
             }),
-            // "Group From Here Down" on the AI filters row: a border around
+            // "Group From Here Down" on the AI Classifiers row: a border around
             // it and the AI analysis row, the data sources row above it
             // outside.
             tree_snapshot("52-tree-group-from-here-down-second", false, |shot| {
@@ -1270,8 +1270,8 @@ mod macos {
                 shot.move_to(point(px(100.), px(780.)), None);
             }),
             // Group 1 and Group 2 around every row, then in Group 2's tab
-            // the AI filters row grouped, and the data sources row: two sets
-            // inside the tab, each with its border further in, the data
+            // the AI Classifiers row grouped, and the data sources row: two
+            // sets inside the tab, each with its border further in, the data
             // sources row's tabs beside the outer set's, a step down.
             tree_snapshot("54-tree-group-nested", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
@@ -1283,8 +1283,8 @@ mod macos {
                     shot.settle();
                 }
             }),
-            // The AI filters row grouped, then its copy, shown, made an AI
-            // analysis row and Group 2's tab clicked: the AI filters row
+            // The AI Classifiers row grouped, then its copy, shown, made an AI
+            // analysis row and Group 2's tab clicked: the AI Classifiers row
             // with its two prompts, while Group 3 holds the AI analysis
             // row.
             tree_snapshot("55-tree-group-tabs-switched", false, |shot| {
@@ -1311,7 +1311,7 @@ mod macos {
                 shot.settle();
             }),
             // The groups of "54-tree-group-nested" while editing rows, with
-            // a row inserted under the AI filters row, in its tab: the new
+            // a row inserted under the AI Classifiers row, in its tab: the new
             // row's band across the page, under the borders, and the
             // borders stopping short of the insert buttons.
             tree_snapshot("57-tree-groups-edit-rows", false, |shot| {
@@ -1323,7 +1323,7 @@ mod macos {
                 shot.insert_row_below(1);
                 shot.move_to(point(px(100.), px(780.)), None);
             }),
-            // The Group Settings page of the AI filters row's tab, Group 4,
+            // The Group Settings page of the AI Classifiers row's tab, Group 4,
             // with its name to change, its row, and "Remove Group" top right.
             tree_snapshot("58-group-settings", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
@@ -1351,7 +1351,7 @@ mod macos {
                 shot.move_to(point(px(100.), px(780.)), None);
                 shot.hide_scrollbars();
             }),
-            // The AI filters row and the data sources row grouped, then
+            // The AI Classifiers row and the data sources row grouped, then
             // "Group From Here Down" on the data sources row, alone in its
             // tab: the whole tree copied, a border around every row with
             // tabs Group 1 and Group 6, the copy, shown, and in it copies of
@@ -1373,7 +1373,7 @@ mod macos {
                 shot.resize_left_dock(AGENT_PANEL_MIN_WIDTH);
             }),
             // Group 1 and Group 2 around every row, Group 2 shown, and the
-            // AI filters row grouped, the pointer over Group 1's tab: its
+            // AI Classifiers row grouped, the pointer over Group 1's tab: its
             // close button shows after its name, in the room the tab keeps
             // for it, and no other tab's does.
             tree_snapshot("62-tree-group-tab-close", false, |shot| {
