@@ -3043,6 +3043,12 @@ impl TreeItem {
     }
 }
 
+/// How many boxes the row `row`, of `kind`, shows: what it has chosen on
+/// its page (see [`chosen`]).
+pub fn box_count(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> usize {
+    chosen(kind, row, setup, cx).len()
+}
+
 /// What the row `row`, of `kind`, has chosen on its page, in the page's
 /// order: the data sources that are on, by name, the prompts it includes,
 /// by heading, or the analysis it runs, by name.

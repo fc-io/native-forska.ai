@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc};
 use forska_workspace::{
     APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
     ai_classifiers::{PREVIEW_LINES, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
-    analyses::{Analysis, AnalysisPage},
+    analyses::{Analysis, AnalysisPage, Missing},
     app_actions::{
         DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
         ResetAllZoom, ResetBufferFontSize,
@@ -5143,6 +5143,87 @@ fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<Review
     });
     let reviews = h.cx.read(|cx| page.read(cx).reviews().clone());
     (page, reviews)
+}
+
+#[gpui_kit::test]
+fn the_filter_analysis_page_says_what_it_lacks_until_it_is_fed(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
+    let (classifier, row) = h.cx.read(|cx| {
+        let levels = tree.read(cx).levels(cx);
+        (levels[1].id, levels[2].id)
+    });
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::AiFilter), cx)
+        })
+    });
+    h.draw();
+    let show = h.bounds("tree-level-2-node-0-show".into()).center();
+    h.click(show, MouseButton::Left);
+    let pane = h.active_pane();
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the Filter analysis page")
+    });
+    let missing = |h: &mut Harness| h.cx.read(|cx| page.read(cx).missing(cx));
+    let empty = |h: &mut Harness, id: usize, kind: Option<LevelKind>| Missing::Empty {
+        name: row_name_of(h, id).into(),
+        kind,
+    };
+
+    // With no data source on and no prompt in the AI Classifier, the page
+    // says so, under the row's name, in place of the articles.
+    let no_prompt = empty(&mut h, classifier, Some(LevelKind::AiClassifiers));
+    assert_eq!(missing(&mut h), [Missing::DataSource, no_prompt.clone()]);
+    assert!(h.drawn("analysis-page-summary".into()));
+    assert!(h.drawn("analysis-page-notice".into()));
+    assert!(h.drawn("analysis-page-missing-1".into()));
+    assert!(!h.drawn("analysis-page-missing-2".into()));
+    assert!(!h.drawn("reviews-table".into()));
+
+    // A source on, the prompt is all it lacks; and with it, it lists the
+    // articles.
+    h.switch_on(&[0]);
+    assert_eq!(missing(&mut h), [no_prompt]);
+    assert!(h.drawn("analysis-page-missing-0".into()));
+    assert!(!h.drawn("analysis-page-missing-1".into()));
+    h.include_prompts(&[0]);
+    assert_eq!(missing(&mut h), []);
+    assert!(!h.drawn("analysis-page-notice".into()));
+    assert!(h.drawn("reviews-table".into()));
+
+    // A row inserted between the AI Classifier and the filter passes
+    // nothing on until it is an AI Classifier with a prompt.
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.insert_level_below(1, cx)));
+    h.draw();
+    let inserted = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    assert_eq!(missing(&mut h), [empty(&mut h, inserted, None)]);
+    let filter_page = h.tab("Filter analysis").center();
+    h.click(filter_page, MouseButton::Left);
+    assert!(h.drawn("analysis-page-notice".into()));
+    assert!(!h.drawn("reviews-table".into()));
+    let (levels, classifiers) = h.cx.read(|cx| {
+        let setup = tree.read(cx).setup();
+        (setup.levels.clone(), setup.ai_classifiers.clone())
+    });
+    h.cx.update(|_, cx| {
+        levels.update(cx, |levels, cx| {
+            levels.set_kind(inserted, LevelKind::AiClassifiers, cx)
+        });
+        classifiers.update(cx, |classifiers, cx| {
+            let id = classifiers.prompts()[1].id.clone();
+            classifiers.toggle(inserted, &id, cx);
+        });
+    });
+    h.draw();
+    assert_eq!(missing(&mut h), []);
+    assert!(h.drawn("reviews-table".into()));
 }
 
 #[gpui_kit::test]

@@ -1496,6 +1496,14 @@ mod macos {
                 shot.scroll(point(px(640.), px(500.)), point(px(0.), px(-300.)));
                 shot.move_to(point(px(900.), px(86.)), None);
             }),
+            // The AI filter run with no data source on and no prompt in
+            // the AI Classifier: its eye clicked, the Filter analysis page
+            // says what it lacks in place of the articles.
+            tree_snapshot("72-filter-analysis-not-connected", false, |shot| {
+                shot.run_ai_filter(2);
+                shot.click(point(px(685.), px(520.)));
+                shot.move_to(point(px(120.), px(400.)), None);
+            }),
         ]
     }
 
