@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Native forska.ai client in Rust on GPUI (`gpui-kit`). The web app and API server live in `../forska.ai` (Bun, DuckDB). See `README.md` for running and testing.
+Native forska.ai client in Rust on GPUI (`gpui-kit`). The web app and API server live in `../forska.ai` (Bun, DuckDB). See `README.md` for installing and `docs/development.md` for running and testing.
 
 `crates/forska-workspace` is a Zed-style workspace shell (panes, tabs, left dock). Zed's source (`crates/workspace`, GPL-3) is its spec: check Zed's behaviour before changing it, and re-implement rather than copy code.
 
-Its tests have three tiers (README, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
+Its tests have three tiers (`docs/development.md`, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
 
-Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see README "Production builds").
+Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see "Production builds" in `docs/development.md`).
 
 ## Landing changes
 

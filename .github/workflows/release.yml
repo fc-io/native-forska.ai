@@ -4,7 +4,7 @@ name: Release
 # (x86_64). A v* tag also collects them into a draft GitHub Release; a manual
 # run only uploads them as workflow artifacts, for the platforms it picks.
 # Signing steps run only when their secrets exist; see "Production builds"
-# in README.md.
+# in docs/development.md.
 on:
   push:
     tags: ["v*"]

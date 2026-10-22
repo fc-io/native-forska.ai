@@ -9,7 +9,7 @@
 # <main checkout>.worktrees/preview), at a detached HEAD that is never
 # pushed, with its own target directory, seeded on macOS by cloning the main
 # checkout's. Each open, non-draft PR's branch is merged in, oldest first.
-# Where one conflicts only in README.md or under tests/, which the app
+# Where one conflicts only in README.md, docs/ or tests/, which the app
 # doesn't build, those files keep what was merged before it; a PR that
 # conflicts anywhere else is left out and named. Then script/run-latest
 # --no-pull builds the preview and quits and reopens the app, losing any
@@ -75,7 +75,7 @@ while read -r number branch; do
     continue
   fi
   conflicts=$(git diff --name-only --diff-filter=U)
-  elsewhere=$(printf '%s\n' "$conflicts" | grep -Ev '^README\.md$|(^|/)tests/' || true)
+  elsewhere=$(printf '%s\n' "$conflicts" | grep -Ev '^README\.md$|^docs/|(^|/)tests/' || true)
   if [ -n "$conflicts" ] && [ -z "$elsewhere" ]; then
     while IFS= read -r path; do
       if git checkout --quiet --ours -- "$path" 2>/dev/null; then
