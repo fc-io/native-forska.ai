@@ -184,7 +184,13 @@ open one, where the analysis's results show (below); a
 cog wheel ("Analysis Settings") that shows the row's AI analysis page; and
 a "…" button whose menu has "Show Filter analysis", "Analysis Settings"
 and "Remove Analysis". Once the row no longer runs it, the Filter analysis
-page says it was removed. Until then it lists the records the analysis
+page says it was removed. Until a data source feeds the row through an AI
+Classifier, it says what is missing instead, a line each: a data source to
+turn on, an AI Classifier row to add above the row, and any row between
+that passes no records on (an AI Classifier with no prompt, an AI analysis
+row running nothing, or an inserted row with no type), by name. Records
+flow as the 🔬 page counts them, and with sets of tabs, any way through
+them that feeds the row will do. Once it is fed, it lists the records the analysis
 judged (`src/reviews.rs`) as the web app's reviews page lists those the LLM
 assessed (`/projects/:id/reviews-llm`), on mock data for now: 100 articles
 on antibiotic stewardship, the sample prompts' topic, in the shape of the
@@ -514,7 +520,9 @@ The shell is tested in three tiers:
    the AI Classifier page's prompts, and the AI analysis page's analyses,
    one to a row, whose box's eye, cog wheel and "…" menu show the Filter
    analysis and AI analysis pages or take the analysis out, and the Filter
-   analysis page's articles: the first page, "Load More", the LLM status,
+   analysis page's articles, shown once a data source feeds the row
+   through an AI Classifier, and before that what it lacks: the first
+   page, "Load More", the LLM status,
    the Covidence and answer filters, the title search, selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
@@ -534,10 +542,11 @@ The shell is tested in three tiers:
    description that no longer fits once zoomed in, and the agent panel,
    focused, zooming itself and not the pages. Unit tests cover the snapshot
    builder, the stream parser on output recorded from `claude`, zoom's
-   steps, limits and resets, the mock reviews and their filters, and the shortcuts the macOS menu bar shows
+   steps, limits and resets, the mock reviews and their filters, what an
+   analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Seventy-one states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Seventy-two states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -567,7 +576,8 @@ The shell is tested in three tiers:
    agent panel answering with a table, and an editor; and the AI analysis
    page, as it opens and with the AI filter on, the AI filter's box with its
    three buttons, its "…" menu, and the Filter analysis page, as it opens
-   and with the dock hidden, "Both" picked and its rows scrolled to) are
+   and with the dock hidden, "Both" picked and its rows scrolled to, and
+   saying what it lacks with no source on and no prompt) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
