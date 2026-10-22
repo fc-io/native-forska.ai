@@ -8,6 +8,15 @@ Its tests have three tiers (`docs/development.md`, "Tests"): rewrite the snapsho
 
 Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see "Production builds" in `docs/development.md`).
 
+## File length
+
+Keep files under 1,000 lines (about 40 KB). An edit costs about the size of its file: the agent has to read the file, often in several parts, and Claude Code echoes the whole file back after every Edit. Under OpenClaw those echoes count toward an 8 MiB limit on a turn's output, and a turn that passes it loses its reply (openclaw/openclaw#159929).
+
+- If a change would take a file past 1,000 lines, split the file first, in a commit of its own. Move whole items, unchanged, into child modules (`foo/mod.rs` and `foo/<part>.rs`, as in `src/tree/`), make what the new files share `pub(super)`, and re-export public items from `mod.rs`, so paths outside the module stay the same.
+- Split a test file the same way, into `tests/<name>/main.rs` and its modules, so `cargo test --test <name>` still runs it.
+- Some files are already past the limit. Split one, in its own commit, before the next change that edits it.
+- Data files are exempt: the JSON fixtures in `src/` and the snapshot PNGs.
+
 ## Landing changes
 
 Every change goes through a pull request; `main` is protected and rejects direct pushes.
