@@ -243,7 +243,12 @@ data sources row, and no set around the rest. From here down, a row alone
 in its tab takes the tab's set with it, every tab of it, and on out while
 that set is all its own tab holds: on the first row, alone in its tab,
 "Group From Here Down" copies the whole tree, every set in it, and puts it
-in a set with tabs Group 1 and the copy. A copy is deep and its own: new
+in a set with tabs Group 1 and the copy. Where that leaves the last of
+several items, as on the page's last row or the last row of a tab of
+several, nothing is under it to group, and "Group From Here Down" is
+disabled, as "Remove Row" is where the row can't go, the keys passing over
+it; it stays on a tab's top row, where it gives the set a tab. A copy is
+deep and its own: new
 rows, named as new rows are, with their kinds, data sources and prompts,
 and new groups. New groups are "Group 2", "Group 3" and so on, a number
 never used twice, and the page shows the copy, and in it the copies of the
@@ -507,7 +512,8 @@ The shell is tested in three tiers:
    the agent panel's empty thread, and a conversation with Markdown answers;
    and "Group Row" and "Group From Here Down" on the first row and on the
    second, a third tab, sets nested in a tab with their tabs stacked, tabs
-   switched after a copy was edited, a row's "…" menu, editing rows with a
+   switched after a copy was edited, the last row's "…" menu with "Group From
+   Here Down" disabled, editing rows with a
    row inserted, a group's Group Settings page, the JSON beside them,
    "Group From Here Down" on a data sources row alone in its tab, copying
    the whole tree; the agent panel's empty thread at its narrowest, its

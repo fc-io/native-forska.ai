@@ -13,14 +13,17 @@
 //! its sequence, never those above it (see [`Tree::add_group`]). From here
 //! down, a row alone in its tab stands for the tab's set, every tab of it,
 //! and that set, if alone in its own tab, for the set around it, and so on
-//! out. If the items grouped are all their sequence holds, its group gets
-//! another tab, a copy of itself; at the top, the default group's set gets
-//! a second tab, so that every row is in a set of two. Otherwise the items
-//! are replaced by a new set of two groups, the first holding them and the
-//! second a copy of them. A copy is deep: its rows are new rows with what
-//! was set on them, and the groups in it new groups. Each new group is
-//! named "Group <number>", its number one up from the last group made,
-//! which no other group has had, even one since removed.
+//! out. Where that leaves the last of several items, there is nothing under
+//! it to group, and the menu shows "Group From Here Down" disabled (see
+//! [`Tree::can_group_from_here_down`]). If the items grouped are all their
+//! sequence holds, its group gets another tab, a copy of itself; at the
+//! top, the default group's set gets a second tab, so that every row is in
+//! a set of two. Otherwise the items are replaced by a new set of two
+//! groups, the first holding them and the second a copy of them. A copy is
+//! deep: its rows are new rows with what was set on them, and the groups in
+//! it new groups. Each new group is named "Group <number>", its number one
+//! up from the last group made, which no other group has had, even one
+//! since removed.
 //!
 //! Every way through the tabs, from the top, starts with a data sources row,
 //! has no other, and has a row after it. Edits that would break that are
@@ -352,8 +355,10 @@ impl<R: TreeRow> Tree<R> {
     /// it with them. If that is all the sequence holds, its group gets a tab
     /// after its own, a copy of it; otherwise the items go into a new set
     /// in their place, its first tab holding them and its second a copy.
-    /// New groups take their ids from `next_group`, and `copy` makes each
-    /// copied row. Returns the id of the copy, the tab to show.
+    /// From here down with nothing under the item, it does nothing (see
+    /// [`Tree::can_group_from_here_down`]). New groups take their ids from
+    /// `next_group`, and `copy` makes each copied row. Returns the id of the
+    /// copy, the tab to show.
     pub fn add_group(
         &mut self,
         id: usize,
@@ -361,17 +366,11 @@ impl<R: TreeRow> Tree<R> {
         next_group: &mut usize,
         copy: &mut impl FnMut(&R) -> R,
     ) -> Option<usize> {
-        let (mut path, mut ix) = self.find_row(id)?;
-        while down
-            && self.group(&path).items.len() == 1
-            && let Some((&(item, _), steps)) = path.steps.split_last()
-        {
-            path = GroupPath {
-                top: path.top,
-                steps: steps.to_vec(),
-            };
-            ix = item;
-        }
+        let (path, ix) = if down {
+            self.here_down_start(id)?
+        } else {
+            self.find_row(id)?
+        };
         let group = self.group_mut(&path);
         let end = if down { group.items.len() } else { ix + 1 };
         if ix == 0 && end == group.items.len() {
@@ -392,6 +391,36 @@ impl<R: TreeRow> Tree<R> {
             }),
         );
         Some(shown)
+    }
+
+    /// Whether "Group From Here Down" on the row `id` has something under
+    /// the item it starts from: not where that item, the row or the set it
+    /// stands for, is the last of several in its sequence, as on the page's
+    /// last row or the last row of a tab of several, where it would group
+    /// the item alone, as "Group Row" does a row. Where the item starts its
+    /// sequence, the whole of it, its group gets a tab.
+    pub fn can_group_from_here_down(&self, id: usize) -> bool {
+        self.here_down_start(id).is_some()
+    }
+
+    /// Where "Group From Here Down" on the row `id` starts: the group whose
+    /// sequence holds the item, and its place there. A row that is all its
+    /// tab holds stands for the tab's set, and that set, if all its own tab
+    /// holds, for the set around it, and so on out, short of the top set.
+    /// None if there is no such row, or the item is the last of several.
+    fn here_down_start(&self, id: usize) -> Option<(GroupPath, usize)> {
+        let (mut path, mut ix) = self.find_row(id)?;
+        while self.group(&path).items.len() == 1
+            && let Some((&(item, _), steps)) = path.steps.split_last()
+        {
+            path = GroupPath {
+                top: path.top,
+                steps: steps.to_vec(),
+            };
+            ix = item;
+        }
+        let len = self.group(&path).items.len();
+        (len == 1 || ix + 1 < len).then_some((path, ix))
     }
 
     /// The groups in the group `copy`, as [`Tree::add_group`] made it, each
@@ -778,6 +807,16 @@ mod tests {
         }
     }
 
+    /// A set of `groups`, as an item.
+    fn set(groups: Vec<Group<Row>>) -> Item<Row> {
+        Item::Set(GroupSet { groups })
+    }
+
+    /// The group `id`, holding the row `row` alone.
+    fn one(id: usize, row: usize) -> Group<Row> {
+        Group::new(id, vec![Item::Row(Row(row, false))])
+    }
+
     /// The tree written out: rows by id, sets as "{G2: … | G3: …}", and the
     /// top set's tabs as "G1: … | G2: …".
     fn outline(tree: &Tree<Row>) -> String {
@@ -886,22 +925,99 @@ mod tests {
             outline(&tree),
             "G1: 1 {G4: {G2: 2 | G3: 101} 3 4 | G5: {G6: 102 | G7: 103} 104 105}"
         );
-        // Out of a set alone in its tab too, to the set around it.
-        assert!(tree.remove_row(3) && tree.remove_row(4));
-        assert_eq!(tree.add_group(2, true, &mut next, &mut copy), Some(9));
+        // Out of a set alone in its tab too, to the set around it, and the
+        // row under that.
+        let mut tree = Tree {
+            top: GroupSet {
+                groups: vec![Group::new(
+                    1,
+                    vec![
+                        Item::Row(Row(1, true)),
+                        set(vec![
+                            Group::new(4, vec![set(vec![one(2, 2), one(3, 4)])]),
+                            one(5, 5),
+                        ]),
+                        Item::Row(Row(3, false)),
+                    ],
+                )],
+            },
+        };
+        assert_eq!(outline(&tree), "G1: 1 {G4: {G2: 2 | G3: 4} | G5: 5} 3");
+        let (mut next, mut copy) = (6, copier());
+        assert_eq!(tree.add_group(2, true, &mut next, &mut copy), Some(7));
         assert_eq!(
             outline(&tree),
-            "G1: 1 {G8: {G4: {G2: 2 | G3: 101} | G5: {G6: 102 | G7: 103} 104 105} \
-             | G9: {G10: {G11: 106 | G12: 107} | G13: {G14: 108 | G15: 109} 110 111}}"
+            "G1: 1 {G6: {G4: {G2: 2 | G3: 4} | G5: 5} 3 \
+             | G7: {G8: {G9: 101 | G10: 102} | G11: 103} 104}"
         );
-        assert_eq!(
-            tree.groups_copied(9),
-            [(4, 10), (2, 11), (3, 12), (5, 13), (6, 14), (7, 15)]
-        );
+        assert_eq!(tree.groups_copied(7), [(4, 8), (2, 9), (3, 10), (5, 11)]);
         assert!(tree.keeps_its_rows_whole());
         // "Group Row" there still gives the row's own set a tab.
-        assert_eq!(tree.add_group(2, false, &mut next, &mut copy), Some(16));
-        assert_eq!(tree.tabs_of(2), [2, 16, 3]);
+        assert_eq!(tree.add_group(2, false, &mut next, &mut copy), Some(12));
+        assert_eq!(tree.tabs_of(2), [2, 12, 3]);
+    }
+
+    #[test]
+    fn group_from_here_down_is_refused_with_nothing_under_the_row() {
+        let mut tree = tree(3);
+        let (mut next, mut copy) = (2, copier());
+        // The page's last row: it would group the row alone.
+        assert!(tree.can_group_from_here_down(1) && tree.can_group_from_here_down(2));
+        assert!(!tree.can_group_from_here_down(3));
+        assert_eq!(tree.add_group(3, true, &mut next, &mut copy), None);
+        assert_eq!(outline(&tree), "G1: 1 2 3");
+        assert_eq!(next, 2);
+        // Alone in its tab of a set at the bottom, it stands for the set,
+        // and nothing is under that either; "Group Row" still gives the set
+        // a tab.
+        assert_eq!(tree.add_group(3, false, &mut next, &mut copy), Some(3));
+        assert_eq!(outline(&tree), "G1: 1 2 {G2: 3 | G3: 101}");
+        assert!(!tree.can_group_from_here_down(3) && !tree.can_group_from_here_down(101));
+        assert_eq!(tree.add_group(101, true, &mut next, &mut copy), None);
+        assert_eq!(tree.add_group(101, false, &mut next, &mut copy), Some(4));
+        assert_eq!(outline(&tree), "G1: 1 2 {G2: 3 | G3: 101 | G4: 102}");
+        // Alone in its tab with a row under the set, it groups both.
+        let mut tree = super::tests::tree(3);
+        tree.add_group(2, false, &mut next, &mut copy);
+        assert_eq!(outline(&tree), "G1: 1 {G5: 2 | G6: 103} 3");
+        assert!(tree.can_group_from_here_down(2) && tree.can_group_from_here_down(103));
+        assert!(!tree.can_group_from_here_down(3));
+        // The last row of a tab of several: refused. Its top row's takes the
+        // whole tab, and gives its set a tab.
+        let mut tree = super::tests::tree(4);
+        tree.add_group(2, true, &mut next, &mut copy);
+        assert_eq!(outline(&tree), "G1: 1 {G7: 2 3 4 | G8: 104 105 106}");
+        assert!(!tree.can_group_from_here_down(4) && !tree.can_group_from_here_down(106));
+        assert_eq!(tree.add_group(106, true, &mut next, &mut copy), None);
+        assert!(tree.can_group_from_here_down(3) && tree.can_group_from_here_down(104));
+        assert_eq!(tree.add_group(104, true, &mut next, &mut copy), Some(9));
+        assert_eq!(tree.tabs_of(7), [7, 8, 9]);
+        // A set alone in its tab, at the bottom of the tab around it, is the
+        // last of several too.
+        let tree = Tree {
+            top: GroupSet {
+                groups: vec![Group::new(
+                    1,
+                    vec![
+                        Item::Row(Row(1, true)),
+                        set(vec![
+                            Group::new(
+                                4,
+                                vec![Item::Row(Row(2, false)), set(vec![one(2, 3), one(3, 4)])],
+                            ),
+                            one(5, 5),
+                        ]),
+                    ],
+                )],
+            },
+        };
+        assert_eq!(outline(&tree), "G1: 1 {G4: 2 {G2: 3 | G3: 4} | G5: 5}");
+        assert!(!tree.can_group_from_here_down(3) && !tree.can_group_from_here_down(4));
+        assert!(
+            !tree.can_group_from_here_down(5),
+            "alone in its tab, the set last"
+        );
+        assert!(tree.can_group_from_here_down(2), "the whole tab");
     }
 
     #[test]

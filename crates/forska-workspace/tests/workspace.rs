@@ -5689,10 +5689,59 @@ fn grouping_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
     assert!(!h.drawn("tree-group-tabs".into()));
     assert!(h.bounds("tree-group-2-tab".into()).top() > rows[0].bottom());
 
-    // "Group From Here Down" on the row under it, the AI analysis row, the
-    // last of the sequence: a set around it alone, beside the first.
-    row_menu(&mut h, 2, 5);
+    // "Group Row" on the row under it, the AI analysis row: a set around it
+    // alone, beside the first.
+    row_menu(&mut h, 2, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} {G4: 3 | G5: 5}");
+}
+
+#[gpui_kit::test]
+fn group_from_here_down_is_disabled_with_nothing_under_the_row(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let tree = h.tree();
+    let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
+    let offered = |h: &mut Harness, id: usize| {
+        h.cx.read(|cx| setup.levels.read(cx).can_group_from_here_down(id))
+    };
+    let pick = |h: &mut Harness, ix: usize, keys: &str| {
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.click(actions, MouseButton::Left);
+        h.keys(keys);
+    };
+
+    // On the page's last row it would group the row alone, as "Group Row"
+    // does: it is disabled, and the keys pass over it, as over a disabled
+    // "Remove Row". Up from the bottom, past "Remove Row", is "Group Row".
+    assert!(offered(&mut h, 1) && offered(&mut h, 2));
+    assert!(!offered(&mut h, 3));
+    pick(&mut h, 2, "up up enter");
+    assert_eq!(outline(&mut h), "G1: 1 2 {G2: 3 | G3: 4}");
+
+    // A bottom row alone in its tab stands for its set, the last item too:
+    // down past "Group Row", the keys go to "Group Settings".
+    assert!(!offered(&mut h, 3) && !offered(&mut h, 4));
+    row_menu(&mut h, 2, 5);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Group Settings: Group 3")
+    );
+    assert_eq!(outline(&mut h), "G1: 1 2 {G2: 3 | G3: 4}");
+    h.click(tab, MouseButton::Left);
+    close_group_tab(&mut h, 3);
+    assert_eq!(outline(&mut h), "G1: 1 2 3");
+
+    // The last row of a tab of several, likewise; the tab's top row takes
+    // the whole tab, and gives its set a third tab.
+    row_menu(&mut h, 1, 5);
+    assert_eq!(outline(&mut h), "G1: 1 {G4: 2 3 | G5: 5 6}");
+    assert_eq!(row_ids(&mut h), [1, 5, 6]);
+    assert!(!offered(&mut h, 6) && !offered(&mut h, 3));
+    assert!(offered(&mut h, 5));
+    row_menu(&mut h, 1, 5);
+    assert_eq!(outline(&mut h), "G1: 1 {G4: 2 3 | G5: 5 6 | G6: 7 8}");
 }
 
 #[gpui_kit::test]
