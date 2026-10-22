@@ -6,7 +6,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
     APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
-    ai_classifiers::{PREVIEW_LINES, Prompt, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
+    ai_classifiers::{PREVIEW_LINES, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
+    analyses::{Analysis, AnalysisPage},
     app_actions::{
         DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
         ResetAllZoom, ResetBufferFontSize,
@@ -32,11 +33,12 @@ use forska_workspace::{
         EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER, GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET,
         GROUP_NEST_INSET, GROUP_PADDING, GROUP_ROW_LABEL, GROUP_TAB_CLOSE_SIZE, GROUP_TAB_GAP,
         GROUP_TAB_HEIGHT, GROUP_TAB_INSET, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, Level,
-        LevelKind, LevelPage, NEW_ROW_FADE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH,
-        REMOVE_BUTTON_SIZE, REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET,
-        ROW_HANDLES_INSET, ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET,
-        STACK_OFFSET, TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem,
-        boxes_shown, description_fits, flowing_dashes, format_count, record_counts, row_name_width,
+        LevelKind, LevelPage, NEW_ROW_FADE, NODE_BUTTON_GAP, NODE_BUTTON_SIZE, NODE_GAP,
+        NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
+        ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
+        ROW_NAME_MIN_WIDTH, RecordCounts, RowContent, STACK_INSET, STACK_OFFSET,
+        TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
+        description_fits, flowing_dashes, format_count, record_counts, row_name_width,
     },
     tree_json::{JsonView, Layout, LayoutRow, TreeLayout},
     workspace_actions::ToggleLeftDock,
@@ -3841,7 +3843,10 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     let rows = layout.rows();
     assert_eq!(rows[0].data_sources, Some(Vec::new()));
     assert_eq!(rows[1].prompts, Some(Vec::new()));
-    assert_eq!(rows[2].prompts, Some(Vec::new()));
+    assert_eq!(
+        (rows[2].prompts.as_ref(), rows[2].analysis),
+        (None, Some(None))
+    );
 
     // From another tab and back, it still shows, focused.
     let other = h.tab("A").center();
@@ -3979,7 +3984,8 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
                 name: "Extraction".into(),
                 kind: Some(LevelKind::AiAnalysis),
                 data_sources: None,
-                prompts: Some(Vec::new()),
+                prompts: None,
+                analysis: Some(None),
             },
         );
     });
@@ -4933,73 +4939,190 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn an_ai_analysis_box_opens_its_prompt_page(cx: &mut TestAppContext) {
+fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.include_prompts(&[0]);
     let tree = h.tree();
-    let (analysis, classifiers) = h.cx.read(|cx| {
-        let tree = tree.read(cx);
-        (tree.ai_analysis().clone(), tree.ai_classifiers().clone())
-    });
+    let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
     let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
     assert_eq!(
         h.cx.read(|cx| tree.read(cx).levels(cx)[2].kind),
         Some(LevelKind::AiAnalysis)
     );
-    // There are no AI analysis prompts to start from.
-    assert!(h.cx.read(|cx| analysis.read(cx).prompts().is_empty()));
+    let runs = |h: &mut Harness| h.cx.read(|cx| analyses.read(cx).analysis(row));
+    assert_eq!(runs(&mut h), None);
+    assert_eq!(Analysis::ALL, [Analysis::AiFilter]);
 
-    // One saved and included in the row shows as a box on it, named by its
-    // heading.
-    let prompt = Prompt {
-        id: "outcomes".into(),
-        heading: Some("Outcome measures".into()),
-        answer_type: None,
-        text: "List each outcome the study measures.".into(),
-        created: None,
-        covidence: false,
+    // The AI analysis row's add box opens its AI analysis page, which lists
+    // the analyses, the AI filter first, each with a switch, none on.
+    let add = h.bounds("tree-level-2-add".into()).center();
+    h.click(add, MouseButton::Left);
+    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "AI analysis", "A"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI analysis"));
+    assert!(h.drawn("ai-analysis-summary".into()));
+    assert!(h.drawn("analysis-0-icon".into()));
+    assert!(h.drawn("analysis-0-name".into()));
+    assert!(h.drawn("analysis-0-description".into()));
+    assert!(!h.drawn("analysis-1".into()));
+
+    // Its switch makes the row run it, and switches it off again: one at a
+    // time, or none.
+    let filter = h.bounds("analysis-0".into()).center();
+    h.click(filter, MouseButton::Left);
+    assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
+    h.click(filter, MouseButton::Left);
+    assert_eq!(runs(&mut h), None);
+    h.click(filter, MouseButton::Left);
+    assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
+    // The layout has it, and so the JSON.
+    let layout = h.layout();
+    assert_eq!(layout.rows()[2].analysis, Some(Some(Analysis::AiFilter)));
+    assert!(layout.to_json().contains(r#""analysis": "ai_filter""#));
+
+    // On the 🔬 page the row shows a box named after it, in the add box's
+    // place, with an arrow into it from the AI Classifier's box, and three
+    // square buttons side by side inside it, under its name.
+    h.click(tab, MouseButton::Left);
+    assert!(!h.drawn("tree-level-2-add".into()));
+    let node = h.bounds("tree-level-2-node-0".into());
+    let label = h.bounds("tree-level-2-node-0-label".into());
+    assert!(!h.drawn("tree-level-2-node-1".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 2);
+    let buttons =
+        ["show", "settings", "actions"].map(|name| h.bounds(format!("tree-level-2-node-0-{name}")));
+    for button in &buttons {
+        assert_eq!(button.size.width, unzoomed(NODE_BUTTON_SIZE));
+        assert_eq!(button.size.height, unzoomed(NODE_BUTTON_SIZE));
+        assert_eq!(button.origin.y, buttons[0].origin.y);
+        assert!(button.top() > label.bottom());
+        assert!(node.contains(&button.origin) && node.contains(&button.bottom_right()));
+    }
+    for pair in buttons.windows(2) {
+        assert_eq!(pair[1].left() - pair[0].right(), unzoomed(NODE_BUTTON_GAP));
+    }
+
+    // The eye shows the "Filter analysis" page after the active tab, and
+    // shows it again rather than opening another.
+    let show = buttons[0].center();
+    h.click(show, MouseButton::Left);
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, "Filter analysis", "AI analysis", "A"])
+    );
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter analysis"));
+    assert!(h.pane_focused(&pane));
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the Filter analysis page")
+    });
+    h.cx.read(|cx| {
+        let page = page.read(cx);
+        assert_eq!((page.row(), page.analysis()), (row, Analysis::AiFilter));
+    });
+    assert!(h.drawn("analysis-page-summary".into()));
+    assert!(h.drawn("analysis-page-notice".into()));
+    h.click(tab, MouseButton::Left);
+    h.click(show, MouseButton::Left);
+    assert_eq!(h.labels(&pane).len(), 4);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter analysis"));
+
+    // The cog wheel shows the row's AI analysis page.
+    h.click(tab, MouseButton::Left);
+    h.click(buttons[1].center(), MouseButton::Left);
+    assert_eq!(h.labels(&pane).len(), 4);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI analysis"));
+
+    // The "…" button's menu does the same, and last takes the analysis out
+    // of the row, which shows its add box again; the Filter analysis page
+    // says it was removed.
+    let menu = |h: &mut Harness, downs: usize| {
+        let tab = h.tab(TREE_TITLE).center();
+        h.click(tab, MouseButton::Left);
+        let actions = h.bounds("tree-level-2-node-0-actions".into()).center();
+        h.click(actions, MouseButton::Left);
+        let page = h.bounds("tree-levels".into());
+        h.move_to(page.origin + point(px(4.), px(4.)), None);
+        let downs = vec!["down"; downs].join(" ");
+        h.keys(&format!("{downs} enter"));
     };
+    menu(&mut h, 1);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter analysis"));
+    menu(&mut h, 2);
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI analysis"));
+    menu(&mut h, 3);
+    assert_eq!(runs(&mut h), None);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert!(h.pane_focused(&pane));
+    assert!(h.drawn("tree-level-2-add".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
+    let filter_page = h.tab("Filter analysis").center();
+    h.click(filter_page, MouseButton::Left);
+    assert!(!h.drawn("analysis-page-summary".into()));
+    assert!(h.drawn("analysis-page-notice".into()));
+
+    // Run again, the box's remove button takes it out too.
+    h.click(tab, MouseButton::Left);
     h.cx.update(|_, cx| {
-        analysis.update(cx, |analysis, cx| {
-            analysis.add(prompt, cx);
-            analysis.include(row, &"outcomes".into(), cx);
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::AiFilter), cx)
         })
     });
     h.draw();
     let node = h.bounds("tree-level-2-node-0".into()).center();
-    assert!(!h.drawn("tree-level-2-add".into()));
-
-    // A click on it opens "AI analysis: <heading>" after the 🔬
-    // tab, active, its prompt to edit; another shows it rather than opening
-    // another.
-    h.click(node, MouseButton::Left);
-    let title = format!(
-        "{}Outcome measures",
-        prompt_page_prefix(LevelKind::AiAnalysis)
-    );
-    assert_eq!(title, "AI analysis: Outcome measures");
-    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &title, "A"]));
-    assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
-    assert!(h.drawn("prompt-page-editor".into()));
-    h.click(tab, MouseButton::Left);
-    h.click(node, MouseButton::Left);
-    assert_eq!(h.labels(&pane).len(), 3);
-
-    // Its box's remove button takes it out of the row, which is the
-    // analysis prompts', not the AI Classifiers'.
-    h.click(tab, MouseButton::Left);
     h.move_to(node, None);
     let remove = h.bounds("tree-level-2-node-0-remove".into()).center();
     h.click(remove, MouseButton::Left);
-    assert!(
-        !h.cx
-            .read(|cx| analysis.read(cx).is_included(row, "outcomes"))
+    assert_eq!(runs(&mut h), None);
+    assert_eq!(h.labels(&pane).len(), 4);
+
+    // The row's Row Settings page offers the analyses too.
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.toggle(row, Analysis::AiFilter, cx)
+        })
+    });
+    h.draw();
+    row_menu(&mut h, 2, 3);
+    assert_eq!(
+        h.active_label(&pane),
+        Some(format!(
+            "{ROW_SETTINGS_TITLE}: {}",
+            row_name_of(&mut h, row)
+        ))
     );
-    assert!(h.cx.read(|cx| classifiers.read(cx).prompt("outcomes").is_none()));
-    assert!(!h.drawn("tree-level-2-node-0".into()));
-    assert!(h.drawn("tree-level-2-add".into()));
+    assert!(h.drawn("analysis-0-switch".into()));
+    let filter = h.bounds("analysis-0".into()).center();
+    h.click(filter, MouseButton::Left);
+    assert_eq!(runs(&mut h), None);
+    h.click(filter, MouseButton::Left);
+
+    // A copy of the row, as "Group Row" makes, runs what it runs.
+    h.click(tab, MouseButton::Left);
+    row_menu(&mut h, 2, 4);
+    let copy = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    assert_ne!(copy, row);
+    assert_eq!(
+        h.cx.read(|cx| analyses.read(cx).analysis(copy)),
+        Some(Analysis::AiFilter)
+    );
+}
+
+/// The name of the row `id`.
+fn row_name_of(h: &mut Harness, id: usize) -> String {
+    let tree = h.tree();
+    h.cx.read(|cx| {
+        tree.read(cx)
+            .tree(cx)
+            .row(id)
+            .map(|level| level.name.to_string())
+            .expect("the row")
+    })
 }
 
 #[gpui_kit::test]

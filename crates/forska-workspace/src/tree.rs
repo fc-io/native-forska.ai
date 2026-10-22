@@ -12,12 +12,15 @@
 //! many more there are. The boxes are what the level's page has chosen:
 //! on the data-sources level the sources switched on on the Data Source
 //! page, on an AI Classifiers level the prompts the row includes on its AI
-//! Classifier page, named by their headings: each AI Classifier row has its
-//! own, and an AI analysis row likewise its analysis prompts, of which
-//! there are none yet. Each has a button that takes it out again, and a
-//! prompt's box opens the prompt's page, "AI Classifier: <heading>" or "AI
-//! analysis: <heading>". The levels are local state: nothing here talks
-//! to the API.
+//! Classifier page, named by their headings, each AI Classifier row having
+//! its own; and on an AI analysis level the one analysis the row runs,
+//! picked on its AI analysis page (see [`crate::analyses`]). Each has a
+//! button that takes it out again. A prompt's box opens the prompt's page,
+//! "AI Classifier: <heading>"; an analysis's box holds three square
+//! buttons, an eye that shows the analysis's page, such as "Filter
+//! analysis", a cog wheel that opens the row's AI analysis page, and a "…"
+//! button with a menu of the same and "Remove Analysis". The levels are
+//! local state: nothing here talks to the API.
 //!
 //! Arrows run from each box of a row down to each box of the row under it,
 //! as the records flow down the rows: every AI Classifier screens every
@@ -184,6 +187,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ai_classifiers::{self, Prompts},
+    analyses::{
+        self, ANALYSIS_SETTINGS_LABEL, Analyses, Analysis, REMOVE_ANALYSIS_LABEL,
+        open_analysis_page,
+    },
     data_sources::{self, DataSources, DataSourcesPageEvent},
     group_settings::{GROUP_SETTINGS_TITLE, open_group_settings},
     groups::{DEFAULT_GROUP_ID, Group, GroupSet, Shown, ShownSet, Tree, TreeRow},
@@ -227,6 +234,11 @@ pub const NODE_WIDTH: Rems = rems(10.5);
 pub const NODE_HEIGHT: Rems = rems(6.75);
 const NODE_RADIUS: Rems = rems(0.5);
 const NODE_BORDER: Pixels = px(1.);
+/// An AI analysis box's square buttons, side by side under its name.
+pub const NODE_BUTTON_SIZE: Rems = rems(1.75);
+pub const NODE_BUTTON_GAP: Rems = rems(0.5);
+const NODE_BUTTON_ICON_SIZE: Rems = rems(1.);
+const NODE_BUTTON_RADIUS: Rems = rems(0.375);
 /// From a level's boxes to its description on their right.
 pub const DESCRIPTION_GAP: Rems = rems(1.5);
 /// The description's width: a narrow column its text wraps in.
@@ -1033,17 +1045,20 @@ fn gap_above(ix: usize, levels: &[Level], view: Option<&GroupView>) -> Rems {
 }
 
 /// Something a level's page has chosen, shown as a box on the level: a data
-/// source that is on, or a prompt that is included.
+/// source that is on, a prompt that is included, or the analysis the row
+/// runs.
 struct Chosen {
-    /// The source's route or the prompt's id.
+    /// The source's route, the prompt's id or the analysis's name.
     key: SharedString,
     name: SharedString,
+    /// On an AI analysis row, the analysis.
+    analysis: Option<Analysis>,
 }
 
 /// What a project is set up with: the tree's rows, its layout, whether it
-/// runs, its revision, and on the level pages its data sources and the
-/// prompts of its AI Classifiers and its AI analysis. The 🔬 tab owns it,
-/// so it outlives the pages.
+/// runs, its revision, and on the level pages its data sources, the
+/// prompts of its AI Classifiers and the analyses of its AI analysis rows.
+/// The 🔬 tab owns it, so it outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
     pub levels: Entity<Levels>,
@@ -1053,18 +1068,13 @@ pub struct ProjectSetup {
     pub revision: Entity<Revision>,
     pub data_sources: Entity<DataSources>,
     pub ai_classifiers: Entity<Prompts>,
-    /// None yet: there are no AI analysis prompts to start from.
-    pub ai_analysis: Entity<Prompts>,
+    pub analyses: Entity<Analyses>,
 }
 
 impl ProjectSetup {
-    /// The prompts of the rows of `kind`: none for the data sources.
+    /// The prompts of the rows of `kind`: the AI Classifiers' only.
     pub fn prompts(&self, kind: LevelKind) -> Option<&Entity<Prompts>> {
-        match kind {
-            LevelKind::DataSources => None,
-            LevelKind::AiClassifiers => Some(&self.ai_classifiers),
-            LevelKind::AiAnalysis => Some(&self.ai_analysis),
-        }
+        (kind == LevelKind::AiClassifiers).then_some(&self.ai_classifiers)
     }
 }
 
@@ -1232,13 +1242,13 @@ impl TreeItem {
         let levels = cx.new(|_| Levels::new());
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_classifiers = cx.new(|_| Prompts::sample());
-        let ai_analysis = cx.new(|_| Prompts::new(Vec::new()));
+        let analyses = cx.new(|_| Analyses::default());
         let layout = cx.new(|cx| {
             TreeLayout::new(
                 levels.clone(),
                 data_sources.clone(),
                 ai_classifiers.clone(),
-                ai_analysis.clone(),
+                analyses.clone(),
                 cx,
             )
         });
@@ -1250,7 +1260,7 @@ impl TreeItem {
             levels,
             data_sources,
             ai_classifiers,
-            ai_analysis,
+            analyses,
         };
         Self::on_setup(setup, true, cx)
     }
@@ -1267,7 +1277,7 @@ impl TreeItem {
             cx.observe(&setup.revision, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
-            cx.observe(&setup.ai_analysis, |_, _, cx| cx.notify()),
+            cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
             cx.subscribe(&setup.levels, |this, _, removed: &GroupRemoved, cx| {
                 this.group_removed(removed, cx)
             }),
@@ -1523,15 +1533,15 @@ impl TreeItem {
         &self.setup.ai_classifiers
     }
 
-    /// The AI analysis prompts and which each row includes.
-    pub fn ai_analysis(&self) -> &Entity<Prompts> {
-        &self.setup.ai_analysis
+    /// The analysis each AI analysis row runs.
+    pub fn analyses(&self) -> &Entity<Analyses> {
+        &self.setup.analyses
     }
 
     /// The levels, from the top. The boxes of what the pages have chosen
     /// are not in it: they are the sources that are on in
-    /// [`Self::data_sources`] and the prompts included in
-    /// [`Self::ai_classifiers`].
+    /// [`Self::data_sources`], the prompts included in
+    /// [`Self::ai_classifiers`] and the analyses in [`Self::analyses`].
     pub fn levels(&self, cx: &App) -> Vec<Level> {
         self.shown(cx).rows
     }
@@ -1571,8 +1581,8 @@ impl TreeItem {
     }
 
     /// Groups rows (see [`Levels::add_group`]): the rows copied give their
-    /// copies their data sources and prompts, and the page shows the new
-    /// tab, with the tabs in it that it showed in the original.
+    /// copies their data sources, prompts and analyses, and the page shows
+    /// the new tab, with the tabs in it that it showed in the original.
     fn add_group(&mut self, id: usize, down: bool, cx: &mut Context<Self>) {
         let added = self
             .setup
@@ -1585,9 +1595,12 @@ impl TreeItem {
             self.setup
                 .data_sources
                 .update(cx, |sources, cx| sources.copy_row(from, to, cx));
-            for prompts in [&self.setup.ai_classifiers, &self.setup.ai_analysis] {
-                prompts.update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
-            }
+            self.setup
+                .ai_classifiers
+                .update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
+            self.setup
+                .analyses
+                .update(cx, |analyses, cx| analyses.copy_row(from, to, cx));
         }
         // The copies are picked in the order their originals were.
         let groups: HashMap<usize, usize> = self
@@ -1687,14 +1700,12 @@ impl TreeItem {
 
     /// The records each of `levels` receives and forwards, by its boxes.
     fn record_counts(&self, levels: &[Level], cx: &App) -> Vec<RecordCounts> {
-        let sources = self.setup.data_sources.read(cx);
         let rows: Vec<_> = levels
             .iter()
             .map(|level| {
-                let boxes = level.kind.map_or(0, |kind| {
-                    let prompts = self.setup.prompts(kind).map(|prompts| prompts.read(cx));
-                    chosen(kind, level.id, sources, prompts).len()
-                });
+                let boxes = level
+                    .kind
+                    .map_or(0, |kind| chosen(kind, level.id, &self.setup, cx).len());
                 (level.kind, boxes)
             })
             .collect();
@@ -2703,30 +2714,35 @@ impl TreeItem {
 
     /// What a level's page has chosen (see [`chosen`]).
     fn chosen(&self, at: RowRef, cx: &App) -> Vec<Chosen> {
-        let prompts = self.setup.prompts(at.kind).map(|prompts| prompts.read(cx));
-        chosen(at.kind, at.id, self.setup.data_sources.read(cx), prompts)
+        chosen(at.kind, at.id, &self.setup, cx)
     }
 
     /// Takes a box's choice back on its level's page: switches the source
-    /// off, or leaves the prompt out of the row.
+    /// off, leaves the prompt out of the row, or leaves the row with no
+    /// analysis.
     fn unchoose(&mut self, at: RowRef, key: &SharedString, cx: &mut Context<Self>) {
         match at.kind {
             LevelKind::DataSources => self
                 .setup
                 .data_sources
                 .update(cx, |sources, cx| sources.disable(at.id, key, cx)),
-            LevelKind::AiClassifiers | LevelKind::AiAnalysis => {
-                if let Some(prompts) = self.setup.prompts(at.kind).cloned() {
-                    prompts.update(cx, |prompts, cx| prompts.exclude(at.id, key, cx))
-                }
-            }
+            LevelKind::AiClassifiers => self
+                .setup
+                .ai_classifiers
+                .update(cx, |prompts, cx| prompts.exclude(at.id, key, cx)),
+            LevelKind::AiAnalysis => self
+                .setup
+                .analyses
+                .update(cx, |analyses, cx| analyses.set(at.id, None, cx)),
         }
     }
 
     /// Something chosen on the level's page: a box with its name, and over
     /// its top right corner, shown on hover, a button that takes it out.
     /// With `more` boxes that don't fit after it, one outline under it
-    /// stands for them, and it says how many there are under its name.
+    /// stands for them, and it says how many there are under its name. An
+    /// analysis's box has its square buttons under its name (see
+    /// [`Self::render_analysis_buttons`]).
     fn render_chosen_box(
         &self,
         at: RowRef,
@@ -2737,12 +2753,17 @@ impl TreeItem {
     ) -> impl IntoElement + use<> {
         let RowRef { ix, kind, .. } = at;
         let colors = theme::colors(cx);
-        let Chosen { key, name } = chosen;
-        // A prompt's box, on an AI Classifier or AI analysis row, opens
-        // its page.
-        let opens = kind != LevelKind::DataSources;
+        let Chosen {
+            key,
+            name,
+            analysis,
+        } = chosen;
+        // A prompt's box, on an AI Classifier row, opens its page; an
+        // analysis's buttons open its pages.
+        let opens = kind == LevelKind::AiClassifiers;
         let open = key.clone();
         let more = more.map(|count| SharedString::from(kind.more_label(count)));
+        let buttons = analysis.map(|analysis| self.render_analysis_buttons(at, n, analysis, cx));
         // The stack is painted first, under the box. The button is the
         // box's sibling, painted after it, not its child: GPUI paints an
         // element's border over its children, and the box's corner must not
@@ -2805,7 +2826,8 @@ impl TreeItem {
                                 .text_color(colors.text_muted)
                                 .child(more),
                         )
-                    }),
+                    })
+                    .when_some(buttons, |this, buttons| this.gap_2().child(buttons)),
             )
             .child(
                 div()
@@ -2842,8 +2864,81 @@ impl TreeItem {
             )
     }
 
+    /// An AI analysis box's square buttons, side by side under its name: an
+    /// eye that shows the analysis's page, a cog wheel that opens the row's
+    /// AI analysis page, and a "…" button whose menu does the same or takes
+    /// the analysis out of the row.
+    fn render_analysis_buttons(
+        &self,
+        at: RowRef,
+        n: usize,
+        analysis: Analysis,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let RowRef { ix, id, .. } = at;
+        let colors = theme::colors(cx);
+        let button = |name: &'static str, icon, label: SharedString| {
+            node_button(
+                ElementId::NamedInteger(format!("tree-node-{name}").into(), id as u64),
+                icon,
+                label,
+                colors,
+            )
+            .debug_selector(move || format!("tree-level-{ix}-node-{n}-{name}"))
+        };
+        let show = button("show", icons::EYE, analysis.show_label().into()).on_click(cx.listener(
+            move |this, _: &ClickEvent, window, cx| this.show_analysis(at, analysis, window, cx),
+        ));
+        let settings = button("settings", icons::SETTINGS, ANALYSIS_SETTINGS_LABEL.into())
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.open_level_page(at, window, cx)
+            }));
+        let actions = button(
+            "actions",
+            icons::ELLIPSIS,
+            format!("Actions for {}", analysis.name()).into(),
+        );
+        let (tree, focus) = (cx.weak_entity(), self.focus_handle.clone());
+        let actions = RowActionsButton {
+            base: actions,
+            open: false,
+        }
+        .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu: PopupMenu, _, _| {
+            type Action = fn(&mut TreeItem, RowRef, Analysis, &mut Window, &mut Context<TreeItem>);
+            let entry = |label, action: Action| {
+                let tree = tree.clone();
+                menu_entry(label, None, focus.clone()).on_click(move |_, window, cx| {
+                    tree.update(cx, |tree, cx| action(tree, at, analysis, window, cx))
+                        .ok();
+                })
+            };
+            menu.item(entry(analysis.show_label(), Self::show_analysis))
+                .item(entry(ANALYSIS_SETTINGS_LABEL, |tree, at, _, window, cx| {
+                    tree.open_level_page(at, window, cx)
+                }))
+                .separator()
+                .item(entry(
+                    REMOVE_ANALYSIS_LABEL,
+                    |tree, at, analysis, window, cx| {
+                        // The page keeps the focus as the "…" button, which had
+                        // it, goes.
+                        window.focus(&tree.focus_handle, cx);
+                        tree.unchoose(at, &analysis.name().into(), cx)
+                    },
+                ))
+        });
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(NODE_BUTTON_GAP)
+            .child(show)
+            .child(settings)
+            .child(actions)
+    }
+
     /// Opens the page of the prompt whose id is `id` in the row `at`, an AI
-    /// Classifier or AI analysis row, or shows the open one.
+    /// Classifier row, or shows the open one.
     fn open_prompt(
         &mut self,
         at: RowRef,
@@ -2904,14 +2999,44 @@ impl TreeItem {
     /// row's level page or shows the open one.
     fn add(&mut self, at: RowRef, window: &mut Window, cx: &mut Context<Self>) {
         cx.emit(at.kind.add_event());
-        // After this update: activating the page deactivates this tab.
+        self.open_level_page(at, window, cx);
+    }
+
+    /// Opens the row's level page or shows the open one, as its plus button
+    /// does, and an AI analysis box's cog wheel.
+    fn open_level_page(&mut self, at: RowRef, window: &mut Window, cx: &mut Context<Self>) {
+        self.in_workspace(window, cx, move |workspace, setup, window, cx| {
+            open_level_page(workspace, at.kind, at.id, setup, window, cx)
+        });
+    }
+
+    /// Shows the page of `analysis`, which the row `at` runs, as its box's
+    /// eye button does: the open one, or a new one.
+    fn show_analysis(
+        &mut self,
+        at: RowRef,
+        analysis: Analysis,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.in_workspace(window, cx, move |workspace, setup, window, cx| {
+            open_analysis_page(workspace, setup, at.id, analysis, window, cx)
+        });
+    }
+
+    /// Runs `open` on the workspace with the setup, after this update:
+    /// activating the page it opens deactivates this tab.
+    fn in_workspace(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        open: impl FnOnce(&mut Workspace, ProjectSetup, &mut Window, &mut Context<Workspace>) + 'static,
+    ) {
         if let Some(workspace) = self.workspace.clone() {
             let setup = self.setup.clone();
             window.defer(cx, move |window, cx| {
                 workspace
-                    .update(cx, |workspace, cx| {
-                        open_level_page(workspace, at.kind, at.id, setup, window, cx)
-                    })
+                    .update(cx, |workspace, cx| open(workspace, setup, window, cx))
                     .ok();
             });
         }
@@ -2919,33 +3044,41 @@ impl TreeItem {
 }
 
 /// What the row `row`, of `kind`, has chosen on its page, in the page's
-/// order: the data sources that are on, by name, or the prompts of its
-/// kind's `prompts` that it includes, by heading.
-fn chosen(
-    kind: LevelKind,
-    row: usize,
-    sources: &DataSources,
-    prompts: Option<&Prompts>,
-) -> Vec<Chosen> {
+/// order: the data sources that are on, by name, the prompts it includes,
+/// by heading, or the analysis it runs, by name.
+fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> Vec<Chosen> {
     match kind {
-        LevelKind::DataSources => sources
+        LevelKind::DataSources => setup
+            .data_sources
+            .read(cx)
             .enabled_sources(row)
             .map(|source| Chosen {
                 key: source.route.clone(),
                 name: source.display_name(),
+                analysis: None,
             })
             .collect(),
-        LevelKind::AiClassifiers | LevelKind::AiAnalysis => prompts
-            .map(|prompts| {
-                prompts
-                    .included_prompts(row)
-                    .map(|prompt| Chosen {
-                        key: prompt.id.clone(),
-                        name: prompt.title(),
-                    })
-                    .collect()
+        LevelKind::AiClassifiers => setup
+            .ai_classifiers
+            .read(cx)
+            .included_prompts(row)
+            .map(|prompt| Chosen {
+                key: prompt.id.clone(),
+                name: prompt.title(),
+                analysis: None,
             })
-            .unwrap_or_default(),
+            .collect(),
+        LevelKind::AiAnalysis => setup
+            .analyses
+            .read(cx)
+            .analysis(row)
+            .map(|analysis| Chosen {
+                key: analysis.name().into(),
+                name: analysis.name().into(),
+                analysis: Some(analysis),
+            })
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -3169,6 +3302,45 @@ fn node_box(colors: theme::ThemeColors) -> Div {
         .text_size(theme::TEXT_UI_SIZE)
 }
 
+/// A square button on a box, called `label`: a muted icon in an outline
+/// that lights up on hover and focus.
+fn node_button(
+    id: ElementId,
+    icon: &'static [u8],
+    label: SharedString,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .focusable()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(NODE_BUTTON_SIZE)
+        .rounded(NODE_BUTTON_RADIUS)
+        .border(NODE_BORDER)
+        .border_color(colors.node_border)
+        .bg(colors.node_background)
+        .text_color(colors.text_muted)
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(colors.node_hover_background)
+                .border_color(colors.node_hover_border)
+                .text_color(colors.text)
+        })
+        .active(|style| style.bg(colors.ghost_element_active))
+        .focus_visible(|style| {
+            style
+                .border_color(colors.border_focused)
+                .text_color(colors.text)
+        })
+        .child(Icon::default().data(icon).size(NODE_BUTTON_ICON_SIZE))
+}
+
 /// An add box, `selector` naming it and, suffixed, its plus and label:
 /// a dashed box with a big plus over `label`.
 fn add_box(
@@ -3201,7 +3373,8 @@ fn row_control_slot() -> Div {
     div().absolute().top_0().bottom_0().flex().items_center()
 }
 
-/// A row's "…" button, which shows pressed while its menu is open.
+/// A row's or an AI analysis box's "…" button, which shows pressed while
+/// its menu is open.
 #[derive(IntoElement)]
 struct RowActionsButton {
     base: Stateful<Div>,
@@ -3780,16 +3953,16 @@ pub fn open_level_page(
 }
 
 /// A level's page, opened from its add box. The Data Source page lists the
-/// data sources to switch on, and the AI Classifier page the prompts the row
-/// includes and new ones to write; the AI analysis page has no
-/// content yet.
+/// data sources to switch on, the AI Classifier page the prompts the row
+/// includes and new ones to write, and the AI analysis page the analyses,
+/// of which the row runs one at a time.
 pub struct LevelPage {
     kind: LevelKind,
     /// The id of the row whose add box opened it.
     row: usize,
     setup: ProjectSetup,
     focus_handle: FocusHandle,
-    _observe: [Subscription; 2],
+    _observe: [Subscription; 3],
 }
 
 impl LevelPage {
@@ -3811,6 +3984,7 @@ impl LevelPage {
             _observe: [
                 cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
                 cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+                cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
             ],
             setup,
             focus_handle: cx.focus_handle(),
@@ -3869,7 +4043,9 @@ impl Render for LevelPage {
                 self.row,
                 cx,
             )),
-            LevelKind::AiAnalysis => page,
+            LevelKind::AiAnalysis => {
+                page.child(analyses::render_page(&self.setup.analyses, self.row, cx))
+            }
         }
     }
 }

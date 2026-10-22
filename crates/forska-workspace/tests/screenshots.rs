@@ -161,6 +161,7 @@ mod macos {
     use forska_workspace::{
         Workspace,
         agent::{AGENT_PANEL_MIN_WIDTH, AgentPanel, AgentRequest, ScriptedBackend, set_backend},
+        analyses::Analysis,
         app_actions::OpenProjectSettings,
         data_sources::DataSource,
         editor::{Buffer, Editor},
@@ -524,6 +525,20 @@ mod macos {
                     let id = tree.levels(cx)[ix].id;
                     tree.set_level_kind(id, LevelKind::AiAnalysis, cx)
                 })
+            });
+            self.draw();
+        }
+
+        /// Makes the AI analysis row at `ix` on the 🔬 tab run the AI filter,
+        /// as its AI analysis page's switch does.
+        fn run_ai_filter(&mut self, ix: usize) {
+            let tree = self.tree();
+            self.cx.update(|cx| {
+                let id = tree.read(cx).levels(cx)[ix].id;
+                let analyses = tree.read(cx).analyses().clone();
+                analyses.update(cx, |analyses, cx| {
+                    analyses.set(id, Some(Analysis::AiFilter), cx)
+                });
             });
             self.draw();
         }
@@ -1423,6 +1438,48 @@ mod macos {
                 for _ in 0..3 {
                     shot.key("cmd-=");
                 }
+            }),
+            // The AI analysis page, opened from its add box: the analyses,
+            // the AI filter alone so far, with its icon, what it does and a
+            // switch, off.
+            tree_snapshot("66-ai-analysis-page", false, |shot| {
+                shot.click(point(px(623.), px(481.)));
+                shot.move_to(point(px(640.), px(700.)), None);
+            }),
+            // Its switch on: the row runs the AI filter.
+            tree_snapshot("67-ai-analysis-filter-on", false, |shot| {
+                shot.click(point(px(623.), px(481.)));
+                shot.run_ai_filter(2);
+                shot.move_to(point(px(640.), px(700.)), None);
+            }),
+            // A source on, a prompt included and the AI filter run: the AI
+            // analysis row's box, named after it, an arrow into it from the
+            // AI Classifier's box, and under its name its three square
+            // buttons, an eye, a cog wheel and "…". The pointer is over the
+            // box, which shows its remove button.
+            tree_snapshot("68-tree-ai-filter", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(1);
+                shot.run_ai_filter(2);
+                shot.move_to(point(px(721.), px(476.)), None);
+            }),
+            // Its "…" button clicked: pressed, with its menu under it, "Show
+            // Filter analysis", "Analysis Settings" and "Remove Analysis".
+            tree_snapshot("69-tree-ai-filter-menu", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(1);
+                shot.run_ai_filter(2);
+                shot.click(point(px(757.), px(520.)));
+                shot.settle();
+            }),
+            // Its eye clicked: the "Filter analysis" page, after the 🔬 tab,
+            // under the row's name, where the AI filter's results will show.
+            tree_snapshot("70-filter-analysis-page", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(1);
+                shot.run_ai_filter(2);
+                shot.click(point(px(685.), px(520.)));
+                shot.move_to(point(px(640.), px(700.)), None);
             }),
         ]
     }

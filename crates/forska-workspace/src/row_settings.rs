@@ -5,7 +5,9 @@
 //! on every row but the data sources', its type: AI Classifier or AI analysis.
 //! An AI Classifier row's page then shows what its AI Classifier page does:
 //! the new prompts being written, with "Add Prompt" right of their heading,
-//! and the saved prompts, each with a switch that includes it in the row. Changes
+//! and the saved prompts, each with a switch that includes it in the row; an
+//! AI analysis row's what its AI analysis page does: the analyses, each
+//! with a switch that makes the row run it. Changes
 //! are the row's at once, and the tab's title follows its name. Once the
 //! row is removed, the page is "Row Settings: removed", with nothing to
 //! change.
@@ -16,7 +18,7 @@ use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectStat
 use gpui_kit::*;
 
 use crate::{
-    ai_classifiers,
+    ai_classifiers, analyses,
     item::Item,
     list_page, theme,
     tree::{Level, LevelKind, Levels, ProjectSetup},
@@ -124,6 +126,7 @@ impl RowSettingsPage {
                 cx.notify();
             }),
             cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+            cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
         ];
         Self {
             setup,
@@ -276,8 +279,16 @@ impl Render for RowSettingsPage {
             if kind != Some(LevelKind::DataSources) {
                 sections.push(self.render_type(colors).into_any_element());
             }
-            if kind == Some(LevelKind::AiClassifiers) {
-                sections.extend(ai_classifiers::render_sections(classifiers, self.row, cx));
+            match kind {
+                Some(LevelKind::AiClassifiers) => {
+                    sections.extend(ai_classifiers::render_sections(classifiers, self.row, cx))
+                }
+                Some(LevelKind::AiAnalysis) => sections.extend(analyses::render_sections(
+                    &self.setup.analyses,
+                    self.row,
+                    cx,
+                )),
+                _ => {}
             }
         }
         div()

@@ -1,6 +1,6 @@
-//! A prompt's page, opened from its box on an AI Classifier or AI analysis
-//! row of the 🔬 page: "AI Classifier: <name>" or "AI analysis: <name>",
-//! with the prompt to edit. Edits are saved as a file is in Zed: ⌘S, a dot
+//! A prompt's page, opened from its box on an AI Classifier row of the 🔬
+//! page, "AI Classifier: <name>", titled by the kind of the row whose box
+//! opened it, with the prompt to edit. Edits are saved as a file is in Zed: ⌘S, a dot
 //! on the tab while there are some, and a prompt to save them on closing.
 //! They stay in [`Prompts`]: nothing here talks to the API.
 
@@ -16,8 +16,8 @@ use crate::{
     tree::LevelKind,
 };
 
-/// The tab title's prefix, before the prompt's name: "AI Classifier: " or "AI
-/// analysis: ", by the kind of the row whose box opened the page.
+/// The tab title's prefix, before the prompt's name, by the kind of the row
+/// whose box opened the page: "AI Classifier: ".
 pub fn prompt_page_prefix(kind: LevelKind) -> String {
     format!("{}: ", kind.page_title())
 }
@@ -26,7 +26,7 @@ pub struct PromptPage {
     id: SharedString,
     /// The id of the row whose box opened the page.
     row: usize,
-    /// The row's kind: AI Classifier or AI analysis.
+    /// The row's kind, whose prompts these are.
     kind: LevelKind,
     /// The prompts of the row's kind.
     classifiers: Entity<Prompts>,
@@ -102,7 +102,7 @@ impl PromptPage {
         self.row
     }
 
-    /// The kind of the row: AI Classifier or AI analysis.
+    /// The kind of the row, whose prompts these are.
     pub fn kind(&self) -> LevelKind {
         self.kind
     }
