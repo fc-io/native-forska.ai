@@ -1,6 +1,7 @@
 //! A prompt's page, opened from its box on an AI Classifier row of the 🔬
 //! page, "AI Classifier: <name>", titled by the kind of the row whose box
-//! opened it, with the prompt to edit. Edits are saved as a file is in Zed: ⌘S, a dot
+//! opened it, with the prompt to edit: its heading, its valid
+//! classifications ([`ClassificationsEditor`]) and its text. Edits are saved as a file is in Zed: ⌘S, a dot
 //! on the tab while there are some, and a prompt to save them on closing.
 //! They stay in [`Prompts`]: nothing here talks to the API.
 
@@ -11,6 +12,7 @@ use gpui_kit::*;
 
 use crate::{
     ai_classifiers::{Prompt, Prompts},
+    classifications::{ClassificationsEditor, VALID_CLASSIFICATIONS_LABEL},
     item::Item,
     list_page, theme,
     tree::LevelKind,
@@ -32,7 +34,7 @@ pub struct PromptPage {
     classifiers: Entity<Prompts>,
     focus_handle: FocusHandle,
     heading: Entity<InputState>,
-    answer_type: Entity<InputState>,
+    classifications: Entity<ClassificationsEditor>,
     text: Entity<TextareaState>,
     _subscriptions: Vec<Subscription>,
 }
@@ -47,11 +49,10 @@ impl PromptPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let prompt = classifiers.read(cx).prompt(&id).cloned();
-        let value = |field: Option<SharedString>| field.unwrap_or_default();
         let (heading, answer_type, text) = match &prompt {
             Some(prompt) => (
-                value(prompt.heading.clone()),
-                value(prompt.answer_type.clone()),
+                prompt.heading.clone().unwrap_or_default(),
+                prompt.answer_type.clone(),
                 prompt.text.clone(),
             ),
             None => Default::default(),
@@ -61,11 +62,8 @@ impl PromptPage {
                 .placeholder("Heading")
                 .default_value(heading)
         });
-        let answer_type = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Answers, such as 'yes' | 'no' | 'maybe'")
-                .default_value(answer_type)
-        });
+        let classifications =
+            cx.new(|cx| ClassificationsEditor::new(answer_type.as_deref(), window, cx));
         let text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Prompt")
@@ -76,7 +74,7 @@ impl PromptPage {
         let subscriptions = vec![
             cx.observe(&classifiers, |_, _, cx| cx.notify()),
             cx.subscribe(&heading, |_, _, _: &InputEvent, cx| cx.notify()),
-            cx.subscribe(&answer_type, |_, _, _: &InputEvent, cx| cx.notify()),
+            cx.observe(&classifications, |_, _, cx| cx.notify()),
             cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
         Self {
@@ -86,7 +84,7 @@ impl PromptPage {
             classifiers,
             focus_handle: cx.focus_handle(),
             heading,
-            answer_type,
+            classifications,
             text,
             _subscriptions: subscriptions,
         }
@@ -111,8 +109,8 @@ impl PromptPage {
         &self.heading
     }
 
-    pub fn answer_type(&self) -> &Entity<InputState> {
-        &self.answer_type
+    pub fn classifications(&self) -> &Entity<ClassificationsEditor> {
+        &self.classifications
     }
 
     pub fn text(&self) -> &Entity<TextareaState> {
@@ -123,17 +121,19 @@ impl PromptPage {
         self.classifiers.read(cx).prompt(&self.id).cloned()
     }
 
-    /// The edits, as heading, answers and text, when they differ from the
-    /// prompt.
-    fn edits(&self, cx: &App) -> Option<(SharedString, SharedString, SharedString)> {
+    /// The edits, as heading, answer type and text, when they differ from
+    /// the prompt.
+    fn edits(&self, cx: &App) -> Option<(SharedString, String, SharedString)> {
         let prompt = self.prompt(cx)?;
+        let saved = prompt.answer_type.as_deref();
+        let classifications = self.classifications.read(cx);
         let edits = (
             self.heading.read(cx).value(),
-            self.answer_type.read(cx).value(),
+            classifications.answer_type(saved, cx).unwrap_or_default(),
             self.text.read(cx).value(),
         );
         let unchanged = edits.0.trim() == prompt.heading.as_deref().unwrap_or_default()
-            && edits.1.trim() == prompt.answer_type.as_deref().unwrap_or_default()
+            && !classifications.is_edited(saved, cx)
             && edits.2 == prompt.text;
         (!unchanged).then_some(edits)
     }
@@ -143,14 +143,25 @@ impl PromptPage {
         self.edits(cx).is_some()
     }
 
-    /// Saves the edits to the prompt.
-    pub fn save_edits(&mut self, cx: &mut Context<Self>) {
+    /// Saves the edits to the prompt, then shows its classifications as
+    /// saved: a range's bounds in order, custom text's answers once each.
+    pub fn save_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((heading, answer_type, text)) = self.edits(cx) {
             let id = self.id.clone();
             self.classifiers.update(cx, |classifiers, cx| {
                 classifiers.edit_prompt(&id, &heading, &answer_type, &text, cx)
             });
+            self.show_saved_classifications(window, cx);
         }
+    }
+
+    fn show_saved_classifications(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(prompt) = self.prompt(cx) else {
+            return;
+        };
+        self.classifications.update(cx, |editor, cx| {
+            editor.set_answer_type(prompt.answer_type.as_deref(), window, cx)
+        });
     }
 
     /// Puts the prompt back in the editor.
@@ -161,21 +172,15 @@ impl PromptPage {
         self.heading.update(cx, |input, cx| {
             input.set_value(prompt.heading.as_deref().unwrap_or_default(), window, cx)
         });
-        self.answer_type.update(cx, |input, cx| {
-            input.set_value(
-                prompt.answer_type.as_deref().unwrap_or_default(),
-                window,
-                cx,
-            )
-        });
         self.text.update(cx, |input, cx| {
             input.set_value(prompt.text.as_ref(), window, cx)
         });
+        self.show_saved_classifications(window, cx);
         cx.notify();
     }
 
-    /// The prompt to edit: its heading, answers and text, each under a
-    /// heading in the style of the pages' section headings.
+    /// The prompt to edit: its heading, valid classifications and text,
+    /// each under a heading in the style of the pages' section headings.
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let field = |name: &'static str, label: &'static str, input: AnyElement| {
@@ -200,11 +205,9 @@ impl PromptPage {
                     .into_any_element(),
             ))
             .child(field(
-                "answers",
-                "Answers",
-                Input::new(&self.answer_type)
-                    .aria_label("Answers")
-                    .into_any_element(),
+                "classifications",
+                VALID_CLASSIFICATIONS_LABEL,
+                self.classifications.clone().into_any_element(),
             ))
             .child(field(
                 "text",
@@ -252,8 +255,8 @@ impl Item for PromptPage {
         true
     }
 
-    fn save(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Task<io::Result<()>> {
-        self.save_edits(cx);
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<io::Result<()>> {
+        self.save_edits(window, cx);
         Task::ready(Ok(()))
     }
 

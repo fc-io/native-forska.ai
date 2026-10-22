@@ -32,6 +32,7 @@ mod actions;
 pub mod agent;
 pub mod ai_classifiers;
 pub mod analyses;
+pub mod classifications;
 pub mod data_sources;
 mod dock;
 pub mod editor;

@@ -13,6 +13,7 @@ use forska_workspace::{
         ResetAllZoom, ResetBufferFontSize,
     },
     app_menus,
+    classifications::{ClassificationKind, Classifications},
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
         EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
@@ -5488,18 +5489,15 @@ fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
             let page = page.read(cx);
             (
                 page.heading().read(cx).value().to_string(),
-                page.answer_type().read(cx).value().to_string(),
+                page.classifications().read(cx).classifications(cx),
                 page.text().read(cx).value().to_string(),
             )
         })
     };
+    assert_eq!(prompt.answer_type.as_deref(), Some(USUAL_ANSWER_TYPE));
     let original = (
         "Study Design Criteria".to_string(),
-        prompt
-            .answer_type
-            .as_deref()
-            .unwrap_or_default()
-            .to_string(),
+        Some(Classifications::YesNoMaybe),
         prompt.text.to_string(),
     );
     assert_eq!(values(&mut h), original);
@@ -5558,6 +5556,168 @@ fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     }));
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert_eq!(h.labels(&pane).len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let classifiers = h.ai_classifiers();
+    let existing = h.cx.read(|cx| classifiers.read(cx).groups()[0].1[0].0);
+    h.include_prompts(&[existing]);
+    let id =
+        h.cx.read(|cx| classifiers.read(cx).prompts()[existing].id.clone());
+    let node = h.bounds("tree-level-1-node-0".into()).center();
+    h.click(node, MouseButton::Left);
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<PromptPage>().ok())
+            .expect("the prompt page")
+    });
+    let editor = h.cx.read(|cx| page.read(cx).classifications().clone());
+    let picked = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let editor = editor.read(cx);
+            let label = editor.kind_select().read(cx).selected_value().cloned();
+            (
+                label.map(|label| label.to_string()),
+                editor.classifications(cx),
+            )
+        })
+    };
+    let saved = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            classifiers
+                .read(cx)
+                .prompt(&id)
+                .and_then(|prompt| prompt.answer_type.clone())
+        })
+    };
+    let dirty = |h: &mut Harness| h.cx.read(|cx| page.read(cx).has_edits(cx));
+    // The select opens on the kind picked, and arrow keys move from it.
+    let pick = |h: &mut Harness, kind: ClassificationKind| {
+        let at = |kind| ClassificationKind::ALL.iter().position(|k| *k == kind);
+        let current = h.cx.read(|cx| {
+            let select = editor.read(cx).kind_select().read(cx);
+            select.selected_index(cx).map(|ix| ix.row)
+        });
+        let steps = at(kind).unwrap() as isize - current.map_or(-1, |row| row as isize);
+        let key = if steps > 0 { "down " } else { "up " };
+        let select = h.bounds("valid-classifications-select".into()).center();
+        h.click(select, MouseButton::Left);
+        h.keys(&format!("{}enter", key.repeat(steps.unsigned_abs())));
+    };
+    assert_eq!(
+        ClassificationKind::ALL.map(ClassificationKind::label),
+        [
+            "Yes or No",
+            "Yes, No or Maybe",
+            "Yes, No or Unsure",
+            "Custom text",
+            "Any text",
+            "Range"
+        ]
+    );
+
+    // Under "Valid Classifications", the prompt's answers, 'yes' | 'no' |
+    // 'maybe', show picked.
+    assert!(h.drawn("prompt-page-classifications".into()));
+    assert_eq!(
+        picked(&mut h),
+        (
+            Some("Yes, No or Maybe".into()),
+            Some(Classifications::YesNoMaybe)
+        )
+    );
+    assert!(!h.drawn("valid-classifications-custom".into()));
+    assert!(!h.drawn("valid-classifications-range".into()));
+    assert!(!dirty(&mut h));
+
+    // Picking another is an edit, saved as its answer type.
+    pick(&mut h, ClassificationKind::YesNoUnsure);
+    assert_eq!(picked(&mut h).1, Some(Classifications::YesNoUnsure));
+    assert!(dirty(&mut h));
+    h.keys("cmd-s");
+    assert!(!dirty(&mut h));
+    assert_eq!(saved(&mut h).as_deref(), Some("'yes' | 'no' | 'unsure'"));
+
+    // Custom text starts from the answers picked before, in a field of
+    // its own, comma separated.
+    pick(&mut h, ClassificationKind::CustomText);
+    assert!(h.drawn("valid-classifications-custom".into()));
+    let custom =
+        h.cx.read(|cx| editor.read(cx).custom().read(cx).value().to_string());
+    assert_eq!(custom, "yes, no, unsure");
+    // Unchanged, they are what was saved.
+    assert!(!dirty(&mut h));
+    h.cx.update(|window, cx| {
+        let custom = editor.read(cx).custom().clone();
+        custom.update(cx, |input, cx| {
+            input.set_value("include, exclude, it's unclear", window, cx)
+        });
+    });
+    h.draw();
+    assert!(dirty(&mut h));
+    h.keys("cmd-s");
+    assert_eq!(
+        saved(&mut h).as_deref(),
+        Some("'include' | 'exclude' | 'it\\'s unclear'")
+    );
+
+    // A range starts from 1 to 10, its bounds in fields side by side, and
+    // is saved in order.
+    pick(&mut h, ClassificationKind::Range);
+    assert!(!h.drawn("valid-classifications-custom".into()));
+    let from = h.bounds("valid-classifications-from".into());
+    let to = h.bounds("valid-classifications-to".into());
+    assert!(from.right() < to.left());
+    assert_eq!(
+        picked(&mut h).1,
+        Some(Classifications::Range {
+            from: Some(1),
+            to: Some(10)
+        })
+    );
+    h.cx.update(|window, cx| {
+        let (from, to) = {
+            let editor = editor.read(cx);
+            (editor.from().clone(), editor.to().clone())
+        };
+        from.update(cx, |input, cx| input.set_value("5", window, cx));
+        to.update(cx, |input, cx| input.set_value("0", window, cx));
+    });
+    h.draw();
+    h.keys("cmd-s");
+    assert_eq!(saved(&mut h).as_deref(), Some("0 <= number.integer <= 5"));
+    let bounds = h.cx.read(|cx| {
+        let editor = editor.read(cx);
+        (
+            editor.from().read(cx).value().to_string(),
+            editor.to().read(cx).value().to_string(),
+        )
+    });
+    assert_eq!(bounds, ("0".to_string(), "5".to_string()));
+    assert!(!dirty(&mut h));
+
+    // Any text is a string.
+    pick(&mut h, ClassificationKind::AnyText);
+    assert!(!h.drawn("valid-classifications-range".into()));
+    h.keys("cmd-s");
+    assert_eq!(saved(&mut h).as_deref(), Some("string"));
+
+    // Discarding an edit puts the saved classifications back.
+    pick(&mut h, ClassificationKind::YesNo);
+    assert!(dirty(&mut h));
+    h.cx.update(|window, cx| page.update(cx, |page, cx| page.discard_edits(window, cx)));
+    h.draw();
+    assert!(!dirty(&mut h));
+    assert_eq!(
+        picked(&mut h),
+        (Some("Any text".into()), Some(Classifications::AnyText))
+    );
 }
 
 #[gpui_kit::test]

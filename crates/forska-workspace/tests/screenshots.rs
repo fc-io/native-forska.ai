@@ -1012,7 +1012,7 @@ mod macos {
             }),
             // The first included prompt's box clicked: its page, "AI
             // Classifier: Study Design Criteria", with the prompt to edit: its
-            // heading, answers and text under section headings.
+            // heading, valid classifications and text under section headings.
             tree_snapshot("31-prompt-page", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1534,6 +1534,22 @@ mod macos {
                 // The calendar button, at about 822 by 179.
                 shot.click(point(px(822.), px(179.)));
                 shot.move_to(point(px(120.), px(400.)), None);
+            }),
+            // "31-prompt-page" with Range picked from its Valid
+            // Classifications select, four items down from "Yes, No or
+            // Maybe": its bounds, From 1 to 10, side by side under it.
+            tree_snapshot("74-prompt-page-range", false, |shot| {
+                shot.click(point(px(623.), px(325.)));
+                shot.click(point(px(640.), px(422.)));
+                shot.click(point(px(640.), px(524.)));
+                shot.key("cmd-w");
+                shot.click(point(px(623.), px(325.)));
+                // The select, at about 758 by 252.
+                shot.click(point(px(758.), px(252.)));
+                for key in ["down", "down", "down", "down", "enter"] {
+                    shot.key(key);
+                }
+                shot.move_to(point(px(640.), px(30.)), None);
             }),
         ]
     }

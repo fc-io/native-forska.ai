@@ -167,7 +167,16 @@ on the 🔬 page's AI Classifiers level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button.
 A click on one opens its page (`src/prompt_page.rs`), "AI Classifier:
 <heading>": the prompt's details (group, saved, ID and length), then its
-heading, answers and text to edit, saved as a file is (`⌘S` or Save, a dot
+heading, valid classifications and text to edit. "Valid Classifications"
+is a select (`src/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
+or Unsure, Custom text (its classifications in a field under it, separated
+by commas, starting from the yes or no answers picked before), Any text,
+or Range (whole numbers, From and to, starting at 1 to 10). They are saved
+as the server's prompt `type`, the arktype definition the judge checks
+answers against (`'yes' | 'no' | 'maybe'`, `'include' | 'exclude'`,
+`string`, `1 <= number.integer <= 10`), and a type the select doesn't offer
+shows as itself, with nothing picked, and stays as it is until one is.
+The edits are saved as a file is (`⌘S` or Save, a dot
 on the tab while edited, a prompt to save on closing) or discarded, and a
 button top right that takes it out of the row, keeping it among the
 prompts, or puts it back. The
@@ -539,7 +548,7 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Seventy-three states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Seventy-four states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -571,7 +580,7 @@ The shell is tested in three tiers:
    three buttons, its "…" menu, and the Filter analysis page, as it opens
    and with the dock hidden and its rows scrolled to, saying what it lacks
    with no source on and no prompt, and with its calendar open on the upload
-   days picked) are
+   days picked; and an AI Classifier's page with Range picked) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
