@@ -1,17 +1,16 @@
 //! The records an analysis judged, listed after the web app's "Project
 //! Reviews" page for those the LLM assessed (`/projects/:id/reviews-llm`),
-//! cut down: filters over a table of articles, each with its title, journal,
-//! upload day and ID.
+//! cut down: a title search and a range of upload days over a table of
+//! articles, each with its title and journal and the day it was uploaded.
 //!
 //! The list is mock data for now: [`SAMPLE_REVIEWS`] holds 100 articles in
-//! the shape of the server's `/api/articles/reviews` rows, and the prompt
-//! filter controls of `/api/articlesreviewsfilters`. [`ReviewQuery`] narrows
-//! them as the server's review index does, and [`ReviewsView`] shows them
+//! the shape of the server's `/api/articles/reviews` rows. [`ReviewQuery`]
+//! narrows them as the server's review index does, and [`ReviewsView`] shows them
 //! [`PAGE_LIMIT`] at a time, the next page added by "Load More", as the web
 //! page's cursor pagination does. Its buttons for selected rows don't act
 //! yet.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use chrono::NaiveDate;
@@ -27,7 +26,7 @@ use serde::Deserialize;
 use crate::{icons, theme};
 
 /// Mock reviews: 100 articles about antibiotic stewardship, the topic of
-/// the sample prompts, newest first, with three prompts' filter controls.
+/// the sample prompts, newest first.
 pub const SAMPLE_REVIEWS: &str = include_str!("sample_reviews.json");
 
 /// How many articles a page holds: the web page's first page size.
@@ -40,9 +39,6 @@ pub const SEARCH_LABEL: &str = "Search title";
 /// picks the first and last upload days.
 pub const DATES_LABEL: &str = "Upload dates";
 pub const CLEAR_DATES_LABEL: &str = "Clear Dates";
-pub const DUPLICATES_LABEL: &str = "Covidence duplicates only";
-pub const CONFLICTS_LABEL: &str = "Covidence conflicts only";
-pub const ANSWER_FILTERS_LABEL: &str = "Prompt answer filters";
 pub const SELECT_ALL_LABEL: &str = "Select all rows";
 pub const LOAD_MORE_LABEL: &str = "Load More";
 pub const ALL_LOADED_LABEL: &str = "All Loaded";
@@ -50,11 +46,10 @@ pub const ALL_LOADED_LABEL: &str = "All Loaded";
 /// The table's columns after the checkboxes', by their headers. The title
 /// takes what room is left, at least [`TITLE_MIN_WIDTH`]; the others have
 /// these widths.
-const COLUMNS: [(&str, Option<Rems>); 4] = [
+const COLUMNS: [(&str, Option<Rems>); 3] = [
     ("Title", None),
     ("Journal", Some(rems(14.))),
     ("Article Uploaded", Some(rems(7.5))),
-    ("Article ID", Some(rems(6.5))),
 ];
 const CHECKBOX_COLUMN_WIDTH: Rems = rems(2.25);
 const TITLE_MIN_WIDTH: Rems = rems(14.);
@@ -76,10 +71,6 @@ pub struct Article {
     /// When it was uploaded, such as "2026-10-01T14:22:07.000Z".
     pub article_created_at: Option<SharedString>,
     pub journal_title: Option<SharedString>,
-    /// Its ID at its source, such as its PubMed ID.
-    pub article_id: Option<SharedString>,
-    #[serde(default)]
-    pub judgments: Vec<Judgment>,
     pub source_metadata: Option<SourceMetadata>,
     /// The title in lower case, for the search.
     #[serde(skip)]
@@ -87,14 +78,6 @@ pub struct Article {
     /// The day it was uploaded, for the dates.
     #[serde(skip)]
     uploaded: Option<NaiveDate>,
-}
-
-/// An AI Classifier's answer to one of its prompts.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Judgment {
-    pub prompt_id: SharedString,
-    pub answered_original: Option<SharedString>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -111,42 +94,20 @@ pub struct Covidence {
     pub has_study_decision_conflict: bool,
 }
 
-/// A prompt's filter control: its answers to pick from.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PromptFilter {
-    pub prompt_id: SharedString,
-    pub label: SharedString,
-    pub options: Vec<FilterOption>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct FilterOption {
-    pub label: SharedString,
-    pub value: SharedString,
-}
-
-#[derive(Deserialize)]
-struct FilterControls {
-    controls: Vec<PromptFilter>,
-}
-
 #[derive(Deserialize)]
 struct SampleReviews {
-    filters: FilterControls,
     data: Vec<Article>,
 }
 
-/// The articles an analysis judged and the prompts that judged them.
+/// The articles an analysis judged.
 pub struct Reviews {
-    pub prompts: Vec<PromptFilter>,
     pub articles: Vec<Article>,
 }
 
 impl Reviews {
     /// Parses `json`, shaped as [`SAMPLE_REVIEWS`].
     pub fn parse(json: &str) -> serde_json::Result<Self> {
-        let SampleReviews { filters, data } = serde_json::from_str(json)?;
+        let SampleReviews { data } = serde_json::from_str(json)?;
         let articles = data
             .into_iter()
             .map(|mut article| {
@@ -162,10 +123,7 @@ impl Reviews {
                 article
             })
             .collect();
-        Ok(Self {
-            prompts: filters.controls,
-            articles,
-        })
+        Ok(Self { articles })
     }
 
     /// The mock reviews, parsed once.
@@ -217,19 +175,6 @@ impl Article {
         self.source_metadata.as_ref()?.covidence.as_ref()
     }
 
-    /// Whether Covidence holds other records of its study.
-    pub fn has_duplicates(&self) -> bool {
-        self.covidence()
-            .is_some_and(|covidence| covidence.has_duplicate_study_records)
-    }
-
-    /// Whether the decisions Covidence was seeded with for its study
-    /// disagree.
-    pub fn has_conflict(&self) -> bool {
-        self.covidence()
-            .is_some_and(|covidence| covidence.has_study_decision_conflict)
-    }
-
     /// The badges under its title: "Conflict", then "Duplicate", with how
     /// many records its study has.
     pub fn badges(&self) -> Vec<(SharedString, Tone)> {
@@ -249,21 +194,6 @@ impl Article {
         }
         badges
     }
-
-    /// The AI Classifier's answer to `prompt`, trimmed and in lower case.
-    pub fn answer(&self, prompt: &str) -> Option<String> {
-        self.judgments
-            .iter()
-            .find(|judgment| judgment.prompt_id.as_ref() == prompt)
-            .map(|judgment| {
-                judgment
-                    .answered_original
-                    .as_deref()
-                    .unwrap_or_default()
-                    .trim()
-                    .to_lowercase()
-            })
-    }
 }
 
 // MARK: Query
@@ -278,20 +208,10 @@ pub struct ReviewQuery {
     /// the calendar.
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
-    pub duplicates_only: bool,
-    pub conflicts_only: bool,
-    /// The answers picked for each prompt, by its id: an article's answer
-    /// is one of them, for every prompt with any picked.
-    pub answers: HashMap<SharedString, BTreeSet<SharedString>>,
 }
 
 impl ReviewQuery {
     pub fn matches(&self, article: &Article) -> bool {
-        if (self.duplicates_only && !article.has_duplicates())
-            || (self.conflicts_only && !article.has_conflict())
-        {
-            return false;
-        }
         let search = self.search.to_lowercase();
         if !search
             .split_whitespace()
@@ -300,21 +220,12 @@ impl ReviewQuery {
             return false;
         }
         let uploaded = article.uploaded;
-        if self
+        !(self
             .from
             .is_some_and(|from| uploaded.is_none_or(|day| day < from))
             || self
                 .to
-                .is_some_and(|to| uploaded.is_none_or(|day| day > to))
-        {
-            return false;
-        }
-        self.answers.iter().all(|(prompt, picked)| {
-            picked.is_empty()
-                || article
-                    .answer(prompt)
-                    .is_some_and(|answer| picked.contains(answer.as_str()))
-        })
+                .is_some_and(|to| uploaded.is_none_or(|day| day > to)))
     }
 
     /// The indices of the articles it keeps, in their order.
@@ -490,24 +401,6 @@ impl ReviewsView {
         }
     }
 
-    /// Picks or unpicks `answer` to `prompt`.
-    pub fn toggle_answer(
-        &mut self,
-        prompt: SharedString,
-        answer: SharedString,
-        cx: &mut Context<Self>,
-    ) {
-        self.update_query(
-            |query| {
-                let picked = query.answers.entry(prompt).or_default();
-                if !picked.remove(&answer) {
-                    picked.insert(answer);
-                }
-            },
-            cx,
-        );
-    }
-
     /// Checks or unchecks the article `id`.
     pub fn toggle_row(&mut self, id: SharedString, cx: &mut Context<Self>) {
         if !self.selected.remove(&id) {
@@ -557,61 +450,20 @@ impl ReviewsView {
 
     // MARK: Rendering
 
-    /// The filters' box, in two bands that wrap in a narrow pane: the title
-    /// search, the calendar button and the Covidence filters; then the
-    /// prompts' answers.
+    /// The filters' box: the title search and the calendar button.
     fn render_filters(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let band = || {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_x_6()
-                .gap_y_3()
-                .py_3()
-                .border_color(colors.border_variant)
-        };
-        let covidence = div()
+        div()
+            .debug_selector(|| "reviews-filters".into())
             .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_4()
-            .min_h(CONTROL_HEIGHT)
-            .child(
-                checkbox(
-                    "reviews-duplicates",
-                    DUPLICATES_LABEL.into(),
-                    self.query.duplicates_only.into(),
-                    true,
-                    colors,
-                )
-                .debug_selector(|| "reviews-duplicates".into())
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.update_query(|query| query.duplicates_only ^= true, cx)
-                })),
-            )
-            .child(
-                checkbox(
-                    "reviews-conflicts",
-                    CONFLICTS_LABEL.into(),
-                    self.query.conflicts_only.into(),
-                    true,
-                    colors,
-                )
-                .debug_selector(|| "reviews-conflicts".into())
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.update_query(|query| query.conflicts_only ^= true, cx)
-                })),
-            );
-        let fields = band()
-            .items_end()
-            .pt_0()
-            .border_b_1()
+            .p_4()
+            .rounded(rems(0.375))
+            .border_1()
+            .border_color(colors.border_variant)
             .child(
                 div()
                     .flex()
                     .flex_1()
-                    .min_w(rems(20.))
                     .max_w(rems(38.))
                     .items_end()
                     .gap_2()
@@ -633,52 +485,6 @@ impl ReviewsView {
                     )
                     .child(self.render_dates(cx)),
             )
-            .child(covidence);
-        let prompts = self.reviews.prompts.iter().enumerate().map(|(p, prompt)| {
-            let picked = self.query.answers.get(&prompt.prompt_id);
-            let options = prompt.options.iter().enumerate().map(|(o, option)| {
-                let on = picked.is_some_and(|picked| picked.contains(&option.value));
-                let (prompt_id, value) = (prompt.prompt_id.clone(), option.value.clone());
-                checkbox(
-                    SharedString::from(format!("reviews-answer-{p}-{o}")),
-                    option.label.clone(),
-                    on.into(),
-                    true,
-                    colors,
-                )
-                .debug_selector(move || format!("reviews-answer-{p}-{o}"))
-                .aria_label(format!("{}: {}", prompt.label, option.label))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.toggle_answer(prompt_id.clone(), value.clone(), cx)
-                }))
-            });
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(colors.text)
-                        .child(format!("{}:", prompt.label)),
-                )
-                .children(options)
-        });
-        let answers = band()
-            .items_center()
-            .pb_0()
-            .child(label(ANSWER_FILTERS_LABEL, colors))
-            .children(prompts);
-        div()
-            .debug_selector(|| "reviews-filters".into())
-            .flex()
-            .flex_col()
-            .p_4()
-            .rounded(rems(0.375))
-            .border_1()
-            .border_color(colors.border_variant)
-            .child(fields)
-            .child(answers)
     }
 
     /// The calendar button: a calendar icon, then the days picked, if any.
@@ -987,7 +793,6 @@ impl ReviewsView {
             Some(day) => div().child(day.format("%Y-%m-%d").to_string()),
             None => div().text_color(colors.text_disabled).child("No date"),
         });
-        let article_id = next().child(text_or_dash(article.article_id.clone()));
         div()
             .id(ElementId::NamedInteger("reviews-row".into(), ix as u64))
             .debug_selector(move || format!("reviews-row-{ix}"))
@@ -1023,7 +828,6 @@ impl ReviewsView {
             .child(title_cell)
             .child(journal)
             .child(uploaded)
-            .child(article_id)
     }
 
     /// What shows when the query keeps nothing.
@@ -1048,7 +852,7 @@ impl ReviewsView {
                 div()
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_muted)
-                    .child("Try clearing one or more filters or widening the dates."),
+                    .child("Try another search or wider dates."),
             )
     }
 }
@@ -1099,7 +903,7 @@ fn badge(label: SharedString, tone: Tone, colors: theme::ThemeColors) -> Div {
         .child(label)
 }
 
-/// A filter's or a group of filters' name.
+/// A filter's name.
 fn label(text: &'static str, colors: theme::ThemeColors) -> Div {
     div()
         .text_size(theme::TEXT_UI_SM_SIZE)
@@ -1245,27 +1049,12 @@ mod tests {
     }
 
     #[test]
-    fn the_sample_holds_a_hundred_articles_judged_on_three_prompts() {
-        let reviews = sample();
-        assert_eq!(reviews.articles.len(), 100);
-        assert_eq!(
-            reviews
-                .prompts
-                .iter()
-                .map(|prompt| prompt.label.as_ref())
-                .collect::<Vec<_>>(),
-            [
-                "Full text review",
-                "Antibiotic outcomes",
-                "Comparative design"
-            ]
-        );
-        let ids: HashSet<_> = reviews.articles.iter().map(|article| &article.id).collect();
+    fn the_sample_holds_a_hundred_articles() {
+        let articles = &sample().articles;
+        assert_eq!(articles.len(), 100);
+        let ids: HashSet<_> = articles.iter().map(|article| &article.id).collect();
         assert_eq!(ids.len(), 100);
-        for article in &reviews.articles {
-            assert!(!article.judgments.is_empty());
-            assert!(article.uploaded().is_some());
-        }
+        assert!(articles.iter().all(|article| article.uploaded().is_some()));
         assert_eq!(count(&ReviewQuery::default()), 100);
     }
 
@@ -1317,53 +1106,18 @@ mod tests {
     }
 
     #[test]
-    fn answers_picked_for_a_prompt_keep_either_and_prompts_all() {
-        let prompts = &sample().prompts;
-        let pick = |query: &mut ReviewQuery, p: usize, answer: &str| {
-            query
-                .answers
-                .entry(prompts[p].prompt_id.clone())
-                .or_default()
-                .insert(answer.to_string().into());
-        };
-        let mut query = ReviewQuery::default();
-        pick(&mut query, 0, "yes");
-        let yes = count(&query);
-        pick(&mut query, 0, "no");
-        let yes_or_no = count(&query);
-        assert!(0 < yes && yes < yes_or_no && yes_or_no < 100);
-        pick(&mut query, 1, "yes");
-        assert!(count(&query) < yes_or_no);
-        for ix in query.apply(&sample().articles) {
-            let article = &sample().articles[ix];
-            assert!(matches!(
-                article.answer(&prompts[0].prompt_id).as_deref(),
-                Some("yes" | "no")
-            ));
-            assert_eq!(
-                article.answer(&prompts[1].prompt_id).as_deref(),
-                Some("yes")
-            );
-        }
-    }
-
-    #[test]
-    fn the_covidence_filters_keep_duplicates_and_conflicts() {
-        let mut query = ReviewQuery {
-            duplicates_only: true,
-            ..Default::default()
-        };
-        assert!(count(&query) > 0);
-        query.duplicates_only = false;
-        query.conflicts_only = true;
-        let conflicts = query.apply(&sample().articles);
-        assert!(!conflicts.is_empty());
-        assert!(conflicts.iter().all(|&ix| {
-            sample().articles[ix]
-                .badges()
-                .first()
-                .is_some_and(|(label, tone)| label == "Conflict" && *tone == Tone::Error)
-        }));
+    fn covidence_marks_conflicts_and_duplicates() {
+        let badges: Vec<_> = sample()
+            .articles
+            .iter()
+            .flat_map(|article| article.badges())
+            .collect();
+        assert!(badges.contains(&("Conflict".into(), Tone::Error)));
+        assert!(
+            badges
+                .iter()
+                .any(|(label, tone)| label.starts_with("Duplicate x") && *tone == Tone::Warning)
+        );
     }
 
     #[test]

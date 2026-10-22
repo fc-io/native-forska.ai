@@ -194,12 +194,9 @@ them that feeds the row will do. Once it is fed, it lists the records the analys
 judged (`src/reviews.rs`), after the web app's reviews page for those the
 LLM assessed (`/projects/:id/reviews-llm`), cut down, on mock data for now:
 100 articles on antibiotic stewardship, the sample prompts' topic, in the
-shape of the server's `/api/articles/reviews` rows, with three prompts'
-filter controls. Under the page's header, a box of filters in two bands
-that wrap in a narrow pane: the title search (enter or Search; every word in
-the title), a calendar button and Covidence duplicates or conflicts only;
-then the answers to keep for each prompt, any of a prompt's and all
-prompts'. The calendar button opens a calendar under it: a day picks the
+shape of the server's `/api/articles/reviews` rows. Under the page's header,
+a box of filters: the title search (enter or Search; every word in the
+title) and a calendar button. The calendar button opens a calendar under it: a day picks the
 first upload day and the next the last, which applies them and closes it;
 the button then shows them, and "Clear Dates" in the calendar forgets them.
 Then how many show of how many, and a bar with "Select all rows",
@@ -208,7 +205,7 @@ Then how many show of how many, and a bar with "Select all rows",
 cursor pagination does, until it reads "All Loaded". With every shown row
 checked, a note offers every article the filters keep. The table's columns:
 a checkbox, the title on at most three lines with Covidence's Conflict and
-Duplicate badges, the journal, the day it was uploaded and its ID. The
+Duplicate badges, the journal and the day it was uploaded. The
 title takes the room the other columns leave; in a pane narrower than
 them, the table scrolls sideways, and a sideways scroll over it moves it
 alone. A change to the filters starts again from the first page, nothing
@@ -518,8 +515,8 @@ The shell is tested in three tiers:
    analysis and AI analysis pages or take the analysis out, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
-   page, "Load More", the calendar's upload days,
-   the Covidence and answer filters, the title search, selecting rows, the
+   page, "Load More", the calendar's upload days, the title search,
+   selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
    typing, saving, the save dialogs (stubbed
