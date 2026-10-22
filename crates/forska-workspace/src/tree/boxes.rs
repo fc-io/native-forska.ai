@@ -263,9 +263,9 @@ impl TreeItem {
     }
 
     /// An AI analysis box's square buttons, side by side under its name: an
-    /// eye that shows the analysis's page, a cog wheel that opens the row's
-    /// AI analysis page, and a "…" button whose menu does the same or takes
-    /// the analysis out of the row.
+    /// eye that shows the analysis's page, a cog wheel that shows its
+    /// settings page, and a "…" button whose menu does the same or takes the
+    /// analysis out of the row.
     fn render_analysis_buttons(
         &self,
         at: RowRef,
@@ -287,10 +287,14 @@ impl TreeItem {
         let show = button("show", icons::EYE, analysis.show_label().into()).on_click(cx.listener(
             move |this, _: &ClickEvent, window, cx| this.show_analysis(at, analysis, window, cx),
         ));
-        let settings = button("settings", icons::SETTINGS, ANALYSIS_SETTINGS_LABEL.into())
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.open_level_page(at, window, cx)
-            }));
+        let settings = button(
+            "settings",
+            icons::SETTINGS,
+            analysis.settings_label().into(),
+        )
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.show_analysis_settings(at, analysis, window, cx)
+        }));
         let actions = button(
             "actions",
             icons::ELLIPSIS,
@@ -311,9 +315,10 @@ impl TreeItem {
                 })
             };
             menu.item(entry(analysis.show_label(), Self::show_analysis))
-                .item(entry(ANALYSIS_SETTINGS_LABEL, |tree, at, _, window, cx| {
-                    tree.open_level_page(at, window, cx)
-                }))
+                .item(entry(
+                    analysis.settings_label(),
+                    Self::show_analysis_settings,
+                ))
                 .separator()
                 .item(entry(
                     REMOVE_ANALYSIS_LABEL,
@@ -401,7 +406,7 @@ impl TreeItem {
     }
 
     /// Opens the row's level page or shows the open one, as its plus button
-    /// does, and an AI analysis box's cog wheel.
+    /// does.
     fn open_level_page(&mut self, at: RowRef, window: &mut Window, cx: &mut Context<Self>) {
         self.in_workspace(window, cx, move |workspace, setup, window, cx| {
             open_level_page(workspace, at.kind, at.id, setup, window, cx)
@@ -419,6 +424,20 @@ impl TreeItem {
     ) {
         self.in_workspace(window, cx, move |workspace, setup, window, cx| {
             open_analysis_page(workspace, setup, at.id, analysis, window, cx)
+        });
+    }
+
+    /// Shows the settings page of `analysis`, which the row `at` runs, as
+    /// its box's cog wheel does: the open one, or a new one.
+    fn show_analysis_settings(
+        &mut self,
+        at: RowRef,
+        analysis: Analysis,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.in_workspace(window, cx, move |workspace, setup, window, cx| {
+            open_analysis_settings(workspace, setup, at.id, analysis, window, cx)
         });
     }
 

@@ -175,14 +175,21 @@ with an icon, what it does and a switch. A row runs one at a time, so
 switching one on switches off the one it ran, and switching it off leaves
 none. The row's analysis shows on the 🔬 page's AI analysis level as a box
 named after it, the arrows running into it, with the remove button, and
-under its name three square buttons side by side: an eye ("Show Filter
-analysis") that opens a "Filter analysis" tab for the row, or shows the
+under its name three square buttons side by side: an eye ("Show AI filter
+analysis") that opens an "AI filter analysis" tab for the row, or shows the
 open one, where the analysis's results show (below); a
-cog wheel ("Analysis Settings") that shows the row's AI analysis page; and
-a "…" button whose menu has "Show Filter analysis", "Analysis Settings"
-and "Remove Analysis". Once the row no longer runs it, the Filter analysis
-page says it was removed. Until a data source feeds the row through an AI
-Classifier, it says what is missing instead, a line each: a data source to
+cog wheel ("Show AI filter settings") that opens an "AI filter settings"
+tab for the row, or shows the open one (`src/analysis_settings.rs`); and
+a "…" button whose menu has "Show AI filter analysis", "Show AI filter
+settings" and "Remove Analysis". The AI filter settings page lists the AI
+Classifiers added on the 🔬 page, each prompt an AI Classifier row includes,
+by its heading over its row's name, under the name of the group whose tab
+the row is on, in the order of the groups and rows; with only the default
+group there are no group names, and with no AI Classifier it says so.
+Nothing is set there yet. Once the row no longer runs the analysis, the AI
+filter analysis and AI filter settings pages say it was removed. Until a
+data source feeds the row through an AI Classifier, the AI filter analysis
+page says what is missing instead, a line each: a data source to
 turn on, an AI Classifier row to add above the row, and any row between
 that passes no records on (an AI Classifier with no prompt, an AI analysis
 row running nothing, or an inserted row with no type), by name. Records
@@ -565,7 +572,7 @@ The shell is tested in three tiers:
    button; zoomed in three steps, the 🔬 page with its arrows, the
    agent panel answering with a table, and an editor; and the AI analysis
    page, as it opens and with the AI filter on, the AI filter's box with its
-   three buttons, its "…" menu, and the Filter analysis page, as it opens
+   three buttons, its "…" menu, and the AI filter analysis page, as it opens
    and with the dock hidden and its rows scrolled to, saying what it lacks
    with no source on and no prompt, and with its calendar open on the upload
    days picked; and an AI Classifier's page with Range picked, and with

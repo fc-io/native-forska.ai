@@ -251,7 +251,7 @@ impl ReviewQuery {
 // MARK: View
 
 /// The filters and the table, a page of the articles the query keeps at a
-/// time: what the Filter analysis page shows under its header.
+/// time: what the AI filter analysis page shows under its header.
 pub struct ReviewsView {
     reviews: &'static Reviews,
     query: ReviewQuery,
