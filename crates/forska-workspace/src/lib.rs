@@ -71,7 +71,7 @@ pub use pane::{
 pub use pane_group::{HANDLE_HITBOX_SIZE, Member, PaneAxis, PaneGroup, SplitDirection};
 pub use panel::{DEFAULT_PANEL_WIDTH, Panel, PanelHandle};
 pub use tab::{TAB_CONTAINER_HEIGHT, TAB_CONTENT_HEIGHT};
-pub use workspace::{TITLE_BAR_HEIGHT, Workspace, quit};
+pub use workspace::{TITLE_BAR_HEIGHT, Workspace, normalize_path, quit, register_path_opener};
 
 /// Loads the font and theme and binds this platform's keys. Call after
 /// `gpui_kit::init`.
@@ -84,4 +84,6 @@ pub fn init(cx: &mut gpui_kit::App) {
 pub fn init_with_keymap(cx: &mut gpui_kit::App, keymap: Keymap) {
     theme::init(cx);
     actions::bind_keymap(cx, keymap);
+    editor::init(cx);
+    settings::init(cx);
 }

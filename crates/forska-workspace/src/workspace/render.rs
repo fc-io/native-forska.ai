@@ -107,7 +107,7 @@ impl Render for Workspace {
         let colors = theme::colors(cx);
         let this = cx.entity();
 
-        div()
+        let root = div()
             .key_context(key_context)
             .track_focus(&self.focus_handle)
             .relative()
@@ -123,13 +123,8 @@ impl Render for Workspace {
             )
             .on_action(
                 cx.listener(|ws, _: &CloseActiveDock, window, cx| ws.close_active_dock(window, cx)),
-            )
-            .on_action(cx.listener(|ws, _: &OpenSettings, window, cx| {
-                ws.open_settings(SettingsScope::User, window, cx)
-            }))
-            .on_action(cx.listener(|ws, _: &OpenProjectSettings, window, cx| {
-                ws.open_settings(SettingsScope::Project, window, cx)
-            }))
+            );
+        self.add_workspace_actions_listeners(root, window, cx)
             // Zed's zoom, for every page at once: the agent panel, focused,
             // takes the first three itself.
             .on_action(|_: &IncreaseBufferFontSize, _, cx| {

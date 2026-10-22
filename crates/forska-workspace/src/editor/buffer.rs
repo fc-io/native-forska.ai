@@ -16,6 +16,8 @@ use std::{
 use gpui_kit::component::input::Rope;
 use gpui_kit::*;
 
+use crate::workspace::normalize_path;
+
 /// A replacement: a byte range of the old text and the text that replaces it.
 pub type Edit = (Range<usize>, String);
 
@@ -310,21 +312,6 @@ fn unregister(path: &Path, buffer_id: EntityId, cx: &mut App) {
 
 fn open_buffer(path: &Path, cx: &App) -> Option<Entity<Buffer>> {
     cx.try_global::<BufferStore>()?.buffers.get(path)?.upgrade()
-}
-
-/// The path with symbolic links and `..` resolved, so one file has one
-/// buffer. A file that doesn't exist yet keeps its name in its resolved
-/// directory.
-pub fn normalize_path(path: &Path) -> PathBuf {
-    if let Ok(path) = fs::canonicalize(path) {
-        return path;
-    }
-    match (path.parent(), path.file_name()) {
-        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => fs::canonicalize(parent)
-            .map(|parent| parent.join(name))
-            .unwrap_or_else(|_| path.to_path_buf()),
-        _ => path.to_path_buf(),
-    }
 }
 
 /// The text with CRLF line endings turned into LF, as Zed keeps them, and

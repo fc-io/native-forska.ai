@@ -1,4 +1,4 @@
-//! Saving the active item, and opening files in editor tabs.
+//! Saving the active item, and opening files as items.
 
 use super::*;
 
@@ -58,9 +58,10 @@ impl Workspace {
         .detach();
     }
 
-    /// Opens each file in an editor in the active pane. A file the pane
-    /// already shows activates its tab, as in Zed; one open in another pane
-    /// gets a second editor on the same buffer.
+    /// Opens each file in the active pane, as the item the registered path
+    /// opener builds (see [`register_path_opener`]): in the app an editor.
+    /// A file the pane already shows activates its tab, as in Zed; one open
+    /// in another pane gets a second editor on the same buffer.
     pub fn open_paths(
         &mut self,
         paths: Vec<PathBuf>,
@@ -68,7 +69,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         let pane = self.active_pane.clone();
+        let open_path = cx.try_global::<PathOpener>().map(|opener| opener.0.clone());
         cx.spawn_in(window, async move |_, cx| {
+            let Some(open_path) = open_path else {
+                return;
+            };
             for path in paths {
                 let path = normalize_path(&path);
                 let existing = pane.read_with(cx, |pane, cx| {
@@ -82,14 +87,13 @@ impl Workspace {
                     .ok();
                     continue;
                 }
-                let Ok(open) = cx.update(|_, cx| Buffer::open(&path, cx)) else {
+                let Ok(open) = cx.update(|window, cx| open_path(&path, window, cx)) else {
                     return;
                 };
                 match open.await {
-                    Ok(buffer) => {
+                    Ok(item) => {
                         pane.update_in(cx, |pane, window, cx| {
-                            let editor = cx.new(|cx| Editor::new(buffer, window, cx));
-                            pane.add_item(Box::new(editor), true, true, None, window, cx);
+                            pane.add_item(item, true, true, None, window, cx);
                         })
                         .ok();
                     }
@@ -110,5 +114,20 @@ impl Workspace {
                 }
             }
         })
+    }
+}
+
+/// The path with symbolic links and `..` resolved, so one file has one
+/// buffer. A file that doesn't exist yet keeps its name in its resolved
+/// directory.
+pub fn normalize_path(path: &Path) -> PathBuf {
+    if let Ok(path) = fs::canonicalize(path) {
+        return path;
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => fs::canonicalize(parent)
+            .map(|parent| parent.join(name))
+            .unwrap_or_else(|_| path.to_path_buf()),
+        _ => path.to_path_buf(),
     }
 }
