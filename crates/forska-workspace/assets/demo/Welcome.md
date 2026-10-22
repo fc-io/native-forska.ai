@@ -14,20 +14,49 @@ records. Another important feature is that Forska is open source and nothing
 about how Forska works is hidden. This puts you in control. You can pick what
 AI models should be used and what system prompts to apply.
 
-## Editing
+## Getting started
 
-- Type anywhere: the tab shows a dot until you save.
-- Save with `⌘S`, or `Ctrl+S` on Linux and Windows.
-- Split with `⌘K →` (`Ctrl+K Right`): both sides edit the same text.
+The 🔬 tab holds your project as rows, from the top down: each row takes
+the records the row above it gives.
 
-## A checklist
+1. On the first row, click *Add Data Source* and switch on a source, such
+   as Europe PMC PubMed Mirror.
+2. On the AI Classifiers row, click *Add AI Classifier* and include the
+   prompts that label the records against your criteria.
+3. On the AI analysis row, click *Add AI analysis* and pick the *AI filter*,
+   which keeps the records that meet your criteria.
+4. Press play in the page's top left corner to run the rows.
+5. Press `{}` in the top right corner to see the rows as JSON. Editing the
+   JSON edits the rows.
+6. Ask the agent in the left panel about what your project holds.
 
-1. Define the research question (PICO).
-2. Search the databases and *deduplicate* the records.
-3. Screen titles and abstracts, then full texts.
-
-> Quotes, `inline code` and [links](https://forska.ai) are highlighted too.
+With PubMed, a study design classifier and the AI filter, the JSON reads:
 
 ```json
-{ "included": 42, "excluded": 1337 }
+{
+  "rows": [
+    {
+      "id": 1,
+      "name": "1 Ascorbic Karolinska",
+      "kind": "data_sources",
+      "data_sources": [
+        "/api/datasources/import/pubmed"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "2 Retinol Uppsala",
+      "kind": "ai_classifier",
+      "prompts": [
+        "4530d7df-19f1-42ad-8d60-7d2e6498c29a"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "3 Niacin Oxford",
+      "kind": "ai_analysis",
+      "analysis": "ai_filter"
+    }
+  ]
+}
 ```
