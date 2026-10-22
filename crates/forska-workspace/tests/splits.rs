@@ -1,6 +1,6 @@
 //! Splits with real content: the demo's editor tabs and the 🔬 canvas,
 //! driven through pointer and key events in a headless window, as
-//! `workspace.rs` drives placeholders, and checked against Zed's behaviour.
+//! `workspace/` drives placeholders, and checked against Zed's behaviour.
 
 use std::{cell::RefCell, rc::Rc};
 
