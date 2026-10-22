@@ -2,62 +2,6 @@
 
 use super::*;
 
-/// Something a level's page has chosen, shown as a box on the level: a data
-/// source that is on, a prompt that is included, or the analysis the row
-/// runs.
-pub(super) struct Chosen {
-    /// The source's route, the prompt's id or the analysis's name.
-    pub(super) key: SharedString,
-    pub(super) name: SharedString,
-    /// On an AI analysis row, the analysis.
-    pub(super) analysis: Option<Analysis>,
-}
-
-/// How many boxes the row `row`, of `kind`, shows: what it has chosen on
-/// its page (see [`chosen`]).
-pub fn box_count(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> usize {
-    chosen(kind, row, setup, cx).len()
-}
-
-/// What the row `row`, of `kind`, has chosen on its page, in the page's
-/// order: the data sources that are on, by name, the prompts it includes,
-/// by heading, or the analysis it runs, by name.
-pub(super) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> Vec<Chosen> {
-    match kind {
-        LevelKind::DataSources => setup
-            .data_sources
-            .read(cx)
-            .enabled_sources(row)
-            .map(|source| Chosen {
-                key: source.route.clone(),
-                name: source.display_name(),
-                analysis: None,
-            })
-            .collect(),
-        LevelKind::AiClassifiers => setup
-            .ai_classifiers
-            .read(cx)
-            .included_prompts(row)
-            .map(|prompt| Chosen {
-                key: prompt.id.clone(),
-                name: prompt.title(),
-                analysis: None,
-            })
-            .collect(),
-        LevelKind::AiAnalysis => setup
-            .analyses
-            .read(cx)
-            .analysis(row)
-            .map(|analysis| Chosen {
-                key: analysis.name().into(),
-                name: analysis.name().into(),
-                analysis: Some(analysis),
-            })
-            .into_iter()
-            .collect(),
-    }
-}
-
 /// Whether a level's description fits right of its add box on a row
 /// `width` wide, laid out at `rem_size`, the two centred together: clear,
 /// at either end, of the column of the row's controls, the "…" button
@@ -212,54 +156,6 @@ fn text_width(text: &str, window: &mut Window) -> Pixels {
             None,
         )
         .width()
-}
-
-/// A count of records with a space between each three digits: "100 000".
-pub fn format_count(count: u64) -> String {
-    let digits = count.to_string();
-    let mut out = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(' ');
-        }
-        out.push(digit);
-    }
-    out
-}
-
-/// The records a row received from the row above and forwarded to the row
-/// under it: the first row receives none, and the last forwards none.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RecordCounts {
-    pub received: Option<u64>,
-    pub forwarded: Option<u64>,
-}
-
-/// The records each row receives and forwards, from each row's kind and
-/// number of boxes, faked for the prototype: each data source's box sends
-/// [`RECORDS_PER_SOURCE`], an AI Classifier row forwards one in each
-/// [`CLASSIFIER_RATIO`] it receives, and an AI analysis row all of them. A row
-/// takes in what the row above forwards when it has boxes for the arrows to
-/// run to; one with none receives and forwards nothing.
-pub fn record_counts(rows: &[(Option<LevelKind>, usize)]) -> Vec<RecordCounts> {
-    let last = rows.len().saturating_sub(1);
-    let mut forwarded = 0;
-    rows.iter()
-        .enumerate()
-        .map(|(ix, &(kind, boxes))| {
-            let received = if boxes > 0 { forwarded } else { 0 };
-            forwarded = match kind {
-                _ if boxes == 0 => 0,
-                Some(LevelKind::DataSources) => RECORDS_PER_SOURCE * boxes as u64,
-                Some(LevelKind::AiClassifiers) => received / CLASSIFIER_RATIO,
-                Some(LevelKind::AiAnalysis) | None => received,
-            };
-            RecordCounts {
-                received: (ix != 0).then_some(received),
-                forwarded: (ix != last).then_some(forwarded),
-            }
-        })
-        .collect()
 }
 
 /// A box's frame: its size, corners, border and background.

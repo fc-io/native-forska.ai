@@ -20,8 +20,10 @@ use gpui_kit::*;
 use crate::{
     ai_classifiers, analyses,
     item::Item,
-    list_page, theme,
-    tree::{Level, LevelKind, Levels, ProjectSetup},
+    level::{Level, LevelKind, Levels},
+    list_page,
+    setup::ProjectSetup,
+    theme,
     workspace::Workspace,
 };
 

@@ -110,8 +110,8 @@ use crate::{
     data_sources::DataSources,
     editor::{self, Buffer, BufferEvent},
     groups::{DEFAULT_GROUP_ID, Group, GroupSet, Item, MAX_GROUP_ID, Tree, TreeRow, group_name},
+    level::{LevelKind, Levels},
     theme,
-    tree::{LevelKind, Levels},
     workspace::Workspace,
 };
 

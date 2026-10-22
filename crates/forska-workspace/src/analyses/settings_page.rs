@@ -12,10 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::{
-    analyses::Analysis,
-    item::Item,
-    list_page, theme,
-    tree::{LevelKind, ProjectSetup},
+    analyses::Analysis, item::Item, level::LevelKind, list_page, setup::ProjectSetup, theme,
     workspace::Workspace,
 };
 

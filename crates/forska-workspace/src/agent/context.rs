@@ -19,11 +19,11 @@ use crate::{
     analyses::Analysis,
     data_sources::ImportGroup,
     editor::Editor,
+    layout::Layout,
+    level::LevelKind,
+    records::{CLASSIFIER_RATIO, RECORDS_PER_SOURCE, format_count, record_counts},
     settings::{ModelRole, settings_store},
-    tree::{
-        CLASSIFIER_RATIO, LevelKind, RECORDS_PER_SOURCE, TreeItem, format_count, record_counts,
-    },
-    tree_json::Layout,
+    tree::TreeItem,
     workspace::Workspace,
 };
 
@@ -340,7 +340,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         .iter()
         .map(|prompt| (prompt.id.as_str(), prompt_title(prompt)))
         .collect();
-    let boxes = |row: &crate::tree_json::LayoutRow| {
+    let boxes = |row: &crate::layout::LayoutRow| {
         row.data_sources
             .iter()
             .chain(&row.prompts)
@@ -707,7 +707,7 @@ mod tests {
     use super::*;
     use crate::{
         groups::{Item, Tree},
-        tree_json::LayoutRow,
+        layout::LayoutRow,
     };
 
     const PUBMED: &str = "/api/datasources/import/pubmed";

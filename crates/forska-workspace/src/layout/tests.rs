@@ -1,7 +1,7 @@
 use super::{Layout, LayoutRow};
 use crate::analyses::Analysis;
 use crate::groups::{Group, GroupSet, Item, Tree};
-use crate::tree::LevelKind;
+use crate::level::LevelKind;
 
 /// A row with `boxes` on it: on an AI analysis row, which runs no
 /// analysis, none.

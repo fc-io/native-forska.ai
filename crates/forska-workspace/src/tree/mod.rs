@@ -36,7 +36,7 @@
 //! AI Classifier and AI analysis rows and reorder them. Left of it, a `{}`
 //! button shows the layout, the rows and their boxes, as JSON in the rows'
 //! place, under the strip of buttons, where editing the JSON edits them
-//! (see [`crate::tree_json`]); pressed again, or the button that edits the
+//! (see [`crate::layout`]); pressed again, or the button that edits the
 //! rows pressed, it shows the rows again. Each page shows the JSON or the
 //! rows on its own, and a split's clone shows what the page did. While row
 //! editing is on, the arrows, the plus buttons and the
@@ -105,7 +105,7 @@
 //!
 //! Every row has a name, which its Row Settings page changes: at first its
 //! number in the order the rows were made, the first inserted row being 4,
-//! then a vitamin and a university picked at random (see [`row_names`]).
+//! then a vitamin and a university picked at random (see [`crate::rows::names`]).
 //! It shows, after a muted "Row Name:", while the pointer is over the row's
 //! "…" button or its menu is open, in the row's top left corner, level with
 //! the top of its boxes and as far in from the page's edge as the "…"
@@ -134,7 +134,7 @@
 //! shows the copy, and in it the tabs it showed in the original. With two
 //! or more groups, the menu's "Group Settings" shows the Group Settings
 //! page of the group whose tab the row is on (see
-//! [`crate::group_settings`]).
+//! [`crate::groups`]).
 //!
 //! The page shows one tab of each set at a time, its first until another is
 //! picked, then the one picked last, and its rows are those of the tabs
@@ -175,7 +175,6 @@ mod levels;
 mod parts;
 mod render;
 mod rows;
-mod setup;
 mod state;
 mod top_bar;
 
@@ -194,24 +193,24 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use serde::{Deserialize, Serialize};
 
 use crate::{
-    ai_classifiers::{self, Prompts},
-    analyses::{self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page},
-    analysis_settings::open_analysis_settings,
+    ai_classifiers::{self, PromptPage, Prompts},
+    analyses::{
+        self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
+    },
     data_sources::{self, DataSources, DataSourcesPageEvent},
-    group_settings::{GROUP_SETTINGS_TITLE, open_group_settings},
-    groups::{DEFAULT_GROUP_ID, Group, GroupSet, Shown, ShownSet, Tree, TreeRow},
+    groups::{GROUP_SETTINGS_TITLE, GroupSet, Shown, ShownSet, Tree, open_group_settings},
     icons,
     item::Item,
+    layout::{JsonView, TreeLayout},
+    level::{GroupRemoved, Level, LevelKind, Levels},
     pane::menu_entry,
-    prompt_page::PromptPage,
-    row_names,
-    row_settings::{ROW_SETTINGS_TITLE, open_row_settings},
+    records::{RecordCounts, format_count, record_counts},
+    rows::{ROW_SETTINGS_TITLE, open_row_settings},
+    setup::{Chosen, ProjectSetup, Revision, Run, chosen},
     tab::TabBarButton,
     theme,
-    tree_json::{JsonView, Layout, TreeLayout, TreeLayoutEvent},
     workspace::Workspace,
     zoom::{self, WithRemSize},
 };
@@ -222,17 +221,13 @@ use layout::{
 };
 pub use layout::{Edge, flowing_dashes};
 pub use level_page::{LevelPage, open_level_page};
+pub use levels::DraggedRow;
 use levels::RowRef;
-pub use levels::{DraggedRow, GroupRemoved, Level, Levels, Node};
 use parts::{
-    Chosen, RowActionsButton, add_box, add_style, chosen, control_background, node_box,
-    node_button, render_row_info, row_control, row_control_slot, row_name,
+    RowActionsButton, add_box, add_style, control_background, node_box, node_button,
+    render_row_info, row_control, row_control_slot, row_name,
 };
-pub use parts::{
-    RecordCounts, RowContent, box_count, boxes_shown, description_fits, format_count,
-    record_counts, row_name_width,
-};
-pub use setup::{ProjectSetup, Revision, Run, RunEvent};
+pub use parts::{RowContent, boxes_shown, description_fits, row_name_width};
 
 /// The tab's title.
 pub const TREE_TITLE: &str = "🔬";
@@ -346,12 +341,6 @@ pub const EDGE_DASH: Rems = rems(0.3125);
 pub const EDGE_FLOW_SPEED: Rems = rems(1.25);
 /// Between a label and its value, as the revision's.
 const ROW_INFO_LABEL_GAP: Rems = rems(0.25);
-/// For the prototype, the records each data source's box sends on, and how
-/// many an AI Classifier row takes in for each it passes on.
-pub const RECORDS_PER_SOURCE: u64 = 100_000;
-pub const CLASSIFIER_RATIO: u64 = 1_000;
-/// What screen readers call an inserted row.
-pub const INSERTED_ROW_LABEL: &str = "New row";
 /// The items of a row's "…" menu that make a group of it, and of it and the
 /// rows under it.
 pub const GROUP_ROW_LABEL: &str = "Group Row";
@@ -409,84 +398,7 @@ const DRAGGED_ROW_OPACITY: f32 = 0.5;
 /// How long a new row's band takes to fade away, easing in and out.
 pub const NEW_ROW_FADE: Duration = Duration::from_millis(1200);
 
-/// What a level's boxes stand for, and in the JSON layout, the row's
-/// `"kind"`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LevelKind {
-    /// The data sources the tree grows from.
-    #[serde(rename = "data_sources")]
-    DataSources,
-    /// AI Classifiers over the data sources' records.
-    #[serde(rename = "ai_classifier")]
-    AiClassifiers,
-    /// AI analysis of the classified records.
-    #[serde(rename = "ai_analysis")]
-    AiAnalysis,
-}
-
 impl LevelKind {
-    /// What screen readers call the level's row.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::DataSources => "Data sources",
-            Self::AiClassifiers => "AI Classifiers",
-            Self::AiAnalysis => "AI analysis",
-        }
-    }
-
-    /// The text of the level's add box, which screen readers read too.
-    pub fn add_label(self) -> &'static str {
-        match self {
-            Self::DataSources => "Add Data Source",
-            Self::AiClassifiers => "Add AI Classifier",
-            Self::AiAnalysis => "Add AI analysis",
-        }
-    }
-
-    /// What screen readers call the plus-minus button right of the level's
-    /// boxes, which opens the level's page to add more or take some out.
-    pub fn edit_label(self) -> &'static str {
-        match self {
-            Self::DataSources => "Add or remove data sources",
-            Self::AiClassifiers => "Add or remove AI Classifiers",
-            Self::AiAnalysis => "Add or remove AI analyses",
-        }
-    }
-
-    /// The title of the level's page, which its add box opens: the add
-    /// label without "Add".
-    pub fn page_title(self) -> &'static str {
-        match self {
-            Self::DataSources => "Data Source",
-            Self::AiClassifiers => "AI Classifier",
-            Self::AiAnalysis => "AI analysis",
-        }
-    }
-
-    /// What the level is for, shown to the right of its boxes.
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::DataSources => {
-                "Records of interest, such as scientific articles from PubMed or preprint \
-                 servers. You can also add a plugin to access other types of data records."
-            }
-            Self::AiClassifiers => "Label records in data sources against your criteria.",
-            Self::AiAnalysis => "Analyze, extract, filter and/or summarize content from records.",
-        }
-    }
-
-    /// What the last box on the level's line says under its name when
-    /// `count` boxes don't fit: "…and 1 additional classifier".
-    pub fn more_label(self, count: usize) -> String {
-        let (one, many) = match self {
-            Self::DataSources => ("data source", "data sources"),
-            Self::AiClassifiers => ("classifier", "classifiers"),
-            Self::AiAnalysis => ("analysis", "analyses"),
-        };
-        let noun = if count == 1 { one } else { many };
-        format!("…and {count} additional {noun}")
-    }
-
     fn add_event(self) -> TreeEvent {
         match self {
             Self::DataSources => TreeEvent::AddDataSource,
