@@ -5559,7 +5559,7 @@ fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext) {
+fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -5606,7 +5606,7 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
         });
         let steps = at(kind).unwrap() as isize - current.map_or(-1, |row| row as isize);
         let key = if steps > 0 { "down " } else { "up " };
-        let select = h.bounds("valid-classifications-select".into()).center();
+        let select = h.bounds("allowed-answers-select".into()).center();
         h.click(select, MouseButton::Left);
         h.keys(&format!("{}enter", key.repeat(steps.unsigned_abs())));
     };
@@ -5622,7 +5622,7 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
         ]
     );
 
-    // Under "Valid Classifications", the prompt's answers, 'yes' | 'no' |
+    // Under "Allowed Answers", the prompt's answers, 'yes' | 'no' |
     // 'maybe', show picked.
     assert!(h.drawn("prompt-page-classifications".into()));
     assert_eq!(
@@ -5632,8 +5632,8 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
             Some(Classifications::YesNoMaybe)
         )
     );
-    assert!(!h.drawn("valid-classifications-custom".into()));
-    assert!(!h.drawn("valid-classifications-range".into()));
+    assert!(!h.drawn("allowed-answers-custom".into()));
+    assert!(!h.drawn("allowed-answers-range".into()));
     assert!(!dirty(&mut h));
 
     // Picking another is an edit, saved as its answer type.
@@ -5647,7 +5647,7 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
     // Custom text starts from the answers picked before, one to a row,
     // with "Add Classification" under them.
     pick(&mut h, ClassificationKind::CustomText);
-    assert!(h.drawn("valid-classifications-custom".into()));
+    assert!(h.drawn("allowed-answers-custom".into()));
     let rows = |h: &mut Harness| {
         h.cx.read(|cx| {
             let rows = editor.read(cx).custom_rows();
@@ -5657,7 +5657,7 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
         })
     };
     assert_eq!(rows(&mut h), ["yes", "no", "unsure"]);
-    let row = |h: &mut Harness, ix: usize| h.bounds(format!("valid-classifications-custom-{ix}"));
+    let row = |h: &mut Harness, ix: usize| h.bounds(format!("allowed-answers-custom-{ix}"));
     let add = |h: &mut Harness| h.bounds("add-classification-button".into());
     let (first, second, third) = (row(&mut h, 0), row(&mut h, 1), row(&mut h, 2));
     assert!(first.bottom() <= second.top() && second.bottom() <= third.top());
@@ -5666,7 +5666,7 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
     assert!(!dirty(&mut h));
 
     // A row's remove button takes it out.
-    let remove = h.bounds("valid-classifications-custom-1-remove".into());
+    let remove = h.bounds("allowed-answers-custom-1-remove".into());
     assert!(remove.left() >= second.left() && remove.right() <= second.right());
     h.click(remove.center(), MouseButton::Left);
     assert_eq!(rows(&mut h), ["yes", "unsure"]);
@@ -5705,22 +5705,20 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
 
     // The last row left has no remove button.
     for _ in 0..3 {
-        let remove = h
-            .bounds("valid-classifications-custom-0-remove".into())
-            .center();
+        let remove = h.bounds("allowed-answers-custom-0-remove".into()).center();
         h.click(remove, MouseButton::Left);
     }
     assert_eq!(rows(&mut h), ["unclear, maybe"]);
-    assert!(!h.drawn("valid-classifications-custom-0-remove".into()));
+    assert!(!h.drawn("allowed-answers-custom-0-remove".into()));
     h.keys("cmd-s");
     assert_eq!(saved(&mut h).as_deref(), Some("'unclear, maybe'"));
 
     // A range starts from 1 to 10, its bounds in fields side by side, and
     // is saved in order.
     pick(&mut h, ClassificationKind::Range);
-    assert!(!h.drawn("valid-classifications-custom".into()));
-    let from = h.bounds("valid-classifications-from".into());
-    let to = h.bounds("valid-classifications-to".into());
+    assert!(!h.drawn("allowed-answers-custom".into()));
+    let from = h.bounds("allowed-answers-from".into());
+    let to = h.bounds("allowed-answers-to".into());
     assert!(from.right() < to.left());
     assert_eq!(
         picked(&mut h).1,
@@ -5752,7 +5750,7 @@ fn a_prompt_pages_valid_classifications_pick_its_answers(cx: &mut TestAppContext
 
     // Any text is a string.
     pick(&mut h, ClassificationKind::AnyText);
-    assert!(!h.drawn("valid-classifications-range".into()));
+    assert!(!h.drawn("allowed-answers-range".into()));
     h.keys("cmd-s");
     assert_eq!(saved(&mut h).as_deref(), Some("string"));
 

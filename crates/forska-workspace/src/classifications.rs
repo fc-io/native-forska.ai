@@ -1,7 +1,7 @@
-//! A prompt's valid classifications, the answers an AI Classifier may give
-//! it, as the "Valid Classifications" select on its page picks them: yes or
-//! no, with maybe or unsure or neither, text of a list of its own, one to a
-//! row, any text, or a whole number in a range. They are kept as the server keeps a
+//! A prompt's allowed answers, those an AI Classifier may give it, as the
+//! "Allowed Answers" select on its page picks them: yes or no, with maybe or
+//! unsure or neither, text of a list of its own, one to a row, any text, or a
+//! whole number in a range. They are kept as the server keeps a
 //! prompt's `type`, the arktype definition its judge checks the answers
 //! against, such as `'yes' | 'no' | 'maybe'` or `1 <= number.integer <= 10`.
 
@@ -14,7 +14,7 @@ use gpui_kit::*;
 use crate::{ai_classifiers::icon_button, icons, list_page, theme};
 
 /// The select's heading, and what screen readers call it.
-pub const VALID_CLASSIFICATIONS_LABEL: &str = "Valid Classifications";
+pub const ALLOWED_ANSWERS_LABEL: &str = "Allowed Answers";
 
 /// What the select offers, in its order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,7 +234,7 @@ struct CustomRow {
     _subscription: Subscription,
 }
 
-/// The select of a prompt's valid classifications, with custom text's
+/// The select of a prompt's allowed answers, with custom text's
 /// answers under it while that is picked, one to a row, each with a button
 /// that removes it and "Add Classification" under them, and a range's bounds
 /// while that is. It notifies on every change.
@@ -394,7 +394,7 @@ impl ClassificationsEditor {
     ) {
         let classifications = Classifications::parse(answer_type);
         self.placeholder = match classifications {
-            Some(_) => "Pick the valid classifications".into(),
+            Some(_) => "Pick the allowed answers".into(),
             None => answer_type.unwrap_or_default().to_string().into(),
         };
         let (custom, from, to) = match &classifications {
@@ -502,7 +502,7 @@ impl ClassificationsEditor {
             let weak = cx.entity().downgrade();
             let n = ix + 1;
             div()
-                .debug_selector(move || format!("valid-classifications-custom-{ix}"))
+                .debug_selector(move || format!("allowed-answers-custom-{ix}"))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -520,7 +520,7 @@ impl ClassificationsEditor {
                             format!("Remove classification {n}").into(),
                             colors,
                         )
-                        .debug_selector(move || format!("valid-classifications-custom-{ix}-remove"))
+                        .debug_selector(move || format!("allowed-answers-custom-{ix}-remove"))
                         .on_click(move |_, window, cx| {
                             weak.update(cx, |editor, cx| editor.remove_custom_row(ix, window, cx))
                                 .ok();
@@ -530,7 +530,7 @@ impl ClassificationsEditor {
         });
         let weak = cx.entity().downgrade();
         div()
-            .debug_selector(|| "valid-classifications-custom".into())
+            .debug_selector(|| "allowed-answers-custom".into())
             .flex()
             .flex_col()
             .items_start()
@@ -561,21 +561,21 @@ impl Render for ClassificationsEditor {
         };
         let bound = |name: &'static str, text: &'static str, input: &Entity<InputState>| {
             div()
-                .debug_selector(move || format!("valid-classifications-{name}"))
+                .debug_selector(move || format!("allowed-answers-{name}"))
                 .w(rems(8.))
                 .child(Input::new(input).aria_label(text))
         };
         div()
-            .debug_selector(|| "valid-classifications".into())
+            .debug_selector(|| "allowed-answers".into())
             .flex()
             .flex_col()
             .gap_2()
             .child(
                 div()
-                    .debug_selector(|| "valid-classifications-select".into())
+                    .debug_selector(|| "allowed-answers-select".into())
                     .child(
                         Select::new(&self.kind)
-                            .accessibility_label(VALID_CLASSIFICATIONS_LABEL)
+                            .accessibility_label(ALLOWED_ANSWERS_LABEL)
                             .placeholder(self.placeholder.clone()),
                     ),
             )
@@ -586,7 +586,7 @@ impl Render for ClassificationsEditor {
             .when(self.picked == Some(ClassificationKind::Range), |editor| {
                 editor.child(
                     div()
-                        .debug_selector(|| "valid-classifications-range".into())
+                        .debug_selector(|| "allowed-answers-range".into())
                         .flex()
                         .items_center()
                         .gap_2()

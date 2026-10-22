@@ -153,8 +153,8 @@ on the 🔬 page's AI Classifiers level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button.
 A click on one opens its page (`src/prompt_page.rs`), "AI Classifier:
 <heading>": the prompt's details (group, saved, ID and length), then its
-heading, valid classifications and text to edit. "Valid Classifications"
-is a select (`src/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
+heading, allowed answers and text to edit. "Allowed Answers" is a
+select (`src/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
 or Unsure, Custom text (its classifications under it, one to a row, each
 with a button on its right that removes it while there are others, and
 "Add Classification", which adds a row, under them, as does enter in a

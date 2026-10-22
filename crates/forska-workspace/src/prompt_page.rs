@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use crate::{
     ai_classifiers::{Prompt, Prompts},
-    classifications::{ClassificationsEditor, VALID_CLASSIFICATIONS_LABEL},
+    classifications::{ALLOWED_ANSWERS_LABEL, ClassificationsEditor},
     item::Item,
     list_page, theme,
     tree::LevelKind,
@@ -179,7 +179,7 @@ impl PromptPage {
         cx.notify();
     }
 
-    /// The prompt to edit: its heading, valid classifications and text,
+    /// The prompt to edit: its heading, allowed answers and text,
     /// each under a heading in the style of the pages' section headings.
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
@@ -206,7 +206,7 @@ impl PromptPage {
             ))
             .child(field(
                 "classifications",
-                VALID_CLASSIFICATIONS_LABEL,
+                ALLOWED_ANSWERS_LABEL,
                 self.classifications.clone().into_any_element(),
             ))
             .child(field(

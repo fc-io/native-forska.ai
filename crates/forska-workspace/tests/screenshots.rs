@@ -1012,7 +1012,7 @@ mod macos {
             }),
             // The first included prompt's box clicked: its page, "AI
             // Classifier: Study Design Criteria", with the prompt to edit: its
-            // heading, valid classifications and text under section headings.
+            // heading, allowed answers and text under section headings.
             tree_snapshot("31-prompt-page", false, |shot| {
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
