@@ -7,13 +7,13 @@ use std::sync::Arc;
 use forska_workspace::{
     Workspace,
     agent::{AGENT_PANEL_MIN_WIDTH, AgentPanel, AgentRequest, ScriptedBackend, set_backend},
-    analyses::{Analysis, AnalysisPage},
-    analysis_settings::open_analysis_settings,
+    analyses::{Analysis, AnalysisPage, open_analysis_settings},
     app_actions::OpenProjectSettings,
     data_sources::DataSource,
     editor::{Buffer, Editor},
+    level::LevelKind,
     placeholder::{PlaceholderItem, PlaceholderPanel},
-    tree::{LevelKind, TreeItem},
+    tree::TreeItem,
 };
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Context, HeadlessAppContext, InputEvent, Keystroke,

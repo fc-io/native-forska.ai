@@ -16,9 +16,10 @@ use gpui_kit::*;
 use crate::{
     groups::Group,
     item::Item,
-    list_page, theme,
-    tree::Level,
-    tree::{Levels, ProjectSetup},
+    level::{Level, Levels},
+    list_page,
+    setup::ProjectSetup,
+    theme,
     workspace::Workspace,
 };
 

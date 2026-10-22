@@ -1,6 +1,16 @@
 //! What the tree's pages share: the project's setup, its run and its revision.
 
-use super::*;
+use std::time::Instant;
+
+use gpui_kit::*;
+
+use crate::{
+    ai_classifiers::Prompts,
+    analyses::{Analyses, Analysis},
+    data_sources::DataSources,
+    layout::{Layout, TreeLayout, TreeLayoutEvent},
+    level::{LevelKind, Levels},
+};
 
 /// What a project is set up with: the tree's rows, its layout, whether it
 /// runs, its revision, and on the level pages its data sources, the
@@ -182,4 +192,60 @@ impl Revision {
 /// A new revision's hash, picked at random: seven hex digits.
 fn new_hash() -> SharedString {
     format!("{:07x}", fastrand::u32(..1 << 28)).into()
+}
+
+/// Something a level's page has chosen, shown as a box on the level: a data
+/// source that is on, a prompt that is included, or the analysis the row
+/// runs.
+pub(crate) struct Chosen {
+    /// The source's route, the prompt's id or the analysis's name.
+    pub(crate) key: SharedString,
+    pub(crate) name: SharedString,
+    /// On an AI analysis row, the analysis.
+    pub(crate) analysis: Option<Analysis>,
+}
+
+/// How many boxes the row `row`, of `kind`, shows: what it has chosen on
+/// its page (see [`chosen`]).
+pub fn box_count(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> usize {
+    chosen(kind, row, setup, cx).len()
+}
+
+/// What the row `row`, of `kind`, has chosen on its page, in the page's
+/// order: the data sources that are on, by name, the prompts it includes,
+/// by heading, or the analysis it runs, by name.
+pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> Vec<Chosen> {
+    match kind {
+        LevelKind::DataSources => setup
+            .data_sources
+            .read(cx)
+            .enabled_sources(row)
+            .map(|source| Chosen {
+                key: source.route.clone(),
+                name: source.display_name(),
+                analysis: None,
+            })
+            .collect(),
+        LevelKind::AiClassifiers => setup
+            .ai_classifiers
+            .read(cx)
+            .included_prompts(row)
+            .map(|prompt| Chosen {
+                key: prompt.id.clone(),
+                name: prompt.title(),
+                analysis: None,
+            })
+            .collect(),
+        LevelKind::AiAnalysis => setup
+            .analyses
+            .read(cx)
+            .analysis(row)
+            .map(|analysis| Chosen {
+                key: analysis.name().into(),
+                name: analysis.name().into(),
+                analysis: Some(analysis),
+            })
+            .into_iter()
+            .collect(),
+    }
 }

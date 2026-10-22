@@ -1,6 +1,6 @@
 //! The names the 🔬 page's rows get as they are made: the row's number, in
 //! the order the rows were made, then a vitamin and a university picked at
-//! random from the lists in `row_names/`, such as "4 Ascorbic Karolinska".
+//! random from the lists in `names/`, such as "4 Ascorbic Karolinska".
 
 use std::sync::LazyLock;
 
@@ -16,11 +16,11 @@ fn entries(list: &'static str) -> Vec<&'static str> {
 
 /// The 13 vitamins essential to the human body, by their chemical names.
 pub static VITAMINS: LazyLock<Vec<&'static str>> =
-    LazyLock::new(|| entries(include_str!("row_names/vitamins.txt")));
+    LazyLock::new(|| entries(include_str!("names/vitamins.txt")));
 
 /// 50 universities, mostly known for medicine.
 pub static UNIVERSITIES: LazyLock<Vec<&'static str>> =
-    LazyLock::new(|| entries(include_str!("row_names/universities.txt")));
+    LazyLock::new(|| entries(include_str!("names/universities.txt")));
 
 /// A name for the `number`th row made, with a vitamin and a university
 /// picked at random.

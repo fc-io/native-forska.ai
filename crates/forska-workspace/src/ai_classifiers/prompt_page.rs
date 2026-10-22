@@ -11,11 +11,10 @@ use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, Textar
 use gpui_kit::*;
 
 use crate::{
-    ai_classifiers::{Prompt, Prompts},
-    classifications::{ALLOWED_ANSWERS_LABEL, ClassificationsEditor},
+    ai_classifiers::{ALLOWED_ANSWERS_LABEL, ClassificationsEditor, Prompt, Prompts},
     item::Item,
+    level::LevelKind,
     list_page, theme,
-    tree::LevelKind,
 };
 
 /// The tab title's prefix, before the prompt's name, by the kind of the row

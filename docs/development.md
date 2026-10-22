@@ -140,8 +140,8 @@ name. A name too long
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
-(`src/data_sources.rs`), not yet fetched. The AI Classifier page offers the
-prompts as the same web page does (`src/ai_classifiers.rs`): new prompts to
+(`src/data_sources/`), not yet fetched. The AI Classifier page offers the
+prompts as the same web page does (`src/ai_classifiers/`): new prompts to
 write (a heading, the answers and the prompt; "Add Prompt", right of the
 "New prompt" heading, adds another), then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
@@ -151,10 +151,10 @@ the prompt's heading, its answers only when they aren't the usual
 the buffer font, with a chevron to show it all. The included prompts show
 on the 🔬 page's AI Classifiers level as the data sources do on theirs: a box
 each, named by its heading, with the plus button and the remove button.
-A click on one opens its page (`src/prompt_page.rs`), "AI Classifier:
+A click on one opens its page (`src/ai_classifiers/prompt_page.rs`), "AI Classifier:
 <heading>": the prompt's details (group, saved, ID and length), then its
 heading, allowed answers and text to edit. "Allowed Answers" is a
-select (`src/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
+select (`src/ai_classifiers/classifications.rs`): Yes or No, Yes, No or Maybe, Yes, No
 or Unsure, Custom text (its classifications under it, one to a row, each
 with a button on its right that removes it while there are others, and
 "Add Classification", which adds a row, under them, as does enter in a
@@ -169,7 +169,7 @@ on the tab while edited, a prompt to save on closing) or discarded, and a
 button top right that takes it out of the row, keeping it among the
 prompts, or puts it back. The
 prompts are a local copy of the server's `/api/prompts`. The AI analysis
-page (`src/analyses.rs`) lists the analyses a row can run, as the AI
+page (`src/analyses/`) lists the analyses a row can run, as the AI
 Classifier page lists its prompts, under "Analyses": so far the AI filter,
 with an icon, what it does and a switch. A row runs one at a time, so
 switching one on switches off the one it ran, and switching it off leaves
@@ -179,7 +179,7 @@ under its name three square buttons side by side: an eye ("Show AI filter
 analysis") that opens an "AI filter analysis" tab for the row, or shows the
 open one, where the analysis's results show (below); a
 cog wheel ("Show AI filter settings") that opens an "AI filter settings"
-tab for the row, or shows the open one (`src/analysis_settings.rs`); and
+tab for the row, or shows the open one (`src/analyses/settings_page.rs`); and
 a "…" button whose menu has "Show AI filter analysis", "Show AI filter
 settings" and "Remove Analysis". The AI filter settings page lists the AI
 Classifiers added on the 🔬 page, each prompt an AI Classifier row includes,
@@ -225,7 +225,7 @@ level is for; boxes and description are centred together across the page. At
 each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 "Add Row Below" insert a row as the insert buttons do (not above the first row
 or below the last), and "Row Settings" opens the row's Row Settings page
-(`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
+(`src/rows/settings_page.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change under "Row Name" and, on every row but the data
 sources', a select of its type, AI Classifier or AI analysis, which makes it one.
 A new row's
@@ -240,7 +240,7 @@ sources to the AI Classifier row just under them. Last in the menu, on every row
 but the data sources', "Remove Row" removes the row, unless it is the only one
 under the data sources'. Every row is named when it is made: its number
 in the order the rows were made (the first inserted row is 4), a vitamin and a
-university picked at random from the lists in `src/row_names/` (the 13
+university picked at random from the lists in `src/rows/names/` (the 13
 essential vitamins by their chemical names, and 50 universities, mostly known
 for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 "Row Name:", while the pointer is over the row's "…" button or its menu is
@@ -325,7 +325,7 @@ borders stop short of the insert buttons. A new row's band and a
 highlighted row's span the page, under the borders. With one group there
 are no tabs or borders, and the page is as it was. The menu then also has
 "Group Settings", which shows the Group Settings page
-(`src/group_settings.rs`) of the group whose tab the row is on, Group 1 for
+(`src/groups/settings_page.rs`) of the group whose tab the row is on, Group 1 for
 a row in no set: "Group Settings: <name>", with the group's name to change
 under "Group Name" and its rows, and while its set has another tab, a "Remove Group" button top
 right, after which the page says "Group Settings: removed". The groups
@@ -333,7 +333,7 @@ belong to the layout: a split's clone shows the same ones, and a change to
 them pauses the run.
 
 Left of the button that edits the rows, a `{}` button ("Show JSON") switches
-the 🔬 page from the rows to the tree's layout as JSON (`src/tree_json/`),
+the 🔬 page from the rows to the tree's layout as JSON (`src/layout/`),
 in a code editor under the page's buttons, and back again when pressed again;
 the button that edits the rows also shows them again. No tab opens: each 🔬
 page shows the rows or the JSON on its own, and a split's clone shows what its

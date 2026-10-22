@@ -227,8 +227,8 @@ fn every_row_is_named_by_its_number_a_vitamin_and_a_university(cx: &mut TestAppC
         let parts: Vec<_> = name.split(' ').collect();
         assert_eq!(parts.len(), 3, "{name}");
         assert_eq!(parts[0], number.to_string(), "{name}");
-        assert!(row_names::VITAMINS.contains(&parts[1]), "{name}");
-        assert!(row_names::UNIVERSITIES.contains(&parts[2]), "{name}");
+        assert!(names::VITAMINS.contains(&parts[1]), "{name}");
+        assert!(names::UNIVERSITIES.contains(&parts[2]), "{name}");
     };
 
     // The rows the tree starts with are the first three made.

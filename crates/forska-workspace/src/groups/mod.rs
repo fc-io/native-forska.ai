@@ -32,9 +32,16 @@
 //! row removes the tab, and a set left with one tab is dissolved: that
 //! tab's items take the set's place.
 
+mod settings_page;
+
 use std::ops::Range;
 
 use gpui_kit::SharedString;
+
+pub use settings_page::{
+    GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSettingsPage, REMOVE_GROUP_LABEL,
+    open_group_settings,
+};
 
 /// The default group's number, and so its id, in a new project.
 pub const DEFAULT_GROUP_ID: usize = 1;
