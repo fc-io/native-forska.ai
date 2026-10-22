@@ -1,0 +1,23 @@
+[package]
+name = "editor"
+description = "The forska.ai text editor: buffers and editor tabs"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Tree-sitter highlighting for the editor: JSON comes with `tree-sitter`;
+# Markdown (with its inline grammar), TOML and YAML are enabled here. In the
+# `dist` binary Markdown and JSON add 1.1 MB, TOML and YAML 0.2 MB; Rust
+# would add another 1.1 MB, so it is left out.
+gpui-kit = { workspace = true, features = [
+    "tree-sitter-markdown-inline",
+    "tree-sitter-toml",
+    "tree-sitter-yaml",
+] }
+ui.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }

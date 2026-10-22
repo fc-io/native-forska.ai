@@ -110,6 +110,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent"
+version = "0.1.0"
+dependencies = [
+ "editor",
+ "gpui-kit",
+ "project",
+ "serde",
+ "serde_json",
+ "settings",
+ "smol",
+ "ui",
+ "workspace",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1516,6 +1531,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
+name = "editor"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "ui",
+ "workspace",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1903,10 +1927,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "forska-workspace"
+name = "forska"
 version = "0.1.0"
 dependencies = [
+ "agent",
  "chrono",
+ "editor",
  "embed-resource",
  "fastrand",
  "gpui-kit",
@@ -1915,10 +1941,11 @@ dependencies = [
  "objc2-application-services",
  "objc2-core-foundation",
  "objc2-core-graphics",
- "serde",
+ "project",
  "serde_json",
- "smol",
- "windows-sys 0.61.2",
+ "settings",
+ "ui",
+ "workspace",
 ]
 
 [[package]]
@@ -5335,6 +5362,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "project"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "editor",
+ "fastrand",
+ "gpui-kit",
+ "serde",
+ "serde_json",
+ "ui",
+ "workspace",
+]
+
+[[package]]
 name = "proptest"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6372,6 +6413,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "settings"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "serde",
+ "serde_json",
+ "ui",
+ "workspace",
+]
+
+[[package]]
 name = "sha1_smol"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7294,6 +7346,14 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ui"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "serde_json",
 ]
 
 [[package]]
@@ -8620,6 +8680,15 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "workspace"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "ui",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "writeable"

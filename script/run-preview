@@ -50,8 +50,11 @@ if [ ! -e "$preview/target" ] && [ -d "$main/target" ] && [ "$(uname -s)" = Darw
   # A copy-on-write clone, without the workspace's own crates, whose build
   # records point at the main checkout's files.
   cp -c -R "$main/target" "$preview/target"
-  (cd "$preview" && cargo clean --quiet -p forska-workspace &&
-    cargo clean --quiet --release -p forska-workspace)
+  # Each directory under crates/ is a package of the same name.
+  packages=$(cd "$preview/crates" && printf -- '-p %s ' */ | tr -d /)
+  # shellcheck disable=SC2086 # one word per argument
+  (cd "$preview" && cargo clean --quiet $packages &&
+    cargo clean --quiet --release $packages)
 fi
 
 cd "$preview"
