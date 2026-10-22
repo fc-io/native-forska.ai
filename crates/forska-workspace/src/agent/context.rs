@@ -4,8 +4,9 @@
 //! [`collect`] reads the snapshot out of the workspace: the 🔬 tab's layout
 //! (its rows, their names and boxes, the records they receive and forward,
 //! whether the tree runs and its revision), the Data Source page's list, the
-//! AI Classifier and AI analysis prompts, the Settings and Project Settings
-//! selections, and the open tabs and editor buffers. [`render_context`] and
+//! AI Classifier prompts, the AI analysis page's analyses, the Settings and
+//! Project Settings selections, and the open tabs and editor buffers.
+//! [`render_context`] and
 //! [`system_prompt`] turn it into Markdown; they are pure, so the tests can
 //! check what the model is told.
 
@@ -15,6 +16,7 @@ use gpui_kit::*;
 
 use crate::{
     ai_classifiers::{PromptGroup, Prompts},
+    analyses::Analysis,
     data_sources::ImportGroup,
     editor::Editor,
     settings::{ModelRole, settings_store},
@@ -49,8 +51,6 @@ pub struct AppSnapshot {
     pub data_sources: Vec<SourceSnapshot>,
     /// The AI Classifier page's saved prompts, in its order.
     pub ai_classifier_prompts: Vec<PromptSnapshot>,
-    /// The AI analysis page's saved prompts.
-    pub ai_analysis_prompts: Vec<PromptSnapshot>,
     /// The new prompts being written on the AI Classifier page, not yet saved.
     pub prompt_drafts: Vec<DraftSnapshot>,
     /// The Settings page's providers.
@@ -181,7 +181,6 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
             })
             .collect();
         snapshot.ai_classifier_prompts = prompts(setup.ai_classifiers.read(cx));
-        snapshot.ai_analysis_prompts = prompts(setup.ai_analysis.read(cx));
         snapshot.prompt_drafts = setup
             .ai_classifiers
             .read(cx)
@@ -296,13 +295,7 @@ pub fn render_context(snapshot: &AppSnapshot) -> String {
         &mut out,
     );
     render_drafts(snapshot, &mut out);
-    render_prompts(
-        "AI analysis page: saved prompts",
-        &snapshot.ai_analysis_prompts,
-        LevelKind::AiAnalysis,
-        snapshot,
-        &mut out,
-    );
+    render_analyses(snapshot, &mut out);
     render_settings(snapshot, &mut out);
     render_documents(snapshot, &mut out);
     out
@@ -345,7 +338,6 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     let prompt_names: HashMap<&str, String> = snapshot
         .ai_classifier_prompts
         .iter()
-        .chain(&snapshot.ai_analysis_prompts)
         .map(|prompt| (prompt.id.as_str(), prompt_title(prompt)))
         .collect();
     let boxes = |row: &crate::tree_json::LayoutRow| {
@@ -354,6 +346,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
             .chain(&row.prompts)
             .flatten()
             .count()
+            + usize::from(matches!(row.analysis, Some(Some(_))))
     };
     // With sets of groups, the rows of each set's first tab: the JSON
     // below has every tab.
@@ -403,7 +396,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     ));
                 }
             }
-            Some(_) => {
+            Some(LevelKind::AiClassifiers) => {
                 let ids = row.prompts.as_deref().unwrap_or_default();
                 if ids.is_empty() {
                     out.push_str("   - No prompts yet.\n");
@@ -416,6 +409,14 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     out.push_str(&format!("   - Prompt \"{name}\" (id {id})\n"));
                 }
             }
+            Some(LevelKind::AiAnalysis) => match row.analysis.flatten() {
+                Some(analysis) => out.push_str(&format!(
+                    "   - Analysis \"{}\": {}\n",
+                    analysis.name(),
+                    analysis.description()
+                )),
+                None => out.push_str("   - No analysis picked yet.\n"),
+            },
             None => {}
         }
         if ix == 0 {
@@ -575,6 +576,33 @@ fn render_drafts(snapshot: &AppSnapshot, out: &mut String) {
     }
 }
 
+/// The analyses the AI analysis page offers, each with the rows that run
+/// it.
+fn render_analyses(snapshot: &AppSnapshot, out: &mut String) {
+    out.push_str("# AI analysis page: analyses\n\n");
+    out.push_str("An AI analysis row runs one of these at a time.\n\n");
+    for analysis in Analysis::ALL {
+        let rows: Vec<String> = snapshot
+            .layout
+            .iter()
+            .flat_map(Layout::rows)
+            .filter(|row| row.analysis.flatten() == Some(analysis))
+            .map(|row| format!("\"{}\"", row.name))
+            .collect();
+        let runs = if rows.is_empty() {
+            "no row runs it".to_string()
+        } else {
+            format!("run by row {}", rows.join(", "))
+        };
+        out.push_str(&format!(
+            "- \"{}\" ({runs}): {}\n",
+            analysis.name(),
+            analysis.description()
+        ));
+    }
+    out.push('\n');
+}
+
 fn render_settings(snapshot: &AppSnapshot, out: &mut String) {
     out.push_str("# Settings page: providers\n\n");
     for provider in &snapshot.providers {
@@ -677,7 +705,10 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::*;
-    use crate::{groups::Tree, tree_json::LayoutRow};
+    use crate::{
+        groups::{Item, Tree},
+        tree_json::LayoutRow,
+    };
 
     const PUBMED: &str = "/api/datasources/import/pubmed";
     const PREPRINTS: &str = "/api/datasources/import/europe-pmc-ppr";
@@ -706,7 +737,7 @@ mod tests {
     }
 
     /// Two sources on, an AI Classifier row that includes one of two prompts,
-    /// an AI analysis row with none, and Welcome.md open.
+    /// an AI analysis row that runs the AI filter, and Welcome.md open.
     fn snapshot() -> AppSnapshot {
         AppSnapshot {
             layout: Some(Layout {
@@ -717,6 +748,7 @@ mod tests {
                         kind: Some(LevelKind::DataSources),
                         data_sources: Some(vec![PREPRINTS.into(), PUBMED.into()]),
                         prompts: None,
+                        analysis: None,
                     },
                     LayoutRow {
                         id: 2,
@@ -724,13 +756,15 @@ mod tests {
                         kind: Some(LevelKind::AiClassifiers),
                         data_sources: None,
                         prompts: Some(vec!["p1".into()]),
+                        analysis: None,
                     },
                     LayoutRow {
                         id: 3,
                         name: "3 Thiamine Sorbonne".into(),
                         kind: Some(LevelKind::AiAnalysis),
                         data_sources: None,
-                        prompts: Some(vec![]),
+                        prompts: None,
+                        analysis: Some(Some(Analysis::AiFilter)),
                     },
                 ]),
             }),
@@ -746,7 +780,6 @@ mod tests {
                 prompt("p1", "RCTs only", "Is this a randomised controlled trial?"),
                 prompt("p2", "Adults", &"Are the participants adults? ".repeat(40)),
             ],
-            ai_analysis_prompts: vec![],
             prompt_drafts: vec![],
             providers: vec![ProviderSnapshot {
                 label: "Claude Code".into(),
@@ -798,12 +831,38 @@ mod tests {
         assert!(context.contains("   - Prompt \"RCTs only\" (id p1)"));
         assert!(context.contains("   - Total records received: 200 000"));
         assert!(context.contains("   - Total records forwarded: 200"));
-        // The AI analysis row has no prompts, so it takes in nothing.
+        // The AI analysis row runs the AI filter, which takes in what the
+        // AI Classifier row forwards.
         assert!(context.contains("3. Row \"3 Thiamine Sorbonne\" (id 3, AI analysis)"));
-        assert!(context.contains("   - No prompts yet."));
-        assert!(context.contains("   - Total records received: 0"));
+        assert!(context.contains(
+            "   - Analysis \"AI filter\": Keep the records that meet your criteria and filter \
+             out the rest.\n   - Total records received: 200\n"
+        ));
         assert!(context.contains("The project's revision is 2 (1f0c7a2)."));
         assert!(context.contains("The tree is not running; the play button would run it."));
+        // With no analysis, it takes in nothing.
+        let mut snapshot = snapshot();
+        if let Some(Item::Row(row)) = snapshot
+            .layout
+            .as_mut()
+            .and_then(|layout| layout.tree.top.groups[0].items.get_mut(2))
+        {
+            row.analysis = Some(None);
+        }
+        let context = render_context(&snapshot);
+        assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));
+        assert!(context.contains("- \"AI filter\" (no row runs it): "));
+    }
+
+    #[test]
+    fn the_analyses_say_which_rows_run_them() {
+        let context = render_context(&snapshot());
+        assert!(context.contains(
+            "# AI analysis page: analyses\n\nAn AI analysis row runs one of these at a time.\n\n\
+             - \"AI filter\" (run by row \"3 Thiamine Sorbonne\"): Keep the records that meet \
+             your criteria and filter out the rest.\n"
+        ));
+        assert!(!context.contains("AI analysis page: saved prompts"));
     }
 
     #[test]
@@ -838,7 +897,6 @@ mod tests {
         let long = &snapshot.ai_classifier_prompts[1].text;
         assert!(!context.contains(long.as_str()));
         assert!(context.contains(&excerpt(long, PROMPT_EXCERPT_CHARS)));
-        assert!(context.contains("# AI analysis page: saved prompts\n\nNone."));
     }
 
     #[test]

@@ -77,9 +77,10 @@ On each send the model gets a fresh snapshot of the app as its system
 prompt (`src/agent/context.rs`): the open tabs; the 🔬 tab's rows, their
 names, kinds, boxes and the records they receive and forward, whether it
 runs and its revision, and its layout as the `{}` view's JSON; the Data
-Source page's sources, grouped, on or off; the AI Classifier and AI analysis
-prompts (whole when a row includes them, else their first 400 characters),
-and new prompts being written; the providers and Project Settings' models;
+Source page's sources, grouped, on or off; the AI Classifier prompts (whole
+when a row includes them, else their first 400 characters), and new prompts
+being written; the AI analysis page's analyses and the rows that run them;
+the providers and Project Settings' models;
 and the text of every open document. It is told it is Forska's assistant in
 the app, to answer from the snapshot, and to say so when the snapshot
 doesn't hold the answer.
@@ -169,17 +170,27 @@ A click on one opens its page (`src/prompt_page.rs`), "AI Classifier:
 heading, answers and text to edit, saved as a file is (`⌘S` or Save, a dot
 on the tab while edited, a prompt to save on closing) or discarded, and a
 button top right that takes it out of the row, keeping it among the
-prompts, or puts it back. A box on an AI analysis row opens the same
-page, "AI analysis: <heading>", for the analysis prompts the row
-includes; there are none yet, as the server has no analysis prompts. The
-prompts are a local copy of the server's `/api/prompts`. Arrows run from each data source's box down
+prompts, or puts it back. The
+prompts are a local copy of the server's `/api/prompts`. The AI analysis
+page (`src/analyses.rs`) lists the analyses a row can run, as the AI
+Classifier page lists its prompts, under "Analyses": so far the AI filter,
+with an icon, what it does and a switch. A row runs one at a time, so
+switching one on switches off the one it ran, and switching it off leaves
+none. The row's analysis shows on the 🔬 page's AI analysis level as a box
+named after it, the arrows running into it, with the remove button, and
+under its name three square buttons side by side: an eye ("Show Filter
+analysis") that opens a "Filter analysis" tab for the row, or shows the
+open one, where the analysis's results are to show (nothing runs yet); a
+cog wheel ("Analysis Settings") that shows the row's AI analysis page; and
+a "…" button whose menu has "Show Filter analysis", "Analysis Settings"
+and "Remove Analysis". Once the row no longer runs it, the Filter analysis
+page says it was removed. Arrows run from each data source's box down
 to each AI Classifier's, as every classifier screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
 a Bézier curve from the middle of the source's bottom to the middle of the
 classifier's top, with a filled arrowhead. The boxes are laid out
 first and the arrows drawn under them from where they ended up, in the same
-frame. The AI analysis page has no content
-yet. To the right of
+frame. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. At
 each row's right end, a "…" button opens the row's menu: "Add Row Above" and
@@ -193,7 +204,8 @@ two add boxes, "Add AI Classifier" and "Add AI analysis", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI Classifier
 row's page then shows what its AI Classifier page does: the new prompts to write,
-with "Add Prompt", and the saved prompts with their switches. Each AI Classifier row
+with "Add Prompt", and the saved prompts with their switches; an AI
+analysis row's, what its AI analysis page does. Each AI Classifier row
 includes its own prompts, from the project's, and the arrows run from the data
 sources to the AI Classifier row just under them. Last in the menu, on every row
 but the data sources', "Remove Row" removes the row, unless it is the only one
@@ -298,8 +310,9 @@ the button that edits the rows also shows them again. No tab opens: each 🔬
 page shows the rows or the JSON on its own, and a split's clone shows what its
 page did. The JSON lists the rows from the top, each with its id, name and
 kind (`data_sources`, `ai_classifier`, `ai_analysis`, or `null` for a new row),
-with the routes of the data sources that are on and the ids of the prompts
-each AI row includes. A set of groups is an item among the rows, in its
+with the routes of the data sources that are on, the ids of the prompts
+each AI Classifier row includes and the analysis each AI analysis row runs
+(`"analysis": "ai_filter"`, or `null`). A set of groups is an item among the rows, in its
 place, `{"groups": [{"id": 2, "name": "Group 2", "rows": [...]}, ...]}`,
 each group with its own `"rows"`. The top level is Group 1's `"rows"`, or
 once Group 1 is in a set of tabs, or named otherwise, that set's
@@ -472,7 +485,9 @@ The shell is tested in three tiers:
    adding, dragging and removing rows in their sequences, the tabs and sets
    that go with their last rows, their Group Settings pages that rename and
    remove them, and the JSON that mirrors the tree, and
-   the AI Classifier page's prompts; and in
+   the AI Classifier page's prompts, and the AI analysis page's analyses,
+   one to a row, whose box's eye, cog wheel and "…" menu show the Filter
+   analysis and AI analysis pages or take the analysis out; and in
    the editor,
    typing, saving, the save dialogs (stubbed
    by GPUI's test platform), each answer to the unsaved-changes prompts,
@@ -493,7 +508,7 @@ The shell is tested in three tiers:
    steps, limits and resets, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Sixty-five states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Seventy states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -519,8 +534,10 @@ The shell is tested in three tiers:
    "Group From Here Down" on a data sources row alone in its tab, copying
    the whole tree; the agent panel's empty thread at its narrowest, its
    placeholder wrapped; a group's tab under the pointer with its close
-   button; and zoomed in three steps, the 🔬 page with its arrows, the
-   agent panel answering with a table, and an editor) are
+   button; zoomed in three steps, the 🔬 page with its arrows, the
+   agent panel answering with a table, and an editor; and the AI analysis
+   page, as it opens and with the AI filter on, the AI filter's box with its
+   three buttons, its "…" menu, and the Filter analysis page) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
