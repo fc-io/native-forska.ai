@@ -78,8 +78,8 @@ pub struct ThemeColors {
     /// The band of a row inserted on the 🔬 page: One Dark's darker
     /// background, from Atom's original, under the editor's.
     pub inserted_row_background: Hsla,
-    /// The 🔬 page's arrows from the data sources to the AI filters, React
-    /// Flow's edges: the placeholder grey, lighter than the dot grid.
+    /// The 🔬 page's arrows from the data sources to the AI Classifiers,
+    /// React Flow's edges: the placeholder grey, lighter than the dot grid.
     pub edge: Hsla,
     /// The 🔬 page's revision hash: One Dark's yellow, the colour git gives
     /// a commit's hash, standing out from the muted "Revision:".

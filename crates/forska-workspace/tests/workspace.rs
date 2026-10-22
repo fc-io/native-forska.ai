@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use forska_workspace::{
     APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
-    ai_filters::{PREVIEW_LINES, Prompt, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
+    ai_classifiers::{PREVIEW_LINES, Prompt, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
     app_actions::{
         DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
         ResetAllZoom, ResetBufferFontSize,
@@ -352,37 +352,37 @@ impl Harness {
         self.cx.read(|cx| tree.read(cx).data_sources().clone())
     }
 
-    /// The prompts the 🔬 tab shares with the AI filter page.
-    fn ai_filters(&mut self) -> Entity<Prompts> {
+    /// The prompts the 🔬 tab shares with the AI Classifier page.
+    fn ai_classifiers(&mut self) -> Entity<Prompts> {
         let tree = self.tree();
-        self.cx.read(|cx| tree.read(cx).ai_filters().clone())
+        self.cx.read(|cx| tree.read(cx).ai_classifiers().clone())
     }
 
-    /// Includes the prompts at `indices` in the list, as the AI filter
+    /// Includes the prompts at `indices` in the list, as the AI Classifier
     /// page's switches do.
     fn include_prompts(&mut self, indices: &[usize]) {
-        let (filters, row) = (self.ai_filters(), self.filters_row());
+        let (classifiers, row) = (self.ai_classifiers(), self.classifiers_row());
         self.cx.update(|_, cx| {
-            filters.update(cx, |filters, cx| {
+            classifiers.update(cx, |classifiers, cx| {
                 for &ix in indices {
-                    let id = filters.prompts()[ix].id.clone();
-                    filters.toggle(row, &id, cx);
+                    let id = classifiers.prompts()[ix].id.clone();
+                    classifiers.toggle(row, &id, cx);
                 }
             })
         });
         self.draw();
     }
 
-    /// The id of the AI filters row the tree starts with, whose prompts
+    /// The id of the AI Classifiers row the tree starts with, whose prompts
     /// [`Self::include_prompts`] includes.
-    fn filters_row(&mut self) -> usize {
+    fn classifiers_row(&mut self) -> usize {
         let tree = self.tree();
         self.cx.read(|cx| {
             let levels = tree.read(cx).levels(cx);
             levels
                 .iter()
-                .find(|level| level.kind == Some(LevelKind::AiFilters))
-                .expect("an AI filters row")
+                .find(|level| level.kind == Some(LevelKind::AiClassifiers))
+                .expect("an AI Classifiers row")
                 .id
         })
     }
@@ -520,9 +520,9 @@ impl Harness {
 
     /// The indices in the list of the prompts in the "Prompts" group.
     fn existing_prompts(&mut self) -> Vec<usize> {
-        let filters = self.ai_filters();
+        let classifiers = self.ai_classifiers();
         self.cx.read(|cx| {
-            filters.read(cx).groups()[0]
+            classifiers.read(cx).groups()[0]
                 .1
                 .iter()
                 .map(|(ix, _)| *ix)
@@ -1494,7 +1494,7 @@ fn a_split_from_the_tree_tab_clones_it_pinned(cx: &mut TestAppContext) {
     h.cx.read(|cx| {
         let (clone, original) = (clone.read(cx), original.read(cx));
         assert_eq!(clone.data_sources(), original.data_sources());
-        assert_eq!(clone.ai_filters(), original.ai_filters());
+        assert_eq!(clone.ai_classifiers(), original.ai_classifiers());
     });
     // The rows are the project's: a row inserted on one page shows on both.
     original.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
@@ -1548,7 +1548,7 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // Three empty levels: data sources, AI filters, AI analysis.
+    // Three empty levels: data sources, AI Classifiers, AI analysis.
     let tree = h.tree();
     let levels: Vec<_> = h.cx.read(|cx| {
         let levels = tree.read(cx).levels(cx);
@@ -1559,13 +1559,13 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     });
     let kinds = [
         LevelKind::DataSources,
-        LevelKind::AiFilters,
+        LevelKind::AiClassifiers,
         LevelKind::AiAnalysis,
     ];
     assert_eq!(levels, kinds.map(|kind| (Some(kind), false)));
     assert_eq!(
         kinds.map(LevelKind::add_label),
-        ["Add Data Source", "Add AI filter", "Add AI analysis"]
+        ["Add Data Source", "Add AI Classifier", "Add AI analysis"]
     );
     // Once a level has boxes, the plus-minus button right of them both
     // adds and takes away.
@@ -1573,7 +1573,7 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         kinds.map(LevelKind::edit_label),
         [
             "Add or remove data sources",
-            "Add or remove AI filters",
+            "Add or remove AI Classifiers",
             "Add or remove AI analyses"
         ]
     );
@@ -1710,7 +1710,7 @@ fn each_add_box_emits_its_level_event(cx: &mut TestAppContext) {
         [
             TreeEvent::AddAiAnalysis,
             TreeEvent::AddDataSource,
-            TreeEvent::AddAiFilter,
+            TreeEvent::AddAiClassifier,
         ]
     );
 }
@@ -1738,7 +1738,7 @@ fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
     assert!(h.pane_focused(&pane));
 
     // Each box opens its own page.
-    for (ix, title) in [(1, "AI filter"), (2, "AI analysis")] {
+    for (ix, title) in [(1, "AI Classifier"), (2, "AI analysis")] {
         h.click(tab, MouseButton::Left);
         let add = h.bounds(format!("tree-level-{ix}-add")).center();
         h.click(add, MouseButton::Left);
@@ -1749,7 +1749,7 @@ fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
         strings(&[
             TREE_TITLE,
             "AI analysis",
-            "AI filter",
+            "AI Classifier",
             "Data Source",
             "A",
             "B"
@@ -1786,14 +1786,14 @@ fn an_add_box_shows_its_page_in_the_pane_that_has_it(cx: &mut TestAppContext) {
     h.click(tab, MouseButton::Left);
     let add = h.bounds("tree-level-1-add".into()).center();
     h.click(add, MouseButton::Left);
-    assert_eq!(h.active_label(&first).as_deref(), Some("AI filter"));
+    assert_eq!(h.active_label(&first).as_deref(), Some("AI Classifier"));
 
     // Move the page to a pane of its own, then go back to the 🔬 tab.
     h.cx.dispatch_action(SplitAndMoveRight);
     h.draw();
     let second = h.active_pane();
     assert_ne!(second, first);
-    assert_eq!(h.labels(&second), strings(&["AI filter"]));
+    assert_eq!(h.labels(&second), strings(&["AI Classifier"]));
     h.click(tab, MouseButton::Left);
     assert!(h.pane_focused(&first));
 
@@ -2153,7 +2153,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
 
     // Project Settings has an AI suggestions section and, under it, a
-    // Default AI filter model section and a Default AI analysis
+    // Default AI Classifier model section and a Default AI analysis
     // model section, each "Using model:" and a select of the models in the
     // web app's order, all but Codex's by name and then Codex's, the first
     // picked.
@@ -2176,7 +2176,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
         ModelRole::ALL.map(ModelRole::title),
         [
             "AI suggestions",
-            "Default AI filter model",
+            "Default AI Classifier model",
             "Default AI analysis model"
         ]
     );
@@ -2192,13 +2192,13 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     assert!(label.right() < select.left());
     assert!((label.center().y - select.center().y).abs() <= px(1.));
     let suggestions = h.bounds("ai-suggestions".into());
-    let filter = h.bounds("default-ai-filter".into());
-    let filter_select = h.bounds("default-ai-filter-model".into());
+    let classifier = h.bounds("default-ai-classifier".into());
+    let classifier_select = h.bounds("default-ai-classifier-model".into());
     let analysis = h.bounds("default-ai-analysis".into());
     let analysis_select = h.bounds("default-ai-analysis-model".into());
-    assert!(suggestions.bottom() < filter.top());
-    assert!(filter.bottom() < analysis.top());
-    for other in [filter_select, analysis_select] {
+    assert!(suggestions.bottom() < classifier.top());
+    assert!(classifier.bottom() < analysis.top());
+    for other in [classifier_select, analysis_select] {
         assert_eq!(
             (other.left(), other.right()),
             (select.left(), select.right())
@@ -2207,7 +2207,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
 
     // Picking another model in a select sets it for that section only, and
     // it outlives the page.
-    h.click(filter_select.center(), MouseButton::Left);
+    h.click(classifier_select.center(), MouseButton::Left);
     h.keys("down");
     h.keys("down");
     h.keys("enter");
@@ -2363,12 +2363,12 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
         "…and 2 additional data sources"
     );
     assert_eq!(
-        LevelKind::AiFilters.more_label(1),
-        "…and 1 additional filter"
+        LevelKind::AiClassifiers.more_label(1),
+        "…and 1 additional classifier"
     );
     assert_eq!(
-        LevelKind::AiFilters.more_label(3),
-        "…and 3 additional filters"
+        LevelKind::AiClassifiers.more_label(3),
+        "…and 3 additional classifiers"
     );
 
     // The row keeps a box's height, the stack showing into the gap below.
@@ -2496,9 +2496,9 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
+fn the_included_prompts_fill_the_ai_classifiers_level(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
-    let filter_row = h.filters_row();
+    let classifier_row = h.classifiers_row();
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -2508,11 +2508,11 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     // in the page's order, existing prompts first, in place of the add box
     // and the description. A box is named by the prompt's heading, or
     // without one by its text's first line.
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let (existing, covidence, untitled) = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        let groups = filters.groups();
-        let untitled = filters
+        let classifiers = classifiers.read(cx);
+        let groups = classifiers.groups();
+        let untitled = classifiers
             .prompts()
             .iter()
             .find(|prompt| prompt.heading.is_none())
@@ -2522,10 +2522,10 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     assert_eq!(untitled.as_deref(), Some("Screen for relevance"));
     h.include_prompts(&[covidence, existing]);
     let names = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        let prompts = filters.prompts();
-        let names: Vec<_> = filters
-            .included_prompts(filter_row)
+        let classifiers = classifiers.read(cx);
+        let prompts = classifiers.prompts();
+        let names: Vec<_> = classifiers
+            .included_prompts(classifier_row)
             .map(|prompt| prompt.title().to_string())
             .collect();
         assert_eq!(
@@ -2558,11 +2558,14 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     assert_eq!(plus.right(), description.right());
     assert!(h.drawn("tree-level-0-add".into()));
 
-    // The plus button shows the AI filter page.
+    // The plus button shows the AI Classifier page.
     let plus = plus.center();
     h.click(plus, MouseButton::Left);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
-    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "AI filter", "A"]));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI Classifier"));
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, "AI Classifier", "A"])
+    );
 
     // A box's remove button leaves its prompt out on the page too; the last
     // one's brings back the add box and the description.
@@ -2570,18 +2573,25 @@ fn the_included_prompts_fill_the_ai_filters_level(cx: &mut TestAppContext) {
     h.move_to(first.center(), None);
     let remove = h.bounds("tree-level-1-node-0-remove".into()).center();
     h.click(remove, MouseButton::Left);
-    let id = |ix: usize, h: &mut Harness| h.cx.read(|cx| filters.read(cx).prompts()[ix].id.clone());
+    let id = |ix: usize, h: &mut Harness| {
+        h.cx.read(|cx| classifiers.read(cx).prompts()[ix].id.clone())
+    };
     let (existing_id, covidence_id) = (id(existing, &mut h), id(covidence, &mut h));
-    assert!(
-        !h.cx
-            .read(|cx| filters.read(cx).is_included(filter_row, &existing_id))
-    );
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &covidence_id)));
+    assert!(!h.cx.read(|cx| {
+        classifiers
+            .read(cx)
+            .is_included(classifier_row, &existing_id)
+    }));
+    assert!(h.cx.read(|cx| {
+        classifiers
+            .read(cx)
+            .is_included(classifier_row, &covidence_id)
+    }));
     assert!(!h.drawn("tree-level-1-node-1".into()));
     let remove = h.bounds("tree-level-1-node-0-remove".into()).center();
     h.click(remove, MouseButton::Left);
     assert_eq!(
-        h.cx.read(|cx| filters.read(cx).included_count(filter_row)),
+        h.cx.read(|cx| classifiers.read(cx).included_count(classifier_row)),
         0
     );
     assert!(h.drawn("tree-level-1-add".into()));
@@ -2599,7 +2609,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
         h.cx.read(|cx| tree.read(cx).edges())
     };
     // Each arrow runs from the middle of its source box's bottom, or of its
-    // stack's, to the middle of its filter box's top.
+    // stack's, to the middle of its classifier box's top.
     let check = |h: &mut Harness, pairs: &[(usize, usize)]| {
         let edges = edges(h);
         let drawn: Vec<_> = edges
@@ -2610,45 +2620,49 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
         for edge in edges {
             assert_eq!(edge.row, 0);
             let source = h.bounds(format!("tree-level-0-node-{}", edge.from_box));
-            let filter = h.bounds(format!("tree-level-1-node-{}", edge.to_box));
+            let classifier = h.bounds(format!("tree-level-1-node-{}", edge.to_box));
             let bottom = if h.drawn(format!("tree-level-0-node-{}-stack", edge.from_box)) {
                 source.bottom() + unzoomed(STACK_OFFSET)
             } else {
                 source.bottom()
             };
             assert_eq!(edge.from, point(source.center().x, bottom));
-            assert_eq!(edge.to, point(filter.center().x, filter.top()));
+            assert_eq!(edge.to, point(classifier.center().x, classifier.top()));
         }
     };
 
-    // Sources with no filter have nowhere to go.
+    // Sources with no classifier have nowhere to go.
     h.switch_on(&[0, 2, 3]);
     check(&mut h, &[]);
 
-    // Three sources and two filters: each source to both filters, by
-    // source, then by filter.
-    let filters = h.ai_filters();
+    // Three sources and two classifiers: each source to both classifiers, by
+    // source, then by classifier.
+    let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .collect()
     });
     h.include_prompts(&existing[..2]);
     check(&mut h, &[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
 
-    // One filter: each source to it.
+    // One classifier: each source to it.
     h.include_prompts(&existing[1..2]);
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
 
-    // One source and three filters: it goes to all three.
+    // One source and three classifiers: it goes to all three.
     h.include_prompts(&existing[1..3]);
     h.switch_on(&[2, 3]);
     check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
 
-    // No filters left, no arrows.
+    // No classifiers left, no arrows.
     h.include_prompts(&existing[..3]);
     check(&mut h, &[]);
 
-    // All sources on and one filter: an arrow from each box shown, the last
+    // All sources on and one classifier: an arrow from each box shown, the last
     // leaving from the bottom of the stack it stands for.
     h.include_prompts(&existing[..1]);
     let sources = h.data_sources();
@@ -2667,7 +2681,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     check(&mut h, &pairs);
 
     // Arrows run from one row to the next only: none across a row inserted
-    // between the sources and the filters, back once it is removed.
+    // between the sources and the classifiers, back once it is removed.
     let actions = h.bounds("tree-level-0-actions".into()).center();
     h.click(actions, MouseButton::Left);
     h.keys("down down enter");
@@ -2686,10 +2700,14 @@ fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let tree = h.tree();
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .collect()
     });
     // Each arrow runs from the middle of a box's bottom to the middle of the
     // top of a box on the row under it.
@@ -2708,34 +2726,34 @@ fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
             assert_eq!(edge.to, point(to.center().x, to.top()));
         }
     };
-    // A row inserted at `ix`, made an AI filter that includes the prompt at
+    // A row inserted at `ix`, made an AI Classifier that includes the prompt at
     // `prompt`.
-    let filter_row = |h: &mut Harness, ix: usize, prompt: usize| {
+    let classifier_row = |h: &mut Harness, ix: usize, prompt: usize| {
         tree.update_in(&mut h.cx, |tree, _, cx| {
             tree.insert_level_below(ix - 1, cx);
             let id = tree.levels(cx)[ix].id;
-            tree.set_level_kind(id, LevelKind::AiFilters, cx);
+            tree.set_level_kind(id, LevelKind::AiClassifiers, cx);
             id
         });
         let id = h.cx.read(|cx| tree.read(cx).levels(cx)[ix].id);
         h.cx.update(|_, cx| {
-            filters.update(cx, |filters, cx| {
-                let prompt = filters.prompts()[prompt].id.clone();
-                filters.include(id, &prompt, cx)
+            classifiers.update(cx, |classifiers, cx| {
+                let prompt = classifiers.prompts()[prompt].id.clone();
+                classifiers.include(id, &prompt, cx)
             })
         });
         h.draw();
         id
     };
 
-    // Two sources and two filters: each source to both filters.
+    // Two sources and two classifiers: each source to both classifiers.
     h.switch_on(&[0, 2]);
     h.include_prompts(&existing[..2]);
     check(&mut h, &[(0, 0, 0), (0, 0, 1), (0, 1, 0), (0, 1, 1)]);
 
-    // A second AI filter row under the first, with one prompt: each of the
-    // first row's filters to it too.
-    let second = filter_row(&mut h, 2, existing[2]);
+    // A second AI Classifier row under the first, with one prompt: each of the
+    // first row's classifiers to it too.
+    let second = classifier_row(&mut h, 2, existing[2]);
     check(
         &mut h,
         &[
@@ -2750,7 +2768,7 @@ fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
 
     // A third, with one prompt, between the sources and the first: the
     // sources run to it, and it to the first.
-    filter_row(&mut h, 1, existing[3]);
+    classifier_row(&mut h, 1, existing[3]);
     check(
         &mut h,
         &[
@@ -2768,16 +2786,16 @@ fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
     h.draw();
     check(&mut h, &[(0, 0, 0), (0, 1, 0), (1, 0, 0), (1, 0, 1)]);
 
-    // Nor does one whose boxes are all taken out: the second filter row's
+    // Nor does one whose boxes are all taken out: the second classifier row's
     // only prompt left out, the arrows into it go.
     tree.update_in(&mut h.cx, |tree, _, cx| {
         let id = tree.levels(cx)[3].id;
         tree.remove_level(id, cx)
     });
     h.cx.update(|_, cx| {
-        filters.update(cx, |filters, cx| {
-            let prompt = filters.prompts()[existing[2]].id.clone();
-            filters.exclude(second, &prompt, cx)
+        classifiers.update(cx, |classifiers, cx| {
+            let prompt = classifiers.prompts()[existing[2]].id.clone();
+            classifiers.exclude(second, &prompt, cx)
         })
     });
     h.draw();
@@ -2792,10 +2810,14 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     h.switch_on(&[0, 2, 3]);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .collect()
     });
     h.include_prompts(&existing[..2]);
     let tree = h.tree();
@@ -2851,7 +2873,7 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     }
     let after: Vec<_> = boxes.iter().map(|b| h.bounds(b.to_string())).collect();
     assert_eq!(after, before);
-    // No handles: the first and last rows stay put, and the AI filters row
+    // No handles: the first and last rows stay put, and the AI Classifiers row
     // has no other row between them to trade places with.
     for ix in 0..3 {
         assert!(!h.drawn(format!("tree-level-{ix}-drag-handle")));
@@ -2901,15 +2923,19 @@ fn control_columns(right: Pixels) -> (Pixels, Pixels) {
 }
 
 #[gpui_kit::test]
-fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut TestAppContext) {
+fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     h.switch_on(&[0, 2, 3]);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .collect()
     });
     h.include_prompts(&existing[..2]);
     let tree = h.tree();
@@ -2924,12 +2950,12 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
     };
     let started = [
         (Some(LevelKind::DataSources), false),
-        (Some(LevelKind::AiFilters), false),
+        (Some(LevelKind::AiClassifiers), false),
         (Some(LevelKind::AiAnalysis), false),
     ];
     let button = h.bounds("tree-edit-rows".into()).center();
     h.click(button, MouseButton::Left);
-    let filter_boxes = h.bounds("tree-level-1-node-0".into());
+    let classifier_boxes = h.bounds("tree-level-1-node-0".into());
     // Every row but the data sources' has a remove button, at the page's
     // edge, the rows the tree started with too.
     assert!(!h.drawn("tree-level-0-remove-row".into()));
@@ -2970,9 +2996,9 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
         unzoomed(INSERTED_ROW_MARGIN)
     );
     assert_eq!(rows[3].top() - rows[2].bottom(), unzoomed(LEVEL_GAP));
-    let filter = h.bounds("tree-level-1-add-ai-filter".into());
+    let classifier = h.bounds("tree-level-1-add-ai-classifier".into());
     let analysis = h.bounds("tree-level-1-add-ai-analysis".into());
-    for add in [filter, analysis] {
+    for add in [classifier, analysis] {
         assert_eq!(add.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
         assert_eq!(add.top() - rows[1].top(), unzoomed(INSERTED_ROW_MARGIN));
         assert_eq!(
@@ -2980,8 +3006,11 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
             unzoomed(INSERTED_ROW_MARGIN)
         );
     }
-    // Its two add boxes stand where the AI filters' boxes do below it.
-    assert_eq!(filter.left(), h.bounds("tree-level-2-node-0".into()).left());
+    // Its two add boxes stand where the AI Classifiers' boxes do below it.
+    assert_eq!(
+        classifier.left(),
+        h.bounds("tree-level-2-node-0".into()).left()
+    );
     assert_eq!(
         analysis.left(),
         h.bounds("tree-level-2-node-1".into()).left()
@@ -3040,13 +3069,13 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
         [started[0], (None, true), started[1], started[2]]
     );
     assert_eq!(h.bounds("tree-level-1".into()), rows[1]);
-    // The AI filters row, now with a row to trade places with, has a
+    // The AI Classifiers row, now with a row to trade places with, has a
     // handle in the same column, and its remove button in the same column
     // as the inserted row's.
-    let filters_handle = h.bounds("tree-level-2-drag-handle".into());
-    assert_eq!(filters_handle.center().x, column);
-    let filters_remove = h.bounds("tree-level-2-remove-row".into());
-    assert_eq!(filters_remove.center().x, remove.center().x);
+    let classifiers_handle = h.bounds("tree-level-2-drag-handle".into());
+    assert_eq!(classifiers_handle.center().x, column);
+    let classifiers_remove = h.bounds("tree-level-2-remove-row".into());
+    assert_eq!(classifiers_remove.center().x, remove.center().x);
     let below = h.bounds("tree-level-2-insert-below".into());
     assert_eq!(below.center().x, column);
 
@@ -3054,7 +3083,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_filter_or_ai_analysis(cx: &mut Te
     h.click(remove.center(), MouseButton::Left);
     assert_eq!(levels(&mut h), started);
     assert!(h.pane_focused(&pane));
-    assert_eq!(h.bounds("tree-level-1-node-0".into()), filter_boxes);
+    assert_eq!(h.bounds("tree-level-1-node-0".into()), classifier_boxes);
     assert!(h.drawn("tree-level-0-insert-below".into()));
     assert!(!h.drawn("tree-level-3".into()));
     assert!(!h.drawn("tree-level-1-drag-handle".into()));
@@ -3068,13 +3097,17 @@ fn the_play_button_runs_and_pauses_and_stays_as_a_stop_sign_once_shown(cx: &mut 
     let tree = h.tree();
     let run = h.cx.read(|cx| tree.read(cx).run().clone());
     let running = |h: &mut Harness| h.cx.read(|cx| run.read(cx).is_running());
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0].1.iter().map(|(ix, _)| *ix).collect()
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
+            .1
+            .iter()
+            .map(|(ix, _)| *ix)
+            .collect()
     });
 
-    // Nothing to run without both a data source and an AI filter.
+    // Nothing to run without both a data source and an AI Classifier.
     assert!(!h.drawn("tree-run".into()));
     h.switch_on(&[0]);
     assert!(!h.drawn("tree-run".into()));
@@ -3100,7 +3133,7 @@ fn the_play_button_runs_and_pauses_and_stays_as_a_stop_sign_once_shown(cx: &mut 
     h.click(play.center(), MouseButton::Left);
     assert!(!running(&mut h));
 
-    // A run stops when the last filter is left out, but the button stays,
+    // A run stops when the last classifier is left out, but the button stays,
     // a stop sign in its place that does nothing, until there is something
     // to run again.
     h.click(play.center(), MouseButton::Left);
@@ -3116,7 +3149,7 @@ fn the_play_button_runs_and_pauses_and_stays_as_a_stop_sign_once_shown(cx: &mut 
     assert!(!h.drawn("tree-run-stopped".into()));
     assert!(!running(&mut h));
 
-    // The filters run only connected to the sources, on the row just under
+    // The classifiers run only connected to the sources, on the row just under
     // them: a row inserted between leaves nothing to run.
     tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
     h.draw();
@@ -3160,10 +3193,10 @@ fn the_arrows_dashes_flow_while_the_tree_runs(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     h.switch_on(&[0, 2]);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let first: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0]
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
             .1
             .iter()
             .map(|(ix, _)| *ix)
@@ -3233,10 +3266,10 @@ fn every_row_has_an_actions_button_at_its_right_end(cx: &mut TestAppContext) {
     assert_actions(&mut h, 3);
     // With boxes and plus buttons on the rows too.
     h.switch_on(&[0]);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let first: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0]
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
             .1
             .iter()
             .map(|(ix, _)| *ix)
@@ -3311,7 +3344,7 @@ fn every_row_is_named_by_its_number_a_vitamin_and_a_university(cx: &mut TestAppC
 #[test]
 fn records_flow_down_the_rows_faked_for_the_prototype() {
     use LevelKind::*;
-    // Each source sends 100 000 records; an AI filter row forwards one in a
+    // Each source sends 100 000 records; an AI Classifier row forwards one in a
     // thousand, an AI analysis row all it receives. The first row receives
     // none and the last forwards none.
     let counts = |received, forwarded| RecordCounts {
@@ -3321,7 +3354,7 @@ fn records_flow_down_the_rows_faked_for_the_prototype() {
     assert_eq!(
         record_counts(&[
             (Some(DataSources), 2),
-            (Some(AiFilters), 2),
+            (Some(AiClassifiers), 2),
             (Some(AiAnalysis), 1)
         ]),
         [
@@ -3334,8 +3367,8 @@ fn records_flow_down_the_rows_faked_for_the_prototype() {
         record_counts(&[
             (Some(DataSources), 1),
             (Some(AiAnalysis), 1),
-            (Some(AiFilters), 3),
-            (Some(AiFilters), 1),
+            (Some(AiClassifiers), 3),
+            (Some(AiClassifiers), 1),
         ]),
         [
             counts(None, Some(100_000)),
@@ -3350,7 +3383,7 @@ fn records_flow_down_the_rows_faked_for_the_prototype() {
         record_counts(&[
             (Some(DataSources), 1),
             (None, 0),
-            (Some(AiFilters), 1),
+            (Some(AiClassifiers), 1),
             (Some(AiAnalysis), 0),
         ]),
         [
@@ -3372,10 +3405,10 @@ fn a_rows_counts_of_records_show_under_its_name(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     h.switch_on(&[0]);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let first: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0]
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
             .1
             .iter()
             .map(|(ix, _)| *ix)
@@ -3446,7 +3479,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
             let row = h.bounds(format!("tree-level-{ix}"));
             let content = h.bounds(format!("tree-level-{ix}-content"));
             let name = h.bounds(format!("tree-level-{ix}-name"));
-            let first_box = ["node-0", "add", "add-ai-filter"]
+            let first_box = ["node-0", "add", "add-ai-classifier"]
                 .into_iter()
                 .map(|part| format!("tree-level-{ix}-{part}"))
                 .find(|selector| h.drawn(selector.clone()))
@@ -3681,7 +3714,7 @@ fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let tree = h.tree();
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let existing = h.existing_prompts();
     h.switch_on(&[0]);
     h.include_prompts(&existing[..1]);
@@ -3719,10 +3752,10 @@ fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
     // prompt shown whole.
     h.play();
     h.cx.update(|_, cx| {
-        filters.update(cx, |filters, cx| {
-            let id = filters.prompts()[existing[0]].id.clone();
-            filters.toggle_group(PromptGroup::Covidence, cx);
-            filters.toggle_expanded(&id, cx);
+        classifiers.update(cx, |classifiers, cx| {
+            let id = classifiers.prompts()[existing[0]].id.clone();
+            classifiers.toggle_group(PromptGroup::Covidence, cx);
+            classifiers.toggle_expanded(&id, cx);
         })
     });
     h.draw();
@@ -3870,11 +3903,11 @@ fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
     // the layout's JSON, the cursor still on the same name.
     h.switch_on(&[0]);
     h.include_prompts(&existing[..1]);
-    let (sources, filters) = (h.data_sources(), h.ai_filters());
+    let (sources, classifiers) = (h.data_sources(), h.ai_classifiers());
     let (route, prompt) = h.cx.read(|cx| {
         (
             sources.read(cx).sources()[0].route.to_string(),
-            filters.read(cx).prompts()[existing[0]].id.to_string(),
+            classifiers.read(cx).prompts()[existing[0]].id.to_string(),
         )
     });
     let json = h.layout().to_json();
@@ -3913,7 +3946,7 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     let right = h.json_beside_tree();
     let tree = h.tree();
     let existing = h.existing_prompts();
-    let (sources, filters) = (h.data_sources(), h.ai_filters());
+    let (sources, classifiers) = (h.data_sources(), h.ai_classifiers());
     let (routes, prompts): (Vec<String>, Vec<String>) = h.cx.read(|cx| {
         (
             sources.read(cx).sources()[..3]
@@ -3922,13 +3955,13 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
                 .collect(),
             existing[..2]
                 .iter()
-                .map(|&ix| filters.read(cx).prompts()[ix].id.to_string())
+                .map(|&ix| classifiers.read(cx).prompts()[ix].id.to_string())
                 .collect(),
         )
     });
 
     // Typed on one line: sources out of their page's order with one that
-    // isn't the project's, the AI filters row renamed with a prompt, and a
+    // isn't the project's, the AI Classifiers row renamed with a prompt, and a
     // new AI analysis row under it.
     let mut edited = h.layout();
     edit_rows(&mut edited, |rows| {
@@ -3965,7 +3998,7 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     assert_eq!(
         levels[1..3],
         [
-            (2, "Screening".into(), Some(LevelKind::AiFilters)),
+            (2, "Screening".into(), Some(LevelKind::AiClassifiers)),
             (9, "Extraction".into(), Some(LevelKind::AiAnalysis))
         ]
     );
@@ -3977,9 +4010,9 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     });
     assert_eq!(h.sources_on(), [names[0].clone(), names[2].clone()]);
     h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        assert!(filters.is_included(2, &prompts[0]));
-        assert!(filters.is_included(2, &prompts[1]));
+        let classifiers = classifiers.read(cx);
+        assert!(classifiers.is_included(2, &prompts[0]));
+        assert!(classifiers.is_included(2, &prompts[1]));
     });
     assert!(h.drawn("tree-level-0-node-1".into()));
     assert!(h.drawn("tree-level-1-node-1".into()));
@@ -4070,8 +4103,8 @@ fn json_that_isnt_a_layout_applies_nothing_and_leaves_nothing_to_run(cx: &mut Te
     assert!(!h.drawn("tree-run".into()));
 
     // So with JSON that parses but isn't a layout: the first row an AI
-    // filter's.
-    let wrong = text.replacen(r#""kind": "data_sources""#, r#""kind": "ai_filter""#, 1);
+    // Classifier's.
+    let wrong = text.replacen(r#""kind": "data_sources""#, r#""kind": "ai_classifier""#, 1);
     h.replace_json(&wrong);
     assert_eq!(h.layout(), before);
     assert!(
@@ -4170,12 +4203,18 @@ fn a_rows_actions_menu_shows_its_row_settings_page_to_rename_it(cx: &mut TestApp
     assert_eq!(ROW_SETTINGS_TITLE, "Row Settings");
     assert_eq!(ROW_NAME_FIELD_LABEL, "Row Name");
     settings(&mut h, 1);
-    let filters_title = format!("Row Settings: {}", levels[1].name);
-    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &filters_title, "A"]));
-    let filters_page = page(&mut h);
-    assert_eq!(h.cx.read(|cx| filters_page.read(cx).row()), levels[1].id);
+    let classifiers_title = format!("Row Settings: {}", levels[1].name);
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, &classifiers_title, "A"])
+    );
+    let classifiers_page = page(&mut h);
+    assert_eq!(
+        h.cx.read(|cx| classifiers_page.read(cx).row()),
+        levels[1].id
+    );
     assert!(page_focused(&mut h));
-    let input = h.cx.read(|cx| filters_page.read(cx).name().clone());
+    let input = h.cx.read(|cx| classifiers_page.read(cx).name().clone());
     let field = h.cx.read(|cx| input.read(cx).value().to_string());
     assert_eq!(field, levels[1].name.as_ref());
 
@@ -4191,7 +4230,7 @@ fn a_rows_actions_menu_shows_its_row_settings_page_to_rename_it(cx: &mut TestApp
     settings(&mut h, 1);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some(filters_title.as_str())
+        Some(classifiers_title.as_str())
     );
     assert_eq!(h.labels(&pane).len(), 4);
 
@@ -4244,9 +4283,9 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
                 .collect::<Vec<_>>()
         })
     };
-    let (sources, filters, analysis, new) = (
+    let (sources, classifiers, analysis, new) = (
         (Some(LevelKind::DataSources), false),
-        (Some(LevelKind::AiFilters), false),
+        (Some(LevelKind::AiClassifiers), false),
         (Some(LevelKind::AiAnalysis), false),
         (None, true),
     );
@@ -4260,16 +4299,19 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
     // last row too, which is then the last, without turning row editing
     // on.
     pick(&mut h, 2, "down down enter");
-    assert_eq!(levels(&mut h), [sources, filters, analysis, new]);
+    assert_eq!(levels(&mut h), [sources, classifiers, analysis, new]);
     h.cx.read(|cx| assert!(!tree.read(cx).is_editing_rows()));
     assert!(h.pane_focused(&pane));
     // "Add Row Above", the first, inserts one above the row, as the insert
     // button above it does.
     pick(&mut h, 2, "down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, analysis, new]);
+    assert_eq!(levels(&mut h), [sources, classifiers, new, analysis, new]);
     // "Add Row Below" on a row in between inserts one under it.
     pick(&mut h, 1, "down down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis, new]);
+    assert_eq!(
+        levels(&mut h),
+        [sources, classifiers, new, new, analysis, new]
+    );
     // The new last row stays put while editing rows, and the AI analysis
     // row, no longer last, has a handle to drag it by.
     let edit = h.bounds("tree-edit-rows".into()).center();
@@ -4282,11 +4324,14 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
     // does nothing even when picked with the keys, which the first down
     // selects; the next goes to "Add Row Below".
     pick(&mut h, 0, "down enter");
-    assert_eq!(levels(&mut h), [sources, filters, new, new, analysis, new]);
+    assert_eq!(
+        levels(&mut h),
+        [sources, classifiers, new, new, analysis, new]
+    );
     pick(&mut h, 0, "down down enter");
     assert_eq!(
         levels(&mut h),
-        [sources, new, filters, new, new, analysis, new]
+        [sources, new, classifiers, new, new, analysis, new]
     );
 }
 
@@ -4306,9 +4351,9 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
                 .collect::<Vec<_>>()
         })
     };
-    let (sources, filters, analysis, new) = (
+    let (sources, classifiers, analysis, new) = (
         (Some(LevelKind::DataSources), false),
-        (Some(LevelKind::AiFilters), false),
+        (Some(LevelKind::AiClassifiers), false),
         (Some(LevelKind::AiAnalysis), false),
         (None, true),
     );
@@ -4323,7 +4368,7 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
     // a second tab, a copy of its rows, rather than removing one. Taken out
     // again, Group 1 is alone.
     pick(&mut h, 0, "up enter");
-    assert_eq!(levels(&mut h), [sources, filters, analysis]);
+    assert_eq!(levels(&mut h), [sources, classifiers, analysis]);
     assert_eq!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)), [2]);
     let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
     h.cx.update(|_, cx| {
@@ -4338,7 +4383,7 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
     // started with as well as an inserted one, the last row too, without
     // turning row editing on, the page keeping the focus.
     pick(&mut h, 0, "down down enter");
-    assert_eq!(levels(&mut h), [sources, new, filters, analysis]);
+    assert_eq!(levels(&mut h), [sources, new, classifiers, analysis]);
     pick(&mut h, 2, "up enter");
     assert_eq!(levels(&mut h), [sources, new, analysis]);
     h.cx.read(|cx| {
@@ -4365,13 +4410,13 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestAppContext) {
+fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     h.switch_on(&[0]);
-    let (tree, filters) = (h.tree(), h.ai_filters());
+    let (tree, classifiers) = (h.tree(), h.ai_classifiers());
     let kinds = |h: &mut Harness| {
         h.cx.read(|cx| {
             let levels = tree.read(cx).levels(cx);
@@ -4407,17 +4452,18 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
         h.click(select, MouseButton::Left);
         h.keys(keys);
     };
-    let prompt_id =
-        |h: &mut Harness, ix: usize| h.cx.read(|cx| filters.read(cx).prompts()[ix].id.clone());
+    let prompt_id = |h: &mut Harness, ix: usize| {
+        h.cx.read(|cx| classifiers.read(cx).prompts()[ix].id.clone())
+    };
     let included = |h: &mut Harness, row: usize, ix: usize| {
         let id = prompt_id(h, ix);
-        h.cx.read(|cx| filters.read(cx).is_included(row, &id))
+        h.cx.read(|cx| classifiers.read(cx).is_included(row, &id))
     };
     let started = ids(&mut h);
     // The first two saved prompts, in the group that is open at first.
     let existing: Vec<usize> = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        filters.groups()[0]
+        let classifiers = classifiers.read(cx);
+        classifiers.groups()[0]
             .1
             .iter()
             .map(|(ix, _)| *ix)
@@ -4426,7 +4472,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     });
     assert_eq!(
         ROW_TYPES.map(LevelKind::page_title),
-        ["AI filter", "AI analysis"]
+        ["AI Classifier", "AI analysis"]
     );
 
     // The data sources' row has a name but no type to pick.
@@ -4435,16 +4481,17 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     assert!(!h.drawn("row-settings-type".into()));
     assert!(!h.drawn("prompt-drafts".into()));
 
-    // The AI filters row's type is AI filter, under which its page shows
-    // what its AI filter page does: a prompt to write, with "Add Prompt"
-    // right of its heading, and the saved prompts by group, the first open.
+    // The AI Classifiers row's type is AI Classifier, under which its page
+    // shows what its AI Classifier page does: a prompt to write, with "Add
+    // Prompt" right of its heading, and the saved prompts by group, the first
+    // open.
     settings(&mut h, 1);
     // The title alone heads the page, with no summary after it.
     assert!(!h.drawn("row-settings-summary".into()));
     let name = h.bounds("row-settings-name".into());
     let row_type = h.bounds("row-settings-type".into());
     assert!(name.bottom() < row_type.top());
-    assert_eq!(picked(&mut h).as_deref(), Some("AI filter"));
+    assert_eq!(picked(&mut h).as_deref(), Some("AI Classifier"));
     for selector in [
         "prompt-drafts",
         "prompt-group-0-heading",
@@ -4469,7 +4516,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
 
     // Picked, AI analysis makes it an AI analysis row: the AI
-    // filter's part goes, and so does its box on the 🔬 page, though the
+    // Classifier's part goes, and so does its box on the 🔬 page, though the
     // prompt stays the row's.
     settings(&mut h, 1);
     pick(&mut h, "down enter");
@@ -4483,7 +4530,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 0);
     assert!(included(&mut h, started[1], existing[0]));
 
-    // A new row has no type until one is picked. Made an AI filter, it has
+    // A new row has no type until one is picked. Made an AI Classifier, it has
     // its own prompts, none of the other row's, and the arrows run to it,
     // just under the sources.
     let actions = h.bounds("tree-level-0-actions".into()).center();
@@ -4494,12 +4541,12 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_filters_prompts(cx: &mut TestA
     assert_eq!(picked(&mut h), None);
     assert!(!h.drawn("prompt-drafts".into()));
     pick(&mut h, "down enter");
-    assert_eq!(picked(&mut h).as_deref(), Some("AI filter"));
+    assert_eq!(picked(&mut h).as_deref(), Some("AI Classifier"));
     assert_eq!(
         kinds(&mut h),
         [
             Some(LevelKind::DataSources),
-            Some(LevelKind::AiFilters),
+            Some(LevelKind::AiClassifiers),
             Some(LevelKind::AiAnalysis),
             Some(LevelKind::AiAnalysis),
         ]
@@ -4548,20 +4595,20 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
         new
     };
 
-    // A click on "Add AI filter" makes the new row an AI filter row and
-    // shows its Row Settings page, AI filter picked, with its prompts.
+    // A click on "Add AI Classifier" makes the new row an AI Classifier row and
+    // shows its Row Settings page, AI Classifier picked, with its prompts.
     let new = insert(&mut h);
-    let add = h.bounds("tree-level-1-add-ai-filter".into()).center();
+    let add = h.bounds("tree-level-1-add-ai-classifier".into()).center();
     h.click(add, MouseButton::Left);
-    assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiFilters));
+    assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiClassifiers));
     let title = format!("{ROW_SETTINGS_TITLE}: {}", new.name);
     assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
-    assert_eq!(page(&mut h), (new.id, Some("AI filter".into())));
+    assert_eq!(page(&mut h), (new.id, Some("AI Classifier".into())));
     assert!(h.drawn("prompt-drafts".into()));
-    // On the 🔬 page, the row now has the AI filters' add box.
+    // On the 🔬 page, the row now has the AI Classifiers' add box.
     h.click(tab, MouseButton::Left);
     assert!(h.drawn("tree-level-1-add".into()));
-    assert!(!h.drawn("tree-level-1-add-ai-filter".into()));
+    assert!(!h.drawn("tree-level-1-add-ai-classifier".into()));
 
     // With the new row's page already open, "Add AI analysis"
     // shows it, AI analysis picked.
@@ -4810,7 +4857,7 @@ fn editing_rows_removes_any_row_but_the_data_sources(cx: &mut TestAppContext) {
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
 
-    // The AI filters row, one the tree starts with, goes, the page keeping
+    // The AI Classifiers row, one the tree starts with, goes, the page keeping
     // the focus. The AI analysis row, then the only one under the data
     // sources', stays: it has no remove button.
     let remove = h.bounds("tree-level-1-remove-row".into()).center();
@@ -4849,7 +4896,7 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
             levels.iter().map(|level| level.id).collect::<Vec<_>>()
         })
     };
-    let [sources, filters, inserted, analysis] = ids(&mut h)[..] else {
+    let [sources, classifiers, inserted, analysis] = ids(&mut h)[..] else {
         panic!("four rows");
     };
     let drag = |h: &mut Harness, ix: usize, to: Pixels| {
@@ -4857,32 +4904,32 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
         h.drag(handle, point(handle.x, to));
     };
 
-    // Dragged up past the middle of the AI filters row, the inserted row
+    // Dragged up past the middle of the AI Classifiers row, the inserted row
     // trades places with it.
     let row = h.bounds("tree-level-1".into());
     drag(&mut h, 2, row.center().y - px(10.));
-    assert_eq!(ids(&mut h), [sources, inserted, filters, analysis]);
+    assert_eq!(ids(&mut h), [sources, inserted, classifiers, analysis]);
 
     // Not past the first row: dragged to the top, it stays second.
     let top = h.bounds("tree-level-0".into()).top();
     drag(&mut h, 1, top + px(5.));
-    assert_eq!(ids(&mut h), [sources, inserted, filters, analysis]);
+    assert_eq!(ids(&mut h), [sources, inserted, classifiers, analysis]);
 
-    // Nor past the last: dragged to the bottom, it passes the AI filters
+    // Nor past the last: dragged to the bottom, it passes the AI Classifiers
     // row and stops above AI analysis.
     let bottom = h.bounds("tree-level-3".into()).bottom();
     drag(&mut h, 1, bottom - px(5.));
-    assert_eq!(ids(&mut h), [sources, filters, inserted, analysis]);
+    assert_eq!(ids(&mut h), [sources, classifiers, inserted, analysis]);
 
     // Short of a row's middle, it stays where it is.
     let row = h.bounds("tree-level-1".into());
     drag(&mut h, 2, row.center().y + px(10.));
-    assert_eq!(ids(&mut h), [sources, filters, inserted, analysis]);
+    assert_eq!(ids(&mut h), [sources, classifiers, inserted, analysis]);
 
-    // The AI filters row drags too.
+    // The AI Classifiers row drags too.
     let row = h.bounds("tree-level-2".into());
     drag(&mut h, 1, row.center().y + px(10.));
-    assert_eq!(ids(&mut h), [sources, inserted, filters, analysis]);
+    assert_eq!(ids(&mut h), [sources, inserted, classifiers, analysis]);
 }
 
 #[gpui_kit::test]
@@ -4892,9 +4939,9 @@ fn an_ai_analysis_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let tree = h.tree();
-    let (analysis, filters) = h.cx.read(|cx| {
+    let (analysis, classifiers) = h.cx.read(|cx| {
         let tree = tree.read(cx);
-        (tree.ai_analysis().clone(), tree.ai_filters().clone())
+        (tree.ai_analysis().clone(), tree.ai_classifiers().clone())
     });
     let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
     assert_eq!(
@@ -4941,7 +4988,7 @@ fn an_ai_analysis_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane).len(), 3);
 
     // Its box's remove button takes it out of the row, which is the
-    // analysis prompts', not the AI filters'.
+    // analysis prompts', not the AI Classifiers'.
     h.click(tab, MouseButton::Left);
     h.move_to(node, None);
     let remove = h.bounds("tree-level-2-node-0-remove".into()).center();
@@ -4950,36 +4997,37 @@ fn an_ai_analysis_box_opens_its_prompt_page(cx: &mut TestAppContext) {
         !h.cx
             .read(|cx| analysis.read(cx).is_included(row, "outcomes"))
     );
-    assert!(h.cx.read(|cx| filters.read(cx).prompt("outcomes").is_none()));
+    assert!(h.cx.read(|cx| classifiers.read(cx).prompt("outcomes").is_none()));
     assert!(!h.drawn("tree-level-2-node-0".into()));
     assert!(h.drawn("tree-level-2-add".into()));
 }
 
 #[gpui_kit::test]
-fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
+fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
-    let filter_row = h.filters_row();
+    let classifier_row = h.classifiers_row();
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let (existing, covidence) = h.cx.read(|cx| {
-        let groups = filters.read(cx).groups();
+        let groups = classifiers.read(cx).groups();
         (groups[0].1[0].0, groups[1].1[0].0)
     });
     h.include_prompts(&[existing, covidence]);
-    let prompt = h.cx.read(|cx| filters.read(cx).prompts()[existing].clone());
+    let prompt =
+        h.cx.read(|cx| classifiers.read(cx).prompts()[existing].clone());
     assert_eq!(prompt.heading.as_deref(), Some("Study Design Criteria"));
 
-    // A click on its box opens "AI filter: <heading>" after the 🔬 tab,
+    // A click on its box opens "AI Classifier: <heading>" after the 🔬 tab,
     // active; another click shows it rather than opening another.
     let node = h.bounds("tree-level-1-node-0".into()).center();
     h.click(node, MouseButton::Left);
     let title = format!(
         "{}Study Design Criteria",
-        prompt_page_prefix(LevelKind::AiFilters)
+        prompt_page_prefix(LevelKind::AiClassifiers)
     );
-    assert_eq!(title, "AI filter: Study Design Criteria");
+    assert_eq!(title, "AI Classifier: Study Design Criteria");
     assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &title, "A"]));
     h.click(tab, MouseButton::Left);
@@ -5032,12 +5080,12 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     h.keys("cmd-s");
     assert!(!dirty(&mut h));
     let saved =
-        h.cx.read(|cx| filters.read(cx).prompt(&prompt.id).cloned().unwrap());
+        h.cx.read(|cx| classifiers.read(cx).prompt(&prompt.id).cloned().unwrap());
     assert_eq!(saved.heading.as_deref(), Some("Design Criteria"));
     assert_eq!(saved.text, prompt.text);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("AI filter: Design Criteria")
+        Some("AI Classifier: Design Criteria")
     );
 
     // Discarding the edits, as the prompt on closing does, puts the
@@ -5063,35 +5111,36 @@ fn an_ai_filter_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     let remove = h.bounds("tree-level-1-node-1-remove".into()).center();
     h.click(remove, MouseButton::Left);
     let covidence_id =
-        h.cx.read(|cx| filters.read(cx).prompts()[covidence].id.clone());
-    assert!(
-        !h.cx
-            .read(|cx| filters.read(cx).is_included(filter_row, &covidence_id))
-    );
+        h.cx.read(|cx| classifiers.read(cx).prompts()[covidence].id.clone());
+    assert!(!h.cx.read(|cx| {
+        classifiers
+            .read(cx)
+            .is_included(classifier_row, &covidence_id)
+    }));
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert_eq!(h.labels(&pane).len(), 3);
 }
 
 #[gpui_kit::test]
-fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
+fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
-    let filter_row = h.filters_row();
+    let classifier_row = h.classifiers_row();
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let add = h.bounds("tree-level-1-add".into()).center();
     h.click(add, MouseButton::Left);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI Classifier"));
 
     // The saved prompts, grouped as the web app groups them, none included.
     // Only an unusual answer type shows: "'yes' | 'no' | 'unsure'", not the
     // usual "'yes' | 'no' | 'maybe'".
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
     let (groups, first, unusual, usual) = h.cx.read(|cx| {
-        let filters = filters.read(cx);
-        let groups = filters.groups();
+        let classifiers = classifiers.read(cx);
+        let groups = classifiers.groups();
         let first = groups[0].1[0].0;
-        let prompts = filters.prompts();
+        let prompts = classifiers.prompts();
         let unusual = prompts
             .iter()
             .filter(|prompt| prompt.shown_answer_type().is_some())
@@ -5122,7 +5171,7 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     // the groups: the prompts open, the prompts for systematic reviews
     // closed.
     let content = h.content(&pane);
-    let header = h.bounds("ai-filters-header".into());
+    let header = h.bounds("ai-classifiers-header".into());
     let drafts = h.bounds("prompt-drafts".into());
     let button = h.bounds("add-prompt-button".into());
     assert_eq!(header.top(), content.top());
@@ -5142,19 +5191,19 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     h.draw();
     let typed = |h: &mut Harness| {
         h.cx.read(|cx| {
-            let filters = filters.read(cx);
-            filters.drafts()[0].heading.read(cx).value().to_string()
+            let classifiers = classifiers.read(cx);
+            classifiers.drafts()[0].heading.read(cx).value().to_string()
         })
     };
     assert_eq!(typed(&mut h), "Population Criteria");
 
     // "Add Prompt" adds another; then either can be removed, down to one.
     h.click(button.center(), MouseButton::Left);
-    assert_eq!(h.cx.read(|cx| filters.read(cx).drafts().len()), 2);
+    assert_eq!(h.cx.read(|cx| classifiers.read(cx).drafts().len()), 2);
     assert!(h.drawn("prompt-draft-0-remove".into()));
     let remove = h.bounds("prompt-draft-1-remove".into()).center();
     h.click(remove, MouseButton::Left);
-    assert_eq!(h.cx.read(|cx| filters.read(cx).drafts().len()), 1);
+    assert_eq!(h.cx.read(|cx| classifiers.read(cx).drafts().len()), 1);
     assert_eq!(typed(&mut h), "Population Criteria");
     assert!(!h.drawn("prompt-draft-0-remove".into()));
 
@@ -5166,7 +5215,7 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     assert!(row.contains(&title.center()) && title.bottom() <= text.top());
     let line = title.size.height;
     assert!(text.size.height <= line * PREVIEW_LINES as f32, "{text:?}");
-    let covidence = h.cx.read(|cx| filters.read(cx).groups()[1].1[0].0);
+    let covidence = h.cx.read(|cx| classifiers.read(cx).groups()[1].1[0].0);
     assert!(!h.drawn(format!("prompt-{covidence}")));
 
     // A click on the row includes the prompt, moving its thumb right.
@@ -5174,15 +5223,16 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     h.click(title.center(), MouseButton::Left);
     let on = h.bounds(format!("prompt-{first}-thumb"));
     assert!(on.left() > off.left(), "{off:?} → {on:?}");
-    let id = h.cx.read(|cx| filters.read(cx).prompts()[first].id.clone());
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &id)));
+    let id =
+        h.cx.read(|cx| classifiers.read(cx).prompts()[first].id.clone());
+    assert!(h.cx.read(|cx| classifiers.read(cx).is_included(classifier_row, &id)));
 
     // The chevron shows the whole prompt, and doesn't switch it.
     let expand = h.bounds(format!("prompt-{first}-expand")).center();
     h.click(expand, MouseButton::Left);
     let whole = h.bounds(format!("prompt-{first}-text"));
     assert!(whole.size.height > text.size.height * 2., "{whole:?}");
-    assert!(h.cx.read(|cx| filters.read(cx).is_included(filter_row, &id)));
+    assert!(h.cx.read(|cx| classifiers.read(cx).is_included(classifier_row, &id)));
     h.click(expand, MouseButton::Left);
     assert_eq!(h.bounds(format!("prompt-{first}-text")), text);
 
@@ -5193,10 +5243,10 @@ fn the_ai_filter_page_lists_the_prompts_to_include(cx: &mut TestAppContext) {
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     let plus = h.bounds("tree-level-1-add-button".into()).center();
     h.click(plus, MouseButton::Left);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("AI Classifier"));
     assert_eq!(h.bounds(format!("prompt-{first}-thumb")), on);
     assert_eq!(
-        h.cx.read(|cx| filters.read(cx).included_count(filter_row)),
+        h.cx.read(|cx| classifiers.read(cx).included_count(classifier_row)),
         1
     );
     assert_eq!(typed(&mut h), "Population Criteria");
@@ -5625,7 +5675,7 @@ fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &m
     h.switch_on(&[0]);
     let existing = h.existing_prompts();
     h.include_prompts(&existing[..1]);
-    let (sources, filters) = (h.data_sources(), h.ai_filters());
+    let (sources, classifiers) = (h.data_sources(), h.ai_classifiers());
 
     assert_eq!(GROUP_FROM_HERE_DOWN_LABEL, "Group From Here Down");
     row_menu(&mut h, 0, 5);
@@ -5649,8 +5699,8 @@ fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &m
     h.cx.read(|cx| {
         let first = sources.read(cx).sources()[0].route.clone();
         assert!(sources.read(cx).is_enabled(4, &first));
-        let prompt = filters.read(cx).prompts()[existing[0]].id.clone();
-        assert!(filters.read(cx).is_included(5, &prompt));
+        let prompt = classifiers.read(cx).prompts()[existing[0]].id.clone();
+        assert!(classifiers.read(cx).is_included(5, &prompt));
     });
 
     // Copies are their own: a second source on in Group 2's tab leaves
@@ -5678,7 +5728,7 @@ fn grouping_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // "Group Row": a border around the AI filters row alone, the data
+    // "Group Row": a border around the AI Classifiers row alone, the data
     // sources row above it and the AI analysis row under it outside.
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
@@ -5752,8 +5802,8 @@ fn group_from_here_down_on_the_second_row_leaves_the_rows_above_it(cx: &mut Test
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // From the AI filters row down: a set around it and the AI analysis row,
-    // the data sources row above outside.
+    // From the AI Classifiers row down: a set around it and the AI analysis
+    // row, the data sources row above outside.
     row_menu(&mut h, 1, 5);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
     let rows = row_bounds(&mut h);
@@ -5772,7 +5822,7 @@ fn group_from_here_down_on_a_row_alone_in_its_tab_groups_its_set_with_every_tab(
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
-    // The AI filters row alone in Group 3's tab, shown: "Group From Here
+    // The AI Classifiers row alone in Group 3's tab, shown: "Group From Here
     // Down" on it groups its set and the row under it, every tab with them.
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
@@ -5933,7 +5983,7 @@ fn a_group_tabs_close_button_shows_while_the_pointer_is_over_the_tab_and_removes
     assert!(group_borders(&mut h).is_empty());
 
     // A set in the rows left with one tab gives way to its rows: the AI
-    // filters row grouped, and the copy, shown, closed, the original row
+    // Classifiers row grouped, and the copy, shown, closed, the original row
     // shows in its place.
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G5: 2 | G6: 13} 3");
@@ -6014,7 +6064,7 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
     // Group 1 and Group 2 around every row, then in Group 2's tab, the AI
-    // filters row grouped: a set inside the tab.
+    // Classifiers row grouped: a set inside the tab.
     row_menu(&mut h, 0, 5);
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 {G3: 5 | G4: 7} 6");
@@ -6085,24 +6135,24 @@ fn tabs_switch_between_copies_edited_apart(cx: &mut TestAppContext) {
     let existing = h.existing_prompts();
     h.switch_on(&[0]);
     h.include_prompts(&existing[..1]);
-    let filters = h.ai_filters();
+    let classifiers = h.ai_classifiers();
 
-    // "Group Row" on the AI filters row: the copy shows, with the prompt.
+    // "Group Row" on the AI Classifiers row: the copy shows, with the prompt.
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
     assert!(h.drawn("tree-level-1-node-0".into()));
-    // Another prompt in the copy, by its row's AI filter page.
+    // Another prompt in the copy, by its row's AI Classifier page.
     let copy = row_ids(&mut h)[1];
     h.cx.update(|_, cx| {
-        filters.update(cx, |filters, cx| {
-            let id = filters.prompts()[existing[1]].id.clone();
-            filters.toggle(copy, &id, cx)
+        classifiers.update(cx, |classifiers, cx| {
+            let id = classifiers.prompts()[existing[1]].id.clone();
+            classifiers.toggle(copy, &id, cx)
         })
     });
     h.draw();
     assert!(h.drawn("tree-level-1-node-1".into()));
     // Made an AI analysis row, the copy shows its add box; Group 2's tab
-    // shows the AI filters row with its one prompt.
+    // shows the AI Classifiers row with its one prompt.
     let tree = h.tree();
     tree.update_in(&mut h.cx, |tree, _, cx| {
         tree.set_level_kind(copy, LevelKind::AiAnalysis, cx)
@@ -6163,7 +6213,7 @@ fn removing_a_tabs_last_row_removes_it_and_a_lone_tab_dissolves(cx: &mut TestApp
     h.click(tab, MouseButton::Left);
     let ungrouped = row_bounds(&mut h);
     let tree = h.tree();
-    // The AI filters row in tabs of three, the third showing.
+    // The AI Classifiers row in tabs of three, the third showing.
     row_menu(&mut h, 1, 4);
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 | G4: 5} 3");
@@ -6245,7 +6295,7 @@ fn rows_are_added_and_dragged_within_their_sequence(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // The AI filters row in a set; "Add Row Below" on it adds to its tab.
+    // The AI Classifiers row in a set; "Add Row Below" on it adds to its tab.
     row_menu(&mut h, 1, 4);
     row_menu(&mut h, 1, 2);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5} 3");
@@ -6329,8 +6379,8 @@ fn the_json_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     // With the default group alone, as before there were groups.
     assert!(!h.json_text(&right).contains("groups"));
     // A set made on the 🔬 page shows as an item of the rows.
-    let filters = row_ids(&mut h)[1];
-    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(filters, cx));
+    let classifiers = row_ids(&mut h)[1];
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(classifiers, cx));
     h.draw();
     let text = h.json_text(&right);
     assert_eq!(text, h.layout().to_json());

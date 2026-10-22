@@ -2,10 +2,10 @@
 //! "…" menu opens, or shows where it is open, as does a click on one of an
 //! inserted row's add boxes, once it has made the row that type: "Row
 //! Settings: <name>", with the row's name to change, under "Row Name", and,
-//! on every row but the data sources', its type: AI filter or AI analysis.
-//! An AI filter row's page then shows what its AI filter page does: the new
-//! prompts being written, with "Add Prompt" right of their heading, and the
-//! saved prompts, each with a switch that includes it in the row. Changes
+//! on every row but the data sources', its type: AI Classifier or AI analysis.
+//! An AI Classifier row's page then shows what its AI Classifier page does:
+//! the new prompts being written, with "Add Prompt" right of their heading,
+//! and the saved prompts, each with a switch that includes it in the row. Changes
 //! are the row's at once, and the tab's title follows its name. Once the
 //! row is removed, the page is "Row Settings: removed", with nothing to
 //! change.
@@ -16,7 +16,7 @@ use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectStat
 use gpui_kit::*;
 
 use crate::{
-    ai_filters,
+    ai_classifiers,
     item::Item,
     list_page, theme,
     tree::{Level, LevelKind, Levels, ProjectSetup},
@@ -30,7 +30,7 @@ pub const ROW_SETTINGS_TITLE: &str = "Row Settings";
 pub const ROW_NAME_FIELD_LABEL: &str = "Row Name";
 
 /// The types the type select offers, by their pages' titles.
-pub const ROW_TYPES: [LevelKind; 2] = [LevelKind::AiFilters, LevelKind::AiAnalysis];
+pub const ROW_TYPES: [LevelKind; 2] = [LevelKind::AiClassifiers, LevelKind::AiAnalysis];
 
 type TypeSelect = SelectState<SearchableVec<SharedString>>;
 
@@ -67,7 +67,7 @@ impl RowSettingsPage {
         let titles = ROW_TYPES.map(|kind| SharedString::from(kind.page_title()));
         let row_type =
             cx.new(|cx| SelectState::new(SearchableVec::new(titles.to_vec()), picked, window, cx));
-        if picked == type_index(Some(LevelKind::AiFilters)) {
+        if picked == type_index(Some(LevelKind::AiClassifiers)) {
             ensure_draft(&setup, window, cx);
         }
         let subscriptions = vec![
@@ -95,7 +95,7 @@ impl RowSettingsPage {
                     else {
                         return;
                     };
-                    if kind == LevelKind::AiFilters {
+                    if kind == LevelKind::AiClassifiers {
                         ensure_draft(&this.setup, window, cx);
                     }
                     let row = this.row;
@@ -113,7 +113,7 @@ impl RowSettingsPage {
                             .update(cx, |name, cx| name.set_value(value, window, cx));
                     }
                     if this.row_type.read(cx).selected_index(cx) != picked {
-                        if picked == type_index(Some(LevelKind::AiFilters)) {
+                        if picked == type_index(Some(LevelKind::AiClassifiers)) {
                             ensure_draft(&this.setup, window, cx);
                         }
                         this.row_type.update(cx, |select, cx| {
@@ -123,7 +123,7 @@ impl RowSettingsPage {
                 }
                 cx.notify();
             }),
-            cx.observe(&setup.ai_filters, |_, _, cx| cx.notify()),
+            cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
         ];
         Self {
             setup,
@@ -173,7 +173,7 @@ impl RowSettingsPage {
             "Type",
             Select::new(&self.row_type)
                 .accessibility_label("Type")
-                .placeholder("Pick AI filter or AI analysis")
+                .placeholder("Pick AI Classifier or AI analysis")
                 .into_any_element(),
             colors,
         )
@@ -189,11 +189,11 @@ fn type_index(kind: Option<LevelKind>) -> Option<IndexPath> {
     Some(IndexPath::default().row(ix))
 }
 
-/// Makes sure there is a prompt to write, as the AI filter page does.
+/// Makes sure there is a prompt to write, as the AI Classifier page does.
 fn ensure_draft(setup: &ProjectSetup, window: &mut Window, cx: &mut App) {
     setup
-        .ai_filters
-        .update(cx, |filters, cx| filters.ensure_draft(window, cx));
+        .ai_classifiers
+        .update(cx, |classifiers, cx| classifiers.ensure_draft(window, cx));
 }
 
 /// A section of the page: `title` over `field` in a card, `name` its
@@ -267,7 +267,7 @@ impl Render for RowSettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.tab_content_text(cx);
-        let filters = &self.setup.ai_filters;
+        let classifiers = &self.setup.ai_classifiers;
         // The title alone heads the page: the row's name, or that it was
         // removed.
         let mut sections = Vec::new();
@@ -276,8 +276,8 @@ impl Render for RowSettingsPage {
             if kind != Some(LevelKind::DataSources) {
                 sections.push(self.render_type(colors).into_any_element());
             }
-            if kind == Some(LevelKind::AiFilters) {
-                sections.extend(ai_filters::render_sections(filters, self.row, cx));
+            if kind == Some(LevelKind::AiClassifiers) {
+                sections.extend(ai_classifiers::render_sections(classifiers, self.row, cx));
             }
         }
         div()

@@ -4,7 +4,7 @@
 //! [`collect`] reads the snapshot out of the workspace: the 🔬 tab's layout
 //! (its rows, their names and boxes, the records they receive and forward,
 //! whether the tree runs and its revision), the Data Source page's list, the
-//! AI filter and AI analysis prompts, the Settings and Project Settings
+//! AI Classifier and AI analysis prompts, the Settings and Project Settings
 //! selections, and the open tabs and editor buffers. [`render_context`] and
 //! [`system_prompt`] turn it into Markdown; they are pure, so the tests can
 //! check what the model is told.
@@ -14,11 +14,13 @@ use std::collections::{BTreeSet, HashMap};
 use gpui_kit::*;
 
 use crate::{
-    ai_filters::{PromptGroup, Prompts},
+    ai_classifiers::{PromptGroup, Prompts},
     data_sources::ImportGroup,
     editor::Editor,
     settings::{ModelRole, settings_store},
-    tree::{FILTER_RATIO, LevelKind, RECORDS_PER_SOURCE, TreeItem, format_count, record_counts},
+    tree::{
+        CLASSIFIER_RATIO, LevelKind, RECORDS_PER_SOURCE, TreeItem, format_count, record_counts,
+    },
     tree_json::Layout,
     workspace::Workspace,
 };
@@ -45,11 +47,11 @@ pub struct AppSnapshot {
     pub revision: Option<(usize, String)>,
     /// Every data source on the Data Source page, in its order.
     pub data_sources: Vec<SourceSnapshot>,
-    /// The AI filter page's saved prompts, in its order.
-    pub ai_filter_prompts: Vec<PromptSnapshot>,
+    /// The AI Classifier page's saved prompts, in its order.
+    pub ai_classifier_prompts: Vec<PromptSnapshot>,
     /// The AI analysis page's saved prompts.
     pub ai_analysis_prompts: Vec<PromptSnapshot>,
-    /// The new prompts being written on the AI filter page, not yet saved.
+    /// The new prompts being written on the AI Classifier page, not yet saved.
     pub prompt_drafts: Vec<DraftSnapshot>,
     /// The Settings page's providers.
     pub providers: Vec<ProviderSnapshot>,
@@ -178,10 +180,10 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
                 on: sources.is_enabled_anywhere(&source.route),
             })
             .collect();
-        snapshot.ai_filter_prompts = prompts(setup.ai_filters.read(cx));
+        snapshot.ai_classifier_prompts = prompts(setup.ai_classifiers.read(cx));
         snapshot.ai_analysis_prompts = prompts(setup.ai_analysis.read(cx));
         snapshot.prompt_drafts = setup
-            .ai_filters
+            .ai_classifiers
             .read(cx)
             .drafts()
             .iter()
@@ -258,7 +260,7 @@ fn prompts(prompts: &Prompts) -> Vec<PromptSnapshot> {
 const INSTRUCTIONS: &str = "\
 You are Forska's assistant, inside the forska.ai desktop app. Forska screens \
 and analyses research records: a project's tree, on its 🔬 tab, runs records \
-from its data sources down through rows of AI filters and AI analysis.
+from its data sources down through rows of AI Classifiers and AI analysis.
 
 The user is looking at the app and asks about its data and content. Below is \
 a snapshot of the app's state, taken when they sent their latest message; \
@@ -287,9 +289,9 @@ pub fn render_context(snapshot: &AppSnapshot) -> String {
     render_tree(snapshot, &mut out);
     render_sources(snapshot, &mut out);
     render_prompts(
-        "AI filter page: saved prompts",
-        &snapshot.ai_filter_prompts,
-        LevelKind::AiFilters,
+        "AI Classifier page: saved prompts",
+        &snapshot.ai_classifier_prompts,
+        LevelKind::AiClassifiers,
         snapshot,
         &mut out,
     );
@@ -341,7 +343,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         .map(|source| (source.route.as_str(), source.name.as_str()))
         .collect();
     let prompt_names: HashMap<&str, String> = snapshot
-        .ai_filter_prompts
+        .ai_classifier_prompts
         .iter()
         .chain(&snapshot.ai_analysis_prompts)
         .map(|prompt| (prompt.id.as_str(), prompt_title(prompt)))
@@ -366,17 +368,17 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         "Rows from the top. Records flow down from the data sources, through each \
          row to the next. The record counts are simulated by this prototype, as \
          the 🔬 page shows them: each data source that is on holds {} records, an \
-         AI filter row forwards one in {} of the records it receives, and an AI \
+         AI Classifier row forwards one in {} of the records it receives, and an AI \
          analysis row forwards all of them.\n\n",
         format_count(RECORDS_PER_SOURCE),
-        format_count(FILTER_RATIO),
+        format_count(CLASSIFIER_RATIO),
     ));
     for (ix, (row, counts)) in rows.iter().zip(&counts).enumerate() {
         let kind = match row.kind {
             Some(LevelKind::DataSources) => "data sources",
-            Some(LevelKind::AiFilters) => "AI filter",
+            Some(LevelKind::AiClassifiers) => "AI Classifier",
             Some(LevelKind::AiAnalysis) => "AI analysis",
-            None => "new row, type not picked yet (AI filter or AI analysis)",
+            None => "new row, type not picked yet (AI Classifier or AI analysis)",
         };
         out.push_str(&format!(
             "{}. Row \"{}\" (id {}, {kind})\n",
@@ -562,7 +564,7 @@ fn render_drafts(snapshot: &AppSnapshot, out: &mut String) {
     if snapshot.prompt_drafts.is_empty() {
         return;
     }
-    out.push_str("# AI filter page: new prompts being written, not saved\n\n");
+    out.push_str("# AI Classifier page: new prompts being written, not saved\n\n");
     for draft in &snapshot.prompt_drafts {
         out.push_str(&format!(
             "- Heading \"{}\", answers \"{}\":\n\n",
@@ -703,7 +705,7 @@ mod tests {
         }
     }
 
-    /// Two sources on, an AI filter row that includes one of two prompts,
+    /// Two sources on, an AI Classifier row that includes one of two prompts,
     /// an AI analysis row with none, and Welcome.md open.
     fn snapshot() -> AppSnapshot {
         AppSnapshot {
@@ -719,7 +721,7 @@ mod tests {
                     LayoutRow {
                         id: 2,
                         name: "2 Retinol Uppsala".into(),
-                        kind: Some(LevelKind::AiFilters),
+                        kind: Some(LevelKind::AiClassifiers),
                         data_sources: None,
                         prompts: Some(vec!["p1".into()]),
                     },
@@ -740,7 +742,7 @@ mod tests {
                 source("Europe PMC PubMed Mirror", PUBMED, true),
                 source("cov 6", "covidence:5cc79008", false),
             ],
-            ai_filter_prompts: vec![
+            ai_classifier_prompts: vec![
                 prompt("p1", "RCTs only", "Is this a randomised controlled trial?"),
                 prompt("p2", "Adults", &"Are the participants adults? ".repeat(40)),
             ],
@@ -758,7 +760,7 @@ mod tests {
                     "AI suggestions".into(),
                     Some("Claude Opus 5.5 (effort: high)".into()),
                 ),
-                ("Default AI filter model".into(), None),
+                ("Default AI Classifier model".into(), None),
             ],
             available_models: vec![(
                 "Claude Opus 5.5 (effort: high)".into(),
@@ -792,7 +794,7 @@ mod tests {
         assert!(context.contains("   - Data source \"Europe PMC preprints\": 100 000 records"));
         assert!(context.contains("   - Data source \"Europe PMC PubMed Mirror\": 100 000 records"));
         assert!(context.contains("   - Total records: 200 000"));
-        assert!(context.contains("2. Row \"2 Retinol Uppsala\" (id 2, AI filter)"));
+        assert!(context.contains("2. Row \"2 Retinol Uppsala\" (id 2, AI Classifier)"));
         assert!(context.contains("   - Prompt \"RCTs only\" (id p1)"));
         assert!(context.contains("   - Total records received: 200 000"));
         assert!(context.contains("   - Total records forwarded: 200"));
@@ -833,7 +835,7 @@ mod tests {
         ));
         assert!(context.contains("Is this a randomised controlled trial?"));
         assert!(context.contains("not included in any row"));
-        let long = &snapshot.ai_filter_prompts[1].text;
+        let long = &snapshot.ai_classifier_prompts[1].text;
         assert!(!context.contains(long.as_str()));
         assert!(context.contains(&excerpt(long, PROMPT_EXCERPT_CHARS)));
         assert!(context.contains("# AI analysis page: saved prompts\n\nNone."));
@@ -846,7 +848,7 @@ mod tests {
         assert!(
             context.contains("- AI suggestions: using model \"Claude Opus 5.5 (effort: high)\"")
         );
-        assert!(context.contains("- Default AI filter model: using model \"none picked\""));
+        assert!(context.contains("- Default AI Classifier model: using model \"none picked\""));
         assert!(context.contains("- 🔬 (the project's tree) (active, shown in the focused pane)"));
         assert!(context.contains("- Welcome.md\n"));
         assert!(

@@ -4,7 +4,7 @@
 //!
 //! Settings holds the providers, as the web app's `/providers` page lists
 //! them, each switched on or off. Project Settings holds the models that
-//! make AI suggestions and that AI filters and AI analysis use by
+//! make AI suggestions and that AI Classifiers and AI analysis use by
 //! default, picked from the models the web app's project creation page
 //! offers. Both are local for now: [`SAMPLE_PROVIDERS`] and
 //! [`SAMPLE_MODELS`] are copies of the server's `/api/provider-connections`
@@ -293,8 +293,8 @@ impl SelectItem for Model {
 pub enum ModelRole {
     /// Making AI suggestions.
     AiSuggestions,
-    /// The AI filters, by default.
-    DefaultAiFilter,
+    /// The AI Classifiers, by default.
+    DefaultAiClassifier,
     /// AI analysis, by default.
     DefaultAiAnalysis,
 }
@@ -303,7 +303,7 @@ impl ModelRole {
     /// In the page's order.
     pub const ALL: [Self; 3] = [
         Self::AiSuggestions,
-        Self::DefaultAiFilter,
+        Self::DefaultAiClassifier,
         Self::DefaultAiAnalysis,
     ];
 
@@ -311,7 +311,7 @@ impl ModelRole {
     pub fn title(self) -> &'static str {
         match self {
             Self::AiSuggestions => "AI suggestions",
-            Self::DefaultAiFilter => "Default AI filter model",
+            Self::DefaultAiClassifier => "Default AI Classifier model",
             Self::DefaultAiAnalysis => "Default AI analysis model",
         }
     }
@@ -320,7 +320,7 @@ impl ModelRole {
     fn name(self) -> &'static str {
         match self {
             Self::AiSuggestions => "ai-suggestions",
-            Self::DefaultAiFilter => "default-ai-filter",
+            Self::DefaultAiClassifier => "default-ai-classifier",
             Self::DefaultAiAnalysis => "default-ai-analysis",
         }
     }

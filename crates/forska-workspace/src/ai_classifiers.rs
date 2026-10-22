@@ -1,14 +1,15 @@
-//! The prompts an AI filter screens records with, as the web app's project
+//! The prompts an AI Classifier screens records with, as the web app's project
 //! creation page offers them: new prompts written here, then the existing
 //! prompts and the prompts for systematic reviews, from Covidence projects,
 //! each included or not.
 //!
 //! The list is local for now: [`SAMPLE_PROMPTS`] is a copy of the server's
 //! `/api/prompts`, and what is included lives in a [`Prompts`] entity that
-//! the 🔬 tab owns, so it outlives the AI filter page. The prompts are the
-//! project's; which are included is each AI filter row's own, by the row's
-//! id, as each row screens records against its own criteria. AI analysis
-//! rows have prompts of their own in a second [`Prompts`], none yet.
+//! the 🔬 tab owns, so it outlives the AI Classifier page. The prompts are
+//! the project's; which are included is each AI Classifier row's own, by
+//! the row's id, as each row screens records against its own criteria. AI
+//! analysis rows have prompts of their own in a second [`Prompts`], none
+//! yet.
 
 use std::collections::{HashMap, HashSet};
 
@@ -156,7 +157,7 @@ pub struct PromptDraft {
     pub text: Entity<TextareaState>,
 }
 
-/// The saved prompts of one kind, AI filter or AI analysis, and
+/// The saved prompts of one kind, AI Classifier or AI analysis, and
 /// which each row includes, the groups that are open, the prompts shown
 /// whole, and the new prompts being written.
 pub struct Prompts {
@@ -376,27 +377,27 @@ impl Prompts {
     }
 }
 
-/// The AI filter page of the row `row`: a header, then [`render_sections`].
+/// The AI Classifier page of the row `row`: a header, then [`render_sections`].
 pub fn render_page<V: 'static>(
-    filters: &Entity<Prompts>,
+    classifiers: &Entity<Prompts>,
     row: usize,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
     let colors = theme::colors(cx);
     list_page::render_page(
-        "ai-filters",
-        "AI filters",
-        Some(summary(filters, row, cx)),
+        "ai-classifiers",
+        "AI Classifiers",
+        Some(summary(classifiers, row, cx)),
         None,
-        render_sections(filters, row, cx),
+        render_sections(classifiers, row, cx),
         colors,
     )
 }
 
 /// How many prompts the row `row` includes, of how many: "2 of 51
 /// included".
-fn summary(filters: &Entity<Prompts>, row: usize, cx: &App) -> String {
-    let model = filters.read(cx);
+fn summary(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> String {
+    let model = classifiers.read(cx);
     format!(
         "{} of {} included",
         model.included_count(row),
@@ -405,11 +406,11 @@ fn summary(filters: &Entity<Prompts>, row: usize, cx: &App) -> String {
 }
 
 /// The button that adds a new prompt to write.
-fn add_prompt_button(filters: &Entity<Prompts>, colors: theme::ThemeColors) -> Stateful<Div> {
-    let weak = filters.downgrade();
+fn add_prompt_button(classifiers: &Entity<Prompts>, colors: theme::ThemeColors) -> Stateful<Div> {
+    let weak = classifiers.downgrade();
     list_page::header_button("add-prompt-button", "Add Prompt", colors).on_click(
         move |_, window, cx| {
-            weak.update(cx, |filters, cx| filters.add_draft(window, cx))
+            weak.update(cx, |classifiers, cx| classifiers.add_draft(window, cx))
                 .ok();
         },
     )
@@ -418,12 +419,12 @@ fn add_prompt_button(filters: &Entity<Prompts>, colors: theme::ThemeColors) -> S
 /// The new prompts being written, under a heading with the "Add Prompt"
 /// button on its right, then the saved prompts by group, each with a
 /// switch that includes it in the row `row`.
-pub fn render_sections(filters: &Entity<Prompts>, row: usize, cx: &App) -> Vec<AnyElement> {
+pub fn render_sections(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> Vec<AnyElement> {
     let colors = theme::colors(cx);
-    let model = filters.read(cx);
-    let mut sections = vec![render_drafts(filters, model, colors).into_any_element()];
+    let model = classifiers.read(cx);
+    let mut sections = vec![render_drafts(classifiers, model, colors).into_any_element()];
     sections.extend(model.groups().into_iter().map(|(group, rows)| {
-        render_group(filters, model, row, group, rows, colors).into_any_element()
+        render_group(classifiers, model, row, group, rows, colors).into_any_element()
     }));
     sections
 }
@@ -432,7 +433,7 @@ pub fn render_sections(filters: &Entity<Prompts>, row: usize, cx: &App) -> Vec<A
 /// button that adds another; each a heading, an answer type and the prompt
 /// in a card, with a button to remove all but the last one.
 fn render_drafts(
-    filters: &Entity<Prompts>,
+    classifiers: &Entity<Prompts>,
     model: &Prompts,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
@@ -442,7 +443,7 @@ fn render_drafts(
         .iter()
         .enumerate()
         .map(|(ix, draft)| {
-            let weak = filters.downgrade();
+            let weak = classifiers.downgrade();
             div()
                 .id(ElementId::NamedInteger("prompt-draft".into(), ix as u64))
                 .debug_selector(move || format!("prompt-draft-{ix}"))
@@ -488,7 +489,7 @@ fn render_drafts(
                         )
                         .debug_selector(move || format!("prompt-draft-{ix}-remove"))
                         .on_click(move |_, _, cx| {
-                            weak.update(cx, |filters, cx| filters.remove_draft(ix, cx))
+                            weak.update(cx, |classifiers, cx| classifiers.remove_draft(ix, cx))
                                 .ok();
                         }),
                     )
@@ -514,14 +515,14 @@ fn render_drafts(
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("New prompt"),
                 )
-                .child(add_prompt_button(filters, colors)),
+                .child(add_prompt_button(classifiers, colors)),
         )
         .children(cards)
 }
 
 /// A group: a heading that opens and closes it, and when open its prompts.
 fn render_group(
-    filters: &Entity<Prompts>,
+    classifiers: &Entity<Prompts>,
     model: &Prompts,
     row: usize,
     group: PromptGroup,
@@ -539,7 +540,7 @@ fn render_group(
         .iter()
         .position(|g| *g == group)
         .unwrap_or_default();
-    let weak = filters.downgrade();
+    let weak = classifiers.downgrade();
     let heading = list_page::group_heading(group.label(), on, total, colors);
     let heading = div()
         .id(ElementId::NamedInteger("prompt-group".into(), gx as u64))
@@ -556,7 +557,7 @@ fn render_group(
         .hover(|style| style.bg(colors.ghost_element_hover))
         .focus_visible(|style| style.bg(colors.ghost_element_hover))
         .on_click(move |_, _, cx| {
-            weak.update(cx, |filters, cx| filters.toggle_group(group, cx))
+            weak.update(cx, |classifiers, cx| classifiers.toggle_group(group, cx))
                 .ok();
         })
         .child(
@@ -580,8 +581,16 @@ fn render_group(
                 .into_iter()
                 .enumerate()
                 .map(|(position, (ix, prompt))| {
-                    render_row(filters, model, row, ix, prompt, position == last, colors)
-                        .into_any_element()
+                    render_row(
+                        classifiers,
+                        model,
+                        row,
+                        ix,
+                        prompt,
+                        position == last,
+                        colors,
+                    )
+                    .into_any_element()
                 })
                 .collect();
             let id = SharedString::from(format!("prompt-group-{}", group.label()));
@@ -594,7 +603,7 @@ fn render_group(
 /// lines or, expanded, all of it; on the right, a button to expand it and
 /// the switch that includes it.
 fn render_row(
-    filters: &Entity<Prompts>,
+    classifiers: &Entity<Prompts>,
     model: &Prompts,
     row: usize,
     ix: usize,
@@ -604,7 +613,7 @@ fn render_row(
 ) -> impl IntoElement + use<> {
     let included = model.is_included(row, &prompt.id);
     let expanded = model.is_expanded(&prompt.id);
-    let (toggle, expand) = (filters.downgrade(), filters.downgrade());
+    let (toggle, expand) = (classifiers.downgrade(), classifiers.downgrade());
     let (id, expand_id) = (prompt.id.clone(), prompt.id.clone());
     let text = if expanded {
         div().child(prompt.text.clone())
@@ -625,7 +634,7 @@ fn render_row(
     .items_start()
     .on_click(move |_, _, cx| {
         toggle
-            .update(cx, |filters, cx| filters.toggle(row, &id, cx))
+            .update(cx, |classifiers, cx| classifiers.toggle(row, &id, cx))
             .ok();
     })
     .child(
@@ -711,7 +720,9 @@ fn render_row(
                     // The row would take the click as a switch.
                     cx.stop_propagation();
                     expand
-                        .update(cx, |filters, cx| filters.toggle_expanded(&expand_id, cx))
+                        .update(cx, |classifiers, cx| {
+                            classifiers.toggle_expanded(&expand_id, cx)
+                        })
                         .ok();
                 }),
             )
