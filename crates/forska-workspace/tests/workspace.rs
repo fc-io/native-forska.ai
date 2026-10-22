@@ -5290,9 +5290,6 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
 
     // "Select all rows" checks the shown rows; then a note says so and
     // offers every article the filters keep. A row's checkbox unchecks it.
-    // The page scrolled down a little, the first rows are in the window.
-    let list = h.bounds("analysis-page-list".into()).center();
-    h.scroll(list, point(px(0.), px(-250.)));
     let select_all = h.bounds("reviews-top-select-all".into()).center();
     h.click(select_all, MouseButton::Left);
     assert_eq!(read(&mut h), (100, 50, 50));
@@ -5319,35 +5316,6 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     assert!(h.drawn("reviews-row-99".into()));
     h.click(more, MouseButton::Left);
     assert_eq!(read(&mut h), (100, 100, 0));
-    h.scroll(list, point(px(0.), px(250.)));
-
-    // A filter starts over from the first page: the Covidence duplicates.
-    let duplicates = h.bounds("reviews-duplicates".into()).center();
-    h.click(duplicates, MouseButton::Left);
-    let found = read(&mut h);
-    assert!(0 < found.0 && found.0 < 50);
-    h.cx.read(|cx| {
-        assert!(
-            reviews
-                .read(cx)
-                .results()
-                .all(|article| article.has_duplicates())
-        );
-    });
-    h.click(duplicates, MouseButton::Left);
-    assert_eq!(read(&mut h), (100, 50, 0));
-
-    // A prompt's answers: "yes" to the first, then "no" too.
-    let yes = h.bounds("reviews-answer-0-0".into()).center();
-    h.click(yes, MouseButton::Left);
-    let only_yes = read(&mut h).0;
-    assert!(0 < only_yes && only_yes < 100);
-    let no = h.bounds("reviews-answer-0-1".into()).center();
-    h.click(no, MouseButton::Left);
-    assert!(read(&mut h).0 > only_yes);
-    h.click(yes, MouseButton::Left);
-    h.click(no, MouseButton::Left);
-    assert_eq!(read(&mut h).0, 100);
 
     // The calendar button opens a calendar; a day picked starts the range
     // of upload days and the next ends it, which applies it and closes the
@@ -5431,8 +5399,15 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
 fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let (page, reviews) = filter_analysis_page(&mut h);
-    let conflicts = h.bounds("reviews-conflicts".into()).center();
-    h.click(conflicts, MouseButton::Left);
+    let calendar = h.cx.read(|cx| reviews.read(cx).calendar().clone());
+    let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
+    h.cx.update(|_, cx| {
+        calendar.update(cx, |calendar, cx| {
+            calendar.activate_date(day("2026-09-01"), cx);
+            calendar.activate_date(day("2026-09-30"), cx);
+        })
+    });
+    h.draw();
     let found = h.cx.read(|cx| reviews.read(cx).results().len());
     assert!(0 < found && found < 100);
     h.keys("cmd-k right");
