@@ -191,28 +191,24 @@ that passes no records on (an AI Classifier with no prompt, an AI analysis
 row running nothing, or an inserted row with no type), by name. Records
 flow as the 🔬 page counts them, and with sets of tabs, any way through
 them that feeds the row will do. Once it is fed, it lists the records the analysis
-judged (`src/reviews.rs`) as the web app's reviews page lists those the LLM
-assessed (`/projects/:id/reviews-llm`), on mock data for now: 100 articles
-on antibiotic stewardship, the sample prompts' topic, in the shape of the
-server's `/api/articles/reviews` rows, with three prompts' filter controls.
-Under the page's header, a box of filters in bands that wrap in a narrow
-pane: the title search (enter or Search; every word in the title), the first
-and last upload days, applied once they are dates, and the page size (50,
-100, 200 or 500); the LLM status, Complete (judged on every prompt, at
-first), Both or Only Partial, and Covidence duplicates or conflicts only;
-and the answers to keep for each prompt, any of a prompt's and all
-prompts'. Then how many show of how many, and a bar with "Select all rows",
+judged (`src/reviews.rs`), after the web app's reviews page for those the
+LLM assessed (`/projects/:id/reviews-llm`), cut down, on mock data for now:
+100 articles on antibiotic stewardship, the sample prompts' topic, in the
+shape of the server's `/api/articles/reviews` rows, with three prompts'
+filter controls. Under the page's header, a box of filters in two bands
+that wrap in a narrow pane: the title search (enter or Search; every word in
+the title), a calendar button and Covidence duplicates or conflicts only;
+then the answers to keep for each prompt, any of a prompt's and all
+prompts'. The calendar button opens a calendar under it: a day picks the
+first upload day and the next the last, which applies them and closes it;
+the button then shows them, and "Clear Dates" in the calendar forgets them.
+Then how many show of how many, and a bar with "Select all rows",
 "Add to sub-project" and "Download PDFs for selected" once rows are checked
-(they don't act yet), and "Load More", which adds a page, as the web page's
+(they don't act yet), and "Load More", which adds 50, as the web page's
 cursor pagination does, until it reads "All Loaded". With every shown row
-checked, a note offers every article the filters keep. The table has the
-web page's columns: a checkbox, the status (Complete or Partial), the title
-on at most three lines with Covidence's Conflict and Duplicate badges, the
-journal, the days it was uploaded and updated, its ID, the PDF (PDF, PDF
-Converted, or No PDF with when it was looked for and the site that wants a
-subscription) and the first three judgments, each the AI Classifier's
-answer beside the human reviewers' (Y, N, M; "Y x2" for two who agree),
-green where they agree, yellow where some do and red where none do. The
+checked, a note offers every article the filters keep. The table's columns:
+a checkbox, the title on at most three lines with Covidence's Conflict and
+Duplicate badges, the journal, the day it was uploaded and its ID. The
 title takes the room the other columns leave; in a pane narrower than
 them, the table scrolls sideways, and a sideways scroll over it moves it
 alone. A change to the filters starts again from the first page, nothing
@@ -522,7 +518,7 @@ The shell is tested in three tiers:
    analysis and AI analysis pages or take the analysis out, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
-   page, "Load More", the LLM status,
+   page, "Load More", the calendar's upload days,
    the Covidence and answer filters, the title search, selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
@@ -546,7 +542,7 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Seventy-two states (default, panel
+2. **Snapshots** (`tests/screenshots.rs`). Seventy-three states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -576,8 +572,9 @@ The shell is tested in three tiers:
    agent panel answering with a table, and an editor; and the AI analysis
    page, as it opens and with the AI filter on, the AI filter's box with its
    three buttons, its "…" menu, and the Filter analysis page, as it opens
-   and with the dock hidden, "Both" picked and its rows scrolled to, and
-   saying what it lacks with no source on and no prompt) are
+   and with the dock hidden and its rows scrolled to, saying what it lacks
+   with no source on and no prompt, and with its calendar open on the upload
+   days picked) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

@@ -29,6 +29,9 @@ gpui-kit = { workspace = true, features = [
     "tree-sitter-toml",
     "tree-sitter-yaml",
 ] }
+# The Filter analysis page's upload days; gpui-component's calendar already
+# builds on it.
+chrono = "0.4"
 # Picks the vitamin and university in a new row's name.
 fastrand = "2.5"
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
