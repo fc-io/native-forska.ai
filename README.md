@@ -186,8 +186,9 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 "Add Row Below" insert a row as the insert buttons do (not above the first row
 or below the last), and "Row Settings" opens the row's Row Settings page
 (`src/row_settings.rs`), or shows it where it is open: "Row Settings: <name>",
-with the row's name to change and, on every row but the data sources', a select
-of its type, AI filter or AI analysis, which makes it one. A new row's
+with the row's name to change under "Row Name" and, on every row but the data
+sources', a select of its type, AI filter or AI analysis, which makes it one.
+A new row's
 two add boxes, "Add AI filter" and "Add AI analysis", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI filter
@@ -285,7 +286,7 @@ are no tabs or borders, and the page is as it was. The menu then also has
 "Group Settings", which shows the Group Settings page
 (`src/group_settings.rs`) of the group whose tab the row is on, Group 1 for
 a row in no set: "Group Settings: <name>", with the group's name to change
-and its rows, and while its set has another tab, a "Remove Group" button top
+under "Group Name" and its rows, and while its set has another tab, a "Remove Group" button top
 right, after which the page says "Group Settings: removed". The groups
 belong to the layout: a split's clone shows the same ones, and a change to
 them pauses the run.

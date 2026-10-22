@@ -1,7 +1,8 @@
 //! A 🔬 group's Group Settings page, which the "Group Settings" item of a
 //! row's "…" menu opens for the group whose tab the row is on, or Group 1
 //! for a row in no set of tabs, or shows where it is open: "Group Settings:
-//! <name>", with the group's name to change and the rows it holds. While
+//! <name>", with the group's name to change, under "Group Name", and the
+//! rows it holds. While
 //! its set has another tab, it has a "Remove Group" button top right, which
 //! removes the tab and its rows, as the close button on the tab does; a set
 //! left with one tab gives way to that tab's rows. Changes are the group's
@@ -23,6 +24,9 @@ use crate::{
 
 /// The menu item that opens the page, and its title's prefix.
 pub const GROUP_SETTINGS_TITLE: &str = "Group Settings";
+/// The group's name field: its heading, what screen readers call it, and
+/// what it shows while empty.
+pub const GROUP_NAME_FIELD_LABEL: &str = "Group Name";
 /// The button that removes the group.
 pub const REMOVE_GROUP_LABEL: &str = "Remove Group";
 
@@ -50,7 +54,7 @@ impl GroupSettingsPage {
         let value = name_of(&levels, cx).unwrap_or_default();
         let name = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Name")
+                .placeholder(GROUP_NAME_FIELD_LABEL)
                 .default_value(value)
         });
         let subscriptions = vec![
@@ -121,8 +125,10 @@ impl GroupSettingsPage {
     fn render_name(&self, colors: theme::ThemeColors) -> impl IntoElement + use<> {
         section(
             "group-settings-name",
-            "Name",
-            Input::new(&self.name).aria_label("Name").into_any_element(),
+            GROUP_NAME_FIELD_LABEL,
+            Input::new(&self.name)
+                .aria_label(GROUP_NAME_FIELD_LABEL)
+                .into_any_element(),
             colors,
         )
     }

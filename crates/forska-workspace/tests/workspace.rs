@@ -16,13 +16,15 @@ use forska_workspace::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
         EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
     },
-    group_settings::{GROUP_SETTINGS_TITLE, GroupSettingsPage, REMOVE_GROUP_LABEL},
+    group_settings::{
+        GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSettingsPage, REMOVE_GROUP_LABEL,
+    },
     groups::{GroupSet, Item},
     pane_actions::{SplitAndMoveRight, UnpinAllTabs},
     placeholder::{PlaceholderItem, PlaceholderPanel},
     prompt_page::{PromptPage, prompt_page_prefix},
     row_names,
-    row_settings::{ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
+    row_settings::{ROW_NAME_FIELD_LABEL, ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage},
     settings::{ModelRole, SettingsPage},
     theme::{BUFFER_FONT_SIZE, UI_FONT_SIZE},
     tree::{
@@ -4164,8 +4166,9 @@ fn a_rows_actions_menu_shows_its_row_settings_page_to_rename_it(cx: &mut TestApp
 
     // "Row Settings", the item of a row's menu after the separator,
     // opens the row's page after the 🔬 tab, active and focused, its title
-    // the row's name.
+    // the row's name, its field under "Row Name".
     assert_eq!(ROW_SETTINGS_TITLE, "Row Settings");
+    assert_eq!(ROW_NAME_FIELD_LABEL, "Row Name");
     settings(&mut h, 1);
     let filters_title = format!("Row Settings: {}", levels[1].name);
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, &filters_title, "A"]));
@@ -6167,8 +6170,10 @@ fn removing_a_tabs_last_row_removes_it_and_a_lone_tab_dissolves(cx: &mut TestApp
     assert_eq!(shown_groups(&mut h), [4]);
 
     // "Group Settings" opens the page of the group whose tab the row is on;
-    // for a row in no set, Group 1's, which can't be removed.
+    // for a row in no set, Group 1's, which can't be removed. Its name's
+    // field is under "Group Name".
     assert_eq!(GROUP_SETTINGS_TITLE, "Group Settings");
+    assert_eq!(GROUP_NAME_FIELD_LABEL, "Group Name");
     row_menu(&mut h, 1, 6);
     assert_eq!(
         h.active_label(&pane).as_deref(),
