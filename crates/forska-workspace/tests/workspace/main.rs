@@ -20,6 +20,7 @@ use forska_workspace::{
     APP_NAME, DEFAULT_PANEL_WIDTH, Keymap, Member, Pane, SplitDirection, Workspace,
     ai_classifiers::{PREVIEW_LINES, PromptGroup, Prompts, USUAL_ANSWER_TYPE},
     analyses::{Analysis, AnalysisPage, Missing},
+    analysis_settings::{AnalysisSettingsPage, classifiers_by_group},
     app_actions::{
         DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
         ResetAllZoom, ResetBufferFontSize,

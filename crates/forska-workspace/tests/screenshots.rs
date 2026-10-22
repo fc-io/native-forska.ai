@@ -162,6 +162,7 @@ mod macos {
         Workspace,
         agent::{AGENT_PANEL_MIN_WIDTH, AgentPanel, AgentRequest, ScriptedBackend, set_backend},
         analyses::{Analysis, AnalysisPage},
+        analysis_settings::open_analysis_settings,
         app_actions::OpenProjectSettings,
         data_sources::DataSource,
         editor::{Buffer, Editor},
@@ -485,7 +486,7 @@ mod macos {
             })
         }
 
-        /// Picks `from` to `to` in the active Filter analysis page's
+        /// Picks `from` to `to` in the active AI filter analysis page's
         /// calendar, as two clicks on its days do.
         fn pick_upload_days(&mut self, from: &str, to: &str) {
             let workspace = self._workspace.clone();
@@ -497,7 +498,7 @@ mod macos {
                     .read(cx)
                     .active_item()
                     .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-                    .expect("the Filter analysis page");
+                    .expect("the AI filter analysis page");
                 let calendar = page.read(cx).reviews().read(cx).calendar().clone();
                 calendar.update(cx, |calendar, cx| {
                     calendar.activate_date(from, cx);
@@ -533,6 +534,22 @@ mod macos {
             self.cx
                 .update_window(self.window, |_, window, cx| {
                     tree.update(cx, |tree, cx| tree.show_group_settings(group, window, cx))
+                })
+                .unwrap();
+            self.draw();
+        }
+
+        /// Shows the AI filter settings page of the AI analysis row at `ix`
+        /// on the 🔬 tab, as its box's cog wheel does.
+        fn show_analysis_settings(&mut self, ix: usize) {
+            let (tree, workspace) = (self.tree(), self._workspace.clone());
+            self.cx
+                .update_window(self.window, |_, window, cx| {
+                    let setup = tree.read(cx).setup().clone();
+                    let id = tree.read(cx).levels(cx)[ix].id;
+                    workspace.update(cx, |workspace, cx| {
+                        open_analysis_settings(workspace, setup, id, Analysis::AiFilter, window, cx)
+                    })
                 })
                 .unwrap();
             self.draw();
@@ -1486,7 +1503,8 @@ mod macos {
                 shot.move_to(point(px(721.), px(476.)), None);
             }),
             // Its "…" button clicked: pressed, with its menu under it, "Show
-            // Filter analysis", "Analysis Settings" and "Remove Analysis".
+            // AI filter analysis", "Show AI filter settings" and "Remove
+            // Analysis".
             tree_snapshot("69-tree-ai-filter-menu", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
                 shot.include_prompts(1);
@@ -1494,7 +1512,7 @@ mod macos {
                 shot.click(point(px(757.), px(520.)));
                 shot.settle();
             }),
-            // Its eye clicked: the "Filter analysis" page, after the 🔬 tab,
+            // Its eye clicked: the "AI filter analysis" page, after the 🔬 tab,
             // under the row's name: the mock articles, after the web app's
             // reviews page, the filters over the first 50.
             tree_snapshot("70-filter-analysis-page", false, |shot| {
@@ -1515,7 +1533,7 @@ mod macos {
                 shot.move_to(point(px(900.), px(86.)), None);
             }),
             // The AI filter run with no data source on and no prompt in
-            // the AI Classifier: its eye clicked, the Filter analysis page
+            // the AI Classifier: its eye clicked, the AI filter analysis page
             // says what it lacks in place of the articles.
             tree_snapshot("72-filter-analysis-not-connected", false, |shot| {
                 shot.run_ai_filter(2);
@@ -1566,6 +1584,28 @@ mod macos {
                     shot.key(key);
                 }
                 shot.move_to(point(px(640.), px(30.)), None);
+            }),
+            // The AI filter's cog wheel clicked: the "AI filter settings"
+            // page, after the 🔬 tab, listing the AI Classifier row's two
+            // prompts, with no group's name, as there is only the default
+            // group.
+            tree_snapshot("76-ai-filter-settings", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(2);
+                shot.run_ai_filter(2);
+                // The cog wheel, right of the eye.
+                shot.click(point(px(721.), px(520.)));
+                shot.move_to(point(px(120.), px(400.)), None);
+            }),
+            // The AI Classifier row grouped, "Group Row": the page lists its
+            // prompts under "Group 2" and its copy's under "Group 3".
+            tree_snapshot("77-ai-filter-settings-groups", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(2);
+                shot.run_ai_filter(2);
+                shot.group_rows(&[(1, false)]);
+                shot.show_analysis_settings(2);
+                shot.move_to(point(px(120.), px(400.)), None);
             }),
         ]
     }

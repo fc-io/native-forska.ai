@@ -14,7 +14,7 @@ pub const CHECK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" 
 /// A dash, Zed's `dash`: a checkbox for several rows, some checked.
 pub const DASH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 8H12" stroke="black" stroke-width="1.6" stroke-linecap="round"/></svg>"#;
 
-/// A calendar, Zed's `calendar`: the Filter analysis page's button that
+/// A calendar, Zed's `calendar`: the AI filter analysis page's button that
 /// picks the upload days.
 pub const CALENDAR: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.4" width="10.8" height="10" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M2.6 6.6H13.4" stroke="black" stroke-width="1.2"/><path d="M5.5 2.2V4.4M10.5 2.2V4.4" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
 

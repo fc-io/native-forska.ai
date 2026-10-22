@@ -198,10 +198,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ai_classifiers::{self, Prompts},
-    analyses::{
-        self, ANALYSIS_SETTINGS_LABEL, Analyses, Analysis, REMOVE_ANALYSIS_LABEL,
-        open_analysis_page,
-    },
+    analyses::{self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page},
+    analysis_settings::open_analysis_settings,
     data_sources::{self, DataSources, DataSourcesPageEvent},
     group_settings::{GROUP_SETTINGS_TITLE, open_group_settings},
     groups::{DEFAULT_GROUP_ID, Group, GroupSet, Shown, ShownSet, Tree, TreeRow},

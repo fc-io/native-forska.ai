@@ -7,9 +7,9 @@
 //! tab owns, by the row's id, so it outlives the page. On the 🔬 page the
 //! row's box is named after it and holds three square buttons: an eye that
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
-//! that opens the row's AI analysis page, and a "…" button with a menu of
-//! the analysis's actions. Nothing runs yet, and nothing here talks to the
-//! API: the page lists mock articles.
+//! that shows its settings page (see [`AnalysisSettingsPage`]), and a "…"
+//! button with a menu of the analysis's actions. Nothing runs yet, and
+//! nothing here talks to the API: the page lists mock articles.
 
 use std::collections::HashMap;
 
@@ -31,9 +31,6 @@ use crate::{
 /// The heading of the AI analysis page's list, and what screen readers call
 /// it.
 pub const ANALYSES_LABEL: &str = "Analyses";
-/// What an AI analysis box's cog wheel and its menu's item are called. They
-/// open the row's AI analysis page.
-pub const ANALYSIS_SETTINGS_LABEL: &str = "Analysis Settings";
 /// The item of an AI analysis box's menu that takes the analysis out of
 /// the row.
 pub const REMOVE_ANALYSIS_LABEL: &str = "Remove Analysis";
@@ -68,7 +65,7 @@ impl Analysis {
     /// The title of its page, which its box's eye button shows.
     pub fn page_title(self) -> &'static str {
         match self {
-            Self::AiFilter => "Filter analysis",
+            Self::AiFilter => "AI filter analysis",
         }
     }
 
@@ -76,7 +73,22 @@ impl Analysis {
     /// box's menu that does the same: show its page.
     pub fn show_label(self) -> &'static str {
         match self {
-            Self::AiFilter => "Show Filter analysis",
+            Self::AiFilter => "Show AI filter analysis",
+        }
+    }
+
+    /// The title of its settings page, which its box's cog wheel shows.
+    pub fn settings_title(self) -> &'static str {
+        match self {
+            Self::AiFilter => "AI filter settings",
+        }
+    }
+
+    /// What screen readers call its box's cog wheel, and the item of its
+    /// box's menu that does the same: show its settings page.
+    pub fn settings_label(self) -> &'static str {
+        match self {
+            Self::AiFilter => "Show AI filter settings",
         }
     }
 
@@ -355,7 +367,7 @@ pub fn missing(path: &[PathRow]) -> Vec<Missing> {
     missing
 }
 
-/// An analysis's page, such as "Filter analysis", which its box on an AI
+/// An analysis's page, such as "AI filter analysis", which its box on an AI
 /// analysis row shows: what the analysis made of the records the row
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the

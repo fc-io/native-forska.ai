@@ -228,10 +228,20 @@ pub fn group_heading(
         .child(format!("{on} / {total}"))
 }
 
+/// A group's heading with its name alone, as [`group_heading`] shows it.
+pub fn group_label(label: impl Into<SharedString>, colors: theme::ThemeColors) -> Div {
+    div()
+        .px_1()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text_muted)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(label.into())
+}
+
 /// A group's rows in a bordered box, read out as a list called `label`.
 pub fn group_rows(
     id: SharedString,
-    label: &'static str,
+    label: impl Into<SharedString>,
     colors: theme::ThemeColors,
 ) -> Stateful<Div> {
     div()
@@ -244,6 +254,27 @@ pub fn group_rows(
         .border_1()
         .border_color(colors.border_variant)
         .overflow_hidden()
+}
+
+/// A row of a group that is only read, called `label`: a divider under all
+/// but the last.
+pub fn list_row(
+    id: ElementId,
+    label: SharedString,
+    last: bool,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::ListItem)
+        .aria_label(label)
+        .flex()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .when(!last, |row| {
+            row.border_b_1().border_color(colors.border_variant)
+        })
 }
 
 /// A row of a group, switched on and off by a click or enter or space: a
