@@ -161,7 +161,7 @@ mod macos {
     use forska_workspace::{
         Workspace,
         agent::{AGENT_PANEL_MIN_WIDTH, AgentPanel, AgentRequest, ScriptedBackend, set_backend},
-        analyses::Analysis,
+        analyses::{Analysis, AnalysisPage},
         app_actions::OpenProjectSettings,
         data_sources::DataSource,
         editor::{Buffer, Editor},
@@ -483,6 +483,28 @@ mod macos {
                     .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok())
                     .expect("the 🔬 tab")
             })
+        }
+
+        /// Picks `from` to `to` in the active Filter analysis page's
+        /// calendar, as two clicks on its days do.
+        fn pick_upload_days(&mut self, from: &str, to: &str) {
+            let workspace = self._workspace.clone();
+            let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
+            let (from, to) = (day(from), day(to));
+            self.cx.update(|cx| {
+                let pane = workspace.read(cx).panes()[0].clone();
+                let page = pane
+                    .read(cx)
+                    .active_item()
+                    .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+                    .expect("the Filter analysis page");
+                let calendar = page.read(cx).reviews().read(cx).calendar().clone();
+                calendar.update(cx, |calendar, cx| {
+                    calendar.activate_date(from, cx);
+                    calendar.activate_date(to, cx);
+                });
+            });
+            self.draw();
         }
 
         /// Groups the 🔬 tab's rows as their "…" menus do: for each of
@@ -1473,9 +1495,8 @@ mod macos {
                 shot.settle();
             }),
             // Its eye clicked: the "Filter analysis" page, after the 🔬 tab,
-            // under the row's name: the mock articles the LLM judged on
-            // every prompt, as the web app's reviews page lists them, the
-            // filters over the first 50, the table scrolling sideways.
+            // under the row's name: the mock articles, after the web app's
+            // reviews page, the filters over the first 50.
             tree_snapshot("70-filter-analysis-page", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
                 shot.include_prompts(1);
@@ -1483,16 +1504,13 @@ mod macos {
                 shot.click(point(px(685.), px(520.)));
                 shot.move_to(point(px(120.), px(400.)), None);
             }),
-            // The dock hidden, so that the table fits, "Both" picked and the
-            // page scrolled to the rows.
+            // The dock hidden and the page scrolled to the rows.
             tree_snapshot("71-filter-analysis-table", false, |shot| {
                 shot.add_source_on("cov | GPT 5.5 xhigh | 1");
                 shot.include_prompts(1);
                 shot.run_ai_filter(2);
                 shot.click(point(px(685.), px(520.)));
                 shot.key("cmd-b");
-                // "Both", at about 214 by 232.
-                shot.click(point(px(214.), px(232.)));
                 shot.scroll(point(px(640.), px(500.)), point(px(0.), px(-300.)));
                 shot.move_to(point(px(900.), px(86.)), None);
             }),
@@ -1502,6 +1520,19 @@ mod macos {
             tree_snapshot("72-filter-analysis-not-connected", false, |shot| {
                 shot.run_ai_filter(2);
                 shot.click(point(px(685.), px(520.)));
+                shot.move_to(point(px(120.), px(400.)), None);
+            }),
+            // September 2026's upload days picked, and the calendar button,
+            // which shows them, clicked again: the calendar opens under it
+            // on September with the days picked, and "Clear Dates".
+            tree_snapshot("73-filter-analysis-dates", false, |shot| {
+                shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+                shot.include_prompts(1);
+                shot.run_ai_filter(2);
+                shot.click(point(px(685.), px(520.)));
+                shot.pick_upload_days("2026-09-01", "2026-09-30");
+                // The calendar button, at about 822 by 179.
+                shot.click(point(px(822.), px(179.)));
                 shot.move_to(point(px(120.), px(400.)), None);
             }),
         ]
