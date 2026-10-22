@@ -195,7 +195,7 @@ that passes no records on (an AI Classifier with no prompt, an AI analysis
 row running nothing, or an inserted row with no type), by name. Records
 flow as the 🔬 page counts them, and with sets of tabs, any way through
 them that feeds the row will do. Once it is fed, it lists the records the analysis
-judged (`src/reviews.rs`), after the web app's reviews page for those the
+judged (`src/reviews/`), after the web app's reviews page for those the
 LLM assessed (`/projects/:id/reviews-llm`), cut down, on mock data for now:
 100 articles on antibiotic stewardship, the sample prompts' topic, in the
 shape of the server's `/api/articles/reviews` rows. Under the page's header,
@@ -269,7 +269,7 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI Classifiers leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
-The rows can be grouped into tabbed alternatives (`src/groups.rs`), each tab
+The rows can be grouped into tabbed alternatives (`src/groups/`), each tab
 holding rows of its own. The rows are a tree: a sequence holds rows and sets
 of groups, and each group of a set, a tab, holds a sequence of its own, so
 sets nest. The top is the default group, "Group 1". A row's "…" menu, after
@@ -333,7 +333,7 @@ belong to the layout: a split's clone shows the same ones, and a change to
 them pauses the run.
 
 Left of the button that edits the rows, a `{}` button ("Show JSON") switches
-the 🔬 page from the rows to the tree's layout as JSON (`src/tree_json.rs`),
+the 🔬 page from the rows to the tree's layout as JSON (`src/tree_json/`),
 in a code editor under the page's buttons, and back again when pressed again;
 the button that edits the rows also shows them again. No tab opens: each 🔬
 page shows the rows or the JSON on its own, and a split's clone shows what its
@@ -543,7 +543,7 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`tests/screenshots.rs`). Seventy-five states (default, panel
+2. **Snapshots** (`tests/screenshots/`). Seventy-five states (default, panel
    hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -585,7 +585,7 @@ The shell is tested in three tiers:
    fails when more than 0.005% of its pixels change, and the render and a diff
    go to `target/forska-workspace-snapshots/`. macOS only; on other platforms
    they are skipped.
-3. **End to end** (`tests/e2e.rs`). These launch the release binary, drive it
+3. **End to end** (`tests/e2e/`). These launch the release binary, drive it
    with real mouse and key events (CGEvent), and read tab titles and order,
    panes, the dock, an editor's text, the agent panel's buttons and
    messages and the 🔬 page's add box, as `⌘=`, `⌘+`, `⌘-` and `⌘0` zoom
