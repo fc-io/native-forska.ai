@@ -15,7 +15,8 @@ Every change goes through a pull request; `main` is protected and rejects direct
 - Work on a branch, rebase it onto `origin/main`, open a PR with `gh pr create`, and enable `gh pr merge --rebase --auto`.
 - The PR merges once the Linux CI job is green on a branch that is up to date with `main`. History stays linear: rebase merges only, no squash or merge commits.
 - GitHub deletes the branch after the merge; delete the local branch and worktree too.
-- Once a change to `forska-workspace` has merged, run `script/run-latest` from the main checkout (not a worktree). It fast-forwards `main`, builds, and quits and reopens the app, so the change can be tried straight away. Say so in your report.
+- Don't wait for CI to show a change: once the PR is open and the local tests pass, run `script/run-preview` (from your worktree or the main checkout). It builds `main` with every open PR merged in, in a worktree of its own, and quits and reopens the app, so Fredrik can try all open changes together straight away. Say so in your report, and name any PR it left out for conflicts. Run it again after pushing a fix.
+- CI and auto-merge carry on in the background. If CI fails, fix it on the same branch and push; the PR still merges itself once it is green.
 
 ## State and retries (target architecture)
 
