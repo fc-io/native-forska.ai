@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Builds main with every open pull request merged in and (re)opens the
+# workspace app, so open changes can be tried together straight away,
+# before CI passes and they merge. Any checkout can run it:
+#
+#   script/run-preview
+#
+# It works in a worktree of its own, the preview ($FORSKA_PREVIEW_DIR, else
+# <main checkout>.worktrees/preview), at a detached HEAD that is never
+# pushed, with its own target directory, seeded on macOS by cloning the main
+# checkout's. Each open, non-draft PR's branch is merged in, oldest first.
+# Where one conflicts only in README.md or under tests/, which the app
+# doesn't build, those files keep what was merged before it; a PR that
+# conflicts anywhere else is left out and named. Then script/run-latest
+# --no-pull builds the preview and quits and reopens the app, losing any
+# unsaved edits in it. One run at a time: another waits for it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# The preview builds in its own target directory: cargo sharing one across
+# checkouts runs the other checkout's code.
+unset CARGO_TARGET_DIR
+
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+main=$(dirname "$common")
+preview=${FORSKA_PREVIEW_DIR:-$main.worktrees/preview}
+if [ "$(pwd -P)" = "$(cd "$preview" 2>/dev/null && pwd -P)" ]; then
+  # Checking out the preview would rewrite this script as it runs.
+  echo "run-preview: run it from another checkout, not the preview" >&2
+  exit 1
+fi
+
+lock=$common/run-preview.lock
+until mkdir "$lock" 2>/dev/null; do
+  holder=$(cat "$lock/pid" 2>/dev/null || true)
+  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+    rm -rf "$lock"
+    continue
+  fi
+  echo "run-preview: waiting for another run (pid ${holder:-?})" >&2
+  sleep 5
+done
+echo $$ >"$lock/pid"
+trap 'rm -rf "$lock"' EXIT
+
+git fetch --quiet --prune origin
+if [ ! -e "$preview/.git" ]; then
+  git worktree add --quiet --detach "$preview" origin/main
+fi
+if [ ! -e "$preview/target" ] && [ -d "$main/target" ] && [ "$(uname -s)" = Darwin ]; then
+  # A copy-on-write clone, without the workspace's own crates, whose build
+  # records point at the main checkout's files.
+  cp -c -R "$main/target" "$preview/target"
+  (cd "$preview" && cargo clean --quiet -p forska-workspace &&
+    cargo clean --quiet --release -p forska-workspace)
+fi
+
+cd "$preview"
+git merge --abort >/dev/null 2>&1 || true
+git checkout --quiet --force --detach origin/main
+git clean --quiet -fd
+
+merged=""
+left_out=""
+prs=$(gh pr list --state open --limit 100 --json number,headRefName,isDraft \
+  --jq 'sort_by(.number) | .[] | select(.isDraft | not) | "\(.number) \(.headRefName)"')
+while read -r number branch; do
+  [ -n "$number" ] || continue
+  if ! git rev-parse --verify --quiet "origin/$branch" >/dev/null; then
+    left_out="$left_out #$number (no branch on origin)"
+    continue
+  fi
+  message="Preview #$number ($branch)"
+  if git merge --quiet --no-ff --no-edit -m "$message" "origin/$branch" >/dev/null 2>&1; then
+    merged="$merged #$number"
+    continue
+  fi
+  conflicts=$(git diff --name-only --diff-filter=U)
+  elsewhere=$(printf '%s\n' "$conflicts" | grep -Ev '^README\.md$|(^|/)tests/' || true)
+  if [ -n "$conflicts" ] && [ -z "$elsewhere" ]; then
+    while IFS= read -r path; do
+      if git checkout --quiet --ours -- "$path" 2>/dev/null; then
+        git add -- "$path"
+      else
+        git rm --quiet -- "$path"
+      fi
+    done <<<"$conflicts"
+    git commit --quiet --no-edit
+    merged="$merged #$number"
+  else
+    git merge --abort 2>/dev/null || git reset --quiet --hard
+    left_out="$left_out #$number (conflicts in $(echo $elsewhere))"
+  fi
+done <<<"$prs"
+
+script/run-latest --no-pull
+echo "run-preview: main $(git rev-parse --short origin/main) with${merged:- no open PRs}"
+if [ -n "$left_out" ]; then
+  echo "run-preview: left out:$left_out" >&2
+fi

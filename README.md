@@ -34,6 +34,7 @@ cargo run --release -p forska-workspace
 FORSKA_WORKSPACE_DEMO=placeholders cargo run --release -p forska-workspace  # 🔬, five placeholder tabs and a placeholder panel
 FORSKA_AGENT_BACKEND=scripted cargo run --release -p forska-workspace  # the agent panel answers from a script, not Claude Code
 script/run-latest  # fast-forward main, build, and quit and reopen a running instance (on macOS as a forska.ai.app dev bundle)
+script/run-preview  # the same, for main with every open PR merged in, in a worktree of its own
 ```
 
 The demo opens on the 🔬 tab, followed by a Markdown file (`Welcome.md`,
