@@ -30,13 +30,12 @@ use gpui_kit::*;
 
 use crate::{
     actions::{pane::*, workspace::NewFile},
-    editor::normalize_path,
     icons,
     item::{ItemHandle, SaveIntent, TabContentParams, tab_details},
     pane_group::SplitDirection,
     tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, dirty_indicator, tab_button},
     theme,
-    workspace::Workspace,
+    workspace::{Workspace, normalize_path},
     zoom,
 };
 

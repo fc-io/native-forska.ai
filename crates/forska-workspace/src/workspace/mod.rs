@@ -6,7 +6,8 @@ mod render;
 
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    fs,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
 };
@@ -16,23 +17,20 @@ use gpui_kit::*;
 
 use crate::{
     actions::{
-        app::{
-            DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings,
-            ResetAllZoom, ResetBufferFontSize,
-        },
+        app::{DecreaseBufferFontSize, IncreaseBufferFontSize, ResetAllZoom, ResetBufferFontSize},
         pane::*,
         workspace::*,
     },
     dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE},
-    editor::{Buffer, Editor, normalize_path},
     item::{Item, ItemHandle, SaveIntent},
     pane::{self, Pane, SplitMode, file_names_for_prompt},
     pane_group::{PaneGroup, SplitDirection},
     panel::{Panel, PanelHandle},
-    settings::{SettingsPage, SettingsScope},
     theme, window_controls,
     zoom::{self, ZOOM_STEP, Zoom},
 };
+
+pub use files::normalize_path;
 
 /// Zed's title bar height: 1.75 rem, at least 34px, and 32px on Windows.
 #[cfg(not(target_os = "windows"))]
@@ -43,6 +41,29 @@ pub const TITLE_BAR_HEIGHT: Pixels = px(32.);
 const MAX_CLOSED_ITEMS: usize = 1024;
 
 type NewItemFn = Rc<dyn Fn(&mut Window, &mut App) -> Box<dyn ItemHandle>>;
+
+/// An action handler a crate registered with [`Workspace::register_action`],
+/// attached to the workspace's root element when it renders.
+type WorkspaceAction = Box<dyn Fn(Div, &mut Window, &mut Context<Workspace>) -> Div>;
+
+/// Opens a file as an item, for [`Workspace::open_paths`].
+type OpenPath = Rc<dyn Fn(&Path, &mut Window, &mut App) -> Task<Result<Box<dyn ItemHandle>>>>;
+
+/// What opens files as items: the editor's, which it registers in its
+/// `init`, as Zed's project items register how they open
+/// (`register_project_item`).
+struct PathOpener(OpenPath);
+
+impl Global for PathOpener {}
+
+/// Makes `open` what [`Workspace::open_paths`] opens each file with: it
+/// builds the item that shows the file, or fails with why it can't.
+pub fn register_path_opener(
+    cx: &mut App,
+    open: impl Fn(&Path, &mut Window, &mut App) -> Task<Result<Box<dyn ItemHandle>>> + 'static,
+) {
+    cx.set_global(PathOpener(Rc::new(open)));
+}
 
 /// The open workspaces and their windows, for quitting.
 #[derive(Default)]
@@ -91,6 +112,7 @@ pub struct Workspace {
     new_item: Option<NewItemFn>,
     title_bar_should_move: bool,
     pane_subscriptions: Vec<(EntityId, Subscription)>,
+    workspace_actions: Vec<WorkspaceAction>,
 }
 
 impl Focusable for Workspace {
@@ -118,6 +140,7 @@ impl Workspace {
             new_item: None,
             title_bar_should_move: false,
             pane_subscriptions: Vec::new(),
+            workspace_actions: Vec::new(),
         };
         workspace.register_pane(pane, window, cx);
 
@@ -196,20 +219,37 @@ impl Workspace {
         self.add_item_to_active_pane(Box::new(item), true, window, cx);
     }
 
-    /// Zed's Open Settings and Open Project Settings: the page for `scope`,
-    /// opened in the active pane or shown where it is open.
-    pub fn open_settings(
+    /// Handles `A` on the workspace, as Zed's `Workspace::register_action`
+    /// does: for actions the workspace binds but a crate that depends on it
+    /// handles, such as Open Settings. That crate registers them from its
+    /// `init`, on each new workspace (`cx.observe_new::<Workspace>`), and the
+    /// workspace's root element listens for them.
+    pub fn register_action<A: Action>(
         &mut self,
-        scope: SettingsScope,
+        callback: impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static,
+    ) -> &mut Self {
+        let callback = Rc::new(callback);
+        self.workspace_actions.push(Box::new(move |div, _, cx| {
+            let callback = callback.clone();
+            div.on_action(cx.listener(move |workspace, action: &A, window, cx| {
+                callback(workspace, action, window, cx)
+            }))
+        }));
+        self
+    }
+
+    /// Attaches the [`Self::register_action`] handlers to `div`, as Zed's
+    /// `add_workspace_actions_listeners`.
+    fn add_workspace_actions_listeners(
+        &self,
+        mut div: Div,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        self.show_or_add_item(
-            |page: &SettingsPage| page.scope() == scope,
-            |window, cx| SettingsPage::new(scope, window, cx),
-            window,
-            cx,
-        );
+    ) -> Div {
+        for action in &self.workspace_actions {
+            div = action(div, window, cx);
+        }
+        div
     }
 
     pub fn add_item_to_active_pane(

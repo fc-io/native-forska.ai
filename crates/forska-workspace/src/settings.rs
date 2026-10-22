@@ -17,7 +17,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use serde::Deserialize;
 
-use crate::{item::Item, list_page, theme};
+use crate::{
+    actions::app::{OpenProjectSettings, OpenSettings},
+    item::Item,
+    list_page, theme,
+    workspace::Workspace,
+};
 
 /// The server's `/api/provider-connections` on 2026-10-17, with only the
 /// fields the page shows.
@@ -413,6 +418,36 @@ impl SettingsStore {
 }
 
 // MARK: Page
+
+/// Handles Open Settings and Open Project Settings on every workspace.
+pub fn init(cx: &mut App) {
+    cx.observe_new(|workspace: &mut Workspace, _, _| {
+        workspace
+            .register_action(|workspace, _: &OpenSettings, window, cx| {
+                open_settings(workspace, SettingsScope::User, window, cx)
+            })
+            .register_action(|workspace, _: &OpenProjectSettings, window, cx| {
+                open_settings(workspace, SettingsScope::Project, window, cx)
+            });
+    })
+    .detach();
+}
+
+/// Zed's Open Settings and Open Project Settings: the page for `scope`,
+/// opened in the active pane or shown where it is open.
+pub fn open_settings(
+    workspace: &mut Workspace,
+    scope: SettingsScope,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    workspace.show_or_add_item(
+        |page: &SettingsPage| page.scope() == scope,
+        |window, cx| SettingsPage::new(scope, window, cx),
+        window,
+        cx,
+    );
+}
 
 type ModelSelect = SelectState<SearchableVec<Model>>;
 

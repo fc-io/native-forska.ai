@@ -24,14 +24,32 @@ use gpui_kit::component::input::{
 use gpui_kit::component::{ActiveTheme as _, IconName, Selectable as _, Sizable as _};
 use gpui_kit::*;
 
-pub use buffer::{Buffer, BufferEvent, Edit, atomic_write, diff, map_offset, normalize_path};
+pub use buffer::{Buffer, BufferEvent, Edit, atomic_write, diff, map_offset};
 
-use crate::{item::Item, theme, zoom};
+use crate::{
+    item::{Item, ItemHandle},
+    theme, workspace, zoom,
+};
 
 /// Zed's `tab_size` default.
 pub const TAB_SIZE: usize = 4;
 /// The language gpui-component highlights nothing in.
 const PLAIN_TEXT: &str = "text";
+
+/// Makes an editor what the workspace opens a file in (see
+/// [`Workspace::open_paths`](workspace::Workspace::open_paths)): one on the
+/// file's buffer, the open one or one read from disk.
+pub fn init(cx: &mut App) {
+    workspace::register_path_opener(cx, |path, window, cx| {
+        let open = Buffer::open(path, cx);
+        window.spawn(cx, async move |cx| {
+            let buffer = open.await?;
+            cx.update(|window, cx| {
+                Box::new(cx.new(|cx| Editor::new(buffer, window, cx))) as Box<dyn ItemHandle>
+            })
+        })
+    });
+}
 
 pub struct Editor {
     buffer: Entity<Buffer>,
