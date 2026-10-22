@@ -202,7 +202,7 @@ mod macos {
     fn agent_reply(request: &AgentRequest) -> Result<String, String> {
         let question = &request.messages.last().expect("a question").text;
         Ok(if question.starts_with("How many") {
-            "**2 of 15** data sources are on, both in *Life Sciences Databases*:\n\n\
+            "**2 of 16** data sources are on, both in *Life Sciences Databases*:\n\n\
              | Data source | Records |\n\
              | --- | ---: |\n\
              | Europe PMC preprints | 100 000 |\n\
@@ -909,7 +909,7 @@ mod macos {
             tree_snapshot("20-data-sources-on", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.move_to(point(px(640.), px(86.)), None);
             }),
             // The same two and a source with a long name, back on the 🔬
@@ -921,7 +921,7 @@ mod macos {
             tree_snapshot("21-tree-data-sources", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.add_source_on(
                     "cov | GPT 5.5 xhigh | long-term outcomes after paediatric cardiac \
@@ -935,7 +935,7 @@ mod macos {
             tree_snapshot("22-tree-two-data-sources", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.move_to(point(px(640.), px(600.)), None);
             }),
@@ -971,7 +971,7 @@ mod macos {
             tree_snapshot("26-tree-arrows", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1030,7 +1030,7 @@ mod macos {
             tree_snapshot("32-tree-edit-rows", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1049,7 +1049,7 @@ mod macos {
             tree_snapshot("33-tree-inserted-row", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1067,7 +1067,7 @@ mod macos {
             tree_snapshot("34-tree-drag-row", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1099,7 +1099,7 @@ mod macos {
             tree_snapshot("36-tree-running", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1122,7 +1122,7 @@ mod macos {
             tree_snapshot("38-tree-row-highlight", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1138,7 +1138,7 @@ mod macos {
             tree_snapshot("39-tree-inserted-row-faded", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1213,7 +1213,7 @@ mod macos {
             tree_snapshot("45-tree-json", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1231,7 +1231,7 @@ mod macos {
             tree_snapshot("46-tree-json-error", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));
@@ -1426,7 +1426,7 @@ mod macos {
             tree_snapshot("63-tree-zoomed", false, |shot| {
                 shot.click(point(px(623.), px(169.)));
                 shot.click(point(px(700.), px(170.)));
-                shot.click(point(px(700.), px(323.)));
+                shot.click(point(px(700.), px(382.)));
                 shot.key("cmd-w");
                 shot.click(point(px(623.), px(325.)));
                 shot.click(point(px(640.), px(422.)));

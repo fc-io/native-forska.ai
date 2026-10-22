@@ -110,14 +110,16 @@ const EUROPE_PMC_ROUTES: [&str; 2] = [
 ];
 pub const EUROPE_PMC_DATE_RANGE: &str = "2026-01-01 to today";
 
-/// The server's import routes on 2026-10-17, as `(name, route)`. The two
-/// Europe PMC routes' names are ours; the server names them by their routes.
+/// The server's import routes on 2026-10-17, and OpenAlex, which it has no
+/// route for yet, as `(name, route)`. The two Europe PMC routes' names are
+/// ours; the server names them by their routes.
 pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
     (
         "Europe PMC preprints",
         "/api/datasources/import/europe-pmc-ppr",
     ),
     ("Europe PMC PubMed Mirror", "/api/datasources/import/pubmed"),
+    ("OpenAlex", "/api/datasources/import/openalex"),
     (
         "cov | GPT 5.5 xhigh | 3",
         "covidence:2f8434fd-0169-432d-b1f8-2430814be9dc",

@@ -2247,7 +2247,7 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
 
     // Two sources on, the later listed first: a box each, in the list's
     // order, in place of the add box and the description.
-    h.switch_on(&[2, 0]);
+    h.switch_on(&[3, 0]);
     assert_eq!(
         h.sources_on(),
         ["Europe PMC preprints", "cov | GPT 5.5 xhigh | 3"]
@@ -2435,7 +2435,7 @@ fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
     };
     h.cx.update(|_, cx| sources.update(cx, |sources, cx| sources.add(long, cx)));
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
-    h.switch_on(&[6, total - 1]);
+    h.switch_on(&[7, total - 1]);
     assert_eq!(h.sources_on()[0], "cov 6");
     let line = h.bounds("tree-level-0-node-0-label".into()).size.height;
 
@@ -5932,20 +5932,26 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     });
     assert_eq!(
         groups,
-        [(ImportGroup::DataSource, 2), (ImportGroup::Covidence, 13)]
+        [(ImportGroup::DataSource, 3), (ImportGroup::Covidence, 13)]
     );
-    let (first, pubmed, covidence) = h.cx.read(|cx| {
+    let (first, pubmed, openalex, covidence) = h.cx.read(|cx| {
         let sources = sources.read(cx).sources();
-        (sources[0].clone(), sources[1].clone(), sources[2].clone())
+        let source = |ix: usize| sources[ix].clone();
+        (source(0), source(1), source(2), source(3))
     });
     // The Europe PMC sources show the records they cover under their names;
-    // the Covidence imports show their routes.
+    // OpenAlex and the Covidence imports show their routes.
     let range = Some(Subtitle::DateRange(EUROPE_PMC_DATE_RANGE.into()));
     assert_eq!(EUROPE_PMC_DATE_RANGE, "2026-01-01 to today");
     assert_eq!(first.display_name(), "Europe PMC preprints");
     assert_eq!(first.subtitle(), range);
     assert_eq!(pubmed.display_name(), "Europe PMC PubMed Mirror");
     assert_eq!(pubmed.subtitle(), range);
+    assert_eq!(openalex.display_name(), "OpenAlex");
+    assert_eq!(
+        openalex.subtitle(),
+        Some(Subtitle::Route("/api/datasources/import/openalex".into()))
+    );
     assert_eq!(
         covidence.subtitle(),
         Some(Subtitle::Route(covidence.route.clone()))
