@@ -735,7 +735,7 @@ fn render_row(
 }
 
 /// A small square button holding an icon, in Zed's ghost style.
-fn icon_button(
+pub(crate) fn icon_button(
     id: ElementId,
     icon: &'static [u8],
     label: SharedString,

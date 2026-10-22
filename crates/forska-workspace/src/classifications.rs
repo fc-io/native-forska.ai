@@ -1,7 +1,7 @@
 //! A prompt's valid classifications, the answers an AI Classifier may give
 //! it, as the "Valid Classifications" select on its page picks them: yes or
-//! no, with maybe or unsure or neither, text of a list of its own, any text,
-//! or a whole number in a range. They are kept as the server keeps a
+//! no, with maybe or unsure or neither, text of a list of its own, one to a
+//! row, any text, or a whole number in a range. They are kept as the server keeps a
 //! prompt's `type`, the arktype definition its judge checks the answers
 //! against, such as `'yes' | 'no' | 'maybe'` or `1 <= number.integer <= 10`.
 
@@ -11,7 +11,7 @@ use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectStat
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::theme;
+use crate::{ai_classifiers::icon_button, icons, list_page, theme};
 
 /// The select's heading, and what screen readers call it.
 pub const VALID_CLASSIFICATIONS_LABEL: &str = "Valid Classifications";
@@ -154,16 +154,11 @@ impl Classifications {
         }
     }
 
-    /// Custom text's answers as its field shows them, comma separated.
-    fn custom_text(values: &[String]) -> String {
-        values.join(", ")
-    }
-
-    /// Custom text's answers from its field: each between commas, trimmed,
-    /// once.
-    fn custom(text: &str) -> Self {
+    /// Custom text's answers from its rows: each trimmed, once, and none
+    /// for an empty row.
+    fn custom<'a>(rows: impl IntoIterator<Item = &'a str>) -> Self {
         let mut values: Vec<String> = Vec::new();
-        for value in text.split(',').map(str::trim) {
+        for value in rows.into_iter().map(str::trim) {
             if !value.is_empty() && !values.iter().any(|known| known == value) {
                 values.push(value.into());
             }
@@ -171,11 +166,11 @@ impl Classifications {
         Self::Custom(values)
     }
 
-    /// As the editor reads them back once it shows them, which joins and
-    /// splits custom text's answers on commas.
+    /// As the editor reads them back once it shows them, with custom
+    /// text's answers trimmed and once each.
     pub fn as_shown(self) -> Self {
         match self {
-            Self::Custom(values) => Self::custom(&Self::custom_text(&values)),
+            Self::Custom(values) => Self::custom(values.iter().map(String::as_str)),
             other => other,
         }
     }
@@ -230,14 +225,25 @@ fn range(answer_type: &str) -> Option<(Option<i64>, Option<i64>)> {
 
 type KindSelect = SelectState<SearchableVec<SharedString>>;
 
-/// The select of a prompt's valid classifications, with a field for custom
-/// text's answers under it while that is picked, and a range's bounds while
-/// that is. It notifies on every change.
+/// What the button under custom text's rows says and screen readers read.
+pub const ADD_CLASSIFICATION_LABEL: &str = "Add Classification";
+
+/// One of custom text's rows: a classification to edit.
+struct CustomRow {
+    input: Entity<InputState>,
+    _subscription: Subscription,
+}
+
+/// The select of a prompt's valid classifications, with custom text's
+/// answers under it while that is picked, one to a row, each with a button
+/// that removes it and "Add Classification" under them, and a range's bounds
+/// while that is. It notifies on every change.
 pub struct ClassificationsEditor {
     kind: Entity<KindSelect>,
     /// The kind picked last, whose answers custom text starts from.
     picked: Option<ClassificationKind>,
-    custom: Entity<InputState>,
+    /// Always at least one.
+    custom: Vec<CustomRow>,
     from: Entity<InputState>,
     to: Entity<InputState>,
     /// What the select shows while nothing is picked: the answer type it
@@ -253,9 +259,6 @@ impl ClassificationsEditor {
         let labels = ClassificationKind::ALL.map(|kind| SharedString::from(kind.label()));
         let kind =
             cx.new(|cx| SelectState::new(SearchableVec::new(labels.to_vec()), None, window, cx));
-        let custom = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Classifications, separated by commas")
-        });
         let whole = |value: &str, _: &mut App| {
             value.is_empty() || value == "-" || value.parse::<i64>().is_ok()
         };
@@ -284,14 +287,13 @@ impl ClassificationsEditor {
                     }
                 },
             ),
-            cx.subscribe(&custom, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&from, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&to, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
         let mut editor = Self {
             kind,
             picked: None,
-            custom,
+            custom: Vec::new(),
             from,
             to,
             placeholder: SharedString::default(),
@@ -306,9 +308,71 @@ impl ClassificationsEditor {
         &self.kind
     }
 
-    /// Custom text's answers, comma separated.
-    pub fn custom(&self) -> &Entity<InputState> {
-        &self.custom
+    /// Custom text's rows, a classification each.
+    pub fn custom_rows(&self) -> Vec<Entity<InputState>> {
+        self.custom.iter().map(|row| row.input.clone()).collect()
+    }
+
+    /// A row for custom text, holding `value`. Enter in it adds another
+    /// under it.
+    fn custom_row(&self, value: &str, window: &mut Window, cx: &mut Context<Self>) -> CustomRow {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Classification")
+                .default_value(value.to_string())
+        });
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = event {
+                    let ix = this.custom.iter().position(|row| row.input == *input);
+                    this.add_custom_row(ix.map(|ix| ix + 1), window, cx);
+                }
+                cx.notify();
+            },
+        );
+        CustomRow {
+            input,
+            _subscription: subscription,
+        }
+    }
+
+    /// Custom text's rows holding `values`, or one empty row if there are
+    /// none.
+    fn set_custom_rows(&mut self, values: &[&str], window: &mut Window, cx: &mut Context<Self>) {
+        let values = if values.is_empty() { &[""][..] } else { values };
+        self.custom = values
+            .iter()
+            .map(|value| self.custom_row(value, window, cx))
+            .collect();
+    }
+
+    /// Adds an empty row for custom text at `at`, else last, and focuses
+    /// it.
+    pub fn add_custom_row(
+        &mut self,
+        at: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let row = self.custom_row("", window, cx);
+        row.input.update(cx, |input, cx| input.focus(window, cx));
+        let at = at.unwrap_or(self.custom.len()).min(self.custom.len());
+        self.custom.insert(at, row);
+        cx.notify();
+    }
+
+    /// Removes custom text's row `ix`, unless it is the last one, and
+    /// focuses the row that takes its place, else the one above, so the
+    /// page keeps the focus its button had.
+    pub fn remove_custom_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.custom.len() > 1 && ix < self.custom.len() {
+            self.custom.remove(ix);
+            let next = &self.custom[ix.min(self.custom.len() - 1)].input;
+            next.update(cx, |input, cx| input.focus(window, cx));
+            cx.notify();
+        }
     }
 
     /// A range's lower bound.
@@ -334,15 +398,13 @@ impl ClassificationsEditor {
             None => answer_type.unwrap_or_default().to_string().into(),
         };
         let (custom, from, to) = match &classifications {
-            Some(Classifications::Custom(values)) => {
-                (Classifications::custom_text(values), None, None)
-            }
-            Some(Classifications::Range { from, to }) => (String::new(), *from, *to),
-            _ => Default::default(),
+            Some(Classifications::Custom(values)) => (values.as_slice(), None, None),
+            Some(Classifications::Range { from, to }) => (&[][..], *from, *to),
+            _ => (&[][..], None, None),
         };
+        let custom: Vec<&str> = custom.iter().map(String::as_str).collect();
+        self.set_custom_rows(&custom, window, cx);
         let number = |bound: Option<i64>| bound.map(|n| n.to_string()).unwrap_or_default();
-        self.custom
-            .update(cx, |input, cx| input.set_value(custom, window, cx));
         self.from
             .update(cx, |input, cx| input.set_value(number(from), window, cx));
         self.to
@@ -365,11 +427,11 @@ impl ClassificationsEditor {
     ) {
         let empty = |input: &Entity<InputState>, cx: &App| input.read(cx).value().trim().is_empty();
         match kind {
-            ClassificationKind::CustomText if empty(&self.custom, cx) => {
+            ClassificationKind::CustomText
+                if self.custom.iter().all(|row| empty(&row.input, cx)) =>
+            {
                 if let Some(values) = self.picked.and_then(ClassificationKind::values) {
-                    let text = values.join(", ");
-                    self.custom
-                        .update(cx, |input, cx| input.set_value(text, window, cx));
+                    self.set_custom_rows(values, window, cx);
                 }
             }
             ClassificationKind::Range if empty(&self.from, cx) && empty(&self.to, cx) => {
@@ -393,7 +455,12 @@ impl ClassificationsEditor {
             ClassificationKind::YesNoMaybe => Classifications::YesNoMaybe,
             ClassificationKind::YesNoUnsure => Classifications::YesNoUnsure,
             ClassificationKind::CustomText => {
-                Classifications::custom(&self.custom.read(cx).value())
+                let values: Vec<SharedString> = self
+                    .custom
+                    .iter()
+                    .map(|row| row.input.read(cx).value())
+                    .collect();
+                Classifications::custom(values.iter().map(SharedString::as_ref))
             }
             ClassificationKind::AnyText => Classifications::AnyText,
             ClassificationKind::Range => Classifications::Range {
@@ -423,6 +490,63 @@ impl ClassificationsEditor {
     /// Whether the classifications differ from those of `saved`.
     pub fn is_edited(&self, saved: Option<&str>, cx: &App) -> bool {
         self.answer_type(saved, cx).as_deref() != saved
+    }
+}
+
+impl ClassificationsEditor {
+    /// Custom text's rows, each an input with a button on its right that
+    /// removes it while there are others, then "Add Classification".
+    fn render_custom(&self, colors: theme::ThemeColors, cx: &Context<Self>) -> impl IntoElement {
+        let removable = self.custom.len() > 1;
+        let rows = self.custom.iter().enumerate().map(|(ix, row)| {
+            let weak = cx.entity().downgrade();
+            let n = ix + 1;
+            div()
+                .debug_selector(move || format!("valid-classifications-custom-{ix}"))
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(&row.input).aria_label(format!("Classification {n}"))),
+                )
+                .when(removable, |line| {
+                    line.child(
+                        icon_button(
+                            ElementId::NamedInteger("remove-classification".into(), ix as u64),
+                            icons::CLOSE,
+                            format!("Remove classification {n}").into(),
+                            colors,
+                        )
+                        .debug_selector(move || format!("valid-classifications-custom-{ix}-remove"))
+                        .on_click(move |_, window, cx| {
+                            weak.update(cx, |editor, cx| editor.remove_custom_row(ix, window, cx))
+                                .ok();
+                        }),
+                    )
+                })
+        });
+        let weak = cx.entity().downgrade();
+        div()
+            .debug_selector(|| "valid-classifications-custom".into())
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_2()
+            .children(rows.map(|row| row.w_full()))
+            .child(
+                list_page::header_button(
+                    "add-classification-button",
+                    ADD_CLASSIFICATION_LABEL,
+                    colors,
+                )
+                .on_click(move |_, window, cx| {
+                    weak.update(cx, |editor, cx| editor.add_custom_row(None, window, cx))
+                        .ok();
+                }),
+            )
     }
 }
 
@@ -457,13 +581,7 @@ impl Render for ClassificationsEditor {
             )
             .when(
                 self.picked == Some(ClassificationKind::CustomText),
-                |editor| {
-                    editor.child(
-                        div()
-                            .debug_selector(|| "valid-classifications-custom".into())
-                            .child(Input::new(&self.custom).aria_label("Custom classifications")),
-                    )
-                },
+                |editor| editor.child(self.render_custom(colors, cx)),
             )
             .when(self.picked == Some(ClassificationKind::Range), |editor| {
                 editor.child(
@@ -563,13 +681,17 @@ mod tests {
     }
 
     #[test]
-    fn custom_text_is_split_on_commas() {
+    fn custom_text_takes_each_rows_text_once() {
         assert_eq!(
-            Classifications::custom(" include, exclude,, include ,unclear "),
-            Classifications::Custom(vec!["include".into(), "exclude".into(), "unclear".into()])
+            Classifications::custom([" include", "exclude", "", "include ", "unclear, maybe"]),
+            Classifications::Custom(vec![
+                "include".into(),
+                "exclude".into(),
+                "unclear, maybe".into()
+            ])
         );
         assert_eq!(
-            Classifications::custom("yes, no"),
+            Classifications::custom(["yes", "no"]),
             Classifications::Custom(vec!["yes".into(), "no".into()])
         );
     }
