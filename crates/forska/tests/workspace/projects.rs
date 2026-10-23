@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use db::Db;
 use gpui_kit::{Action, AnyWindowHandle, Window, base::Root};
-use project::file::{UNTITLED_PROJECT_NAME, WRITE_INTERVAL};
+use project::{
+    file::{UNTITLED_PROJECT_NAME, WRITE_INTERVAL},
+    user_folder::UserFolder,
+};
 use workspace::workspace_actions::{CloseWindow, NewProject, OpenProject};
 
 use super::*;
@@ -172,16 +175,16 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     let (create, _) = project_items(&mut h);
     let (_dir, dir) = temp_dir();
     let path = dir.join("Trial.json");
+    let projects = dir.join("forska.ai").join("projects");
+    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
 
-    // The save dialog, suggesting "Untitled Project.json", in Documents
-    // while no project was opened before.
+    // The save dialog, suggesting "Untitled Project.json", in the user
+    // folder's projects/, made for it.
     choose(&mut h, &*create);
     assert!(h.cx.did_prompt_for_new_path());
-    let documents = macos_documents();
+    assert!(projects.is_dir());
     h.cx.simulate_new_path_selection(|directory| {
-        if let Some(documents) = documents {
-            assert_eq!(directory, documents);
-        }
+        assert_eq!(directory, projects.as_path());
         Some(path.clone())
     });
     h.draw();
@@ -243,25 +246,17 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     assert_eq!(Layout::parse(&text), Ok(project.layout()));
     assert!(text.contains("\"Sources\""));
 
-    // A second project suggests the first's directory.
+    // A second project is suggested in projects/ too, wherever the first
+    // went.
     choose(&mut h, &*create);
-    let second = dir.join("Second.json");
+    let second = projects.join(UNTITLED_PROJECT_NAME);
     h.cx.simulate_new_path_selection(|directory| {
-        assert_eq!(directory, dir.as_path());
+        assert_eq!(directory, projects.as_path());
         Some(second.clone())
     });
     h.draw();
     assert_eq!(window_count(&mut h), 3);
     assert!(second.exists());
-}
-
-/// On macOS, Documents, where Create New Project… starts while no project
-/// was opened. Elsewhere it depends on the desktop's settings.
-fn macos_documents() -> Option<PathBuf> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    Some(PathBuf::from(std::env::var_os("HOME")?).join("Documents"))
 }
 
 #[gpui_kit::test]
@@ -286,10 +281,14 @@ fn open_project_opens_a_file_in_a_window_once_and_refuses_what_isnt_a_layout(
     let path = dir.join("Review.json");
     std::fs::write(&path, &text).unwrap();
     let layout = Layout::parse(&text).unwrap();
+    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
 
-    // The open dialog, for one file, then a window on it.
+    // The open dialog, for one file, then a window on it. On macOS the app
+    // shows its own, in the user folder's projects/, made for it; tests
+    // answer GPUI's, which takes no directory.
     choose(&mut h, &*open);
     assert!(h.cx.did_prompt_for_paths());
+    assert!(dir.join("forska.ai").join("projects").is_dir());
     h.cx.simulate_path_prompt_response(|options| {
         assert!(options.files && !options.directories && !options.multiple);
         Some(vec![path.clone()])

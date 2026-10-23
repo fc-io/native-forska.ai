@@ -148,8 +148,8 @@ write (a heading, the allowed answers, picked in the select a prompt's page
 has and starting at Yes, No or Maybe, and the prompt; "Add Prompt", right
 of the "New prompt" heading and dimmed while there is no prompt text,
 adds it first among the saved prompts, dated today, switched on in the
-row whose page added it, its group opened to show it, queues it in the
-outbox, so the next launch has it, and empties the fields for the next),
+row whose page added it, its group opened to show it, writes it to a file
+of its own (see "The user folder"), and empties the fields for the next),
 then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
 each with a switch to include it. A row shows
@@ -173,13 +173,16 @@ answers against (`'yes' | 'no' | 'maybe'`, `'include' | 'exclude'`,
 shows as itself, with nothing picked, and stays as it is until one is.
 The prompt's text shows whole as the page opens, however long it is, so
 the page scrolls rather than its textarea. Edits apply as they are typed,
-with nothing to save and no dot on the tab, and go to the outbox for the
-server (see "Saving"), so a crash mid-typing keeps them; the fields stay
+with nothing to save and no dot on the tab, and write the prompt's file
+(see "The user folder"), so every window shows them and a crash
+mid-typing loses at most the last half second; the fields stay
 as typed (a range's bounds out of order, a repeated answer), and the
 prompt's type has them sorted out. A split's clone shows the other
 page's edits. A button top right takes the prompt out of the row, keeping
 it among the prompts, or puts it back. The
-prompts are a local copy of the server's `/api/prompts`. The AI analysis
+prompts are the app's, one library every window and project shows, kept
+in the user folder and first filled from a local copy of the server's
+`/api/prompts`; which a row includes is the project's. The AI analysis
 page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
 Classifier page lists its prompts, under "Analyses": so far the AI filter,
 with an icon, what it does and a switch. A row runs one at a time, so
@@ -396,19 +399,24 @@ shows it, keeping each cursor on its text. Editing the JSON edits the rows:
 each edit that leaves a layout applies at once, and the text stays as typed;
 one that doesn't, JSON that doesn't parse or doesn't fit the schema, changes
 nothing, and the editor says why under the text, until no page shows the JSON
-any more, when it is written anew from the rows. Routes and ids that aren't
-the project's are left out of the layout, for now. There is nothing to save.
+any more, when it is written anew from the rows. Routes and ids the app
+doesn't know, such as a prompt whose file is gone, stay in the layout,
+after the others, and an AI filter's settings for such a prompt as they
+are, though no box shows them. There is nothing to save.
 
 ### Projects
 
 A project is the 🔬 tab's layout kept in a JSON file: the text the `{}`
 view shows (`crates/project/src/file/`). File > Create New Project… asks
-where in the save dialog, suggesting "Untitled Project.json" in the
-directory of the project opened last, or else Documents, writes the layout
-a fresh 🔬 tab starts with there, and opens it. File > Open Project… asks
-for one file and opens it, unless its text isn't a layout: then an alert
-says why, the JSON's syntax error or the part of the schema it breaks, and
-nothing opens. Both work with no window open, and neither has a key.
+where in the save dialog, suggesting "Untitled Project.json", or "Untitled
+Project 2.json" and so on while that is taken, in the user folder's
+`projects/`, writes the layout a fresh 🔬 tab starts with there, and opens
+it. File > Open Project… asks for one file, in the open dialog, which
+starts in `projects/` too (on macOS; GPUI's open dialog takes no
+directory, so there the app shows its own, `crates/forska/src/open_panel.rs`),
+and opens it, unless its text isn't a layout: then an alert says why, the
+JSON's syntax error or the part of the schema it breaks, and nothing opens.
+Both work with no window open, and neither has a key.
 
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
@@ -425,13 +433,67 @@ written while the JSON holds text that doesn't parse; as the window closes
 or the app quits, the file gets the layout the rows hold. A write goes to a
 temporary file renamed over the project file, and one that fails is tried
 again after 1, 2, 4… seconds, up to a minute apart. Routes and prompt ids
-that aren't the project's are left out, as the JSON leaves them out.
+the app doesn't know stay in the file, as they stay in the JSON.
 
 A project window keeps its panes and tabs in a session of its own, named
 for its file, beside the launch window's: opened again, the project comes
 back with them. The project windows open at quit open again on the next
 launch, each as it was; one whose file is gone, or no longer a layout,
 stays closed.
+
+### The user folder
+
+What the user makes is kept as files to see, back up and share, in the
+user folder (`crates/project/src/user_folder.rs`): `forska.ai` in the
+Documents directory, `~/Documents/forska.ai` (the home directory where
+there is none), or the directory `FORSKA_USER_DIR` names, as the
+end-to-end tests' app does. The database stays in the hidden app data
+directory (see "Saving"). It holds two folders, each made as it is first
+needed: `projects/`, the project files (see "Projects"), and
+`classification_prompts/`, the AI Classifier prompts, a JSON file each.
+
+The prompts are one library for the whole app
+(`crates/project/src/ai_classifiers/library/`), a GPUI Global: every window
+and every 🔬 tab shows the same prompts, and an edit in one shows in all.
+Which prompts each AI Classifier row includes stays the project's, in its
+layout. The folder is the prompts' source of truth: they load from it at
+launch, and every change is written to it.
+
+- A prompt's file (`crates/project/src/ai_classifiers/prompt_file.rs`)
+  is pretty JSON with a two-space indent: its format's `"version"` (1), its
+  `"id"`, which projects list it by, its `"heading"`, its `"group"`
+  (`"prompts"` or `"systematic_reviews"`), when it was `"created"`, a day
+  or an RFC 3339 moment, its `"answers"` and its `"text"`, one JSON
+  string however many lines it has. The answers are structured, by
+  `"kind"`: `"yes_no"`, `"yes_no_maybe"`, `"yes_no_unsure"`, `"custom"`
+  with its `"options"`, `"any_text"`, `"range"` with `"from"` and `"to"`,
+  or `"arktype"` with a `"type"` the "Allowed Answers" select doesn't
+  offer, kept as it is. Only `"text"` is needed; a file written by hand
+  without an `"id"`, or with another file's, gets one, written back.
+- A new prompt's file is named by a slug of its heading
+  (`study-design-criteria.json`, then `study-design-criteria-2.json`), and
+  keeps that name when the heading changes.
+- On the first launch, while there is no `classification_prompts/`, it is
+  made and filled with the sample prompts, with the prompts added and the
+  edits made before there were files applied once, those the outbox still
+  held: written to a folder beside it, then renamed into place, so a crash
+  leaves all of them or none. A folder that is there, even empty, is never
+  filled again, and the outbox no longer gets the prompts' changes.
+- Edits on a prompt's page and "Add Prompt" write the prompt's file as a
+  project file is written: on a background thread, to a temporary file
+  renamed over it, at most every half second while typing, and at once as
+  the app quits.
+- The folder is watched (the `notify` crate): files added, changed or
+  removed by other programs show up at once, in every window, and a file
+  changed under edits still to be written wins. A file that isn't a prompt,
+  JSON that doesn't parse or doesn't fit the format, or a later version, is
+  skipped, with the reason logged, and never written to; its prompt is gone
+  until it is one again.
+- The prompts are listed newest first, as `"created"` has them, those made
+  at the same time by their files' names.
+- A project keeps the ids of prompts whose files are gone or not there
+  yet, and the routes of data sources the app doesn't have: their boxes
+  don't show, and the project file keeps them.
 
 ### The editor
 
@@ -589,9 +651,10 @@ most the last 150 ms or so.
   since, each as the byte range of the version before and what replaces it
   (`documents` and `operations`), not copies of the whole text. The same
   rows can later go to the server as a sync's outbox. Changes to the
-  server's data, such as a prompt's edits or a prompt added, go to the `outbox` table in the
-  same commits: one pending change per thing, applied over the server's
-  data on launch, until the API takes them.
+  server's data go to the `outbox` table in the same commits: one pending
+  change per thing, until the API takes them. The prompts' edits and the
+  prompts added went there before the prompts were files (see "The user
+  folder"); the first launch with prompt files applies what is left.
 - The file is written a second after typing stops (Zed's `after_delay`
   autosave), and at once when the editor loses focus, its tab is switched
   away from or closes, or the window goes to the back, closes or the app
@@ -614,9 +677,10 @@ most the last 150 ms or so.
   overwrite it?": Overwrite writes the editor's text, Discard takes the
   file's (undo brings the editor's back), Cancel leaves both. That dot and
   that prompt, which Zed shows on Save, are the whole of the conflict UI.
-- A project file is written as its layout changes (see "Projects"), and
-  each window keeps its own session: the launch window's, and each
-  project window's under a key named for its file.
+- A project file is written as its layout changes (see "Projects"), a
+  prompt's file as the prompt does (see "The user folder"), and each
+  window keeps its own session: the launch window's, and each project
+  window's under a key named for its file.
 - Launching brings back the panes and tabs (the session, kept as they
   change), and editors open from the journal where it holds edits the file
   doesn't, writing them, or keeping both as above if the file changed while
@@ -677,15 +741,16 @@ The shell is tested in three tiers:
    both versions of a file changed meanwhile, a closed untitled tab for
    `⇧⌘T`), Move To…, split views of one buffer, opening files and the
    Linux and Windows keys; Create New Project… and Open Project… from the
-   File menu, with the dialogs' answers simulated: the file a new project
+   File menu, with the dialogs' answers simulated: the user folder's
+   `projects/` the dialogs start in, the file a new project
    writes, the window each opens on its 🔬 tab and the file's layout, a
    project already open coming to the front, a file that isn't a layout
    refused with an alert, the file written again as the rows change and as
    the window closes, and each project window's own session, kept apart
    from the launch window's, coming back with the project and on the next
    launch; the prompt page's edits applying without `⌘S`,
-   reaching the outbox and coming back on the next launch, as does a
-   prompt "Add Prompt" adds; the database's
+   writing the prompt's file and coming back on the next launch, as does a
+   prompt "Add Prompt" adds, in a file named after its heading; the database's
    commits while writes keep coming, what survives killing the process
    mid-typing, the journal's compaction and the outbox (`crates/db/tests/`);
    and in the demo's layout plus an untitled editor tab, every way to split:
@@ -705,9 +770,17 @@ The shell is tested in three tiers:
    opens (`crates/ui/tests/`), the mock reviews and their filters, what an
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
-   second and never while the JSON doesn't parse, and files that aren't
-   layouts refused), and the File menu's items and the shortcuts the macOS
-   menu bar shows beside View's items.
+   second and never while the JSON doesn't parse, files that aren't
+   layouts refused, and a project keeping the prompt ids and routes the app
+   doesn't know), the user folder (`FORSKA_USER_DIR`, Documents, `projects/`
+   made as needed), the prompt files (each kind of answers round-tripping
+   through the format, the first launch filling the folder from the sample
+   and the outbox, an empty folder left empty, a folder's valid, invalid
+   and id-less files, edits and new prompts writing their files, one
+   library shared by two projects that include their own prompts, and
+   files changed, added, broken and removed outside the app showing up,
+   through the real watcher), and the File menu's items and the shortcuts
+   the macOS menu bar shows beside View's items.
    They run on every platform. The workspace harness draws every view
    again after each event; what shows as a page opens is checked with
    `platform_click`, which draws only the frames the platform would, so a
@@ -816,16 +889,21 @@ not `settings`.)
   (`level.rs`), the setup with its run and revision (`setup.rs`) and the
   record counts (`records.rs`). Each folder holds its model in `mod.rs`
   and its pages beside it: `tree/` (the 🔬 page), `layout/` (its JSON and
-  the JSON view), `file/` (the project files that JSON is kept in, and the
-  🔬 tab built from one), `groups/`, `rows/`, `data_sources/`,
-  `ai_classifiers/`, `analyses/` and `reviews/`.
+  the JSON view), `file/` (the project files that JSON is kept in, the 🔬
+  tab built from one, and the `FileWriter` that writes them and the prompt
+  files), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
+  prompt library, `library/`, and its files' format, `prompt_file.rs`),
+  `analyses/` and `reviews/`. `user_folder.rs` says where the user folder
+  is.
 - `agent`: the agent panel, its snapshot of the app, its backend trait and
   the Claude Code backend.
 - `forska`: the app: `lib.rs` runs each crate's `init` in order,
   `menus.rs` builds the menu bar, `window.rs` builds the windows, the
   launch window and the project windows, `projects.rs` handles Create New
-  Project… and Open Project… and keeps track of the project windows, and
-  `main.rs` sets the app up and opens the windows. Its `tests/` hold the
+  Project… and Open Project… and keeps track of the project windows,
+  `open_panel.rs` is Open Project…'s dialog, and `main.rs` sets the app up,
+  with the database and the user folder, and opens the windows. Its
+  `tests/` hold the
   tests that need the whole app, with the snapshot baselines. It is the
   only crate with `[package.metadata.packager]`.
 

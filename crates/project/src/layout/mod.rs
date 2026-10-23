@@ -76,8 +76,9 @@
 //! removed. A missing `"name"` is empty, a missing list empty, a missing
 //! `"analysis"` none, and a missing `"kind"` none. The lists are sets: the
 //! boxes keep their pages' order, whatever the text's, and a route or id
-//! that isn't the project's is left out of the layout, though the text
-//! keeps it.
+//! the app doesn't know, such as a prompt whose file is gone or not there
+//! yet, stays in the layout, after the others, though no box shows it, so
+//! the project file keeps it.
 //!
 //! A row running the AI filter lists in `"keep"` what it keeps of each AI
 //! Classifier it has set (see [`crate::analyses::AnalysisSettingsPage`]):
@@ -90,7 +91,8 @@
 //! holds only the AI Classifiers the rows have, those of the rows from the
 //! top, of their answers only those the prompt offers to pick, in its
 //! order, the text ways only for any text, and a range only for a range,
-//! within it and narrower; the text keeps the rest.
+//! within it and narrower; the text keeps the rest. For a prompt the
+//! library doesn't have, it holds what is set, as it is.
 //!
 //! A set of groups (see [`crate::groups`]) is an item among the rows, in its
 //! place: its `"groups"`, two or more, its tabs, each with its id, name and
@@ -142,7 +144,7 @@ use crate::{
 };
 
 pub use json_view::JsonView;
-pub(crate) use tree_layout::read;
+pub(crate) use tree_layout::fresh;
 pub use tree_layout::{TreeLayout, TreeLayoutEvent};
 
 /// What screen readers call the JSON's editor.

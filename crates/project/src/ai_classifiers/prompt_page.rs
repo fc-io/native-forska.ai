@@ -2,9 +2,11 @@
 //! page, "AI Classifier: <name>", titled by the kind of the row whose box
 //! opened it, with the prompt to edit: its heading, its allowed answers
 //! ([`ClassificationsEditor`]) and its text, all of it showing from the
-//! start. Edits apply as they are typed, to [`Prompts`], which queues them
-//! in the outbox for the server, so a crash mid-typing keeps them. There is
-//! nothing to save, and nothing here talks to the API.
+//! start. Edits apply as they are typed, to the app's prompt library
+//! through [`Prompts`], which writes the prompt's file (see
+//! [`super::library`]), so every window shows them and a crash mid-typing
+//! loses at most the last half second. There is nothing to save, and
+//! nothing here talks to the API.
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::*;

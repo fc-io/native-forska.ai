@@ -237,8 +237,24 @@ impl DataSources {
         self.enabled.values().any(|routes| routes.contains(route))
     }
 
+    /// How many of the list's sources are on for the row `row`.
     pub fn enabled_count(&self, row: usize) -> usize {
-        self.enabled.get(&row).map_or(0, HashSet::len)
+        self.enabled_sources(row).count()
+    }
+
+    /// The routes on for the row `row` of sources the list doesn't have, as
+    /// a project file may hold them, in order.
+    pub fn missing_routes(&self, row: usize) -> Vec<SharedString> {
+        let mut routes: Vec<_> = self
+            .enabled
+            .get(&row)
+            .into_iter()
+            .flatten()
+            .filter(|route| !self.sources.iter().any(|source| source.route == **route))
+            .cloned()
+            .collect();
+        routes.sort();
+        routes
     }
 
     /// Switches the source `route` on or off for the row `row`.

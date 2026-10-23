@@ -3,37 +3,47 @@
 //! prompts and the prompts for systematic reviews, from Covidence projects,
 //! each included or not.
 //!
-//! The list is local for now: [`SAMPLE_PROMPTS`] is a copy of the server's
-//! `/api/prompts`, and what is included lives in a [`Prompts`] entity that
-//! the 🔬 tab owns, so it outlives the AI Classifier page. The prompts are
-//! the project's; which are included is each AI Classifier row's own, by
-//! the row's id, as each row screens records against its own criteria. AI
+//! The prompts are the app's, one [`PromptLibrary`] that every window and
+//! every 🔬 tab shows, kept as a JSON file each in the user folder's
+//! `classification_prompts/` ([`library`], [`prompt_file`]), and first
+//! filled from [`SAMPLE_PROMPTS`], a copy of the server's `/api/prompts`.
+//! Which are included is each project's: a [`Prompts`] entity that the 🔬
+//! tab owns, so it outlives the AI Classifier page, holds it for each AI
+//! Classifier row, by the row's id, as each row screens records against its
+//! own criteria, with the groups open, the prompts shown whole and the new
+//! prompt being written. A row keeps the ids of prompts the library doesn't
+//! have, such as one whose file is gone, and its boxes don't show them. AI
 //! analysis rows have prompts of their own in a second [`Prompts`], none
 //! yet.
 
 mod classifications;
+pub mod library;
 mod page;
+pub mod prompt_file;
 mod prompt_page;
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use gpui_kit::component::Icon;
 use gpui_kit::component::input::{Input, InputState, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use serde::{Deserialize, Serialize};
 use ui::{icons, list_page, textarea, theme};
 
 pub use classifications::{
     ADD_CLASSIFICATION_LABEL, ALLOWED_ANSWERS_LABEL, ClassificationKind, Classifications,
     ClassificationsEditor,
 };
+pub use library::PromptLibrary;
 pub(crate) use page::icon_button;
 pub use page::{render_page, render_sections};
 pub use prompt_page::{PromptPage, prompt_page_prefix};
 
 /// The server's `/api/prompts` on 2026-10-17, newest first, with only the
-/// fields the page shows.
+/// fields the page shows: what the prompt library starts with.
 pub const SAMPLE_PROMPTS: &str = include_str!("sample_prompts.json");
 
 /// The answer type most prompts have. The list leaves it out and shows the
@@ -45,26 +55,6 @@ pub const USUAL_ANSWER_TYPE: &str = "'yes' | 'no' | 'maybe'";
 const PREVIEW_CHARS: usize = 400;
 /// The lines of a prompt's text a collapsed row shows.
 pub const PREVIEW_LINES: usize = 3;
-
-/// A prompt as `/api/prompts` returns it, and as the outbox holds one
-/// added here.
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ApiPrompt {
-    id: String,
-    original_text: String,
-    prompt_heading: Option<String>,
-    #[serde(rename = "type")]
-    answer_type: Option<String>,
-    created_at: Option<String>,
-    #[serde(default)]
-    linked_to_covidence_project: bool,
-}
-
-#[derive(Deserialize)]
-struct ApiPrompts {
-    data: Vec<ApiPrompt>,
-}
 
 /// A saved prompt.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,24 +71,6 @@ pub struct Prompt {
 }
 
 impl Prompt {
-    fn from_api(prompt: ApiPrompt) -> Self {
-        let present = |value: Option<String>| {
-            value
-                .filter(|value| !value.trim().is_empty())
-                .map(SharedString::from)
-        };
-        Self {
-            id: prompt.id.into(),
-            heading: present(prompt.prompt_heading),
-            answer_type: present(prompt.answer_type),
-            text: prompt.original_text.into(),
-            created: prompt
-                .created_at
-                .and_then(|at| at.get(..10).map(|day| day.to_string().into())),
-            covidence: prompt.linked_to_covidence_project,
-        }
-    }
-
     /// The answer type to show: any but the usual yes, no or maybe.
     pub fn shown_answer_type(&self) -> Option<SharedString> {
         self.answer_type
@@ -162,10 +134,12 @@ impl PromptGroup {
     }
 }
 
-/// The outbox's kind for an edit to a saved prompt, keyed by its id.
+/// The outbox's kind for an edit to a saved prompt, keyed by its id, as
+/// the app queued them before there were prompt files: the first launch
+/// with prompt files applies them (see [`library`]).
 pub const PROMPT_EDIT: &str = "prompt.edit";
 /// The outbox's kind for a prompt added with "Add Prompt", keyed by the id
-/// it was given.
+/// it was given, as the app queued them before there were prompt files.
 pub const PROMPT_CREATE: &str = "prompt.create";
 
 /// A prompt being written: its heading, allowed answers and text.
@@ -175,46 +149,56 @@ pub struct PromptDraft {
     pub text: Entity<TextareaState>,
 }
 
-/// The saved prompts of one kind, AI Classifier or AI analysis, and
-/// which each row includes, the groups that are open, the prompts shown
-/// whole, and the new prompt being written.
+/// The saved prompts of one kind, AI Classifier or AI analysis, as a
+/// project shows them: which each row includes, the groups that are open,
+/// the prompts shown whole, and the new prompt being written. The prompts
+/// themselves are the app's [`PromptLibrary`]'s.
 pub struct Prompts {
-    prompts: Vec<Prompt>,
-    /// By the id of the row that includes them.
+    library: Entity<PromptLibrary>,
+    /// The library's prompts, as it last changed.
+    prompts: Arc<Vec<Prompt>>,
+    /// By the id of the row that includes them, with those of prompts the
+    /// library doesn't have.
     included: HashMap<usize, HashSet<SharedString>>,
     open_groups: HashSet<PromptGroup>,
     expanded: HashSet<SharedString>,
     /// Made when a page first shows it, as its fields need a window.
     draft: Option<PromptDraft>,
+    _library: Subscription,
 }
 
 impl Prompts {
-    pub fn new(prompts: Vec<Prompt>) -> Self {
+    /// The prompts of `library`, none included, the prompts open and the
+    /// prompts for systematic reviews closed.
+    pub fn new(library: Entity<PromptLibrary>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&library, |this, _, cx| this.sync(cx));
         Self {
-            prompts,
+            prompts: library.read(cx).prompts().clone(),
+            library,
             included: HashMap::default(),
             open_groups: HashSet::from([PromptGroup::Existing]),
             expanded: HashSet::default(),
             draft: None,
+            _library: observe,
         }
     }
 
-    /// [`SAMPLE_PROMPTS`], none included, the prompts open and the
-    /// prompts for systematic reviews closed.
-    pub fn sample() -> Self {
-        let prompts: ApiPrompts =
-            serde_json::from_str(SAMPLE_PROMPTS).expect("the sample prompts parse");
-        Self::new(prompts.data.into_iter().map(Prompt::from_api).collect())
+    /// Takes in the library's prompts, once they changed.
+    fn sync(&mut self, cx: &mut Context<Self>) {
+        let prompts = self.library.read(cx).prompts();
+        if !Arc::ptr_eq(prompts, &self.prompts) {
+            self.prompts = prompts.clone();
+            cx.notify();
+        }
+    }
+
+    /// The library the prompts are of.
+    pub fn library(&self) -> &Entity<PromptLibrary> {
+        &self.library
     }
 
     pub fn prompts(&self) -> &[Prompt] {
         &self.prompts
-    }
-
-    /// Adds a saved prompt, first, as the newest.
-    pub fn add(&mut self, prompt: Prompt, cx: &mut Context<Self>) {
-        self.prompts.insert(0, prompt);
-        cx.notify();
     }
 
     /// The non-empty groups in the web app's order, each with its prompts
@@ -241,9 +225,9 @@ impl Prompts {
             .is_some_and(|included| included.contains(id))
     }
 
-    /// How many prompts the row `row` includes.
+    /// How many of the library's prompts the row `row` includes.
     pub fn included_count(&self, row: usize) -> usize {
-        self.included.get(&row).map_or(0, HashSet::len)
+        self.included_prompts(row).count()
     }
 
     /// The prompts in the page's order: by group, then newest first.
@@ -261,14 +245,28 @@ impl Prompts {
             .filter(move |prompt| self.is_included(row, &prompt.id))
     }
 
+    /// The ids the row `row` includes of prompts the library doesn't have,
+    /// such as one whose file is gone, in order.
+    pub fn missing_ids(&self, row: usize) -> Vec<SharedString> {
+        let mut ids: Vec<_> = self
+            .included
+            .get(&row)
+            .into_iter()
+            .flatten()
+            .filter(|id| self.prompt(id).is_none())
+            .cloned()
+            .collect();
+        ids.sort();
+        ids
+    }
+
     /// The prompt whose id is `id`.
     pub fn prompt(&self, id: &str) -> Option<&Prompt> {
         self.prompts.iter().find(|prompt| prompt.id == id)
     }
 
     /// Changes a prompt's heading, answers and text, as its page does while
-    /// they are typed, and queues the change for the server in the outbox,
-    /// which commits it with the journal (see `db::outbox`). Empty heading
+    /// they are typed, in the library, which writes its file. Empty heading
     /// and answers become none.
     pub fn edit_prompt(
         &mut self,
@@ -278,66 +276,10 @@ impl Prompts {
         text: &str,
         cx: &mut Context<Self>,
     ) {
-        if self.apply_edit(id, heading, answer_type, text) {
-            if let Some(db) = db::Db::global(cx) {
-                let payload = serde_json::json!({
-                    "id": id,
-                    "prompt_heading": heading,
-                    "type": answer_type,
-                    "original_text": text,
-                });
-                db.enqueue_mutation(PROMPT_EDIT, id, payload.to_string());
-            }
-            cx.notify();
-        }
-    }
-
-    /// Changes the prompt `id`; returns whether there is one.
-    fn apply_edit(&mut self, id: &str, heading: &str, answer_type: &str, text: &str) -> bool {
-        let present = |value: &str| {
-            let value = value.trim();
-            (!value.is_empty()).then(|| SharedString::from(value.to_string()))
-        };
-        let Some(prompt) = self.prompts.iter_mut().find(|prompt| prompt.id == id) else {
-            return false;
-        };
-        prompt.heading = present(heading);
-        prompt.answer_type = present(answer_type);
-        prompt.text = text.to_string().into();
-        true
-    }
-
-    /// Applies the prompts added and the edits the outbox still holds for
-    /// the server over the server's prompts, as on launch: what was added
-    /// and typed before a quit or a crash.
-    pub fn apply_pending_changes(&mut self, cx: &App) {
-        let Some(db) = db::Db::global(cx) else {
-            return;
-        };
-        for mutation in db.pending_mutations(PROMPT_CREATE) {
-            let Ok(prompt) = serde_json::from_str::<ApiPrompt>(&mutation.payload) else {
-                continue;
-            };
-            if self.prompt(&prompt.id).is_none() {
-                self.prompts.insert(0, Prompt::from_api(prompt));
-            }
-        }
-        for mutation in db.pending_mutations(PROMPT_EDIT) {
-            let Ok(edit) = serde_json::from_str::<serde_json::Value>(&mutation.payload) else {
-                continue;
-            };
-            let field = |name: &str| {
-                edit.get(name)
-                    .and_then(|value| value.as_str())
-                    .unwrap_or_default()
-            };
-            self.apply_edit(
-                &mutation.key,
-                field("prompt_heading"),
-                field("type"),
-                field("original_text"),
-            );
-        }
+        self.library.update(cx, |library, cx| {
+            library.edit(id, heading, answer_type, text, cx)
+        });
+        self.sync(cx);
     }
 
     /// Includes in the row `row` the prompts whose ids are `ids`, and
@@ -444,9 +386,9 @@ impl Prompts {
     }
 
     /// "Add Prompt" on the page of the row `row`: adds the new prompt to
-    /// the saved prompts, first, as the newest, includes it in the row, its
-    /// group open to show it, queues it for the server in the outbox, and
-    /// empties the fields for the next. Returns its id, or nothing while it
+    /// the library, first, as the newest, which writes its file, includes it
+    /// in the row, its group open to show it, and empties the fields for the
+    /// next. Returns its id, or nothing while it
     /// has no text.
     pub fn add_draft(
         &mut self,
@@ -458,22 +400,25 @@ impl Prompts {
             return None;
         }
         let draft = self.draft.replace(Self::new_draft(window, cx))?;
-        let prompt = ApiPrompt {
-            id: uuid::Uuid::now_v7().to_string(),
-            original_text: draft.text.read(cx).value().trim().to_string(),
-            prompt_heading: Some(draft.heading.read(cx).value().trim().to_string()),
-            answer_type: draft.allowed_answers.read(cx).answer_type(None, cx),
-            created_at: Some(chrono::Local::now().to_rfc3339()),
-            linked_to_covidence_project: false,
+        let heading = draft.heading.read(cx).value().trim().to_string();
+        let prompt = Prompt {
+            id: uuid::Uuid::now_v7().to_string().into(),
+            heading: (!heading.is_empty()).then(|| heading.into()),
+            answer_type: draft
+                .allowed_answers
+                .read(cx)
+                .answer_type(None, cx)
+                .map(Into::into),
+            text: draft.text.read(cx).value().trim().to_string().into(),
+            created: None,
+            covidence: false,
         };
-        if let Some(db) = db::Db::global(cx) {
-            let payload = serde_json::to_string(&prompt).expect("a prompt serializes");
-            db.enqueue_mutation(PROMPT_CREATE, &prompt.id, payload);
-        }
-        let prompt = Prompt::from_api(prompt);
         let id = prompt.id.clone();
+        let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
         self.open_groups.insert(PromptGroup::of(&prompt));
-        self.add(prompt, cx);
+        self.library
+            .update(cx, |library, cx| library.add(prompt, created, cx));
+        self.sync(cx);
         self.include(row, &id, cx);
         Some(id)
     }

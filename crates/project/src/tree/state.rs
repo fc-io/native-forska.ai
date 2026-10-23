@@ -8,15 +8,12 @@ impl TreeItem {
     }
 
     /// A page on a new setup whose rows are `levels`, with the sample data
-    /// sources and prompts, none of them chosen, and no analyses.
+    /// sources and the app's prompts, none of them chosen, and no analyses.
     pub(crate) fn with_levels(levels: Levels, cx: &mut Context<Self>) -> Self {
         let levels = cx.new(|_| levels);
         let data_sources = cx.new(|_| DataSources::sample());
-        let ai_classifiers = cx.new(|cx| {
-            let mut prompts = Prompts::sample();
-            prompts.apply_pending_changes(cx);
-            prompts
-        });
+        let library = PromptLibrary::global(cx);
+        let ai_classifiers = cx.new(|cx| Prompts::new(library, cx));
         let analyses = cx.new(|_| Analyses::default());
         let layout = cx.new(|cx| {
             TreeLayout::new(

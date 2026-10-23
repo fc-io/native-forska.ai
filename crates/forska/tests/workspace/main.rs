@@ -20,8 +20,10 @@ use std::{cell::RefCell, rc::Rc};
 
 use project::{
     ai_classifiers::{
-        ClassificationKind, Classifications, PREVIEW_LINES, PromptGroup, PromptPage, Prompts,
-        USUAL_ANSWER_TYPE, prompt_page_prefix,
+        ClassificationKind, Classifications, PREVIEW_LINES, PromptGroup, PromptLibrary, PromptPage,
+        Prompts, USUAL_ANSWER_TYPE,
+        prompt_file::{Answers, PromptFile},
+        prompt_page_prefix,
     },
     analyses::{
         Analysis, AnalysisPage, AnalysisSettingsPage, ClassifierId, Missing, TextKeep,

@@ -1,12 +1,14 @@
 //! The forska.ai app: the init of each of its crates, in order, the menu
 //! bar, the windows ([`window`]) and the project files they open
-//! ([`projects`]). `main.rs` sets the app up and opens the windows.
+//! ([`projects`], [`open_panel`]). `main.rs` sets the app up, with the
+//! database and the user folder, and opens the windows.
 //!
 //! The crates depend one way: `db`, `ui` ← `workspace` ← `editor` and
 //! `settings` ← `project` ← `agent` ← `forska`, as `docs/development.md`
 //! ("Architecture") draws them. This crate may depend on all of them.
 
 mod menus;
+pub mod open_panel;
 pub mod projects;
 pub mod window;
 

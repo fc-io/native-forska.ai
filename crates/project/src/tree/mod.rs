@@ -212,7 +212,7 @@ use ui::{
 use workspace::{Item, TabBarButton, Workspace, menu_entry};
 
 use crate::{
-    ai_classifiers::{self, PromptPage, Prompts},
+    ai_classifiers::{self, PromptLibrary, PromptPage, Prompts},
     analyses::{
         self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
     },
