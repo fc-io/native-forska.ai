@@ -12,6 +12,7 @@ mod menus;
 mod pages;
 mod panes;
 mod pinned_tabs;
+mod projects;
 mod rows;
 mod run;
 

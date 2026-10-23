@@ -193,6 +193,17 @@ fn the_outbox_keeps_one_pending_change_per_thing() {
     db.put_session("workspace", "{}".into());
     assert_eq!(db.session("workspace").as_deref(), Some("{}"));
     assert_eq!(db.session("missing"), None);
+
+    // Each window's session is kept under a key of its own beside it.
+    db.put_session("workspace:project:/a.json", "[1]".into());
+    db.put_session("projects", "[]".into());
+    let kept = db.sessions_with_prefix("workspace");
+    let kept: Vec<_> = kept.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    assert_eq!(
+        kept,
+        [("workspace", "{}"), ("workspace:project:/a.json", "[1]")]
+    );
+    assert!(db.sessions_with_prefix("missing").is_empty());
 }
 
 /// The child process's side of [`killing_the_process_loses_at_most_the_last_commit_interval`]:

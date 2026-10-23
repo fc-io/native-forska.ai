@@ -1,5 +1,5 @@
-//! What to bring back on launch, by key: the workspace's panes and tabs, as
-//! JSON its owner writes and reads.
+//! What to bring back on launch, by key: each window's panes and tabs, and
+//! the project windows that were open, as JSON their owners write and read.
 
 use rusqlite::{OptionalExtension as _, params};
 
@@ -17,6 +17,21 @@ impl Db {
             )?;
             Ok(())
         });
+    }
+
+    /// Every key starting with `prefix` and what is kept under it, by key.
+    pub fn sessions_with_prefix(&self, prefix: &str) -> Vec<(String, String)> {
+        let prefix = prefix.to_string();
+        self.read(move |db| {
+            let mut statement = db.prepare(
+                "SELECT key, value FROM session WHERE substr(key, 1, length(?1)) = ?1
+                 ORDER BY key",
+            )?;
+            statement
+                .query_map(params![prefix], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     /// What is kept under `key`.

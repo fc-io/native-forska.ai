@@ -95,6 +95,22 @@ impl TreeLayout {
         self.error.is_none() && self.layout.can_run()
     }
 
+    /// Makes `layout` the project's, as an edit to the JSON that leaves it
+    /// does: the rows and their groups, the data sources, the prompts, the
+    /// analyses and what the AI filters keep, of what the project has (see
+    /// [`Self::resolve`]). Writes the text anew, as a project file opens.
+    pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
+        let layout = self.resolve(layout, cx);
+        if layout != self.layout {
+            // Set first: the rows' changes are then no change.
+            self.layout = layout;
+            self.apply(cx);
+            cx.emit(TreeLayoutEvent::Changed);
+        }
+        self.write_text(cx);
+        cx.notify();
+    }
+
     /// Takes in a change to the rows, the data sources, the prompts or the
     /// analyses: if the layout changed, writes the text anew and reports
     /// it.
@@ -259,7 +275,7 @@ impl TreeLayout {
 /// What `levels` hold, in their groups, with the data sources each data
 /// sources row has on, the prompts each AI Classifier row includes, the
 /// analysis each AI analysis row runs and the answers its AI filter keeps.
-fn read(
+pub(crate) fn read(
     levels: &Levels,
     sources: &DataSources,
     classifiers: &Prompts,

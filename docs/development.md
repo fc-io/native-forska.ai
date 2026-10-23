@@ -398,6 +398,40 @@ nothing, and the editor says why under the text, until no page shows the JSON
 any more, when it is written anew from the rows. Routes and ids that aren't
 the project's are left out of the layout, for now. There is nothing to save.
 
+### Projects
+
+A project is the 🔬 tab's layout kept in a JSON file: the text the `{}`
+view shows (`crates/project/src/file/`). File > Create New Project… asks
+where in the save dialog, suggesting "Untitled Project.json" in the
+directory of the project opened last, or else Documents, writes the layout
+a fresh 🔬 tab starts with there, and opens it. File > Open Project… asks
+for one file and opens it, unless its text isn't a layout: then an alert
+says why, the JSON's syntax error or the part of the schema it breaks, and
+nothing opens. Both work with no window open, and neither has a key.
+
+Each project opens in a window of its own (`crates/forska/src/window.rs`),
+built as the launch window is: the app's title bar, the agent panel in the
+open dock, and the 🔬 tab pinned first, active and focused, its rows,
+groups, data sources, prompts, analyses and what the AI filters keep the
+file's. The title bar shows the file's name. A project already open isn't
+opened again: its window comes to the front, as Zed's does for a folder.
+
+Nothing is saved by hand: each change to the layout, on the 🔬 page, a
+level's or a row's page or in the JSON, writes the file again by itself, on
+a background thread, at most every half second while changes keep coming,
+so that typing in the JSON doesn't write at each keystroke. Nothing is
+written while the JSON holds text that doesn't parse; as the window closes
+or the app quits, the file gets the layout the rows hold. A write goes to a
+temporary file renamed over the project file, and one that fails is tried
+again after 1, 2, 4… seconds, up to a minute apart. Routes and prompt ids
+that aren't the project's are left out, as the JSON leaves them out.
+
+A project window keeps its panes and tabs in a session of its own, named
+for its file, beside the launch window's: opened again, the project comes
+back with them. The project windows open at quit open again on the next
+launch, each as it was; one whose file is gone, or no longer a layout,
+stays closed.
+
 ### The editor
 
 An editor tab (`crates/editor/`) is gpui-component's code editor in Zed's
@@ -480,8 +514,9 @@ Reset All Zoom, in View, puts everything back.
 
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
-each opening its page or showing the open one; File, with New File,
-Open…, Move To… and Close Window, and no Save or Save As; and View, which
+each opening its page or showing the open one; File, with Create New
+Project… and Open Project… (see "Projects"), then New File, Open…, Move
+To… and Close Window, and no Save or Save As; and View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
@@ -578,6 +613,9 @@ most the last 150 ms or so.
   overwrite it?": Overwrite writes the editor's text, Discard takes the
   file's (undo brings the editor's back), Cancel leaves both. That dot and
   that prompt, which Zed shows on Save, are the whole of the conflict UI.
+- A project file is written as its layout changes (see "Projects"), and
+  each window keeps its own session: the launch window's, and each
+  project window's under a key named for its file.
 - Launching brings back the panes and tabs (the session, kept as they
   change), and editors open from the journal where it holds edits the file
   doesn't, writing them, or keeping both as above if the file changed while
@@ -588,9 +626,9 @@ most the last 150 ms or so.
   `⇧⌘T` brings it back, after a relaunch too: the closed tabs of each pane
   are part of the session (unlike Zed's, a closed pane's go to the pane
   that takes over). Closed tabs older than 30 days, or past the 50 most
-  recent in a pane, are forgotten, and the documents nothing keeps any
-  more go: at once where the file holds everything, after 30 days where it
-  doesn't.
+  recent in a pane, are forgotten, and the documents no window's session
+  keeps any more go: at once where the file holds everything, after 30
+  days where it doesn't. The project windows open at quit open again.
 
 ### Tests
 
@@ -637,7 +675,14 @@ The shell is tested in three tiers:
    back (untitled buffers in their panes, files the journal is ahead of,
    both versions of a file changed meanwhile, a closed untitled tab for
    `⇧⌘T`), Move To…, split views of one buffer, opening files and the
-   Linux and Windows keys; the prompt page's edits applying without `⌘S`,
+   Linux and Windows keys; Create New Project… and Open Project… from the
+   File menu, with the dialogs' answers simulated: the file a new project
+   writes, the window each opens on its 🔬 tab and the file's layout, a
+   project already open coming to the front, a file that isn't a layout
+   refused with an alert, the file written again as the rows change and as
+   the window closes, and each project window's own session, kept apart
+   from the launch window's, coming back with the project and on the next
+   launch; the prompt page's edits applying without `⌘S`,
    reaching the outbox and coming back on the next launch, as does a
    prompt "Add Prompt" adds; the database's
    commits while writes keep coming, what survives killing the process
@@ -657,8 +702,11 @@ The shell is tested in three tiers:
    builder, the stream parser on output recorded from `claude`, zoom's
    steps, limits and resets, a textarea showing its whole text as it
    opens (`crates/ui/tests/`), the mock reviews and their filters, what an
-   analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
-   beside View's items.
+   analysis row lacks to be fed, project files (a new one reading back, a
+   file's layout applying in full, changes written back at most every half
+   second and never while the JSON doesn't parse, and files that aren't
+   layouts refused), and the File menu's items and the shortcuts the macOS
+   menu bar shows beside View's items.
    They run on every platform. The workspace harness draws every view
    again after each event; what shows as a page opens is checked with
    `platform_click`, which draws only the frames the platform would, so a
@@ -755,7 +803,7 @@ not `settings`.)
   grows with its text is drawn through. It holds the fonts in `assets/fonts/`.
 - `workspace`: the Zed-style shell: the workspace, panes, the split tree,
   the dock, tabs, the window controls and the placeholder item and panel,
-  and the session that brings them back.
+  and the session that brings them back, one for each window.
   `actions.rs` holds every action and the keymap, as Zed's `zed_actions`
   and default keymaps do.
 - `editor`: `Buffer`, which journals its edits and writes its file, and
@@ -767,12 +815,16 @@ not `settings`.)
   (`level.rs`), the setup with its run and revision (`setup.rs`) and the
   record counts (`records.rs`). Each folder holds its model in `mod.rs`
   and its pages beside it: `tree/` (the 🔬 page), `layout/` (its JSON and
-  the JSON view), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/`,
-  `analyses/` and `reviews/`.
+  the JSON view), `file/` (the project files that JSON is kept in, and the
+  🔬 tab built from one), `groups/`, `rows/`, `data_sources/`,
+  `ai_classifiers/`, `analyses/` and `reviews/`.
 - `agent`: the agent panel, its snapshot of the app, its backend trait and
   the Claude Code backend.
-- `forska`: the app: `lib.rs` runs each crate's `init` in order and builds
-  the menu bar, `main.rs` opens the window, and its `tests/` hold the
+- `forska`: the app: `lib.rs` runs each crate's `init` in order,
+  `menus.rs` builds the menu bar, `window.rs` builds the windows, the
+  launch window and the project windows, `projects.rs` handles Create New
+  Project… and Open Project… and keeps track of the project windows, and
+  `main.rs` sets the app up and opens the windows. Its `tests/` hold the
   tests that need the whole app, with the snapshot baselines. It is the
   only crate with `[package.metadata.packager]`.
 
@@ -792,7 +844,7 @@ Where a new aspect goes:
 - A new analysis: an `Analysis` in `crates/project/src/analyses/`.
 - A new kind of tab: an `Item`, in the crate of the feature it shows.
 - A new dock panel: a `Panel`, in its feature's crate, added in
-  `crates/forska/src/main.rs`.
+  `crates/forska/src/window.rs`.
 - A new workspace action: defined and bound in `crates/workspace/src/actions.rs`,
   and handled with `register_action` from the `init` of the crate that
   owns what it does.
