@@ -1,0 +1,268 @@
+//! The database: commits while writes keep coming, survives the process
+//! being killed, and keeps the journal, the session and the outbox.
+
+use std::{
+    collections::HashSet,
+    io::{BufRead as _, BufReader},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use db::{COMMIT_INTERVAL, Db, FileRecord, FileStamp, NewDocument, Operation};
+
+/// The rows another connection sees: what has committed, not what is
+/// queued.
+fn committed_operations(path: &Path, id: &str) -> usize {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    connection
+        .query_row(
+            "SELECT COUNT(*) FROM operations WHERE document_id = ?1",
+            [id],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0) as usize
+}
+
+fn document(id: &str, text: &str) -> NewDocument {
+    NewDocument {
+        id: id.into(),
+        path: None,
+        text: text.into(),
+        version: 0,
+        file: None,
+        crlf: false,
+    }
+}
+
+fn insert(version: u64, at: usize, text: &str) -> Operation {
+    Operation {
+        version,
+        base_version: version - 1,
+        range: at..at,
+        text: text.into(),
+    }
+}
+
+#[test]
+fn writes_commit_while_they_keep_coming() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("forska.db");
+    let db = Db::open(&path).unwrap();
+    db.put_document(document("doc", ""));
+
+    // A keystroke every 20 ms for a second, never pausing: each is on disk
+    // within the commit interval, give or take a commit's own time.
+    let slack = Duration::from_millis(250);
+    let start = Instant::now();
+    let mut typed = 0;
+    let mut worst = Duration::ZERO;
+    while start.elapsed() < Duration::from_secs(1) {
+        typed += 1;
+        db.record_operation("doc", insert(typed, typed as usize - 1, "a"));
+        sleep(Duration::from_millis(20));
+        // How far behind the disk is: the oldest keystroke not yet there.
+        let committed = committed_operations(&path, "doc");
+        if committed < typed as usize {
+            let behind = (typed as usize - committed) as u32 * Duration::from_millis(20);
+            worst = worst.max(behind);
+        }
+    }
+    assert!(
+        worst <= COMMIT_INTERVAL + slack,
+        "the disk fell {worst:?} behind the typing"
+    );
+    assert!(committed_operations(&path, "doc") > 0);
+
+    // A write after a quiet spell commits at once.
+    sleep(COMMIT_INTERVAL * 2);
+    let before = committed_operations(&path, "doc");
+    db.record_operation("doc", insert(typed + 1, typed as usize, "b"));
+    sleep(Duration::from_millis(60));
+    assert_eq!(committed_operations(&path, "doc"), before + 1);
+}
+
+#[test]
+fn reads_see_every_write_queued_before_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let db =
+        Db::open_with_interval(&dir.path().join("forska.db"), Duration::from_secs(60)).unwrap();
+    db.put_document(document("doc", "hello"));
+    db.record_operation("doc", insert(1, 5, " world"));
+    db.record_operation("doc", insert(2, 0, "> "));
+    let stored = db.document("doc").expect("the document");
+    assert_eq!(stored.replay(), ("> hello world".to_string(), 2));
+    assert!(
+        stored.has_unwritten_edits(),
+        "an untitled document with text"
+    );
+}
+
+#[test]
+fn compaction_keeps_the_text_and_drops_the_edits_the_file_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("forska.db");
+    let db = Db::open(&path).unwrap();
+    let stamp = FileStamp {
+        modified_ns: 1,
+        len: 2,
+    };
+    db.put_document(NewDocument {
+        path: Some(dir.path().join("a.md")),
+        file: Some(FileRecord {
+            version: 0,
+            stamp: Some(stamp),
+        }),
+        ..document("doc", "ab")
+    });
+    db.record_operation("doc", insert(1, 2, "c"));
+    db.record_operation("doc", insert(2, 3, "d"));
+    assert!(db.document("doc").unwrap().has_unwritten_edits());
+
+    // The file now holds version 1; version 2 stays an edit.
+    let written = FileStamp {
+        modified_ns: 5,
+        len: 3,
+    };
+    db.compact_document(
+        "doc",
+        1,
+        "abc".into(),
+        Some(FileRecord {
+            version: 1,
+            stamp: Some(written),
+        }),
+    );
+    let stored = db.document("doc").unwrap();
+    assert_eq!(stored.snapshot, "abc");
+    assert_eq!(stored.operations.len(), 1);
+    assert_eq!(stored.replay(), ("abcd".to_string(), 2));
+    assert_eq!(stored.file.unwrap().stamp, Some(written));
+    assert!(stored.has_unwritten_edits());
+    assert_eq!(
+        db.document_for_path(&dir.path().join("a.md"))
+            .map(|stored| stored.id),
+        Some("doc".to_string())
+    );
+
+    // A gap in the edits stops the replay there.
+    db.record_operation("doc", insert(4, 0, "x"));
+    assert_eq!(db.document("doc").unwrap().replay().1, 2);
+
+    // Documents whose files hold everything go unless kept; the others stay.
+    db.compact_document(
+        "doc",
+        4,
+        "abcd".into(),
+        Some(FileRecord {
+            version: 4,
+            stamp: None,
+        }),
+    );
+    db.put_document(document("untitled", "draft"));
+    db.put_document(document("empty", ""));
+    db.retain_documents(HashSet::new(), 30 * 24 * 60 * 60 * 1000);
+    assert!(db.document("doc").is_none());
+    assert!(db.document("empty").is_none());
+    assert!(db.document("untitled").is_some());
+}
+
+#[test]
+fn the_outbox_keeps_one_pending_change_per_thing() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("forska.db")).unwrap();
+    db.enqueue_mutation("prompt.edit", "p1", r#"{"text":"a"}"#.into());
+    db.enqueue_mutation("prompt.edit", "p2", r#"{"text":"b"}"#.into());
+    db.enqueue_mutation("prompt.edit", "p1", r#"{"text":"ab"}"#.into());
+    let pending = db.pending_mutations("prompt.edit");
+    let pending: Vec<_> = pending
+        .iter()
+        .map(|mutation| (mutation.key.as_str(), mutation.payload.as_str()))
+        .collect();
+    assert_eq!(
+        pending,
+        [("p1", r#"{"text":"ab"}"#), ("p2", r#"{"text":"b"}"#)]
+    );
+    assert!(db.pending_mutations("other").is_empty());
+
+    db.put_session("workspace", "{}".into());
+    assert_eq!(db.session("workspace").as_deref(), Some("{}"));
+    assert_eq!(db.session("missing"), None);
+}
+
+/// The child process's side of [`killing_the_process_loses_at_most_the_last_commit_interval`]:
+/// types into the journal until it is killed, printing each keystroke
+/// once it has queued it.
+#[test]
+#[ignore = "run by killing_the_process_loses_at_most_the_last_commit_interval"]
+fn child_types_until_killed() {
+    let Some(path) = std::env::var_os("FORSKA_DB_CHILD") else {
+        return;
+    };
+    let db = Db::open(&PathBuf::from(path)).unwrap();
+    db.put_document(document("doc", ""));
+    let mut version = 0;
+    loop {
+        version += 1;
+        db.record_operation("doc", insert(version, version as usize - 1, "a"));
+        println!("typed {version}");
+        sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn killing_the_process_loses_at_most_the_last_commit_interval() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("forska.db");
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "child_types_until_killed",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("FORSKA_DB_CHILD", &path)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let typed = Arc::new(AtomicU64::new(0));
+    let reader = std::thread::spawn({
+        let typed = typed.clone();
+        move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some(version) = line.strip_prefix("typed ") {
+                    typed.store(version.parse().unwrap(), Ordering::SeqCst);
+                }
+            }
+        }
+    });
+    // Typing for a while, then gone mid-keystroke, as in a power cut or a
+    // crash: no flush, no shutdown.
+    sleep(Duration::from_millis(1500));
+    let typed_before_kill = typed.load(Ordering::SeqCst);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    reader.join().unwrap();
+    assert!(
+        typed_before_kill > 20,
+        "the child typed {typed_before_kill}"
+    );
+
+    let db = Db::open(&path).unwrap();
+    let stored = db.document("doc").expect("the document survived");
+    let (text, version) = stored.replay();
+    assert_eq!(text.len() as u64, version);
+    // A keystroke about every 10 ms: what is on disk runs to within a commit
+    // interval, and a commit's own time, of the last one typed.
+    let allowed = (COMMIT_INTERVAL + Duration::from_millis(250)).as_millis() as u64 / 10;
+    assert!(
+        version + allowed >= typed_before_kill,
+        "typed {typed_before_kill}, but only {version} survived"
+    );
+}
