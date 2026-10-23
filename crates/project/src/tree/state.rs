@@ -4,7 +4,13 @@ use super::*;
 
 impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let levels = cx.new(|_| Levels::new());
+        Self::with_levels(Levels::new(), cx)
+    }
+
+    /// A page on a new setup whose rows are `levels`, with the sample data
+    /// sources and prompts, none of them chosen, and no analyses.
+    pub(crate) fn with_levels(levels: Levels, cx: &mut Context<Self>) -> Self {
+        let levels = cx.new(|_| levels);
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_classifiers = cx.new(|cx| {
             let mut prompts = Prompts::sample();
@@ -70,8 +76,14 @@ impl TreeItem {
             group_borders: Rc::default(),
             new_row_bands: Rc::default(),
             new_rows: HashMap::new(),
+            file: None,
             _observe_setup: observe_setup,
         }
+    }
+
+    /// In a project window, the file the project is kept in.
+    pub fn project_file(&self) -> Option<&Entity<ProjectFile>> {
+        self.file.as_ref()
     }
 
     /// The arrows from the data sources to the AI Classifiers, as the page last

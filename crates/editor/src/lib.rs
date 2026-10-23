@@ -99,7 +99,8 @@ fn open_editor(
 }
 
 /// Opens, after the active pane's tabs, every file the journal holds edits
-/// for that the file doesn't and no tab shows: their tabs closed while the
+/// for that the file doesn't and no tab shows, here or in another window's
+/// session, such as a project window's: their tabs closed while the
 /// file couldn't be written, or the app stopped before it was. Each writes
 /// itself, or shows why it can't.
 pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) -> Task<()> {
@@ -107,13 +108,20 @@ pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) 
         return Task::ready(());
     };
     let pane = workspace.active_pane().clone();
-    let shown: HashSet<SharedString> = workspace
+    let mut shown: HashSet<SharedString> = workspace
         .panes()
         .iter()
         .flat_map(|pane| pane.read(cx).items().cloned().collect::<Vec<_>>())
         .filter_map(|item| item.to_any_view().downcast::<Editor>().ok())
         .map(|editor| editor.read(cx).buffer.read(cx).id().clone())
         .collect();
+    // Another window's tabs, such as a project window's, show their own,
+    // open or once it opens again.
+    let others = Workspace::saved_sessions(cx)
+        .into_iter()
+        .filter(|(key, _)| key != workspace.session_key())
+        .flat_map(|(_, session)| session.items(false));
+    shown.extend(others.filter_map(|item| document_of(&item)).map(Into::into));
     let documents = db.unwritten_documents();
     let opens: Vec<_> = documents
         .into_iter()
@@ -140,19 +148,32 @@ pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) 
 }
 
 /// Lets the journal drop the documents nothing needs any more: those that
-/// no editor the session keeps, open or closed, shows and whose files hold
-/// all their edits, and any untouched for as long as closed tabs are kept.
+/// no editor a session keeps, open or closed, shows, this window's or
+/// another's, and whose files hold all their edits, and any untouched for
+/// as long as closed tabs are kept.
 pub fn collect_garbage(workspace: &Workspace, cx: &App) {
     let Some(db) = db::Db::global(cx) else {
         return;
     };
+    let others = Workspace::saved_sessions(cx)
+        .into_iter()
+        .filter(|(key, _)| key != workspace.session_key())
+        .flat_map(|(_, session)| session.items(true));
     let keep: HashSet<String> = workspace
         .session_items(cx)
         .into_iter()
-        .filter(|item| item.kind == SERIALIZED_KIND)
-        .filter_map(|item| Some(item.data.get("document")?.as_str()?.to_string()))
+        .chain(others)
+        .filter_map(|item| document_of(&item))
         .collect();
     db.retain_documents(keep, CLOSED_ITEM_MAX_AGE_MS);
+}
+
+/// The document an editor the session keeps shows, if `item` is one.
+fn document_of(item: &SerializedItem) -> Option<String> {
+    if item.kind != SERIALIZED_KIND {
+        return None;
+    }
+    Some(item.data.get("document")?.as_str()?.to_string())
 }
 
 pub struct Editor {

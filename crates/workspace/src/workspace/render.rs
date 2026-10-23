@@ -27,7 +27,8 @@ impl Workspace {
 
     /// Zed's `PlatformTitleBar`: it moves the window, a double-click zooms
     /// it the platform's way, and on Windows and on Linux with client-side
-    /// decorations it holds the window controls.
+    /// decorations it holds the window controls. The window's title, if it
+    /// has one, shows in its middle (see [`Workspace::set_title`]).
     fn render_title_bar(
         &self,
         window: &Window,
@@ -95,7 +96,24 @@ impl Workspace {
                 },
             )
             .children(window_controls::left(window, cx))
-            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_center()
+                    .overflow_hidden()
+                    .when_some(self.title.clone(), |space, title| {
+                        space.child(
+                            div()
+                                .debug_selector(|| "title-bar-title".into())
+                                .text_size(theme::TEXT_UI_SIZE)
+                                .text_color(colors.text_muted)
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(title),
+                        )
+                    }),
+            )
             .children(window_controls::right(window, cx))
     }
 }

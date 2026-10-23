@@ -41,7 +41,7 @@ pub use closing::{FLUSH_TIMEOUT, quit};
 pub use files::normalize_path;
 pub use session::{
     CLOSED_ITEM_MAX_AGE_MS, SerializedClosed, SerializedMember, SerializedPane, SerializedTab,
-    SerializedWorkspace, register_item_deserializer,
+    SerializedWorkspace, register_item_deserializer, window_session_key,
 };
 use session::{ClosedEntry, ClosedItem};
 
@@ -103,6 +103,11 @@ pub struct Workspace {
     /// The workspace keeps its session in the database once it has
     /// restored the last one (see [`Self::restore_session`]).
     keeps_session: bool,
+    /// The key it keeps its session under (see [`window_session_key`]).
+    session_key: String,
+    /// What the title bar shows in its middle, as a project window shows
+    /// its file's name.
+    title: Option<SharedString>,
     /// The window is closing, once its items have written out.
     closing: bool,
     title_bar_should_move: bool,
@@ -134,6 +139,8 @@ impl Workspace {
             closed_items: HashMap::default(),
             new_item: None,
             keeps_session: false,
+            session_key: window_session_key(None),
+            title: None,
             closing: false,
             title_bar_should_move: false,
             pane_subscriptions: Vec::new(),
@@ -163,6 +170,16 @@ impl Workspace {
         new_item: impl Fn(&mut Window, &mut App) -> Box<dyn ItemHandle> + 'static,
     ) {
         self.new_item = Some(Rc::new(new_item));
+    }
+
+    /// Shows `title` in the middle of the title bar, or nothing there.
+    pub fn set_title(&mut self, title: Option<SharedString>, cx: &mut Context<Self>) {
+        self.title = title;
+        cx.notify();
+    }
+
+    pub fn title(&self) -> Option<&SharedString> {
+        self.title.as_ref()
     }
 
     pub fn center(&self) -> &PaneGroup {

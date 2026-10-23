@@ -169,6 +169,30 @@ impl Levels {
         levels
     }
 
+    /// The rows of `tree`, by id, name and kind, as a project file's layout
+    /// has them: the rows the tree starts with, none of them inserted. Rows
+    /// and groups made later are numbered on from the highest ids.
+    pub fn from_tree(tree: &Tree<(usize, SharedString, Option<LevelKind>)>) -> Self {
+        let tree = tree.map(&mut |(id, name, kind)| Level {
+            id: *id,
+            kind: *kind,
+            nodes: Vec::new(),
+            inserted: false,
+            name: name.clone(),
+        });
+        let next_id = tree.rows().iter().map(|level| level.id).max().unwrap_or(0);
+        let next_group = tree
+            .groups()
+            .iter()
+            .map(|group| group.id.saturating_add(1))
+            .fold(DEFAULT_GROUP_ID + 1, usize::max);
+        Self {
+            tree,
+            next_id,
+            next_group,
+        }
+    }
+
     /// A new row: its id, which is its number in the order the rows were
     /// made, and a name to go with it.
     fn level(&mut self, kind: Option<LevelKind>, inserted: bool) -> Level {

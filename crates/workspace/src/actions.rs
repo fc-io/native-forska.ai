@@ -1,7 +1,7 @@
 //! Actions and the key bindings from Zed's default keymaps
 //! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
-//! zoom, files, tabs, panes, the left dock, the agent panel and text
-//! editing.
+//! zoom, files and project files, tabs, panes, the left dock, the agent
+//! panel and text editing.
 //! Namespaces follow Zed (`pane::…`, `workspace::…`, `agent::…`) so the names
 //! match its keymap.
 //!
@@ -113,6 +113,14 @@ pub mod workspace {
             ToggleLeftDock,
             /// Closes the dock that has focus.
             CloseActiveDock,
+            /// Asks where in the save dialog to make a new project file, a
+            /// new 🔬 project's layout as JSON, and opens it in a window of
+            /// its own. The app handles it, with or without a window open.
+            NewProject,
+            /// Opens a project file, picked in the open dialog, in a window
+            /// of its own, or shows the window it is open in. The app
+            /// handles it.
+            OpenProject,
             /// Creates a new item in the active pane.
             NewFile,
             /// Opens files through the platform's open dialog.

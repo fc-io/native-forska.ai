@@ -67,7 +67,7 @@ pub use tab::{TAB_CONTAINER_HEIGHT, TAB_CONTENT_HEIGHT, TabBarButton};
 pub use workspace::{
     CLOSED_ITEM_MAX_AGE_MS, FLUSH_TIMEOUT, SerializedClosed, SerializedMember, SerializedPane,
     SerializedTab, SerializedWorkspace, TITLE_BAR_HEIGHT, Workspace, normalize_path, quit,
-    register_item_deserializer, register_path_opener,
+    register_item_deserializer, register_path_opener, window_session_key,
 };
 
 /// Binds this platform's keys. Call after `ui::init`.

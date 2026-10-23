@@ -217,6 +217,7 @@ use crate::{
         self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
     },
     data_sources::{self, DataSources, DataSourcesPageEvent},
+    file::ProjectFile,
     groups::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
     layout::{JsonView, TreeLayout},
     level::{GroupRemoved, Level, LevelKind, Levels},
@@ -435,7 +436,8 @@ pub enum TreeEvent {
 
 /// The tree page. It is a permanent item: always the first tab of its pane.
 /// A split clones it into a pinned tab that is not permanent, so the new
-/// pane closes once its tabs do.
+/// pane closes once its tabs do. In a project window its project is a
+/// file's, which each change to the layout writes (see [`crate::file`]).
 pub struct TreeItem {
     focus_handle: FocusHandle,
     /// False for a split's clone.
@@ -481,6 +483,9 @@ pub struct TreeItem {
     /// The rows inserted on this page that its band still marks new, by
     /// id.
     new_rows: HashMap<usize, NewRow>,
+    /// In a project window, the file the project is kept in, which a
+    /// split's clone shares.
+    pub(crate) file: Option<Entity<ProjectFile>>,
     _observe_setup: [Subscription; 8],
 }
 

@@ -116,7 +116,9 @@
 //! doesn't parse or doesn't fit the schema, applies nothing, and the view
 //! says why under the text; until the text is a layout again, there is
 //! nothing to run. Once no 🔬 page in a pane shows the JSON, the text is
-//! written anew from the layout. There is nothing to save.
+//! written anew from the layout. There is nothing to save: in a project
+//! window, the layout is the project file's, which each change writes
+//! again (see [`crate::file`]).
 
 mod json_view;
 mod tree_layout;
@@ -140,6 +142,7 @@ use crate::{
 };
 
 pub use json_view::JsonView;
+pub(crate) use tree_layout::read;
 pub use tree_layout::{TreeLayout, TreeLayoutEvent};
 
 /// What screen readers call the JSON's editor.

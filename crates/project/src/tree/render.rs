@@ -36,10 +36,11 @@ impl Item for TreeItem {
     /// editor on the same buffer, showing the JSON if the page does.
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
         let (setup, json) = (self.setup.clone(), self.json.clone());
-        let picked = self.picked.clone();
+        let (picked, file) = (self.picked.clone(), self.file.clone());
         Some(cx.new(|cx| {
             let mut page = Self::on_setup(setup, false, cx);
             page.picked = picked;
+            page.file = file;
             let id = cx.entity_id();
             page.json = json.map(|json| json.update(cx, |json, cx| json.split(id, window, cx)));
             page
@@ -61,6 +62,15 @@ impl Item for TreeItem {
     fn deactivated(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.clear_row_highlight();
         cx.notify();
+    }
+
+    /// In a project window, writes the project file now if it doesn't
+    /// hold the layout yet, as the window closes or the app quits.
+    fn flush(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        match &self.file {
+            Some(file) => file.update(cx, |file, cx| file.flush(cx)),
+            None => Task::ready(()),
+        }
     }
 }
 

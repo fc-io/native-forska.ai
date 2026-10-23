@@ -3,11 +3,25 @@
 //! Zed's workspace persistence. Each item says how it is kept
 //! ([`Item::serialize`]); the crate that owns its kind brings it back,
 //! through [`register_item_deserializer`].
+//!
+//! Each window keeps a session of its own: the window a launch opens under
+//! one key, and any other, such as a project's window, under a key named
+//! for it ([`window_session_key`]), so that one never overwrites another.
 
 use super::*;
 
-/// The key the session is kept under.
+/// The key the launch window's session is kept under, and that the others'
+/// start with.
 const SESSION_KEY: &str = "workspace";
+
+/// The key a window's session is kept under: the launch window's, or with
+/// `name`, that of the window `name` stands for, such as a project's.
+pub fn window_session_key(name: Option<&str>) -> String {
+    match name {
+        Some(name) => format!("{SESSION_KEY}:{name}"),
+        None => SESSION_KEY.to_string(),
+    }
+}
 /// Closed tabs older than this are forgotten across launches.
 pub const CLOSED_ITEM_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// The most closed tabs a pane keeps across launches.
@@ -104,6 +118,31 @@ pub struct SerializedClosed {
     pub closed_at: i64,
 }
 
+impl SerializedWorkspace {
+    /// Every item the session keeps, in its panes' order: the open ones,
+    /// and with `closed` the closed ones too.
+    pub fn items(&self, closed: bool) -> Vec<SerializedItem> {
+        fn collect(member: &SerializedMember, closed: bool, items: &mut Vec<SerializedItem>) {
+            match member {
+                SerializedMember::Pane(pane) => {
+                    items.extend(pane.items.iter().map(|tab| tab.item.clone()));
+                    if closed {
+                        items.extend(pane.closed.iter().map(|closed| closed.item.clone()));
+                    }
+                }
+                SerializedMember::Axis { members, .. } => {
+                    for member in members {
+                        collect(member, closed, items);
+                    }
+                }
+            }
+        }
+        let mut items = Vec::new();
+        collect(&self.center, closed, &mut items);
+        items
+    }
+}
+
 impl Workspace {
     /// The panes and tabs as the session keeps them.
     pub fn serialize(&self, cx: &App) -> SerializedWorkspace {
@@ -174,22 +213,19 @@ impl Workspace {
     /// Every item the session keeps, open or closed, so their owners can
     /// keep what those need and let go of the rest.
     pub fn session_items(&self, cx: &App) -> Vec<SerializedItem> {
-        fn collect(member: &SerializedMember, items: &mut Vec<SerializedItem>) {
-            match member {
-                SerializedMember::Pane(pane) => {
-                    items.extend(pane.items.iter().map(|tab| tab.item.clone()));
-                    items.extend(pane.closed.iter().map(|closed| closed.item.clone()));
-                }
-                SerializedMember::Axis { members, .. } => {
-                    for member in members {
-                        collect(member, items);
-                    }
-                }
-            }
-        }
-        let mut items = Vec::new();
-        collect(&self.serialize(cx).center, &mut items);
-        items
+        self.serialize(cx).items(true)
+    }
+
+    /// The key the workspace keeps its session under: the launch window's,
+    /// unless [`Self::set_session_key`] gave it another.
+    pub fn session_key(&self) -> &str {
+        &self.session_key
+    }
+
+    /// Keeps the session under `key` (see [`window_session_key`]) rather
+    /// than the launch window's. Set it before [`Self::restore_session`].
+    pub fn set_session_key(&mut self, key: String) {
+        self.session_key = key;
     }
 
     /// Keeps the session in the database, once it has been restored.
@@ -201,17 +237,36 @@ impl Workspace {
             return;
         };
         match serde_json::to_string(&self.serialize(cx)) {
-            Ok(json) => db.put_session(SESSION_KEY, json),
+            Ok(json) => db.put_session(&self.session_key, json),
             Err(err) => eprintln!("forska: couldn't keep the session: {err}"),
         }
     }
 
-    /// The session the last launch kept, if any.
+    /// The launch window's session the last launch kept, if any.
     pub fn saved_session(cx: &App) -> Option<SerializedWorkspace> {
-        let json = Db::global(cx)?.session(SESSION_KEY)?;
+        Self::saved_session_for(SESSION_KEY, cx)
+    }
+
+    /// The session kept under `key`, if any.
+    pub fn saved_session_for(key: &str, cx: &App) -> Option<SerializedWorkspace> {
+        let json = Db::global(cx)?.session(key)?;
         serde_json::from_str(&json)
             .inspect_err(|err| eprintln!("forska: couldn't read the last session: {err}"))
             .ok()
+    }
+
+    /// Every window's session kept, the launch window's and the others',
+    /// by key, whether or not their windows are open.
+    pub fn saved_sessions(cx: &App) -> Vec<(String, SerializedWorkspace)> {
+        let Some(db) = Db::global(cx) else {
+            return Vec::new();
+        };
+        let separator = window_session_key(Some(""));
+        db.sessions_with_prefix(SESSION_KEY)
+            .into_iter()
+            .filter(|(key, _)| key == SESSION_KEY || key.starts_with(&separator))
+            .filter_map(|(key, json)| Some((key, serde_json::from_str(&json).ok()?)))
+            .collect()
     }
 
     /// Brings back `session`'s panes and tabs, after what the active pane
