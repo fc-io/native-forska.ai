@@ -192,16 +192,21 @@ Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer
 picked, or any answer where none is. A prompt whose answers are any text
-offers two radio buttons instead, "Keep every answer" (at first) and "LLM
-as a judge", which shows a textarea, focused, for the criteria the LLM
-judges the answers against. One whose answers are a range's whole numbers
+offers radio buttons instead: "Keep every answer" (at first); "Includes",
+which keeps the answers that include the text typed in a field under it,
+case and all, as `str::contains` and JavaScript's `includes` do; "Matches
+regex", which keeps those a regex (the `regex` crate's syntax) matches
+anywhere, and says under its field why the pattern isn't one while it
+isn't; and "LLM as a judge", with a textarea for the criteria the LLM
+judges the answers against. Picking one focuses its field, and each keeps
+its text while another is picked. One whose answers are a range's whole numbers
 offers a range slider from its From to its To, whose two ends, there at
 first, pick the numbers kept, which "Keep answers from 4 to 8" over it
 says. Numbers with no lower or upper bound, or a type the select doesn't
 offer, say every answer is kept. What is set is the row's, kept while the
 AI Classifier or the analysis is gone, copied with the row, and in the
-JSON as the row's `"keep"` (`"answers"`; `"judge"` with the criteria; or
-`"from"` and `"to"`). Once the row no longer runs the analysis, the AI
+JSON as the row's `"keep"` (`"answers"`; one of `"includes"`, `"regex"`
+and `"judge"`; or `"from"` and `"to"`). Once the row no longer runs the analysis, the AI
 filter analysis and AI filter settings pages say it was removed. Until a
 data source feeds the row through an AI Classifier, the AI filter analysis
 page says what is missing instead, a line each: a data source to
@@ -558,7 +563,7 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Seventy-eight states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Seventy-nine states
    (default, panel hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -592,8 +597,8 @@ The shell is tested in three tiers:
    with no source on and no prompt, and with its calendar open on the upload
    days picked; an AI Classifier's page with Range picked, and with
    Custom text picked; and the AI filter settings page, as it opens, with
-   groups, and with answers picked to keep, a range slider and an LLM
-   judging any text) are
+   groups, with answers picked to keep, a range slider and an LLM
+   judging any text, and with a regex that isn't one) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

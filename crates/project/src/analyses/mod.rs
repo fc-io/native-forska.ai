@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use ui::{icons, list_page, theme};
 use workspace::{Item, Workspace};
@@ -37,7 +38,7 @@ pub use analysis_page::{AnalysisPage, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, ClassifierGroup,
-    EVERY_ANSWER_LABEL, JUDGE_LABEL, KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT,
+    INCLUDES_LABEL, KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, REGEX_LABEL,
     classifiers_by_group, open_analysis_settings,
 };
 
@@ -167,20 +168,79 @@ impl KeepOptions {
     }
 }
 
+/// Which answers that are any text an AI filter keeps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextKeep {
+    /// Every one.
+    #[default]
+    Every,
+    /// Those that include a text, as [`str::contains`] finds it, case and
+    /// all, as JavaScript's `includes` does.
+    Includes,
+    /// Those a regex matches, anywhere in them.
+    Regex,
+    /// Those an LLM judges to meet criteria.
+    Judge,
+}
+
+impl TextKeep {
+    /// Every way, in the order the settings page offers them.
+    pub const ALL: [Self; 4] = [Self::Every, Self::Includes, Self::Regex, Self::Judge];
+
+    /// Its radio button's label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Every => "Keep every answer",
+            Self::Includes => "Includes",
+            Self::Regex => "Matches regex",
+            Self::Judge => "LLM as a judge",
+        }
+    }
+}
+
 /// What an AI filter keeps of an AI Classifier's answers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keep {
     /// The answers picked; with none, every answer is kept.
     pub answers: HashSet<SharedString>,
-    /// For answers that are any text, whether an LLM judges them, keeping
-    /// those that meet `criteria`, rather than keeping every one.
-    pub judged: bool,
-    /// What the LLM judges the answers against. It stays while `judged` is
-    /// off, for when it is back on.
-    pub criteria: SharedString,
+    /// For answers that are any text, which it keeps.
+    pub text: TextKeep,
+    /// The text each way but [`TextKeep::Every`] keeps them by: what they
+    /// include, the regex that matches them or the criteria the LLM judges
+    /// them against. Each stays while another way is picked, for when it is
+    /// back; an empty one is left out.
+    pub texts: HashMap<TextKeep, SharedString>,
     /// For answers that are whole numbers in a range, the numbers kept,
     /// from and to; with none, all of them.
     pub range: Option<(i64, i64)>,
+}
+
+impl Keep {
+    /// The text `way` keeps answers that are any text by.
+    pub fn text(&self, way: TextKeep) -> SharedString {
+        self.texts.get(&way).cloned().unwrap_or_default()
+    }
+
+    /// Whether it keeps `answer`, an answer that is any text: every one,
+    /// one that includes the text, or one the regex matches; none for a
+    /// regex that isn't one, or for the LLM to judge.
+    pub fn keeps_text(&self, answer: &str) -> Option<bool> {
+        let text = self.text(self.text);
+        match self.text {
+            TextKeep::Every => Some(true),
+            TextKeep::Includes => Some(answer.contains(text.as_ref())),
+            TextKeep::Regex => Regex::new(&text).ok().map(|regex| regex.is_match(answer)),
+            TextKeep::Judge => None,
+        }
+    }
+}
+
+/// Why `pattern` is no regex, the error's last line, such as "unclosed
+/// group"; none if it is one.
+pub fn regex_error(pattern: &str) -> Option<String> {
+    let error = Regex::new(pattern).err()?.to_string();
+    let reason = error.lines().last().unwrap_or_default();
+    Some(reason.trim_start_matches("error: ").to_string())
 }
 
 /// The analysis each AI analysis row runs, by the row's id: at most one;
@@ -257,34 +317,40 @@ impl Analyses {
         cx.notify();
     }
 
-    /// Makes an LLM judge the answers of `classifier` for the AI filter of
-    /// the row `row`, or keep every one, as its radio buttons do.
-    pub fn set_judged(
+    /// Sets which answers of `classifier`, answers that are any text, the
+    /// AI filter of the row `row` keeps, as its radio buttons do.
+    pub fn set_text_keep(
         &mut self,
         row: usize,
         classifier: &ClassifierId,
-        judged: bool,
+        way: TextKeep,
         cx: &mut Context<Self>,
     ) {
         let keep = self.keep_mut(row, classifier);
-        if keep.judged != judged {
-            keep.judged = judged;
+        if keep.text != way {
+            keep.text = way;
             cx.notify();
         }
     }
 
-    /// Sets what the LLM judges the answers of `classifier` against, for
-    /// the AI filter of the row `row`.
-    pub fn set_criteria(
+    /// Sets the text `way` keeps the answers of `classifier` by, for the AI
+    /// filter of the row `row`: what they include, the regex that matches
+    /// them or the criteria the LLM judges them against.
+    pub fn set_text(
         &mut self,
         row: usize,
         classifier: &ClassifierId,
-        criteria: SharedString,
+        way: TextKeep,
+        text: SharedString,
         cx: &mut Context<Self>,
     ) {
-        let keep = self.keep_mut(row, classifier);
-        if keep.criteria != criteria {
-            keep.criteria = criteria;
+        let texts = &mut self.keep_mut(row, classifier).texts;
+        let old = if text.is_empty() {
+            texts.remove(&way)
+        } else {
+            texts.insert(way, text.clone())
+        };
+        if old.unwrap_or_default() != text {
             cx.notify();
         }
     }
@@ -307,7 +373,7 @@ impl Analyses {
 
     /// Sets what the AI filter of the row `row` keeps of each of
     /// `classifiers` to what `kept` holds of it, and to every answer for
-    /// those it leaves out, keeping the criteria of those it doesn't judge.
+    /// those it leaves out, keeping the texts of the ways it doesn't pick.
     /// The AI Classifiers not among `classifiers` keep theirs.
     pub fn set_kept(
         &mut self,
@@ -321,9 +387,18 @@ impl Analyses {
         for classifier in classifiers {
             let old = set.get(classifier).cloned().unwrap_or_default();
             let mut keep = kept.remove(classifier).unwrap_or_default();
-            if !keep.judged {
-                keep.criteria = old.criteria.clone();
+            let mut texts = old.texts.clone();
+            if keep.text != TextKeep::Every {
+                match keep
+                    .texts
+                    .remove(&keep.text)
+                    .filter(|text| !text.is_empty())
+                {
+                    Some(text) => texts.insert(keep.text, text),
+                    None => texts.remove(&keep.text),
+                };
             }
+            keep.texts = texts;
             if keep != old {
                 changed = true;
                 set.insert(classifier.clone(), keep);
@@ -437,7 +512,7 @@ pub fn missing(path: &[PathRow]) -> Vec<Missing> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LevelKind, Missing, PathRow, missing};
+    use super::{Keep, LevelKind, Missing, PathRow, TextKeep, missing, regex_error};
 
     fn row(kind: Option<LevelKind>, boxes: usize, name: &'static str) -> PathRow {
         PathRow {
@@ -527,5 +602,42 @@ mod tests {
         );
         assert!(Missing::DataSource.text().contains("data source"));
         assert!(Missing::Classifier.text().contains("AI Classifier"));
+    }
+
+    #[test]
+    fn answers_that_are_any_text_are_kept_by_what_they_include_or_match() {
+        let keep = |text: TextKeep, by: &str| Keep {
+            text,
+            texts: [(text, by.into())].into(),
+            ..Keep::default()
+        };
+        let answer = "Adults aged 18 to 65";
+        assert_eq!(Keep::default().keeps_text(answer), Some(true));
+        // As JavaScript's `includes`: case and all.
+        assert_eq!(
+            keep(TextKeep::Includes, "aged 18").keeps_text(answer),
+            Some(true)
+        );
+        assert_eq!(
+            keep(TextKeep::Includes, "adults").keeps_text(answer),
+            Some(false)
+        );
+        // A regex matches anywhere, unless anchored.
+        assert_eq!(
+            keep(TextKeep::Regex, r"\d+ to \d+").keeps_text(answer),
+            Some(true)
+        );
+        assert_eq!(
+            keep(TextKeep::Regex, "(?i)^adults").keeps_text(answer),
+            Some(true)
+        );
+        assert_eq!(
+            keep(TextKeep::Regex, "^aged").keeps_text(answer),
+            Some(false)
+        );
+        assert_eq!(keep(TextKeep::Regex, "(aged").keeps_text(answer), None);
+        assert_eq!(keep(TextKeep::Judge, "adults").keeps_text(answer), None);
+        assert_eq!(regex_error("(aged").as_deref(), Some("unclosed group"));
+        assert_eq!(regex_error(r"^\d+$"), None);
     }
 }

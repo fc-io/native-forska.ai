@@ -1,7 +1,7 @@
 //! The layout and the JSON views' text, kept by the 🔬 tab, and reading the text back into a layout.
 
 use super::*;
-use crate::analyses::{ClassifierId, Keep, KeepOptions};
+use crate::analyses::{ClassifierId, Keep, KeepOptions, TextKeep};
 
 /// The project's layout and the JSON views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
@@ -174,8 +174,9 @@ impl TreeLayout {
             });
             for kept in listed.map(keep_of) {
                 keep.answers.extend(kept.answers);
-                if kept.judged {
-                    (keep.judged, keep.criteria) = (true, kept.criteria);
+                if kept.text != TextKeep::Every {
+                    keep.text = kept.text;
+                    keep.texts.extend(kept.texts);
                 }
                 keep.range = kept.range.or(keep.range);
             }
@@ -305,24 +306,34 @@ fn filter_classifiers(layout: &Layout, prompts: &Prompts) -> Vec<(ClassifierId, 
         .collect()
 }
 
-/// What a `"keep"` entry says to keep: its answers, its judge and its
+/// What a `"keep"` entry says to keep: its answers, its text way and its
 /// range, a missing end of which is open.
 fn keep_of(kept: &Kept) -> Keep {
     let range = (kept.from.is_some() || kept.to.is_some())
         .then(|| (kept.from.unwrap_or(i64::MIN), kept.to.unwrap_or(i64::MAX)));
+    let way = [
+        (TextKeep::Includes, &kept.includes),
+        (TextKeep::Regex, &kept.regex),
+        (TextKeep::Judge, &kept.judge),
+    ]
+    .into_iter()
+    .find_map(|(way, text)| Some((way, SharedString::from(text.clone()?))));
     Keep {
         answers: kept.answers.iter().cloned().map(Into::into).collect(),
-        judged: kept.judge.is_some(),
-        criteria: kept.judge.clone().unwrap_or_default().into(),
+        text: way.as_ref().map(|(way, _)| *way).unwrap_or_default(),
+        texts: way
+            .into_iter()
+            .filter(|(_, text)| !text.is_empty())
+            .collect(),
         range,
     }
 }
 
 /// `layout` with each row running the AI filter keeping of the AI
 /// Classifiers of `layout` (see [`filter_classifiers`]) what `keep` says,
-/// in their order: the answers picked of those that offer some, the judge
-/// of those whose answers are any text, and the numbers of a range, while
-/// narrower than it. It has no `"keep"` while it keeps every answer.
+/// in their order: the answers picked of those that offer some, the text
+/// way of those whose answers are any text, and the numbers of a range,
+/// while narrower than it. It has no `"keep"` while it keeps every answer.
 fn with_kept(
     layout: Layout,
     prompts: &Prompts,
@@ -339,10 +350,7 @@ fn with_kept(
                     let mut kept = Kept {
                         row: classifier.row,
                         prompt: classifier.prompt.to_string(),
-                        answers: Vec::new(),
-                        judge: None,
-                        from: None,
-                        to: None,
+                        ..Kept::default()
                     };
                     match options {
                         KeepOptions::Answers(answers) => {
@@ -353,8 +361,14 @@ fn with_kept(
                                 .collect();
                             (!kept.answers.is_empty()).then_some(kept)
                         }
-                        KeepOptions::AnyText if keep.judged => {
-                            kept.judge = Some(keep.criteria.to_string());
+                        KeepOptions::AnyText => {
+                            let text = Some(keep.text(keep.text).to_string());
+                            match keep.text {
+                                TextKeep::Every => return None,
+                                TextKeep::Includes => kept.includes = text,
+                                TextKeep::Regex => kept.regex = text,
+                                TextKeep::Judge => kept.judge = text,
+                            }
                             Some(kept)
                         }
                         &KeepOptions::Range { low, high } => {

@@ -336,6 +336,8 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         row: classifiers[c].row,
         prompt: classifiers[c].prompt.to_string(),
         answers: strings(answers),
+        includes: None,
+        regex: None,
         judge: None,
         from: None,
         to: None,
@@ -344,6 +346,8 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         row: classifiers[c].row,
         prompt: classifiers[c].prompt.to_string(),
         answers: Vec::new(),
+        includes: None,
+        regex: None,
         judge: Some(criteria.into()),
         from: None,
         to: None,
@@ -398,9 +402,10 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     );
     assert!(layout.to_json().contains(r#""keep": ["#));
 
-    // A prompt whose answers are any text offers to keep every answer, as
-    // it does at first, or to have an LLM judge them; the layout leaves the
-    // picks out until its answers are back.
+    // A prompt whose answers are any text offers, one to a line, to keep
+    // every answer, as it does at first, those that include a text, those
+    // a regex matches, or those an LLM judges to meet criteria; the layout
+    // leaves the picks out until its answers are back.
     let prompt = classifiers[0].prompt.clone();
     let answer_type = |h: &mut Harness, answer_type: &str| {
         h.cx.update(|_, cx| {
@@ -413,44 +418,108 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         h.draw();
         h.cx.read(|cx| classifiers_by_group(&setup, cx)[0].classifiers[0].every_answer_text())
     };
-    let judged = |h: &mut Harness| {
+    let text_keep = |h: &mut Harness| {
         h.cx.read(|cx| {
             let keep = setup.analyses.read(cx).keep(row, &classifiers[0]).cloned();
-            keep.map(|keep| (keep.judged, keep.criteria.to_string()))
+            keep.map(|keep| (keep.text, keep.text(keep.text).to_string()))
                 .unwrap_or_default()
         })
     };
+    let ways = ["every", "includes", "regex", "judge"];
     answer_type(&mut h, "");
-    assert!(h.drawn(selector(0, "every")));
-    assert!(h.drawn(selector(0, "judge")));
-    assert!(!h.drawn(selector(0, "criteria")));
+    for name in ways {
+        assert!(h.drawn(selector(0, name)));
+    }
+    for control in ["includes-field", "regex-field", "criteria"] {
+        assert!(!h.drawn(selector(0, control)));
+    }
     assert!(!h.drawn(answer(0, 0)));
-    let [every, llm] = ["every", "judge"].map(|name| h.bounds(selector(0, name)));
-    assert!(every.bottom() <= llm.top() && every.left() == llm.left());
+    let bounds = ways.map(|name| h.bounds(selector(0, name)));
+    for pair in bounds.windows(2) {
+        assert!(pair[0].bottom() <= pair[1].top());
+        assert_eq!(pair[0].left(), pair[1].left());
+    }
+    assert_eq!(text_keep(&mut h), (TextKeep::Every, String::new()));
     assert_eq!(h.layout().rows()[2].keep, Some(vec![keep(1, &["no"])]));
+    let click_way = |h: &mut Harness, name: &str| {
+        let way = h.bounds(selector(0, name));
+        h.click(way.center(), MouseButton::Left);
+        way
+    };
+
+    // "Includes" shows a field under it, focused, and keeps the answers
+    // that include what is typed there.
+    let includes = click_way(&mut h, "includes");
+    assert_eq!(text_keep(&mut h), (TextKeep::Includes, String::new()));
+    let field = h.bounds(selector(0, "includes-field"));
+    assert!(field.top() >= includes.bottom() && field.left() > includes.left());
+    h.cx.simulate_input("adult");
+    h.draw();
+    assert_eq!(text_keep(&mut h), (TextKeep::Includes, "adult".into()));
+    let includes = Kept {
+        includes: Some("adult".into()),
+        ..keep(0, &[])
+    };
+    assert_eq!(
+        h.layout().rows()[2].keep,
+        Some(vec![includes.clone(), keep(1, &["no"])])
+    );
+
+    // "Matches regex" does so for a regex, and says why what is typed
+    // isn't one while it isn't.
+    click_way(&mut h, "regex");
+    assert!(!h.drawn(selector(0, "includes-field")));
+    assert!(h.drawn(selector(0, "regex-field")));
+    h.cx.simulate_input("(adult");
+    h.draw();
+    assert!(h.drawn(selector(0, "regex-error")));
+    h.cx.simulate_input("s?)");
+    h.draw();
+    assert!(!h.drawn(selector(0, "regex-error")));
+    assert_eq!(text_keep(&mut h), (TextKeep::Regex, "(adults?)".into()));
+    assert_eq!(
+        h.layout().rows()[2].keep,
+        Some(vec![
+            Kept {
+                regex: Some("(adults?)".into()),
+                ..keep(0, &[])
+            },
+            keep(1, &["no"])
+        ])
+    );
 
     // "LLM as a judge" shows the criteria under it, focused, and what is
     // typed there is what the LLM judges the answers against.
-    h.click(llm.center(), MouseButton::Left);
-    assert_eq!(judged(&mut h), (true, String::new()));
+    click_way(&mut h, "judge");
+    // The regex's field gone, it is higher up.
+    let llm = h.bounds(selector(0, "judge"));
+    assert_eq!(text_keep(&mut h), (TextKeep::Judge, String::new()));
     let criteria = h.bounds(selector(0, "criteria"));
     assert!(criteria.top() >= llm.bottom());
     assert!(criteria.left() > llm.left());
     h.cx.simulate_input("over 18");
     h.draw();
-    assert_eq!(judged(&mut h), (true, "over 18".into()));
+    assert_eq!(text_keep(&mut h), (TextKeep::Judge, "over 18".into()));
     assert_eq!(
         h.layout().rows()[2].keep,
         Some(vec![judge(0, "over 18"), keep(1, &["no"])])
     );
-    // "Keep every answer" hides them and leaves them out of the layout,
-    // and the judge brings them back.
-    let every = every.center();
-    h.click(every, MouseButton::Left);
-    assert_eq!(judged(&mut h), (false, "over 18".into()));
-    assert!(!h.drawn(selector(0, "criteria")));
+    // "Keep every answer" hides the fields and leaves them out of the
+    // layout, and each way's text is back with it.
+    click_way(&mut h, "every");
+    assert_eq!(text_keep(&mut h).0, TextKeep::Every);
+    for control in ["includes-field", "regex-field", "criteria"] {
+        assert!(!h.drawn(selector(0, control)));
+    }
     assert_eq!(h.layout().rows()[2].keep, Some(vec![keep(1, &["no"])]));
-    h.click(llm.center(), MouseButton::Left);
+    click_way(&mut h, "includes");
+    assert_eq!(text_keep(&mut h), (TextKeep::Includes, "adult".into()));
+    let field = h.cx.read(|cx| {
+        let field = page.read(cx).field(&classifiers[0], TextKeep::Includes);
+        field.expect("the field").read(cx).value().to_string()
+    });
+    assert_eq!(field, "adult");
+    click_way(&mut h, "judge");
     let textarea = h.cx.read(|cx| {
         page.read(cx)
             .criteria(&classifiers[0])
@@ -540,7 +609,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     });
     h.json_beside_tree();
     h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
-    assert_eq!(judged(&mut h), (true, "adults".into()));
+    assert_eq!(text_keep(&mut h), (TextKeep::Judge, "adults".into()));
     assert_eq!(kept(&mut h, row, 1), ["yes", "maybe"]);
     assert_eq!(
         h.layout().rows()[2].keep,

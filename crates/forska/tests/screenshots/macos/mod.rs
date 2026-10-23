@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use libtest_mimic::Trial;
 use project::{
-    analyses::{Analysis, AnalysisPage, classifiers_by_group, open_analysis_settings},
+    analyses::{Analysis, AnalysisPage, TextKeep, classifiers_by_group, open_analysis_settings},
     data_sources::DataSource,
     level::LevelKind,
     tree::TreeItem,
@@ -440,19 +440,19 @@ impl Shot {
         self.draw();
     }
 
-    /// Has an LLM judge the answers of the AI Classifier at `classifier` in
-    /// the first list of the settings page of the AI analysis row at `ix`
-    /// against `criteria`, as its "LLM as a judge" and the criteria typed
-    /// do.
-    fn judge_answers(&mut self, ix: usize, classifier: usize, criteria: &'static str) {
+    /// Keeps the answers of the AI Classifier at `classifier` in the first
+    /// list of the settings page of the AI analysis row at `ix`, answers
+    /// that are any text, the way `way` by `text`, as its radio button and
+    /// the text typed under it do.
+    fn keep_text(&mut self, ix: usize, classifier: usize, way: TextKeep, text: &'static str) {
         let tree = self.tree();
         self.cx.update(|cx| {
             let setup = tree.read(cx).setup().clone();
             let row = tree.read(cx).levels(cx)[ix].id;
             let id = classifiers_by_group(&setup, cx).remove(0).classifiers[classifier].id();
             setup.analyses.update(cx, |analyses, cx| {
-                analyses.set_judged(row, &id, true, cx);
-                analyses.set_criteria(row, &id, criteria.into(), cx);
+                analyses.set_text_keep(row, &id, way, cx);
+                analyses.set_text(row, &id, way, text.into(), cx);
             })
         });
         self.draw();

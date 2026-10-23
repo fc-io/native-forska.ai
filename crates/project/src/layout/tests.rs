@@ -377,6 +377,8 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
                 row: 2,
                 prompt: "a".into(),
                 answers: vec!["yes".into(), "maybe".into()],
+                includes: None,
+                regex: None,
                 judge: None,
                 from: None,
                 to: None,
@@ -385,6 +387,8 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
                 row: 2,
                 prompt: "b".into(),
                 answers: Vec::new(),
+                includes: None,
+                regex: None,
                 judge: Some("adults".into()),
                 from: None,
                 to: None,
@@ -393,6 +397,8 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
                 row: 2,
                 prompt: "c".into(),
                 answers: Vec::new(),
+                includes: None,
+                regex: None,
                 judge: None,
                 from: Some(3),
                 to: Some(8),
@@ -471,6 +477,12 @@ fn json_that_doesnt_fit_the_schema_is_no_layout() {
                 r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": null, "keep": [] }}] }}"#
             ),
             r#"row 2: only rows running the AI filter have "keep""#,
+        ),
+        (
+            format!(
+                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": "ai_filter", "keep": [{{ "row": 3, "prompt": "a", "includes": "x", "regex": "x" }}] }}] }}"#
+            ),
+            r#"row 2: keeps prompt a by one of "includes", "regex" and "judge""#,
         ),
         (
             format!(

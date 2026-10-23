@@ -10,9 +10,11 @@
 //! answers: a checkbox for each answer its prompt allows, which picks it.
 //! A record is kept when each AI Classifier gives it an answer picked, or
 //! any answer where none is. A prompt whose answers are any text offers
-//! instead two radio buttons, to keep every answer or to have an LLM judge
-//! them, and while it judges, a textarea for the criteria the LLM judges
-//! them against. One whose answers are whole numbers in a range offers a
+//! instead radio buttons, to keep every answer, those that include a text,
+//! those a regex matches, or those an LLM judges to meet criteria, and
+//! under the one picked, a field for its text: the text, the regex, which
+//! says why it isn't one if it isn't, or a textarea for the criteria. One
+//! whose answers are whole numbers in a range offers a
 //! range slider instead, from the range's lowest to its highest, whose two
 //! ends pick the numbers kept, which a line over it says. One whose
 //! numbers have no lower or upper bound, or a type the select doesn't
@@ -23,7 +25,7 @@
 
 use std::collections::HashMap;
 
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -32,7 +34,7 @@ use workspace::{Item, Workspace};
 
 use crate::{
     ai_classifiers::Classifications,
-    analyses::{Analysis, ClassifierId, KeepOptions},
+    analyses::{Analysis, ClassifierId, KeepOptions, TextKeep, regex_error},
     level::LevelKind,
     setup::ProjectSetup,
 };
@@ -46,10 +48,12 @@ pub const KEEP_LABEL: &str = "Answers to keep";
 /// What the page says over the AI Classifiers.
 pub const KEEP_DESCRIPTION: &str = "Pick the answers to keep. A record is kept when each AI \
      Classifier gives it an answer picked, or any answer where none is.";
-/// The radio button that keeps every answer that is any text.
-pub const EVERY_ANSWER_LABEL: &str = "Keep every answer";
-/// The radio button that has an LLM judge the answers that are any text.
-pub const JUDGE_LABEL: &str = "LLM as a judge";
+/// What screen readers call the field of the text the answers kept
+/// include.
+pub const INCLUDES_LABEL: &str = "Text the answers include";
+/// What screen readers call the field of the regex that matches the
+/// answers kept.
+pub const REGEX_LABEL: &str = "Regex the answers match";
 /// What screen readers call the textarea of the criteria the LLM judges
 /// the answers against.
 pub const CRITERIA_LABEL: &str = "Criteria for the LLM judge";
@@ -158,6 +162,9 @@ pub struct AnalysisSettingsPage {
     /// The criteria the LLM judges each AI Classifier's answers against,
     /// for those whose answers are any text.
     criteria: HashMap<ClassifierId, Entity<TextareaState>>,
+    /// For those, the text the answers kept include and the regex that
+    /// matches them, by AI Classifier and way.
+    fields: HashMap<(ClassifierId, TextKeep), Entity<InputState>>,
     /// The range slider of each AI Classifier whose answers are whole
     /// numbers in a range.
     sliders: HashMap<ClassifierId, RangeSlider>,
@@ -183,7 +190,7 @@ impl AnalysisSettingsPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let observe = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-            this.sync_criteria(window, cx);
+            this.sync_texts(window, cx);
             this.sync_sliders(window, cx);
             cx.notify();
         };
@@ -203,11 +210,12 @@ impl AnalysisSettingsPage {
             row,
             analysis,
             criteria: HashMap::new(),
+            fields: HashMap::new(),
             sliders: HashMap::new(),
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
-        page.sync_criteria(window, cx);
+        page.sync_texts(window, cx);
         page.sync_sliders(window, cx);
         page
     }
@@ -226,6 +234,13 @@ impl AnalysisSettingsPage {
     /// `classifier` against, once it has answers that are any text.
     pub fn criteria(&self, classifier: &ClassifierId) -> Option<&Entity<TextareaState>> {
         self.criteria.get(classifier)
+    }
+
+    /// The field of the text `way` keeps the answers of `classifier` by,
+    /// [`TextKeep::Includes`] or [`TextKeep::Regex`], once its answers are
+    /// any text.
+    pub fn field(&self, classifier: &ClassifierId, way: TextKeep) -> Option<&Entity<InputState>> {
+        self.fields.get(&(classifier.clone(), way))
     }
 
     /// The range slider of `classifier`, once its answers are whole numbers
@@ -286,23 +301,55 @@ impl AnalysisSettingsPage {
         }
     }
 
-    /// Gives each AI Classifier whose answers are any text a textarea of
-    /// the criteria, and each textarea the criteria set, if they differ,
-    /// as when the JSON sets them. Typing in one sets them.
-    fn sync_criteria(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let classifiers = classifiers_by_group(&self.setup, cx)
+    /// Gives each AI Classifier whose answers are any text a field of the
+    /// text the answers kept include, one of the regex that matches them
+    /// and a textarea of the criteria the LLM judges them against, and each
+    /// the text set, if it differs, as when the JSON sets it. Typing in one
+    /// sets it.
+    fn sync_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let classifiers: Vec<ClassifierId> = classifiers_by_group(&self.setup, cx)
             .into_iter()
             .flat_map(|group| group.classifiers)
-            .filter(|classifier| classifier.options == KeepOptions::AnyText);
-        for classifier in classifiers {
-            let id = classifier.id();
-            let criteria = self
-                .setup
-                .analyses
-                .read(cx)
-                .keep(self.row, &id)
-                .map(|keep| keep.criteria.clone())
-                .unwrap_or_default();
+            .filter(|classifier| classifier.options == KeepOptions::AnyText)
+            .map(|classifier| classifier.id())
+            .collect();
+        for id in classifiers {
+            let keep = self.setup.analyses.read(cx).keep(self.row, &id).cloned();
+            let text = |way| keep.as_ref().map(|keep| keep.text(way)).unwrap_or_default();
+            for way in [TextKeep::Includes, TextKeep::Regex] {
+                let text = text(way);
+                let key = (id.clone(), way);
+                if let Some(field) = self.fields.get(&key) {
+                    if field.read(cx).value() != text {
+                        field.update(cx, |field, cx| field.set_value(text, window, cx));
+                    }
+                    continue;
+                }
+                let placeholder = match way {
+                    TextKeep::Includes => "Text the answer includes",
+                    _ => "A regex, such as (?i)\\badults?\\b",
+                };
+                let field = cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .placeholder(placeholder)
+                        .default_value(text)
+                });
+                let classifier = id.clone();
+                self._subscriptions.push(cx.subscribe(
+                    &field,
+                    move |this, field, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            let text = field.read(cx).value();
+                            let row = this.row;
+                            this.setup.analyses.update(cx, |analyses, cx| {
+                                analyses.set_text(row, &classifier, way, text, cx)
+                            });
+                        }
+                    },
+                ));
+                self.fields.insert(key, field);
+            }
+            let criteria = text(TextKeep::Judge);
             if let Some(textarea) = self.criteria.get(&id) {
                 if textarea.read(cx).value() != criteria {
                     textarea.update(cx, |textarea, cx| textarea.set_value(criteria, window, cx));
@@ -323,7 +370,7 @@ impl AnalysisSettingsPage {
                         let criteria = textarea.read(cx).value();
                         let row = this.row;
                         this.setup.analyses.update(cx, |analyses, cx| {
-                            analyses.set_criteria(row, &classifier, criteria, cx)
+                            analyses.set_text(row, &classifier, TextKeep::Judge, criteria, cx)
                         });
                     }
                 },
@@ -476,38 +523,91 @@ impl AnalysisSettingsPage {
                     .into_any_element()
             }
             KeepOptions::AnyText => {
-                let criteria = self.criteria.get(&id).cloned();
-                let radio = |name: &'static str, label: &'static str, judged: bool| {
-                    let (analyses, id, criteria) = (analyses.clone(), id.clone(), criteria.clone());
-                    let selector = format!("{selector}-{name}");
-                    list_page::radio(
-                        SharedString::from(format!("analysis-settings-{name}")),
-                        label.into(),
-                        keep.judged == judged,
-                        colors,
-                    )
-                    .debug_selector(move || selector)
-                    .on_click(move |_, window, cx| {
-                        analyses
-                            .update(cx, |analyses, cx| analyses.set_judged(row, &id, judged, cx));
-                        // Picking the judge goes on to its criteria.
-                        if let Some(criteria) = criteria.as_ref().filter(|_| judged) {
-                            criteria.update(cx, |criteria, cx| criteria.focus(window, cx));
+                let mut ways: Vec<AnyElement> = Vec::new();
+                for way in TextKeep::ALL {
+                    let name = way_name(way);
+                    let picked = keep.text == way;
+                    let field = self.fields.get(&(id.clone(), way)).cloned();
+                    let criteria = self
+                        .criteria
+                        .get(&id)
+                        .cloned()
+                        .filter(|_| way == TextKeep::Judge);
+                    let radio = {
+                        let (analyses, id) = (analyses.clone(), id.clone());
+                        let (field, criteria) = (field.clone(), criteria.clone());
+                        let selector = format!("{selector}-{name}");
+                        list_page::radio(
+                            SharedString::from(format!("analysis-settings-{name}")),
+                            way.label().into(),
+                            picked,
+                            colors,
+                        )
+                        .debug_selector(move || selector)
+                        .on_click(move |_, window, cx| {
+                            analyses.update(cx, |analyses, cx| {
+                                analyses.set_text_keep(row, &id, way, cx)
+                            });
+                            // Picking a way that keeps by a text goes on to
+                            // its field.
+                            if let Some(field) = &field {
+                                field.update(cx, |field, cx| field.focus(window, cx));
+                            }
+                            if let Some(criteria) = &criteria {
+                                criteria.update(cx, |criteria, cx| criteria.focus(window, cx));
+                            }
+                        })
+                    };
+                    ways.push(radio.into_any_element());
+                    if !picked {
+                        continue;
+                    }
+                    let control = match (field, criteria) {
+                        (Some(field), _) => {
+                            let label = match way {
+                                TextKeep::Includes => INCLUDES_LABEL,
+                                _ => REGEX_LABEL,
+                            };
+                            let error = (way == TextKeep::Regex)
+                                .then(|| regex_error(&keep.text(way)))
+                                .flatten();
+                            let field_selector = format!("{selector}-{name}-field");
+                            let error_selector = format!("{selector}-regex-error");
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .debug_selector(move || field_selector)
+                                        .child(Input::new(&field).aria_label(label)),
+                                )
+                                .children(error.map(|error| {
+                                    div()
+                                        .debug_selector(move || error_selector)
+                                        .text_size(theme::TEXT_UI_SM_SIZE)
+                                        .text_color(colors.error)
+                                        .child(format!("Not a regex: {error}"))
+                                }))
+                                .into_any_element()
                         }
-                    })
-                };
-                let radios = [
-                    radio("every", EVERY_ANSWER_LABEL, false),
-                    radio("judge", JUDGE_LABEL, true),
-                ];
-                let criteria = criteria.filter(|_| keep.judged).map(|criteria| {
-                    let selector = format!("{selector}-criteria");
-                    div().w_full().pl(RADIO_INDENT).child(
+                        (None, Some(criteria)) => {
+                            let selector = format!("{selector}-criteria");
+                            div()
+                                .debug_selector(move || selector)
+                                .child(Textarea::new(&criteria).aria_label(CRITERIA_LABEL))
+                                .into_any_element()
+                        }
+                        (None, None) => continue,
+                    };
+                    ways.push(
                         div()
-                            .debug_selector(move || selector)
-                            .child(Textarea::new(&criteria).aria_label(CRITERIA_LABEL)),
-                    )
-                });
+                            .w_full()
+                            .pl(RADIO_INDENT)
+                            .child(control)
+                            .into_any_element(),
+                    );
+                }
                 let selector = format!("{selector}-answers");
                 options
                     .id("analysis-settings-answers")
@@ -515,8 +615,7 @@ impl AnalysisSettingsPage {
                     .role(Role::RadioGroup)
                     .aria_label(KEEP_LABEL)
                     .w_full()
-                    .children(radios)
-                    .children(criteria)
+                    .children(ways)
                     .into_any_element()
             }
             &KeepOptions::Range { low, high } => {
@@ -573,6 +672,16 @@ impl AnalysisSettingsPage {
                     .into_any_element()
             }
         }
+    }
+}
+
+/// The name in the selectors of the radio button of `way`.
+fn way_name(way: TextKeep) -> &'static str {
+    match way {
+        TextKeep::Every => "every",
+        TextKeep::Includes => "includes",
+        TextKeep::Regex => "regex",
+        TextKeep::Judge => "judge",
     }
 }
 
