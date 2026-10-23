@@ -14,7 +14,7 @@ mod render;
 use std::time::Duration;
 
 use gpui_kit::base::Selectable;
-use gpui_kit::component::input::{self as text_input, Textarea, TextareaState};
+use gpui_kit::component::input::{self as text_input, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
@@ -24,7 +24,7 @@ use gpui_kit::*;
 use settings::{ModelRole, ProjectSettings, settings_store};
 use smol::stream::StreamExt as _;
 use ui::{
-    icons, theme,
+    icons, textarea, theme,
     zoom::{self, WithRemSize, ZOOM_STEP, Zoom},
 };
 use workspace::{

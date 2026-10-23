@@ -1,6 +1,6 @@
 [package]
 name = "ui"
-description = "The look the forska.ai crates share: theme, fonts, icons, zoom and page chrome"
+description = "The look the forska.ai crates share: theme, fonts, icons, zoom, page chrome and growing textareas"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 gpui-kit.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }

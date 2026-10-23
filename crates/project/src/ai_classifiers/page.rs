@@ -101,7 +101,9 @@ fn render_drafts(
                         .child(
                             div()
                                 .debug_selector(move || format!("prompt-draft-{ix}-text"))
-                                .child(Textarea::new(&draft.text).aria_label("Prompt")),
+                                .child(textarea::auto_grow(&draft.text, |textarea| {
+                                    textarea.aria_label("Prompt")
+                                })),
                         ),
                 )
                 .when(removable, |card| {

@@ -649,10 +649,15 @@ The shell is tested in three tiers:
    description that no longer fits once zoomed in, and the agent panel,
    focused, zooming itself and not the pages. Unit tests cover the snapshot
    builder, the stream parser on output recorded from `claude`, zoom's
-   steps, limits and resets, the mock reviews and their filters, what an
+   steps, limits and resets, a textarea showing its whole text as it
+   opens (`crates/ui/tests/`), the mock reviews and their filters, what an
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
-   They run on every platform.
+   They run on every platform. The workspace harness draws every view
+   again after each event; what shows as a page opens is checked with
+   `platform_click`, which draws only the frames the platform would, so a
+   view that changes as it is drawn and asks for no other frame shows as
+   it would in the app.
 2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
@@ -736,8 +741,9 @@ not `settings`.)
   document journal, the session and the mutation outbox (see "Saving").
   It depends on no other crate of the app.
 - `ui`: the look every crate shares: One Dark's colours and the fonts
-  (`theme`), the icons, zoom, and `list_page`, the page chrome of the
-  settings and project pages. It holds the fonts in `assets/fonts/`.
+  (`theme`), the icons, zoom, `list_page`, the page chrome of the
+  settings and project pages, and `textarea`, which every textarea that
+  grows with its text is drawn through. It holds the fonts in `assets/fonts/`.
 - `workspace`: the Zed-style shell: the workspace, panes, the split tree,
   the dock, tabs, the window controls and the placeholder item and panel,
   and the session that brings them back.
