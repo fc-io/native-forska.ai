@@ -448,8 +448,8 @@ user folder (`crates/project/src/user_folder.rs`): `forska.ai` in the
 Documents directory, `~/Documents/forska.ai` (the home directory where
 there is none), or the directory `FORSKA_USER_DIR` names, as the
 end-to-end tests' app does. The database stays in the hidden app data
-directory (see "Saving"). It holds two folders, each made as it is first
-needed: `projects/`, the project files (see "Projects"), and
+directory (see "Saving"). It holds two folders, both made at launch:
+`projects/`, the project files (see "Projects"), and
 `classification_prompts/`, the AI Classifier prompts, a JSON file each.
 
 The prompts are one library for the whole app

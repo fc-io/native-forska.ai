@@ -3,8 +3,8 @@
 //! database. It is `forska.ai` in the platform's Documents directory
 //! (`~/Documents/forska.ai`; the home directory where there is none), or
 //! the directory `FORSKA_USER_DIR` names, as tests and the end-to-end
-//! tests' app do. It holds a folder for each kind of file, each created as
-//! it is first needed:
+//! tests' app do. It holds a folder for each kind of file, both made at
+//! launch, and again as they are needed if they went meanwhile:
 //!
 //! - `projects/`: the project files ([`crate::file`]), where File > Create
 //!   New Project… suggests a new one and Open Project… starts.
@@ -71,15 +71,21 @@ impl UserFolder {
         Self { root: root.into() }
     }
 
-    /// Resolves the user folder ([`user_dir`]) and makes it the app's, and
-    /// the prompt library the one in it, as the app launches. Without a
-    /// folder the prompts are the sample's, in memory.
+    /// Resolves the user folder ([`user_dir`]) and makes it the app's, with
+    /// its `projects/`, and the prompt library the one in it, as the app
+    /// launches. Without a folder the prompts are the sample's, in memory.
     pub fn open_global(cx: &mut App) {
         let Some(root) = user_dir() else {
             eprintln!("forska: no Documents or home directory, so no user folder");
             return;
         };
         let folder = Self::new(root);
+        if let Err(err) = folder.ensure_projects() {
+            eprintln!(
+                "forska: couldn't make {}: {err}",
+                folder.projects().display()
+            );
+        }
         folder.clone().set_global(cx);
         crate::ai_classifiers::PromptLibrary::open_global(folder.classification_prompts(), cx);
     }
