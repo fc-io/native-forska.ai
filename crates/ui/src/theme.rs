@@ -98,6 +98,10 @@ pub struct ThemeColors {
     pub warning_background: Hsla,
     /// Zed's `element.background`, for filled buttons.
     pub element_background: Hsla,
+    /// A select's fill, and under the pointer: lighter than the inputs',
+    /// so that it reads as a button to click rather than a field to type in.
+    pub select_background: Hsla,
+    pub select_hover_background: Hsla,
     /// The data-source switches: the track takes the accent colour when on,
     /// so the state reads at a glance.
     pub switch_on_background: Hsla,
@@ -154,6 +158,8 @@ impl ThemeColors {
             warning: rgba(0xdec184ff).into(),
             warning_background: rgba(0xdec1841a).into(),
             element_background: rgba(0x2e343eff).into(),
+            select_background: rgba(0x3b414dff).into(),
+            select_hover_background: rgba(0x454a56ff).into(),
             switch_on_background: rgba(0x74ade8ff).into(),
             switch_on_thumb: rgba(0xffffffff).into(),
             switch_off_background: rgba(0x464b57ff).into(),

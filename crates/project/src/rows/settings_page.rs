@@ -16,7 +16,7 @@ use gpui_kit::component::IndexPath;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_kit::*;
-use ui::{list_page, theme};
+use ui::{list_page, select, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
@@ -174,9 +174,15 @@ impl RowSettingsPage {
         section(
             "row-settings-type",
             "Type",
-            Select::new(&self.row_type)
-                .accessibility_label("Type")
-                .placeholder("Pick AI Classifier or AI analysis")
+            div()
+                .debug_selector(|| "row-settings-type-select".into())
+                .w(select::WIDTH)
+                .child(select::button(
+                    Select::new(&self.row_type)
+                        .accessibility_label("Type")
+                        .placeholder("Pick AI Classifier or AI analysis"),
+                    colors,
+                ))
                 .into_any_element(),
             colors,
         )

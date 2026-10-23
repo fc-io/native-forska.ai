@@ -283,7 +283,7 @@ impl SettingsPage {
     /// "Using model:" and a select of the models.
     fn render_model_section(
         role: ModelRole,
-        select: &Entity<ModelSelect>,
+        models: &Entity<ModelSelect>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
@@ -316,11 +316,12 @@ impl SettingsPage {
                             .debug_selector(move || format!("{name}-model"))
                             .flex_1()
                             .min_w_0()
-                            .child(
-                                Select::new(select)
+                            .child(select::button(
+                                Select::new(models)
                                     .accessibility_label(format!("{}: using model", role.title()))
                                     .placeholder("Pick a model"),
-                            ),
+                                colors,
+                            )),
                     ),
             )
     }
