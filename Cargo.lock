@@ -5369,6 +5369,7 @@ dependencies = [
  "editor",
  "fastrand",
  "gpui-kit",
+ "regex",
  "serde",
  "serde_json",
  "ui",

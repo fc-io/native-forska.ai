@@ -813,7 +813,23 @@ pub fn trials() -> Vec<Trial> {
             shot.run_ai_filter(2);
             shot.keep_answers(2, &[(0, "yes"), (0, "maybe")]);
             shot.keep_range(2, 1, (4, 8));
-            shot.judge_answers(2, 2, "The participants are adults, 18 or older.");
+            shot.keep_text(
+                2,
+                2,
+                TextKeep::Judge,
+                "The participants are adults, 18 or older.",
+            );
+            shot.show_analysis_settings(2);
+            shot.move_to(point(px(120.), px(400.)), None);
+        }),
+        // A prompt whose answers are any text, with "Matches regex" picked
+        // and a pattern that isn't one, which the line under it says.
+        tree_snapshot("79-ai-filter-settings-regex", false, |shot| {
+            shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+            shot.set_answer_type(0, "");
+            shot.include_prompts(1);
+            shot.run_ai_filter(2);
+            shot.keep_text(2, 0, TextKeep::Regex, "(?i)\\b(adults?");
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);
         }),

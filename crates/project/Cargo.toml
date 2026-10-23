@@ -14,6 +14,8 @@ editor.workspace = true
 # Picks the vitamin and university in a new row's name.
 fastrand.workspace = true
 gpui-kit.workspace = true
+# Checks the regex an AI filter keeps answers that are any text by.
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ui.workspace = true

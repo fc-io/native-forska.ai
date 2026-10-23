@@ -82,14 +82,15 @@
 //! A row running the AI filter lists in `"keep"` what it keeps of each AI
 //! Classifier it has set (see [`crate::analyses::AnalysisSettingsPage`]):
 //! the AI Classifier's row and prompt by their ids, and the answers picked
-//! in `"answers"`; for answers that are any text, what an LLM judges them
-//! against in `"judge"`; or for whole numbers in a range, the numbers kept
-//! in `"from"` and `"to"`. A missing `"keep"` keeps every answer, and so
-//! does an AI Classifier left out of it. The layout holds only the AI
-//! Classifiers the rows have, those of the rows from the top, of their
-//! answers only those the prompt offers to pick, in its order, a judge only
-//! for any text, and a range only for a range, within it and narrower; the
-//! text keeps the rest.
+//! in `"answers"`; for answers that are any text, one of the text they
+//! include in `"includes"`, a regex that matches them in `"regex"` or what
+//! an LLM judges them against in `"judge"`; or for whole numbers in a
+//! range, the numbers kept in `"from"` and `"to"`. A missing `"keep"` keeps
+//! every answer, and so does an AI Classifier left out of it. The layout
+//! holds only the AI Classifiers the rows have, those of the rows from the
+//! top, of their answers only those the prompt offers to pick, in its
+//! order, the text ways only for any text, and a range only for a range,
+//! within it and narrower; the text keeps the rest.
 //!
 //! A set of groups (see [`crate::groups`]) is an item among the rows, in its
 //! place: its `"groups"`, two or more, its tabs, each with its id, name and
@@ -342,14 +343,22 @@ pub struct LayoutRow {
 }
 
 /// What an AI filter keeps of an AI Classifier: its row's id, its prompt's
-/// id, and the answers picked or what an LLM judges them against.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// id, and the answers picked, the text way it keeps them by or the
+/// numbers kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
     pub row: usize,
     pub prompt: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answers: Vec<String>,
+    /// For answers that are any text, a text they include, keeping those
+    /// that do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub includes: Option<String>,
+    /// For answers that are any text, a regex, keeping those it matches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regex: Option<String>,
     /// For answers that are any text, the criteria an LLM judges them
     /// against, keeping those that meet them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,6 +459,15 @@ impl Layout {
                 return Err(format!(
                     r#"row {id}: only rows running the AI filter have "keep""#
                 ));
+            }
+            for kept in row.keep.iter().flatten() {
+                let ways = [&kept.includes, &kept.regex, &kept.judge];
+                if ways.iter().filter(|way| way.is_some()).count() > 1 {
+                    return Err(format!(
+                        r#"row {id}: keeps prompt {} by one of "includes", "regex" and "judge""#,
+                        kept.prompt
+                    ));
+                }
             }
         }
         Ok(())

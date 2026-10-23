@@ -595,9 +595,32 @@ fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut St
                 .get(kept.prompt.as_str())
                 .cloned()
                 .unwrap_or_else(|| kept.prompt.clone());
-            let answers = match (&kept.judge, kept.from, kept.to) {
-                (Some(criteria), ..) => format!("an LLM judges to meet \"{criteria}\""),
-                (None, Some(from), Some(to)) => format!("from {from} to {to}"),
+            let answers = match (kept, kept.from, kept.to) {
+                (
+                    Kept {
+                        includes: Some(text),
+                        ..
+                    },
+                    ..,
+                ) => format!("that include \"{text}\""),
+                (
+                    Kept {
+                        regex: Some(regex), ..
+                    },
+                    ..,
+                ) => {
+                    format!("that the regex \"{regex}\" matches")
+                }
+                (
+                    Kept {
+                        judge: Some(criteria),
+                        ..
+                    },
+                    ..,
+                ) => {
+                    format!("an LLM judges to meet \"{criteria}\"")
+                }
+                (_, Some(from), Some(to)) => format!("from {from} to {to}"),
                 _ => {
                     let answers: Vec<String> = kept
                         .answers
