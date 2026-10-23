@@ -28,8 +28,8 @@ use project::{
         classifiers_by_group,
     },
     data_sources::{
-        ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
-        EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
+        ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DATABASE_DATE_RANGE, DataSource, DataSources,
+        DataSourcesPageEvent, ImportGroup, LockedSource, NewDataSource, Subtitle,
     },
     groups::{
         GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSet, GroupSettingsPage, Item,

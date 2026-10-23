@@ -625,19 +625,16 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
         let source = |ix: usize| sources[ix].clone();
         (source(0), source(1), source(2), source(3))
     });
-    // The Europe PMC sources show the records they cover under their names;
-    // OpenAlex and the Covidence imports show their routes.
-    let range = Some(Subtitle::DateRange(EUROPE_PMC_DATE_RANGE.into()));
-    assert_eq!(EUROPE_PMC_DATE_RANGE, "2026-01-01 to today");
+    // The Life Sciences Databases show the records they cover under their
+    // names; the Covidence imports show their routes.
+    let range = Some(Subtitle::DateRange(DATABASE_DATE_RANGE.into()));
+    assert_eq!(DATABASE_DATE_RANGE, "2026-01-01 to today");
     assert_eq!(first.display_name(), "Europe PMC preprints");
     assert_eq!(first.subtitle(), range);
     assert_eq!(pubmed.display_name(), "Europe PMC PubMed Mirror");
     assert_eq!(pubmed.subtitle(), range);
     assert_eq!(openalex.display_name(), "OpenAlex");
-    assert_eq!(
-        openalex.subtitle(),
-        Some(Subtitle::Route("/api/datasources/import/openalex".into()))
-    );
+    assert_eq!(openalex.subtitle(), range);
     assert_eq!(
         covidence.subtitle(),
         Some(Subtitle::Route(covidence.route.clone()))

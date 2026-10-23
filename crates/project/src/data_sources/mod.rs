@@ -108,12 +108,13 @@ impl ImportGroup {
     }
 }
 
-/// The Europe PMC sources' routes, and the records they cover.
+/// The Europe PMC sources' routes.
 const EUROPE_PMC_ROUTES: [&str; 2] = [
     "/api/datasources/import/europe-pmc-ppr",
     "/api/datasources/import/pubmed",
 ];
-pub const EUROPE_PMC_DATE_RANGE: &str = "2026-01-01 to today";
+/// The records the sample's Life Sciences Databases cover.
+pub const DATABASE_DATE_RANGE: &str = "2026-01-01 to today";
 
 /// The server's import routes on 2026-10-17, with only the first of its
 /// Covidence imports, and OpenAlex, which it has no route for yet, as
@@ -147,7 +148,8 @@ impl DataSources {
         }
     }
 
-    /// [`SAMPLE_IMPORT_ROUTES`], all off.
+    /// [`SAMPLE_IMPORT_ROUTES`], all off, the Life Sciences Databases
+    /// covering [`DATABASE_DATE_RANGE`].
     pub fn sample() -> Self {
         Self::new(
             SAMPLE_IMPORT_ROUTES
@@ -155,9 +157,8 @@ impl DataSources {
                 .map(|(name, route)| DataSource {
                     name: Some((*name).into()),
                     route: (*route).into(),
-                    date_range: EUROPE_PMC_ROUTES
-                        .contains(route)
-                        .then(|| EUROPE_PMC_DATE_RANGE.into()),
+                    date_range: (ImportGroup::of(route) == ImportGroup::DataSource)
+                        .then(|| DATABASE_DATE_RANGE.into()),
                 })
                 .collect(),
         )
