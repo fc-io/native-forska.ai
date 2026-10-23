@@ -424,6 +424,24 @@ impl Shot {
         self.draw();
     }
 
+    /// Has an LLM judge the answers of the AI Classifier at `classifier` in
+    /// the first list of the settings page of the AI analysis row at `ix`
+    /// against `criteria`, as its "LLM as a judge" and the criteria typed
+    /// do.
+    fn judge_answers(&mut self, ix: usize, classifier: usize, criteria: &'static str) {
+        let tree = self.tree();
+        self.cx.update(|cx| {
+            let setup = tree.read(cx).setup().clone();
+            let row = tree.read(cx).levels(cx)[ix].id;
+            let id = classifiers_by_group(&setup, cx).remove(0).classifiers[classifier].id();
+            setup.analyses.update(cx, |analyses, cx| {
+                analyses.set_judged(row, &id, true, cx);
+                analyses.set_criteria(row, &id, criteria.into(), cx);
+            })
+        });
+        self.draw();
+    }
+
     /// Gives the prompt at `ix` in the 🔬 tab's list the answers
     /// `answer_type`, as its page's "Allowed Answers" saves them.
     fn set_answer_type(&mut self, ix: usize, answer_type: &str) {

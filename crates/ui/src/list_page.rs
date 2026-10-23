@@ -394,3 +394,58 @@ pub fn checkbox(
         )
         .when(show_label, |checkbox| checkbox.child(label))
 }
+
+/// A radio button in the manner of [`checkbox`]: a round box, filled with
+/// the accent colour and holding a dot while `on`, with `label` after it.
+/// The caller adds what a click does.
+pub fn radio(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    on: bool,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::RadioButton)
+        .aria_label(label.clone())
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .focusable()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .rounded(rems(0.25))
+        .cursor_pointer()
+        .text_color(colors.text)
+        .focus_visible(|style| style.bg(colors.ghost_element_hover))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(CHECKBOX_SIZE)
+                .rounded_full()
+                .border_1()
+                .map(|radio| {
+                    if on {
+                        radio
+                            .border_color(colors.switch_on_background)
+                            .bg(colors.switch_on_background)
+                    } else {
+                        radio
+                            .border_color(colors.border)
+                            .bg(colors.element_background)
+                    }
+                })
+                .when(on, |radio| {
+                    radio.child(
+                        div()
+                            .size(rems(0.375))
+                            .rounded_full()
+                            .bg(colors.editor_background),
+                    )
+                }),
+        )
+        .child(label)
+}

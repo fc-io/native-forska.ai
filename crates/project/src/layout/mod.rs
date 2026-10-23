@@ -79,14 +79,15 @@
 //! that isn't the project's is left out of the layout, though the text
 //! keeps it.
 //!
-//! A row running the AI filter lists in `"keep"` the answers it keeps of
-//! each AI Classifier it has any picked for (see
-//! [`crate::analyses::AnalysisSettingsPage`]): the AI Classifier's row and
-//! prompt by their ids, and the answers. A missing `"keep"` keeps every
-//! answer, and so does an AI Classifier left out of it. The layout holds
-//! only the AI Classifiers the rows have, those of the rows from the top,
-//! and of their answers only those the prompt offers to pick, in its
-//! order; the text keeps the rest.
+//! A row running the AI filter lists in `"keep"` what it keeps of each AI
+//! Classifier it has set (see [`crate::analyses::AnalysisSettingsPage`]):
+//! the AI Classifier's row and prompt by their ids, and the answers picked
+//! in `"answers"`, or, for answers that are any text, what an LLM judges
+//! them against in `"judge"`. A missing `"keep"` keeps every answer, and so
+//! does an AI Classifier left out of it. The layout holds only the AI
+//! Classifiers the rows have, those of the rows from the top, of their
+//! answers only those the prompt offers to pick, in its order, and a judge
+//! only for any text; the text keeps the rest.
 //!
 //! A set of groups (see [`crate::groups`]) is an item among the rows, in its
 //! place: its `"groups"`, two or more, its tabs, each with its id, name and
@@ -338,14 +339,19 @@ pub struct LayoutRow {
     pub keep: Option<Vec<Kept>>,
 }
 
-/// The answers an AI filter keeps of an AI Classifier: its row's id, its
-/// prompt's id and the answers picked.
+/// What an AI filter keeps of an AI Classifier: its row's id, its prompt's
+/// id, and the answers picked or what an LLM judges them against.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
     pub row: usize,
     pub prompt: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answers: Vec<String>,
+    /// For answers that are any text, the criteria an LLM judges them
+    /// against, keeping those that meet them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub judge: Option<String>,
 }
 
 /// A field that is there, if only as `null`, which serde would otherwise

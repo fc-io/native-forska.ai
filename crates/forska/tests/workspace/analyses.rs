@@ -130,7 +130,7 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     });
     assert!(h.drawn("analysis-settings-summary".into()));
     assert!(h.drawn("analysis-settings-group-0-classifier-0-title".into()));
-    assert!(h.drawn("analysis-settings-group-0-classifier-0-row".into()));
+    assert!(!h.drawn("analysis-settings-group-0-classifier-0-row".into()));
     assert!(!h.drawn("analysis-settings-group-0-name".into()));
     assert!(!h.drawn("analysis-settings-group-0-classifier-1".into()));
     assert!(!h.drawn("analysis-settings-group-1".into()));
@@ -336,31 +336,46 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         row: classifiers[c].row,
         prompt: classifiers[c].prompt.to_string(),
         answers: strings(answers),
+        judge: None,
     };
-    let answer =
-        |c: usize, a: usize| format!("analysis-settings-group-0-classifier-{c}-answers-{a}");
+    let judge = |c: usize, criteria: &str| Kept {
+        row: classifiers[c].row,
+        prompt: classifiers[c].prompt.to_string(),
+        answers: Vec::new(),
+        judge: Some(criteria.into()),
+    };
+    let selector =
+        |c: usize, name: &str| format!("analysis-settings-group-0-classifier-{c}-{name}");
+    let answer = |c: usize, a: usize| selector(c, &format!("answers-{a}"));
 
     // The cog wheel's page says what the answers are for, and gives each
     // AI Classifier a checkbox for each answer its prompt allows, yes, no
-    // and maybe, side by side right of its heading. None is checked, so
+    // and maybe, one to a line under its heading. None is checked, so
     // every answer is kept.
     let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
     h.click(settings, MouseButton::Left);
+    let pane = h.active_pane();
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisSettingsPage>().ok())
+            .expect("the AI filter settings page")
+    });
     assert!(h.drawn("analysis-settings-description".into()));
     for c in 0..2 {
         for a in 0..3 {
             assert!(h.drawn(answer(c, a)));
         }
         assert!(!h.drawn(answer(c, 3)));
-        assert!(!h.drawn(format!(
-            "analysis-settings-group-0-classifier-{c}-answers-every"
-        )));
+        assert!(!h.drawn(selector(c, "row")));
+        assert!(!h.drawn(selector(c, "judge")));
     }
-    let title = h.bounds("analysis-settings-group-0-classifier-0-title".into());
+    let title = h.bounds(selector(0, "title"));
     let [yes, no, maybe] = [0, 1, 2].map(|a| h.bounds(answer(0, a)));
-    assert!(yes.left() >= title.right());
-    assert!(yes.right() < no.left() && no.right() < maybe.left());
-    assert_eq!(yes.center().y, maybe.center().y);
+    assert!(yes.top() >= title.bottom());
+    assert!(yes.bottom() <= no.top() && no.bottom() <= maybe.top());
+    assert_eq!(yes.left(), title.left());
+    assert_eq!(yes.left(), maybe.left());
     assert_eq!(kept(&mut h, row, 0), Vec::<String>::new());
     assert_eq!(h.layout().rows()[2].keep, None);
 
@@ -379,10 +394,9 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     );
     assert!(layout.to_json().contains(r#""keep": ["#));
 
-    // A prompt whose answers are any text, or whole numbers in a wide range,
-    // offers none to pick and says every answer is kept; the layout leaves
-    // its picks out until its answers are back. A narrow range offers its
-    // numbers.
+    // A prompt whose answers are any text offers to keep every answer, as
+    // it does at first, or to have an LLM judge them; the layout leaves the
+    // picks out until its answers are back.
     let prompt = classifiers[0].prompt.clone();
     let answer_type = |h: &mut Harness, answer_type: &str| {
         h.cx.update(|_, cx| {
@@ -395,18 +409,64 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         h.draw();
         h.cx.read(|cx| classifiers_by_group(&setup, cx)[0].classifiers[0].every_answer_text())
     };
-    let every = "analysis-settings-group-0-classifier-0-answers-every";
-    assert_eq!(answer_type(&mut h, ""), "Any text: every answer is kept");
-    assert!(h.drawn(every.into()));
+    let judged = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let keep = setup.analyses.read(cx).keep(row, &classifiers[0]).cloned();
+            keep.map(|keep| (keep.judged, keep.criteria.to_string()))
+                .unwrap_or_default()
+        })
+    };
+    answer_type(&mut h, "");
+    assert!(h.drawn(selector(0, "every")));
+    assert!(h.drawn(selector(0, "judge")));
+    assert!(!h.drawn(selector(0, "criteria")));
     assert!(!h.drawn(answer(0, 0)));
+    let [every, llm] = ["every", "judge"].map(|name| h.bounds(selector(0, name)));
+    assert!(every.bottom() <= llm.top() && every.left() == llm.left());
     assert_eq!(h.layout().rows()[2].keep, Some(vec![keep(1, &["no"])]));
+
+    // "LLM as a judge" shows the criteria under it, focused, and what is
+    // typed there is what the LLM judges the answers against.
+    h.click(llm.center(), MouseButton::Left);
+    assert_eq!(judged(&mut h), (true, String::new()));
+    let criteria = h.bounds(selector(0, "criteria"));
+    assert!(criteria.top() >= llm.bottom());
+    assert!(criteria.left() > llm.left());
+    h.cx.simulate_input("over 18");
+    h.draw();
+    assert_eq!(judged(&mut h), (true, "over 18".into()));
+    assert_eq!(
+        h.layout().rows()[2].keep,
+        Some(vec![judge(0, "over 18"), keep(1, &["no"])])
+    );
+    // "Keep every answer" hides them and leaves them out of the layout,
+    // and the judge brings them back.
+    let every = every.center();
+    h.click(every, MouseButton::Left);
+    assert_eq!(judged(&mut h), (false, "over 18".into()));
+    assert!(!h.drawn(selector(0, "criteria")));
+    assert_eq!(h.layout().rows()[2].keep, Some(vec![keep(1, &["no"])]));
+    h.click(llm.center(), MouseButton::Left);
+    let textarea = h.cx.read(|cx| {
+        page.read(cx)
+            .criteria(&classifiers[0])
+            .expect("the criteria")
+            .read(cx)
+            .value()
+            .to_string()
+    });
+    assert_eq!(textarea, "over 18");
+
+    // Whole numbers in a wide range offer nothing and say every answer is
+    // kept; a narrow range offers its numbers.
     assert_eq!(
         answer_type(&mut h, "1 <= number.integer <= 100"),
         "Whole numbers from 1 to 100: every answer is kept"
     );
-    assert!(h.drawn(every.into()));
+    assert!(h.drawn(selector(0, "note")));
+    assert!(!h.drawn(selector(0, "judge")));
     answer_type(&mut h, "1 <= number.integer <= 5");
-    assert!(!h.drawn(every.into()));
+    assert!(!h.drawn(selector(0, "note")));
     assert!(h.drawn(answer(0, 4)));
     assert!(!h.drawn(answer(0, 5)));
     answer_type(&mut h, USUAL_ANSWER_TYPE);
@@ -424,15 +484,31 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     assert_eq!(kept(&mut h, 99, 1), ["no"]);
 
     // JSON that keeps other answers applies at once, the answers the prompt
-    // doesn't allow left out.
+    // doesn't allow left out, and a judge's criteria show on the page.
+    answer_type(&mut h, "string");
     let mut edited = h.layout();
     edit_rows(&mut edited, |rows| {
-        rows[2].keep = Some(vec![keep(1, &["maybe", "nope", "yes"])])
+        rows[2].keep = Some(vec![judge(0, "adults"), keep(1, &["maybe", "nope", "yes"])])
     });
     h.json_beside_tree();
     h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
-    assert_eq!(kept(&mut h, row, 0), Vec::<String>::new());
+    assert_eq!(judged(&mut h), (true, "adults".into()));
     assert_eq!(kept(&mut h, row, 1), ["yes", "maybe"]);
+    assert_eq!(
+        h.layout().rows()[2].keep,
+        Some(vec![judge(0, "adults"), keep(1, &["yes", "maybe"])])
+    );
+    let textarea = h.cx.read(|cx| {
+        page.read(cx)
+            .criteria(&classifiers[0])
+            .expect("the criteria")
+            .read(cx)
+            .value()
+            .to_string()
+    });
+    assert_eq!(textarea, "adults");
+    // A judge of answers that aren't any text is left out.
+    answer_type(&mut h, USUAL_ANSWER_TYPE);
     assert_eq!(
         h.layout().rows()[2].keep,
         Some(vec![keep(1, &["yes", "maybe"])])

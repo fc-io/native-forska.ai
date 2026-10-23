@@ -64,11 +64,20 @@ fn snapshot() -> AppSnapshot {
                     data_sources: None,
                     prompts: None,
                     analysis: Some(Some(Analysis::AiFilter)),
-                    keep: Some(vec![Kept {
-                        row: 2,
-                        prompt: "p1".into(),
-                        answers: vec!["yes".into(), "maybe".into()],
-                    }]),
+                    keep: Some(vec![
+                        Kept {
+                            row: 2,
+                            prompt: "p1".into(),
+                            answers: vec!["yes".into(), "maybe".into()],
+                            judge: None,
+                        },
+                        Kept {
+                            row: 2,
+                            prompt: "p2".into(),
+                            answers: Vec::new(),
+                            judge: Some("over 18".into()),
+                        },
+                    ]),
                 },
             ]),
         }),
@@ -141,7 +150,8 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
     assert!(context.contains(
         "   - Analysis \"AI filter\": Keep the records that meet your criteria and filter \
          out the rest.\n   - Keeps the answers \"yes\" or \"maybe\" of prompt \"RCTs only\" \
-         in row id 2; every answer of the others\n   - Total records received: 200\n"
+         in row id 2, the answers an LLM judges to meet \"over 18\" of prompt \"Adults\" in \
+         row id 2; every answer of the others\n   - Total records received: 200\n"
     ));
     assert!(context.contains("The project's revision is 2 (1f0c7a2)."));
     assert!(context.contains("The tree is not running; the play button would run it."));

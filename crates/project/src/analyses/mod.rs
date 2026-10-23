@@ -27,6 +27,7 @@ use ui::{icons, list_page, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
+    ai_classifiers::Classifications,
     level::LevelKind,
     reviews::ReviewsView,
     setup::{ProjectSetup, box_count},
@@ -35,8 +36,9 @@ use crate::{
 pub use analysis_page::{AnalysisPage, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
-    AnalysisSettingsPage, CLASSIFIERS_LABEL, Classifier, ClassifierGroup, KEEP_DESCRIPTION,
-    KEEP_LABEL, NO_CLASSIFIERS_TEXT, classifiers_by_group, open_analysis_settings,
+    AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, ClassifierGroup,
+    EVERY_ANSWER_LABEL, JUDGE_LABEL, KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT,
+    classifiers_by_group, open_analysis_settings,
 };
 
 /// The heading of the AI analysis page's list, and what screen readers call
@@ -119,16 +121,54 @@ pub struct ClassifierId {
     pub prompt: SharedString,
 }
 
+/// What an AI filter offers to keep of an AI Classifier's answers, by what
+/// they are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeepOptions {
+    /// Answers to pick, one by one (see [`Classifications::answers`]).
+    Answers(Vec<SharedString>),
+    /// Any text: every answer, or those an LLM judges to meet criteria.
+    AnyText,
+    /// Nothing to set, as for whole numbers in a wide range: every answer
+    /// is kept.
+    Every,
+}
+
+impl KeepOptions {
+    /// What the AI filter offers for a prompt whose answers are
+    /// `answer_type`.
+    pub fn of(answer_type: Option<&str>) -> Self {
+        let classifications = Classifications::parse(answer_type);
+        match classifications.as_ref().and_then(Classifications::answers) {
+            Some(answers) => Self::Answers(answers),
+            None if classifications == Some(Classifications::AnyText) => Self::AnyText,
+            None => Self::Every,
+        }
+    }
+}
+
+/// What an AI filter keeps of an AI Classifier's answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Keep {
+    /// The answers picked; with none, every answer is kept.
+    pub answers: HashSet<SharedString>,
+    /// For answers that are any text, whether an LLM judges them, keeping
+    /// those that meet `criteria`, rather than keeping every one.
+    pub judged: bool,
+    /// What the LLM judges the answers against. It stays while `judged` is
+    /// off, for when it is back on.
+    pub criteria: SharedString,
+}
+
 /// The analysis each AI analysis row runs, by the row's id: at most one;
 /// and the answers its AI filter keeps.
 #[derive(Default)]
 pub struct Analyses {
     chosen: HashMap<usize, Analysis>,
-    /// The answers each row's AI filter keeps, by the row's id and then by
-    /// AI Classifier. With none picked, an AI Classifier's every answer is
-    /// kept. They stay while the row runs no analysis, or the AI Classifier
-    /// is gone, for when it is back.
-    kept: HashMap<usize, HashMap<ClassifierId, HashSet<SharedString>>>,
+    /// What each row's AI filter keeps, by the row's id and then by AI
+    /// Classifier. They stay while the row runs no analysis, or the AI
+    /// Classifier is gone, for when it is back.
+    kept: HashMap<usize, HashMap<ClassifierId, Keep>>,
 }
 
 impl Analyses {
@@ -156,13 +196,26 @@ impl Analyses {
         self.set(row, on.then_some(analysis), cx);
     }
 
+    /// What the AI filter of the row `row` keeps of `classifier`, if
+    /// anything is set.
+    pub fn keep(&self, row: usize, classifier: &ClassifierId) -> Option<&Keep> {
+        self.kept.get(&row).and_then(|kept| kept.get(classifier))
+    }
+
+    /// What the AI filter of the row `row` keeps of `classifier`, to change.
+    fn keep_mut(&mut self, row: usize, classifier: &ClassifierId) -> &mut Keep {
+        self.kept
+            .entry(row)
+            .or_default()
+            .entry(classifier.clone())
+            .or_default()
+    }
+
     /// Whether the AI filter of the row `row` keeps `answer` of
     /// `classifier`: whether it is picked.
     pub fn is_kept(&self, row: usize, classifier: &ClassifierId, answer: &str) -> bool {
-        self.kept
-            .get(&row)
-            .and_then(|kept| kept.get(classifier))
-            .is_some_and(|answers| answers.contains(answer))
+        self.keep(row, classifier)
+            .is_some_and(|keep| keep.answers.contains(answer))
     }
 
     /// Picks `answer` of `classifier` for the AI filter of the row `row` to
@@ -174,43 +227,67 @@ impl Analyses {
         answer: &SharedString,
         cx: &mut Context<Self>,
     ) {
-        let answers = self
-            .kept
-            .entry(row)
-            .or_default()
-            .entry(classifier.clone())
-            .or_default();
+        let answers = &mut self.keep_mut(row, classifier).answers;
         if !answers.remove(answer) {
             answers.insert(answer.clone());
         }
         cx.notify();
     }
 
-    /// Picks for the AI filter of the row `row` the answers `kept` holds of
-    /// each of `classifiers`, and none of those it leaves out. The AI
-    /// Classifiers not among `classifiers` keep theirs.
+    /// Makes an LLM judge the answers of `classifier` for the AI filter of
+    /// the row `row`, or keep every one, as its radio buttons do.
+    pub fn set_judged(
+        &mut self,
+        row: usize,
+        classifier: &ClassifierId,
+        judged: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let keep = self.keep_mut(row, classifier);
+        if keep.judged != judged {
+            keep.judged = judged;
+            cx.notify();
+        }
+    }
+
+    /// Sets what the LLM judges the answers of `classifier` against, for
+    /// the AI filter of the row `row`.
+    pub fn set_criteria(
+        &mut self,
+        row: usize,
+        classifier: &ClassifierId,
+        criteria: SharedString,
+        cx: &mut Context<Self>,
+    ) {
+        let keep = self.keep_mut(row, classifier);
+        if keep.criteria != criteria {
+            keep.criteria = criteria;
+            cx.notify();
+        }
+    }
+
+    /// Sets what the AI filter of the row `row` keeps of each of
+    /// `classifiers` to what `kept` holds of it, and to every answer for
+    /// those it leaves out, keeping the criteria of those it doesn't judge.
+    /// The AI Classifiers not among `classifiers` keep theirs.
     pub fn set_kept(
         &mut self,
         row: usize,
         classifiers: &[ClassifierId],
-        mut kept: HashMap<ClassifierId, HashSet<SharedString>>,
+        mut kept: HashMap<ClassifierId, Keep>,
         cx: &mut Context<Self>,
     ) {
-        let picked = self.kept.entry(row).or_default();
+        let set = self.kept.entry(row).or_default();
         let mut changed = false;
         for classifier in classifiers {
-            let answers = kept.remove(classifier).unwrap_or_default();
-            if picked
-                .get(classifier)
-                .map_or(answers.is_empty(), |picked| *picked == answers)
-            {
-                continue;
+            let old = set.get(classifier).cloned().unwrap_or_default();
+            let mut keep = kept.remove(classifier).unwrap_or_default();
+            if !keep.judged {
+                keep.criteria = old.criteria.clone();
             }
-            changed = true;
-            if answers.is_empty() {
-                picked.remove(classifier);
-            } else {
-                picked.insert(classifier.clone(), answers);
+            if keep != old {
+                changed = true;
+                set.insert(classifier.clone(), keep);
             }
         }
         if changed {

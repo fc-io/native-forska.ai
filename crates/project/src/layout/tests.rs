@@ -372,17 +372,27 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
 
     // Running the AI filter, it lists the answers it keeps.
     if let Item::Row(row) = &mut layout.tree.top.groups[0].items[3] {
-        row.keep = Some(vec![Kept {
-            row: 2,
-            prompt: "a".into(),
-            answers: vec!["yes".into(), "maybe".into()],
-        }]);
+        row.keep = Some(vec![
+            Kept {
+                row: 2,
+                prompt: "a".into(),
+                answers: vec!["yes".into(), "maybe".into()],
+                judge: None,
+            },
+            Kept {
+                row: 2,
+                prompt: "b".into(),
+                answers: Vec::new(),
+                judge: Some("adults".into()),
+            },
+        ]);
     }
     let json = layout.to_json();
     assert!(
         json.contains(
             "\"keep\": [\n        {\n          \"row\": 2,\n          \"prompt\": \"a\",\n          \
-             \"answers\": [\n            \"yes\",\n            \"maybe\"\n          ]\n        }\n      ]"
+             \"answers\": [\n            \"yes\",\n            \"maybe\"\n          ]\n        },\n        \
+             {\n          \"row\": 2,\n          \"prompt\": \"b\",\n          \"judge\": \"adults\"\n        }\n      ]"
         ),
         "{json}"
     );
