@@ -50,8 +50,9 @@ pub struct AppSnapshot {
     pub data_sources: Vec<SourceSnapshot>,
     /// The AI Classifier page's saved prompts, in its order.
     pub ai_classifier_prompts: Vec<PromptSnapshot>,
-    /// The new prompts being written on the AI Classifier page, not yet saved.
-    pub prompt_drafts: Vec<DraftSnapshot>,
+    /// The new prompt being written on the AI Classifier page, not yet
+    /// added.
+    pub prompt_draft: Option<DraftSnapshot>,
     /// The Settings page's providers.
     pub providers: Vec<ProviderSnapshot>,
     /// The Project Settings page's picks, as `(section, model)`.
@@ -178,11 +179,10 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
             })
             .collect();
         snapshot.ai_classifier_prompts = prompts(setup.ai_classifiers.read(cx));
-        snapshot.prompt_drafts = setup
+        snapshot.prompt_draft = setup
             .ai_classifiers
             .read(cx)
-            .drafts()
-            .iter()
+            .draft()
             .map(|draft| DraftSnapshot {
                 heading: draft.heading.read(cx).value().to_string(),
                 answer_type: draft
@@ -198,8 +198,7 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
                 [&draft.heading, &draft.text]
                     .iter()
                     .any(|part| !part.trim().is_empty())
-            })
-            .collect();
+            });
     }
     snapshot.providers = providers
         .read(cx)
@@ -297,7 +296,7 @@ pub fn render_context(snapshot: &AppSnapshot) -> String {
         snapshot,
         &mut out,
     );
-    render_drafts(snapshot, &mut out);
+    render_draft(snapshot, &mut out);
     render_analyses(snapshot, &mut out);
     render_settings(snapshot, &mut out);
     render_documents(snapshot, &mut out);
@@ -569,19 +568,17 @@ fn render_prompts(
     }
 }
 
-fn render_drafts(snapshot: &AppSnapshot, out: &mut String) {
-    if snapshot.prompt_drafts.is_empty() {
+fn render_draft(snapshot: &AppSnapshot, out: &mut String) {
+    let Some(draft) = &snapshot.prompt_draft else {
         return;
-    }
-    out.push_str("# AI Classifier page: new prompts being written, not saved\n\n");
-    for draft in &snapshot.prompt_drafts {
-        out.push_str(&format!(
-            "- Heading \"{}\", answers \"{}\":\n\n",
-            draft.heading, draft.answer_type
-        ));
-        out.push_str(&fenced("text", &draft.text));
-        out.push('\n');
-    }
+    };
+    out.push_str("# AI Classifier page: a new prompt being written, not added\n\n");
+    out.push_str(&format!(
+        "- Heading \"{}\", answers \"{}\":\n\n",
+        draft.heading, draft.answer_type
+    ));
+    out.push_str(&fenced("text", &draft.text));
+    out.push('\n');
 }
 
 /// The answers an AI filter keeps, as its settings page sets them: those

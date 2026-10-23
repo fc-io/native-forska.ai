@@ -117,7 +117,7 @@ fn snapshot() -> AppSnapshot {
             prompt("p1", "RCTs only", "Is this a randomised controlled trial?"),
             prompt("p2", "Adults", &"Are the participants adults? ".repeat(40)),
         ],
-        prompt_drafts: vec![],
+        prompt_draft: None,
         providers: vec![ProviderSnapshot {
             label: "Claude Code".into(),
             kind: "Claude Code".into(),

@@ -8,7 +8,7 @@ impl TreeItem {
         let data_sources = cx.new(|_| DataSources::sample());
         let ai_classifiers = cx.new(|cx| {
             let mut prompts = Prompts::sample();
-            prompts.apply_pending_edits(cx);
+            prompts.apply_pending_changes(cx);
             prompts
         });
         let analyses = cx.new(|_| Analyses::default());

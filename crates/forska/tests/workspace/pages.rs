@@ -402,32 +402,27 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
     );
 
     // Under the header, "Add Prompt" sits right of the "New prompt"
-    // heading, over one new prompt to write, which can't be removed. Then
-    // the groups: the prompts open, the prompts for systematic reviews
-    // closed.
+    // heading, over the new prompt to write. Then the groups: the prompts
+    // open, the prompts for systematic reviews closed.
     let content = h.content(&pane);
     let header = h.bounds("ai-classifiers-header".into());
-    let drafts = h.bounds("prompt-drafts".into());
+    let draft = h.bounds("prompt-draft".into());
     let button = h.bounds("add-prompt-button".into());
     assert_eq!(header.top(), content.top());
     assert!(button.top() > header.bottom(), "{button:?}");
-    assert_eq!(
-        (button.top(), button.right()),
-        (drafts.top(), drafts.right())
-    );
-    assert!(button.bottom() < h.bounds("prompt-draft-0".into()).top());
-    assert!(!h.drawn("prompt-draft-0-remove".into()));
+    assert_eq!((button.top(), button.right()), (draft.top(), draft.right()));
+    assert!(button.bottom() < h.bounds("prompt-draft-heading".into()).top());
     assert!(h.drawn(format!("prompt-{first}")));
 
     // The new prompt takes typing.
-    let heading = h.bounds("prompt-draft-0-heading".into()).center();
+    let heading = h.bounds("prompt-draft-heading".into()).center();
     h.click(heading, MouseButton::Left);
     h.cx.simulate_input("Population Criteria");
     h.draw();
     let typed = |h: &mut Harness| {
         h.cx.read(|cx| {
-            let classifiers = classifiers.read(cx);
-            classifiers.drafts()[0].heading.read(cx).value().to_string()
+            let draft = classifiers.read(cx).draft().unwrap();
+            draft.heading.read(cx).value().to_string()
         })
     };
     assert_eq!(typed(&mut h), "Population Criteria");
@@ -436,30 +431,20 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
     // the usual ones to start with.
     let answers = |h: &mut Harness| {
         h.cx.read(|cx| {
-            let draft = &classifiers.read(cx).drafts()[0];
+            let draft = classifiers.read(cx).draft().unwrap();
             draft.allowed_answers.read(cx).answer_type(None, cx)
         })
     };
     assert_eq!(answers(&mut h).as_deref(), Some(USUAL_ANSWER_TYPE));
     let select = h.bounds("allowed-answers-select".into());
     assert!(
-        h.bounds("prompt-draft-0-answers".into())
+        h.bounds("prompt-draft-answers".into())
             .contains(&select.center())
     );
-    assert!(select.size.width < h.bounds("prompt-draft-0-heading".into()).size.width);
+    assert!(select.size.width < h.bounds("prompt-draft-heading".into()).size.width);
     h.click(select.center(), MouseButton::Left);
     h.keys("down enter");
     assert_eq!(answers(&mut h).as_deref(), Some("'yes' | 'no' | 'unsure'"));
-
-    // "Add Prompt" adds another; then either can be removed, down to one.
-    h.click(button.center(), MouseButton::Left);
-    assert_eq!(h.cx.read(|cx| classifiers.read(cx).drafts().len()), 2);
-    assert!(h.drawn("prompt-draft-0-remove".into()));
-    let remove = h.bounds("prompt-draft-1-remove".into()).center();
-    h.click(remove, MouseButton::Left);
-    assert_eq!(h.cx.read(|cx| classifiers.read(cx).drafts().len()), 1);
-    assert_eq!(typed(&mut h), "Population Criteria");
-    assert!(!h.drawn("prompt-draft-0-remove".into()));
 
     // The open group shows its prompts: the heading over the start of the
     // text, at most three lines of it.
@@ -514,6 +499,88 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
     h.click(plus, MouseButton::Left);
     assert!(h.drawn("prompt-group-0-heading".into()));
     assert!(!h.drawn(format!("prompt-{first}")));
+}
+
+#[gpui_kit::test]
+fn add_prompt_adds_the_new_prompt_to_the_list_and_empties_it(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("forska.db");
+    cx.update(|cx| db::Db::open(&db).unwrap().set_global(cx));
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let add = h.bounds("tree-level-1-add".into()).center();
+    h.click(add, MouseButton::Left);
+    let classifiers = h.ai_classifiers();
+    let count = |h: &mut Harness| h.cx.read(|cx| classifiers.read(cx).prompts().len());
+    let before = count(&mut h);
+    let button = h.bounds("add-prompt-button".into()).center();
+
+    // With no prompt written, "Add Prompt" adds nothing.
+    h.click(button, MouseButton::Left);
+    assert_eq!(count(&mut h), before);
+    let heading = h.bounds("prompt-draft-heading".into()).center();
+    h.click(heading, MouseButton::Left);
+    h.cx.simulate_input("Comparator Criteria");
+    h.draw();
+    h.click(button, MouseButton::Left);
+    assert_eq!(count(&mut h), before);
+
+    // Written, with its answers picked, it is added first among the
+    // prompts, the newest, saved today.
+    let select = h.bounds("allowed-answers-select".into()).center();
+    h.click(select, MouseButton::Left);
+    h.keys("down enter");
+    let text = h.bounds("prompt-draft-text".into()).center();
+    h.click(text, MouseButton::Left);
+    h.cx.simulate_input("Does the study compare two interventions?");
+    h.draw();
+    h.click(button, MouseButton::Left);
+    assert_eq!(count(&mut h), before + 1);
+    let added = h.cx.read(|cx| classifiers.read(cx).prompts()[0].clone());
+    assert_eq!(added.heading.as_deref(), Some("Comparator Criteria"));
+    assert_eq!(
+        added.answer_type.as_deref(),
+        Some("'yes' | 'no' | 'unsure'")
+    );
+    assert_eq!(
+        added.text.as_ref(),
+        "Does the study compare two interventions?"
+    );
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    assert_eq!(added.created.as_deref(), Some(today.as_str()));
+    assert!(!added.covidence);
+    let first =
+        h.cx.read(|cx| classifiers.read(cx).groups()[0].1[0].1.id.clone());
+    assert_eq!(first, added.id);
+    assert!(h.drawn("prompt-0".into()));
+
+    // The new prompt's fields are empty again, its answers the usual ones.
+    let (heading, answers, text) = h.cx.read(|cx| {
+        let draft = classifiers.read(cx).draft().unwrap();
+        (
+            draft.heading.read(cx).value().to_string(),
+            draft.allowed_answers.read(cx).answer_type(None, cx),
+            draft.text.read(cx).value().to_string(),
+        )
+    });
+    assert_eq!(heading, "");
+    assert_eq!(answers.as_deref(), Some(USUAL_ANSWER_TYPE));
+    assert_eq!(text, "");
+
+    // The outbox holds it for the server, and the next launch's 🔬 tab
+    // has it.
+    std::thread::sleep(db::COMMIT_INTERVAL * 3);
+    let reader = db::Db::open(&db).unwrap();
+    let pending = reader.pending_mutations(project::ai_classifiers::PROMPT_CREATE);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].key, added.id.as_ref());
+    let tree = h.cx.update(|_, cx| cx.new(TreeItem::new));
+    let relaunched = h.cx.read(|cx| {
+        let prompts = tree.read(cx).setup().ai_classifiers.clone();
+        prompts.read(cx).prompts()[0].clone()
+    });
+    assert_eq!(relaunched, added);
 }
 
 #[gpui_kit::test]
