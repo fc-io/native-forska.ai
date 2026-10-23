@@ -432,6 +432,25 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
     };
     assert_eq!(typed(&mut h), "Population Criteria");
 
+    // Its allowed answers are picked in a select, as on a prompt's page,
+    // the usual ones to start with.
+    let answers = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let draft = &classifiers.read(cx).drafts()[0];
+            draft.allowed_answers.read(cx).answer_type(None, cx)
+        })
+    };
+    assert_eq!(answers(&mut h).as_deref(), Some(USUAL_ANSWER_TYPE));
+    let select = h.bounds("allowed-answers-select".into());
+    assert!(
+        h.bounds("prompt-draft-0-answers".into())
+            .contains(&select.center())
+    );
+    assert!(select.size.width < h.bounds("prompt-draft-0-heading".into()).size.width);
+    h.click(select.center(), MouseButton::Left);
+    h.keys("down enter");
+    assert_eq!(answers(&mut h).as_deref(), Some("'yes' | 'no' | 'unsure'"));
+
     // "Add Prompt" adds another; then either can be removed, down to one.
     h.click(button.center(), MouseButton::Left);
     assert_eq!(h.cx.read(|cx| classifiers.read(cx).drafts().len()), 2);
