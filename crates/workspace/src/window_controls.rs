@@ -258,7 +258,8 @@ mod linux {
                 match button {
                     WindowButton::Minimize => window.minimize_window(),
                     WindowButton::Maximize => window.zoom_window(),
-                    // As in Zed, closing asks about unsaved changes first.
+                    // As in Zed, through CloseWindow, which writes out what
+                    // is pending first.
                     WindowButton::Close => window.dispatch_action(Box::new(CloseWindow), cx),
                 }
             })

@@ -27,10 +27,9 @@ fn opening_an_open_file_activates_its_tab(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane), strings(&["a.json", "c.toml", "b.yaml"]));
     let c_editor = h.active_editor();
     assert_eq!(h.text(&c_editor), "[package]\nname = \"c\"\n");
-    assert!(!h.dot("c.toml"));
     h.keys("cmd-down");
-    h.type_text("version = \"1\"");
-    h.keys("cmd-s");
+    h.type_text("version = \"1\"\n");
+    h.pause();
     assert_eq!(
         std::fs::read_to_string(&c).unwrap(),
         "[package]\r\nname = \"c\"\r\nversion = \"1\"\r\n"
@@ -115,16 +114,16 @@ fn tabs_with_the_same_file_name_show_their_directory(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn linux_editing_keys(cx: &mut TestAppContext) {
-    ctrl_keys_edit_and_save(cx, Keymap::Linux);
+    ctrl_keys_edit(cx, Keymap::Linux);
 }
 
 #[gpui_kit::test]
 fn windows_editing_keys(cx: &mut TestAppContext) {
-    ctrl_keys_edit_and_save(cx, Keymap::Windows);
+    ctrl_keys_edit(cx, Keymap::Windows);
 }
 
 /// Zed's Linux and Windows keymaps use ctrl where macOS uses cmd.
-fn ctrl_keys_edit_and_save(cx: &mut TestAppContext, keymap: Keymap) {
+fn ctrl_keys_edit(cx: &mut TestAppContext, keymap: Keymap) {
     let dir = TempDir::new("ctrl");
     let path = dir.path("keys.txt");
     let mut h = Harness::with_keymap(cx, &[Doc::File(&path, "alpha beta\n")], keymap);
@@ -147,23 +146,19 @@ fn ctrl_keys_edit_and_save(cx: &mut TestAppContext, keymap: Keymap) {
     h.type_text("gamma");
     assert_eq!(h.text(&editor), "gamma");
 
-    h.keys("ctrl-s");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "gamma\n");
-    assert!(!h.dot("keys.txt"));
-
-    h.keys("ctrl-shift-s");
-    let copy = dir.path("copy.txt");
-    h.cx.simulate_new_path_selection(|_| Some(copy.clone()));
-    h.draw();
-    assert_eq!(h.active_label().as_deref(), Some("copy.txt"));
+    // Nothing is saved by hand: ctrl-s and ctrl-shift-s do nothing, and
+    // the file is written once typing stops.
+    h.keys("ctrl-s ctrl-shift-s");
+    assert!(!h.cx.did_prompt_for_new_path());
+    h.pause();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "gamma");
 
     h.keys("ctrl-n");
     assert_eq!(h.active_label().as_deref(), Some("untitled"));
     h.type_text("draft");
     h.keys("ctrl-w");
-    assert!(h.cx.has_pending_prompt());
-    h.answer("Don't Save");
-    assert_eq!(h.active_label().as_deref(), Some("copy.txt"));
+    assert!(!h.cx.has_pending_prompt());
+    assert_eq!(h.active_label().as_deref(), Some("keys.txt"));
 
     h.keys("ctrl-o");
     assert!(h.cx.did_prompt_for_paths());

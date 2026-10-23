@@ -1,9 +1,12 @@
-//! Opens a workspace with the agent panel, the 🔬 tab, and a Markdown file
-//! in an editor tab. `FORSKA_WORKSPACE_DEMO=placeholders` opens five
-//! placeholder tabs after the 🔬 one, and a placeholder panel, instead: the
-//! layout the shell's end-to-end tests drive. The agent panel asks the
-//! Claude Code CLI; `FORSKA_AGENT_BACKEND=scripted` makes it answer from a
-//! script instead.
+//! Opens a workspace with the agent panel, the 🔬 tab, and the tabs the
+//! last launch had open, or on the first launch a Markdown file in an
+//! editor tab. Files whose journal holds edits they don't open too, and
+//! write themselves. The database is in the app data directory
+//! (`FORSKA_DATA_DIR` overrides it). `FORSKA_WORKSPACE_DEMO=placeholders`
+//! opens five placeholder tabs after the 🔬 one, and a placeholder panel,
+//! instead, and no session: the layout the shell's end-to-end tests drive.
+//! The agent panel asks the Claude Code CLI; `FORSKA_AGENT_BACKEND=scripted`
+//! makes it answer from a script instead.
 
 // Release builds on Windows are GUI apps without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -14,6 +17,7 @@ mod screenshot;
 use std::path::PathBuf;
 
 use agent::{AgentPanel, ScriptedBackend, backend::demo_reply, set_backend};
+use db::Db;
 use editor::{Buffer, Editor};
 use gpui_kit::*;
 use project::tree::TreeItem;
@@ -29,8 +33,20 @@ const WELCOME: &str = include_str!("../assets/demo/Welcome.md");
 fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
+        open_database(cx);
         forska::init(cx);
         cx.on_action(|_: &Quit, cx| workspace::quit(cx));
+        // A quit the app didn't start, as from the Dock, still commits
+        // what the database has queued, within GPUI's shutdown time.
+        cx.on_app_quit(|cx| {
+            let db = Db::global(cx);
+            async move {
+                if let Some(db) = db {
+                    db.flush(std::time::Duration::from_millis(150));
+                }
+            }
+        })
+        .detach();
         cx.set_menus(forska::app_menus());
         if std::env::var("FORSKA_AGENT_BACKEND").as_deref() == Ok("scripted") {
             set_backend(ScriptedBackend::new(demo_reply), cx);
@@ -57,6 +73,11 @@ fn main() {
             ..Default::default()
         };
         let placeholders = std::env::var("FORSKA_WORKSPACE_DEMO").as_deref() == Ok("placeholders");
+        let session = if placeholders {
+            None
+        } else {
+            Workspace::saved_session(cx)
+        };
         let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| {
                 let mut workspace = Workspace::new(window, cx);
@@ -79,14 +100,32 @@ fn main() {
                     workspace.set_new_item(|window, cx| {
                         Box::new(cx.new(|cx| Editor::untitled(window, cx)))
                     });
-                    let (text, path) = welcome_file();
-                    let welcome = cx.new(|cx| Buffer::new(&text, Some(path), cx));
-                    let editor = cx.new(|cx| Editor::new(welcome, window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
+                    // The first launch opens the welcome file; later ones
+                    // bring back the tabs the last one had open.
+                    if session.is_none() {
+                        let (text, path) = welcome_file();
+                        let welcome = cx.new(|cx| Buffer::new(&text, Some(path), cx));
+                        let editor = cx.new(|cx| Editor::new(welcome, window, cx));
+                        workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
+                    }
                     workspace.add_item_to_active_pane(tree(cx), false, window, cx);
                     let weak = workspace.weak_handle();
                     let panel = cx.new(|cx| AgentPanel::new(weak, window, cx));
                     workspace.add_panel(panel, window, cx);
+                    let restore = workspace.restore_session(session, window, cx);
+                    cx.spawn_in(window, async move |workspace, cx| {
+                        restore.await;
+                        let unwritten = workspace.update_in(cx, |workspace, window, cx| {
+                            editor::open_unwritten(workspace, window, cx)
+                        });
+                        if let Ok(unwritten) = unwritten {
+                            unwritten.await;
+                        }
+                        workspace
+                            .update(cx, |workspace, cx| editor::collect_garbage(workspace, cx))
+                            .ok();
+                    })
+                    .detach();
                 }
                 // Zed opens with the panel showing and the active item focused.
                 workspace.set_left_dock_open(true, window, cx);
@@ -101,13 +140,32 @@ fn main() {
     });
 }
 
-/// `Welcome.md` in a directory of its own under the temporary directory, and
-/// its text: whatever was saved, or else the sample. The sample is written
-/// there the first time, and again when a build brings a new one, unless the
-/// file was saved over since: `.sample` beside it records the sample it was
-/// written from.
+/// Opens the app's database and makes it the global one. Without it the
+/// app still runs, writing files but keeping no journal or session.
+fn open_database(cx: &mut App) {
+    let Some(dir) = db::data_dir() else {
+        eprintln!("forska: no app data directory, so no journal");
+        return;
+    };
+    match Db::open(&dir.join(db::FILE_NAME)) {
+        Ok(db) => db.set_global(cx),
+        Err(err) => eprintln!(
+            "forska: couldn't open the database in {}: {err}",
+            dir.display()
+        ),
+    }
+}
+
+/// `Welcome.md` in a directory of its own under the temporary directory, or
+/// under `FORSKA_DATA_DIR` when that is set, and its text: whatever was
+/// written there, or else the sample. The sample is written there the first
+/// time, and again when a build brings a new one, unless the file was
+/// edited since: `.sample` beside it records the sample it was written from.
 fn welcome_file() -> (String, PathBuf) {
-    let dir = std::env::temp_dir().join("forska-demo");
+    let dir = match std::env::var_os("FORSKA_DATA_DIR").filter(|dir| !dir.is_empty()) {
+        Some(dir) => PathBuf::from(dir).join("demo"),
+        None => std::env::temp_dir().join("forska-demo"),
+    };
     let path = dir.join("Welcome.md");
     let sample = dir.join(".sample");
     let read = |path: &PathBuf| std::fs::read_to_string(path).ok();

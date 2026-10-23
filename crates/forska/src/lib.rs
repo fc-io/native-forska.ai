@@ -1,7 +1,7 @@
 //! The forska.ai app: the init of each of its crates, in order, and the
 //! menu bar. `main.rs` opens the window.
 //!
-//! The crates depend one way: `ui` ← `workspace` ← `editor` and
+//! The crates depend one way: `db`, `ui` ← `workspace` ← `editor` and
 //! `settings` ← `project` ← `agent` ← `forska`, as `docs/development.md`
 //! ("Architecture") draws them. This crate may depend on all of them.
 

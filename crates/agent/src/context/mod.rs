@@ -114,7 +114,6 @@ pub struct TabSnapshot {
 pub struct DocumentSnapshot {
     pub title: String,
     pub path: Option<String>,
-    pub dirty: bool,
     pub text: String,
 }
 
@@ -150,7 +149,6 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
                     snapshot.documents.push(DocumentSnapshot {
                         title: buffer.title().to_string(),
                         path: buffer.path().map(|path| path.display().to_string()),
-                        dirty: buffer.is_dirty(),
                         text,
                     });
                 }
@@ -710,13 +708,8 @@ fn render_documents(snapshot: &AppSnapshot, out: &mut String) {
             .path
             .as_ref()
             .map(|path| format!(", {path}"))
-            .unwrap_or_else(|| ", not saved to a file yet".into());
-        let dirty = if document.dirty {
-            ", with unsaved changes"
-        } else {
-            ""
-        };
-        out.push_str(&format!("## {}{path}{dirty}\n\n", document.title));
+            .unwrap_or_else(|| ", untitled, with no file yet".into());
+        out.push_str(&format!("## {}{path}\n\n", document.title));
         let chars = document.text.chars().count();
         if chars > DOCUMENT_MAX_CHARS {
             out.push_str(&format!(

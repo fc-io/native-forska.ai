@@ -1,42 +1,8 @@
-//! Saving the active item, and opening files as items.
+//! Opening files as items.
 
 use super::*;
 
 impl Workspace {
-    /// Zed's `Save` and `SaveAs` for the active item. A failed write shows
-    /// the error. Resolves to whether the item saved.
-    pub fn save_active_item(
-        &mut self,
-        save_intent: SaveIntent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<bool> {
-        let pane = self.active_pane.clone();
-        let Some(item) = pane.read(cx).active_item() else {
-            return Task::ready(true);
-        };
-        cx.spawn_in(window, async move |_, cx| {
-            match Pane::save_item(pane, item.as_ref(), save_intent, cx).await {
-                Ok(saved) => saved,
-                Err(err) => {
-                    let answer = cx.update(|window, cx| {
-                        window.prompt(
-                            PromptLevel::Critical,
-                            &format!("Unable to save file: {err}"),
-                            None,
-                            &["OK"],
-                            cx,
-                        )
-                    });
-                    if let Ok(answer) = answer {
-                        answer.await.ok();
-                    }
-                    false
-                }
-            }
-        })
-    }
-
     /// Zed's `OpenFiles`: the platform's open dialog, then [`Self::open_paths`].
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {

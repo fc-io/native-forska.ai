@@ -1544,8 +1544,13 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 name = "editor"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "db",
+ "futures",
  "gpui-kit",
+ "serde_json",
  "ui",
+ "uuid",
  "workspace",
 ]
 
@@ -1954,6 +1959,7 @@ version = "0.1.0"
 dependencies = [
  "agent",
  "chrono",
+ "db",
  "editor",
  "embed-resource",
  "fastrand",
@@ -1966,6 +1972,7 @@ dependencies = [
  "project",
  "serde_json",
  "settings",
+ "tempfile",
  "ui",
  "workspace",
 ]
@@ -5411,6 +5418,7 @@ name = "project"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "db",
  "editor",
  "fastrand",
  "gpui-kit",
@@ -8774,7 +8782,11 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 name = "workspace"
 version = "0.1.0"
 dependencies = [
+ "db",
+ "futures",
  "gpui-kit",
+ "serde",
+ "serde_json",
  "ui",
  "windows-sys 0.61.2",
 ]

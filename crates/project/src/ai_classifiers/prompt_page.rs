@@ -2,11 +2,9 @@
 //! page, "AI Classifier: <name>", titled by the kind of the row whose box
 //! opened it, with the prompt to edit: its heading, its allowed answers
 //! ([`ClassificationsEditor`]) and its text, all of it showing from the
-//! start. Edits are saved as a file is in Zed: ⌘S, a dot on the tab while
-//! there are some, and a prompt to save them on closing. They stay in
-//! [`Prompts`]: nothing here talks to the API.
-
-use std::io;
+//! start. Edits apply as they are typed, to [`Prompts`], which queues them
+//! in the outbox for the server, so a crash mid-typing keeps them. There is
+//! nothing to save, and nothing here talks to the API.
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::*;
@@ -36,6 +34,9 @@ pub struct PromptPage {
     heading: Entity<InputState>,
     classifications: Entity<ClassificationsEditor>,
     text: Entity<TextareaState>,
+    /// The prompt as this page last applied or showed it, to tell its own
+    /// edits from another page's, such as a split's clone.
+    synced: Option<Prompt>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -72,12 +73,23 @@ impl PromptPage {
                 .auto_grow(8, usize::MAX)
                 .default_value(text)
         });
-        // Typing changes whether there is anything to save.
+        // Each edit applies as it is made, and another page's shows here.
         let subscriptions = vec![
-            cx.observe(&classifiers, |_, _, cx| cx.notify()),
-            cx.subscribe(&heading, |_, _, _: &InputEvent, cx| cx.notify()),
-            cx.observe(&classifications, |_, _, cx| cx.notify()),
-            cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify()),
+            cx.observe_in(&classifiers, window, |page, _, window, cx| {
+                page.show_others_edits(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(&heading, |page, _, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    page.apply_edits(cx);
+                }
+            }),
+            cx.observe(&classifications, |page, _, cx| page.apply_edits(cx)),
+            cx.subscribe(&text, |page, _, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    page.apply_edits(cx);
+                }
+            }),
         ];
         Self {
             id,
@@ -88,6 +100,7 @@ impl PromptPage {
             heading,
             classifications,
             text,
+            synced: prompt,
             _subscriptions: subscriptions,
         }
     }
@@ -140,45 +153,47 @@ impl PromptPage {
         (!unchanged).then_some(edits)
     }
 
-    /// Whether the editor holds changes that aren't saved.
-    pub fn has_edits(&self, cx: &App) -> bool {
-        self.edits(cx).is_some()
-    }
-
-    /// Saves the edits to the prompt, then shows its classifications as
-    /// saved: a range's bounds in order, custom text's answers once each.
-    pub fn save_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Applies what the editor holds to the prompt, where it differs. The
+    /// editor stays as typed: a range's bounds out of order, or an empty
+    /// row of custom text, apply as the prompt's type has them.
+    fn apply_edits(&mut self, cx: &mut Context<Self>) {
         if let Some((heading, answer_type, text)) = self.edits(cx) {
             let id = self.id.clone();
             self.classifiers.update(cx, |classifiers, cx| {
                 classifiers.edit_prompt(&id, &heading, &answer_type, &text, cx)
             });
-            self.show_saved_classifications(window, cx);
+            self.synced = self.prompt(cx);
         }
-    }
-
-    fn show_saved_classifications(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(prompt) = self.prompt(cx) else {
-            return;
-        };
-        self.classifications.update(cx, |editor, cx| {
-            editor.set_answer_type(prompt.answer_type.as_deref(), window, cx)
-        });
-    }
-
-    /// Puts the prompt back in the editor.
-    pub fn discard_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(prompt) = self.prompt(cx) else {
-            return;
-        };
-        self.heading.update(cx, |input, cx| {
-            input.set_value(prompt.heading.as_deref().unwrap_or_default(), window, cx)
-        });
-        self.text.update(cx, |input, cx| {
-            input.set_value(prompt.text.as_ref(), window, cx)
-        });
-        self.show_saved_classifications(window, cx);
         cx.notify();
+    }
+
+    /// Shows the prompt as another page left it, field by field, so this
+    /// page's next edit doesn't put back what that one changed.
+    fn show_others_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let prompt = self.prompt(cx);
+        if prompt == self.synced {
+            return;
+        }
+        self.synced = prompt.clone();
+        let Some(prompt) = prompt else {
+            return;
+        };
+        let heading = prompt.heading.as_deref().unwrap_or_default();
+        if self.heading.read(cx).value().trim() != heading {
+            self.heading
+                .update(cx, |input, cx| input.set_value(heading, window, cx));
+        }
+        if self.text.read(cx).value() != prompt.text {
+            self.text.update(cx, |input, cx| {
+                input.set_value(prompt.text.as_ref(), window, cx)
+            });
+        }
+        let answer_type = prompt.answer_type.as_deref();
+        if self.classifications.read(cx).is_edited(answer_type, cx) {
+            self.classifications.update(cx, |editor, cx| {
+                editor.set_answer_type(answer_type, window, cx)
+            });
+        }
     }
 
     /// The prompt to edit: its heading, allowed answers and text,
@@ -247,23 +262,6 @@ impl Item for PromptPage {
             self.classifiers.clone(),
         );
         Some(cx.new(|cx| Self::new(id, row, kind, classifiers, window, cx)))
-    }
-
-    fn is_dirty(&self, cx: &App) -> bool {
-        self.has_edits(cx)
-    }
-
-    fn can_save(&self, _: &App) -> bool {
-        true
-    }
-
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<io::Result<()>> {
-        self.save_edits(window, cx);
-        Task::ready(Ok(()))
-    }
-
-    fn discard_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.discard_edits(window, cx)
     }
 }
 

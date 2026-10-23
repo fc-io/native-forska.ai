@@ -10,6 +10,8 @@ publish.workspace = true
 # The Filter analysis page's upload days; gpui-component's calendar already
 # builds on it.
 chrono.workspace = true
+# The outbox the prompt pages' edits go to.
+db.workspace = true
 editor.workspace = true
 # Picks the vitamin and university in a new row's name.
 fastrand.workspace = true

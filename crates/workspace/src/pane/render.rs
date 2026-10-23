@@ -38,11 +38,28 @@ impl Pane {
                 .into_any_element(),
             None => label,
         };
-        // Zed's `render_item_indicator`: a dot in the tab's start slot while
-        // the item has unsaved changes.
-        let indicator = item.is_dirty(cx).then(|| {
-            dirty_indicator(cx)
-                .debug_selector(|| format!("tab-dirty-{label_text}"))
+        // Zed's `render_item_indicator`, where Zed shows the dot for unsaved
+        // changes: a dot that says what the item needs, and acts on a click.
+        let start_slot = item.tab_indicator(cx).map(|tab_indicator| {
+            let tooltip = tab_indicator.tooltip.clone();
+            let item = item.boxed_clone();
+            div()
+                .id(("tab-indicator", item_id.as_u64()))
+                .debug_selector(|| format!("tab-indicator-{label_text}"))
+                .role(Role::Button)
+                .aria_label(format!("{accessibility_label}: {}", tab_indicator.tooltip))
+                .flex()
+                .items_center()
+                .justify_center()
+                .size_full()
+                .cursor_pointer()
+                .child(indicator(tab_indicator.severity, cx))
+                .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_click(move |_: &ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    item.tab_indicator_clicked(window, cx);
+                })
                 .into_any_element()
         });
         let position = if ix == 0 {
@@ -138,7 +155,7 @@ impl Pane {
                     pane.handle_tab_drop(dragged_tab, ix, window, cx);
                 }),
             )
-            .start_slot(indicator)
+            .start_slot(start_slot)
             .when_some(end_slot, |tab, end_slot| tab.end_slot(end_slot))
             .child(label);
 

@@ -6,7 +6,11 @@ impl TreeItem {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let levels = cx.new(|_| Levels::new());
         let data_sources = cx.new(|_| DataSources::sample());
-        let ai_classifiers = cx.new(|_| Prompts::sample());
+        let ai_classifiers = cx.new(|cx| {
+            let mut prompts = Prompts::sample();
+            prompts.apply_pending_edits(cx);
+            prompts
+        });
         let analyses = cx.new(|_| Analyses::default());
         let layout = cx.new(|cx| {
             TreeLayout::new(

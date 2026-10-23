@@ -1,19 +1,23 @@
 //! The editor tab, driven through key events in a headless window and
-//! checked against Zed's behaviour: typing, saving, the prompts for unsaved
-//! changes, split views on one buffer, reopening and opening files.
+//! checked against Zed's behaviour: typing, writing the file without being
+//! asked, the journal and what it brings back, split views on one buffer,
+//! reopening and opening files.
 
 use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
 };
 
+mod autosave;
 mod files;
-mod saving;
+mod restore;
 mod views;
 
 use workspace::{Keymap, Pane, Workspace, placeholder::PlaceholderPanel};
 
-use editor::{Buffer, Editor};
+use db::Db;
+use editor::{AUTOSAVE_DELAY, Buffer, Editor};
 use gpui_kit::{
     AppContext, Bounds, Entity, Point, TestAppContext, VisualTestContext, WindowBounds,
     WindowOptions, px, size,
@@ -69,7 +73,8 @@ struct Harness {
 
 impl Harness {
     /// A window with one pane holding an editor per doc, the last active and
-    /// focused. Keys are Zed's macOS ones on every platform.
+    /// focused. Keys are Zed's macOS ones on every platform. There is no
+    /// database, so no journal or session.
     fn new(cx: &mut TestAppContext, docs: &[Doc]) -> Self {
         Self::with_keymap(cx, docs, Keymap::MacOs)
     }
@@ -81,6 +86,57 @@ impl Harness {
             workspace::init_with_keymap(cx, keymap);
             editor::init(cx);
         });
+        Self::open(cx, docs, false)
+    }
+
+    /// [`Self::new`] with the database at `db`, as the app has it: edits go
+    /// to the journal, and the window brings back the session kept there,
+    /// after the docs.
+    fn with_db(cx: &mut TestAppContext, docs: &[Doc], db: &Path) -> Self {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            ui::init(cx);
+            workspace::init_with_keymap(cx, Keymap::MacOs);
+            editor::init(cx);
+            Db::open(db).expect("open the database").set_global(cx);
+        });
+        Self::open(cx, docs, true)
+    }
+
+    /// Stops as the app would at a power cut, keeping only what the
+    /// database committed, then launches again on the same database.
+    fn relaunch(self, cx: &mut TestAppContext) -> Self {
+        let db = self.stop(cx);
+        Self::launch(cx, &db)
+    }
+
+    /// Stops as at a power cut: nothing is written or flushed, and what
+    /// the database committed stays. Returns the database's path.
+    fn stop(mut self, cx: &mut TestAppContext) -> PathBuf {
+        let db = cx.update(|cx| Db::global(cx).expect("a database"));
+        let path = db.path().to_path_buf();
+        // What a power cut leaves: anything typed more than a commit
+        // interval ago is on disk.
+        std::thread::sleep(db::COMMIT_INTERVAL * 3);
+        let window = self.cx.update(|window, _| window.window_handle());
+        drop(self);
+        cx.update(|cx| {
+            cx.update_window(window, |_, window, _| window.remove_window())
+                .ok();
+            Db::remove_global(cx);
+        });
+        cx.run_until_parked();
+        drop(db);
+        path
+    }
+
+    /// Launches again on the database at `db`.
+    fn launch(cx: &mut TestAppContext, db: &Path) -> Self {
+        cx.update(|cx| Db::open(db).expect("reopen the database").set_global(cx));
+        Self::open(cx, &[], true)
+    }
+
+    fn open(cx: &mut TestAppContext, docs: &[Doc], restore: bool) -> Self {
         let docs: Vec<(Option<PathBuf>, String)> = docs
             .iter()
             .map(|doc| match doc {
@@ -114,6 +170,10 @@ impl Harness {
                         }
                         workspace.add_panel(cx.new(PlaceholderPanel::new), window, cx);
                         workspace.focus_active_pane(window, cx);
+                        if restore {
+                            let session = Workspace::saved_session(cx);
+                            workspace.restore_session(session, window, cx).detach();
+                        }
                         workspace
                     })
                 },
@@ -217,15 +277,29 @@ impl Harness {
         self.cx.read(|cx| editor.read(cx).text(cx))
     }
 
-    fn dirty(&mut self, editor: &Entity<Editor>) -> bool {
+    /// Whether the file doesn't hold the editor's text yet.
+    fn unwritten(&mut self, editor: &Entity<Editor>) -> bool {
         self.cx
-            .read(|cx| editor.read(cx).buffer().read(cx).is_dirty())
+            .read(|cx| editor.read(cx).buffer().read(cx).has_unwritten_edits())
     }
 
-    /// Whether the tab labelled `label` shows the dirty dot.
-    fn dot(&mut self, label: &str) -> bool {
-        let selector: &'static str = Box::leak(format!("tab-dirty-{label}").into_boxed_str());
-        self.cx.debug_bounds(selector).is_some()
+    /// Whether the tab labelled `label` shows a dot, for a failed write or
+    /// a conflict. There is none for unsaved changes.
+    fn indicator(&mut self, label: &str) -> bool {
+        self.cx
+            .debug_bounds(selector(format!("tab-indicator-{label}")))
+            .is_some()
+    }
+
+    /// The fake clock moves on `duration`, firing the timers due.
+    fn advance(&mut self, duration: Duration) {
+        self.cx.executor().advance_clock(duration);
+        self.draw();
+    }
+
+    /// Typing stops long enough for the file to be written.
+    fn pause(&mut self) {
+        self.advance(AUTOSAVE_DELAY);
     }
 
     fn select(&mut self, editor: &Entity<Editor>, range: std::ops::Range<usize>) {
@@ -242,4 +316,13 @@ impl Harness {
 
 fn strings(labels: &[&str]) -> Vec<String> {
     labels.iter().map(|label| label.to_string()).collect()
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// A debug selector, which GPUI wants for the life of the test.
+fn selector(name: String) -> &'static str {
+    Box::leak(name.into_boxed_str())
 }

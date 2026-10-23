@@ -1,21 +1,32 @@
 //! A text buffer: the text of one file, shared by every editor that shows
 //! it, like Zed's `language::Buffer`. Editors keep their own cursor and
-//! scroll position; the buffer keeps the text, the file and whether the text
-//! differs from the file.
+//! scroll position; the buffer keeps the text and the file.
+//!
+//! Nothing is saved by hand. Each edit goes to the journal in `db` as it is
+//! made ([`journal`]), which commits it within `db::COMMIT_INTERVAL`, and
+//! the file is written a moment after typing stops, and whenever the editor
+//! loses focus, its tab closes or the app quits ([`autosave`]). An untitled
+//! buffer lives in the journal alone, until Move To… gives it a file.
+
+mod autosave;
+mod file;
+mod journal;
 
 use std::{
     collections::HashMap,
-    fs,
-    io::{self, Write as _},
+    io,
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use gpui_kit::component::input::Rope;
 use gpui_kit::*;
 use workspace::normalize_path;
+
+pub use autosave::{AUTOSAVE_DELAY, CONFLICT_MESSAGE};
+use autosave::{Autosave, FileState};
+pub use file::atomic_write;
 
 /// A replacement: a byte range of the old text and the text that replaces it.
 pub type Edit = (Range<usize>, String);
@@ -28,7 +39,7 @@ pub enum BufferEvent {
         origin: Option<EntityId>,
         edits: Rc<[Edit]>,
     },
-    /// The buffer has a new file, after Save As.
+    /// The buffer has a new file, after Move To….
     FileChanged,
 }
 
@@ -39,72 +50,117 @@ enum LineEnding {
     Windows,
 }
 
-/// The open buffers by file, so a file opened twice shares one buffer, as
-/// Zed's project shares one buffer per path.
+/// The open buffers by file and by journal id, so a file opened twice, or
+/// a document a session shows twice, shares one buffer, as Zed's project
+/// shares one buffer per path.
 #[derive(Default)]
 struct BufferStore {
     buffers: HashMap<PathBuf, WeakEntity<Buffer>>,
+    by_id: HashMap<SharedString, WeakEntity<Buffer>>,
 }
 
 impl Global for BufferStore {}
 
 pub struct Buffer {
     text: Rope,
-    /// The text as it was last loaded or saved.
-    saved_text: Rope,
     path: Option<PathBuf>,
     line_ending: LineEnding,
-    dirty: bool,
+    /// The document's id in the journal, the same across launches.
+    id: SharedString,
+    /// How many edits the text has had: each journals as the step from the
+    /// version before to this one.
+    version: u64,
+    /// Whether the journal holds the document. It starts with the first
+    /// edit, from the text before it.
+    journaled: bool,
+    /// The version of the journal's snapshot, after which its edits run.
+    snapshot_version: u64,
+    /// The file as last read or written, once there is one.
+    file: Option<FileState>,
+    autosave: Autosave,
 }
 
 impl EventEmitter<BufferEvent> for Buffer {}
 
 impl Buffer {
-    /// A buffer holding `text`, which counts as saved at `path`. Without a
-    /// path it is untitled, and any text in it is unsaved.
+    /// A buffer holding `text`, which counts as what the file at `path`
+    /// holds. Without a path it is untitled.
     pub fn new(text: &str, path: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
+        let path = path.map(|path| normalize_path(&path));
+        let stamp = path
+            .as_deref()
+            .and_then(|path| db::FileStamp::of(path).ok().flatten());
+        Self::with_id(journal::new_id(), text, path, stamp, 0, cx)
+    }
+
+    /// A buffer for the document `id` at `version`, holding `text`, which
+    /// the file at `path`, stamped `stamp`, holds.
+    fn with_id(
+        id: SharedString,
+        text: &str,
+        path: Option<PathBuf>,
+        stamp: Option<db::FileStamp>,
+        version: u64,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (text, line_ending) = normalize_line_endings(text);
         let text = Rope::from_str(&text);
-        let path = path.map(|path| normalize_path(&path));
         if let Some(path) = &path {
             register(path.clone(), cx.weak_entity(), cx);
         }
-        let mut buffer = Self {
-            saved_text: if path.is_some() {
-                text.clone()
-            } else {
-                Rope::new()
-            },
+        register_id(id.clone(), cx.weak_entity(), cx);
+        Self {
+            file: path.is_some().then(|| FileState {
+                version,
+                stamp,
+                text: text.clone(),
+            }),
             text,
             path,
             line_ending,
-            dirty: false,
-        };
-        buffer.dirty = buffer.text != buffer.saved_text;
-        buffer
+            id,
+            version,
+            journaled: false,
+            snapshot_version: version,
+            autosave: Autosave::default(),
+        }
     }
 
-    /// The buffer for the file at `path`: the one already open, or a new
-    /// one read from disk in the background.
+    /// The buffer for the file at `path`: the one already open, or one read
+    /// in the background, from the journal where it holds edits the file
+    /// doesn't.
     pub fn open(path: &Path, cx: &mut App) -> Task<io::Result<Entity<Buffer>>> {
         let path = normalize_path(path);
         if let Some(buffer) = open_buffer(&path, cx) {
             return Task::ready(Ok(buffer));
         }
-        let load = cx.background_executor().spawn({
-            let path = path.clone();
-            async move { fs::read(&path) }
-        });
-        cx.spawn(async move |cx| {
-            let text = String::from_utf8(load.await?).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidData, "the file is not UTF-8 text")
-            })?;
-            Ok(cx.update(|cx| {
-                // Another open of the same file may have finished first.
-                open_buffer(&path, cx)
-                    .unwrap_or_else(|| cx.new(|cx| Buffer::new(&text, Some(path), cx)))
-            }))
-        })
+        journal::load(None, Some(path), cx)
+    }
+
+    /// The buffer for the document `id` a session kept, at `path` if it had
+    /// a file: the one already open, or one from the journal and the file.
+    pub fn open_document(
+        id: SharedString,
+        path: Option<PathBuf>,
+        cx: &mut App,
+    ) -> Task<io::Result<Entity<Buffer>>> {
+        let path = path.map(|path| normalize_path(&path));
+        let open =
+            buffer_for_id(&id, cx).or_else(|| path.as_deref().and_then(|p| open_buffer(p, cx)));
+        if let Some(buffer) = open {
+            return Task::ready(Ok(buffer));
+        }
+        journal::load(Some(id), path, cx)
+    }
+
+    /// The document's id in the journal.
+    pub fn id(&self) -> &SharedString {
+        &self.id
+    }
+
+    /// How many edits the text has had.
+    pub fn version(&self) -> u64 {
+        self.version
     }
 
     pub fn text(&self) -> &Rope {
@@ -118,11 +174,6 @@ impl Buffer {
     pub fn file_name(&self) -> Option<SharedString> {
         let name = self.path.as_ref()?.file_name()?;
         Some(name.to_string_lossy().into_owned().into())
-    }
-
-    /// The text differs from the file, or an untitled buffer has text.
-    pub fn is_dirty(&self) -> bool {
-        self.dirty
     }
 
     /// Zed's `MultiBuffer::title`: the file name, or for an untitled buffer
@@ -181,8 +232,8 @@ impl Buffer {
     /// Takes the text of an editor the user just edited, `origin`.
     pub fn update_from_editor(&mut self, text: &Rope, origin: EntityId, cx: &mut Context<Self>) {
         if let Some(edit) = diff(&self.text, text) {
-            self.text = text.clone();
-            self.edited(Some(origin), vec![edit], cx);
+            let before = std::mem::replace(&mut self.text, text.clone());
+            self.edited(Some(origin), &before, vec![edit], cx);
         }
     }
 
@@ -196,11 +247,12 @@ impl Buffer {
         if edits.is_empty() {
             return;
         }
+        let before = self.text.clone();
         for (range, text) in edits.iter().rev() {
             self.text.remove(range.clone());
             self.text.insert(range.start, text);
         }
-        self.edited(None, edits, cx);
+        self.edited(None, &before, edits, cx);
     }
 
     /// Replaces the whole text, as one edit of the part that changes.
@@ -210,77 +262,21 @@ impl Buffer {
         }
     }
 
-    fn edited(&mut self, origin: Option<EntityId>, edits: Vec<Edit>, cx: &mut Context<Self>) {
-        self.dirty = self.text != self.saved_text;
+    /// Journals the edits that turned `before` into the text, and writes
+    /// the file once typing stops.
+    fn edited(
+        &mut self,
+        origin: Option<EntityId>,
+        before: &Rope,
+        edits: Vec<Edit>,
+        cx: &mut Context<Self>,
+    ) {
+        self.journal_edits(before, &edits, cx);
+        self.schedule_write(cx);
         cx.emit(BufferEvent::Edited {
             origin,
             edits: edits.into(),
         });
-        cx.notify();
-    }
-
-    /// Writes the text to the buffer's file, after Zed's default
-    /// `remove_trailing_whitespace_on_save` (except in Markdown, where
-    /// trailing spaces break lines) and `ensure_final_newline_on_save`.
-    pub fn save(&mut self, cx: &mut Context<Self>) -> Task<io::Result<()>> {
-        let Some(path) = self.path.clone() else {
-            return Task::ready(Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "the buffer has no file",
-            )));
-        };
-        if self.language() != Some("markdown") {
-            let edits = trailing_whitespace_edits(&self.text);
-            self.edit(edits, cx);
-        }
-        let edits = final_newline_edits(&self.text);
-        self.edit(edits, cx);
-
-        let snapshot = self.text.clone();
-        let mut contents = snapshot.to_string();
-        if self.line_ending == LineEnding::Windows {
-            contents = contents.replace('\n', "\r\n");
-        }
-        let write = cx
-            .background_executor()
-            .spawn(async move { atomic_write(&path, contents.as_bytes()) });
-        cx.spawn(async move |this, cx| {
-            write.await?;
-            this.update(cx, |this, cx| {
-                this.saved_text = snapshot;
-                this.dirty = this.text != this.saved_text;
-                cx.notify();
-            })
-            .ok();
-            Ok(())
-        })
-    }
-
-    /// Makes `path` the buffer's file and saves there.
-    pub fn save_as(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<io::Result<()>> {
-        let path = normalize_path(&path);
-        if let Some(old) = self.path.take() {
-            unregister(&old, cx.entity_id(), cx);
-        }
-        register(path.clone(), cx.weak_entity(), cx);
-        self.path = Some(path);
-        cx.emit(BufferEvent::FileChanged);
-        self.save(cx)
-    }
-
-    /// Zed's reload after "Don't Save": the text goes back to the file's,
-    /// or to the last saved text if the file can't be read, and an untitled
-    /// buffer empties.
-    pub fn discard_changes(&mut self, cx: &mut Context<Self>) {
-        let text = self
-            .path
-            .as_ref()
-            .and_then(|path| fs::read_to_string(path).ok())
-            .map(|text| normalize_line_endings(&text).0)
-            .unwrap_or_else(|| self.saved_text.to_string());
-        self.saved_text = Rope::from_str(&text);
-        self.set_text(&text, cx);
-        self.dirty = self.text != self.saved_text;
         cx.notify();
     }
 }
@@ -306,6 +302,16 @@ fn unregister(path: &Path, buffer_id: EntityId, cx: &mut App) {
 
 fn open_buffer(path: &Path, cx: &App) -> Option<Entity<Buffer>> {
     cx.try_global::<BufferStore>()?.buffers.get(path)?.upgrade()
+}
+
+fn register_id(id: SharedString, buffer: WeakEntity<Buffer>, cx: &mut App) {
+    let store = cx.default_global::<BufferStore>();
+    store.by_id.retain(|_, buffer| buffer.upgrade().is_some());
+    store.by_id.insert(id, buffer);
+}
+
+fn buffer_for_id(id: &str, cx: &App) -> Option<Entity<Buffer>> {
+    cx.try_global::<BufferStore>()?.by_id.get(id)?.upgrade()
 }
 
 /// The text with CRLF line endings turned into LF, as Zed keeps them, and
@@ -364,78 +370,11 @@ pub fn map_offset(offset: usize, edits: &[Edit]) -> usize {
     (offset as isize + delta).max(0) as usize
 }
 
-/// Edits that remove the spaces and tabs at the end of each line.
-fn trailing_whitespace_edits(text: &Rope) -> Vec<Edit> {
-    let mut edits = Vec::new();
-    let mut line_start = 0;
-    let content = text.to_string();
-    for line in content.split_inclusive('\n') {
-        let body = line.strip_suffix('\n').unwrap_or(line);
-        let trimmed = body.trim_end_matches([' ', '\t']);
-        if trimmed.len() < body.len() {
-            edits.push((
-                line_start + trimmed.len()..line_start + body.len(),
-                String::new(),
-            ));
-        }
-        line_start += line.len();
-    }
-    edits
-}
-
-/// The edit that leaves a text ending in one newline and no other
-/// whitespace, unless it is blank.
-fn final_newline_edits(text: &Rope) -> Vec<Edit> {
-    let content = text.to_string();
-    let trimmed = content.trim_end_matches(['\n', ' ', '\t']);
-    if trimmed.is_empty() || &content[trimmed.len()..] == "\n" {
-        return Vec::new();
-    }
-    vec![(trimmed.len()..content.len(), "\n".to_string())]
-}
-
-/// Writes `contents` to a temporary file next to `path`, then renames it
-/// over `path`, so the file is never half written. The file keeps its
-/// permissions.
-pub fn atomic_write(path: &Path, contents: &[u8]) -> io::Result<()> {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let name = path
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path has no file name"))?;
-    let dir = match path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir,
-        _ => Path::new("."),
-    };
-    let temp = dir.join(format!(
-        ".{}.{}-{}.tmp",
-        name.to_string_lossy(),
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let result = (|| {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        file.write_all(contents)?;
-        file.sync_all()?;
-        drop(file);
-        if let Ok(metadata) = fs::metadata(path) {
-            fs::set_permissions(&temp, metadata.permissions())?;
-        }
-        fs::rename(&temp, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use gpui_kit::component::input::Rope;
 
-    use super::{Edit, diff, final_newline_edits, map_offset, trailing_whitespace_edits};
+    use super::{Edit, diff, map_offset, normalize_line_endings};
 
     fn apply(old: &str, edit: &Edit) -> String {
         let mut text = old.to_string();
@@ -479,29 +418,10 @@ mod tests {
     }
 
     #[test]
-    fn on_save_edits_follow_zeds_defaults() {
-        let text = Rope::from_str("a  \nb\t\n\nc ");
-        let edits = trailing_whitespace_edits(&text);
-        assert_eq!(
-            edits,
-            vec![
-                (1..3, String::new()),
-                (5..6, String::new()),
-                (9..10, String::new())
-            ]
-        );
-        assert_eq!(
-            final_newline_edits(&Rope::from_str("a\n\n\n")),
-            vec![(1..4, "\n".to_string())]
-        );
-        assert_eq!(
-            final_newline_edits(&Rope::from_str("a\n")),
-            Vec::<Edit>::new()
-        );
-        assert_eq!(
-            final_newline_edits(&Rope::from_str("a")),
-            vec![(1..1, "\n".to_string())]
-        );
-        assert_eq!(final_newline_edits(&Rope::new()), Vec::<Edit>::new());
+    fn crlf_reads_as_lf_and_is_remembered() {
+        let (text, ending) = normalize_line_endings("a\r\nb\r\n");
+        assert_eq!(text, "a\nb\n");
+        assert_eq!(ending, super::LineEnding::Windows);
+        assert_eq!(normalize_line_endings("a\nb").1, super::LineEnding::Unix);
     }
 }

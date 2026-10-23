@@ -1,5 +1,6 @@
 //! The menu bar, after Zed's `app_menus`: the app menu, with Zed's Settings
-//! submenu, File, and a View menu that starts, as Zed's does, with Zoom In,
+//! submenu, File, without Save or Save As but with macOS's Move To…, and a
+//! View menu that starts, as Zed's does, with Zoom In,
 //! Zoom Out, Reset Zoom and Reset All Zoom, and after a separator for now
 //! holds only Toggle Left Dock.
 //!
@@ -16,7 +17,7 @@ use workspace::actions::{
         DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
         ResetAllZoom, ResetBufferFontSize,
     },
-    workspace::{CloseWindow, NewFile, Open, Save, SaveAs, ToggleLeftDock},
+    workspace::{CloseWindow, MoveTo, NewFile, Open, ToggleLeftDock},
 };
 
 /// The app's name, as the menu bar, the window and the bundles show it.
@@ -47,8 +48,10 @@ pub fn app_menus() -> Vec<Menu> {
                 MenuItem::action("New File", NewFile),
                 MenuItem::action("Open…", Open),
                 MenuItem::separator(),
-                MenuItem::action("Save", Save),
-                MenuItem::action("Save As…", SaveAs),
+                // Everything is saved as it is typed, so there is no Save
+                // or Save As: Move To… gives a file a new place, or an
+                // untitled buffer its first, as on macOS.
+                MenuItem::action("Move To…", MoveTo),
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
             ],
@@ -102,6 +105,31 @@ mod tests {
             })
             .or(bindings.first())
             .cloned()
+    }
+
+    #[test]
+    fn the_file_menu_moves_files_and_saves_nothing() {
+        let file = app_menus()
+            .into_iter()
+            .find(|menu| menu.name.as_ref() == "File")
+            .expect("a File menu");
+        let names: Vec<_> = file
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                MenuItem::Action { name, .. } => Some(name.as_ref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, ["New File", "Open…", "Move To…", "Close Window"]);
+        // Nothing binds a key to saving any more.
+        for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {
+            let save = keymap.bindings().into_iter().any(|binding| {
+                let name = binding.action().name();
+                name.contains("Save")
+            });
+            assert!(!save, "{keymap:?} binds a save");
+        }
     }
 
     #[test]

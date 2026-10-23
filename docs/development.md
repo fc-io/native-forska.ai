@@ -166,10 +166,13 @@ answers against (`'yes' | 'no' | 'maybe'`, `'include' | 'exclude'`,
 `string`, `1 <= number.integer <= 10`), and a type the select doesn't offer
 shows as itself, with nothing picked, and stays as it is until one is.
 The prompt's text shows whole as the page opens, however long it is, so
-the page scrolls rather than its textarea. The edits are saved as a file is (`⌘S` or Save, a dot
-on the tab while edited, a prompt to save on closing) or discarded, and a
-button top right that takes it out of the row, keeping it among the
-prompts, or puts it back. The
+the page scrolls rather than its textarea. Edits apply as they are typed,
+with nothing to save and no dot on the tab, and go to the outbox for the
+server (see "Saving"), so a crash mid-typing keeps them; the fields stay
+as typed (a range's bounds out of order, a repeated answer), and the
+prompt's type has them sorted out. A split's clone shows the other
+page's edits. A button top right takes the prompt out of the row, keeping
+it among the prompts, or puts it back. The
 prompts are a local copy of the server's `/api/prompts`. The AI analysis
 page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
 Classifier page lists its prompts, under "Analyses": so far the AI filter,
@@ -406,15 +409,20 @@ and YAML by file extension; other files are plain text.
 - The tab is titled by the file name. An untitled buffer is titled by its
   first line, or "untitled" while empty, as in Zed. Tabs with the same file
   name show their directory, and the tooltip shows the full path.
-- Unsaved changes show as Zed's dot in the tab's start slot. Saving writes
-  a temporary file and renames it over the file, after Zed's on-save
-  defaults: trailing whitespace removed (except in Markdown) and one final
-  newline. CRLF files keep their line endings.
-- Closing a tab with unsaved changes asks Zed's question ("… contains
-  unsaved edits. Do you want to save it?": Save, Don't Save, Cancel); closing
-  several, the window or the app asks once for all ("Save all", "Discard
-  all", Cancel). Closing one editor of a buffer that another still shows
-  doesn't ask.
+- Nothing is saved by hand, and nothing is ever unsaved (see "Saving"):
+  there is no Save or Save As, no dot for unsaved changes and no prompt on
+  closing a tab, the window or the app. The file is written as it is,
+  without Zed's on-save trailing-whitespace and final-newline edits, which
+  would change the text under the cursor while typing. CRLF files keep
+  their line endings.
+- The tab's start slot, where Zed shows its dot, shows one only when the
+  editor needs the user: in Zed's error red while the file can't be
+  written (a click tries again at once), or in Zed's warning yellow, its
+  conflict dot, when the file changed on disk under edits not yet written
+  to it. Its tooltip says which.
+- File > Move To… (macOS's; no key) asks where in the save dialog and
+  moves the file there, or gives an untitled buffer its first file. It
+  isn't a save: the buffer was saved all along.
 
 The keys are Zed's defaults for each platform (`default-macos.json`,
 `default-linux.json`, `default-windows.json`):
@@ -429,8 +437,6 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | `Esc` in the agent panel's composer | `Esc` | Stop the answer |
 | `⌘N` | `Ctrl+N` | New untitled editor |
 | `⌘O` | `Ctrl+O` | Open files |
-| `⌘S` | `Ctrl+S` | Save (an untitled buffer asks where) |
-| `⇧⌘S` | `Ctrl+Shift+S` | Save as |
 | `⇧⌘W` | `Ctrl+Shift+W`; Windows also `Alt+F4` | Close the window |
 | `⌘W` | `Ctrl+W` (`Ctrl+F4`) | Close the tab |
 | `⌥⌘T` | `Ctrl+Alt+T`; Windows `Ctrl+Alt+Shift+T` | Close the other tabs |
@@ -467,7 +473,8 @@ Reset All Zoom, in View, puts everything back.
 
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
-each opening its page or showing the open one; File; and View, which
+each opening its page or showing the open one; File, with New File,
+Open…, Move To… and Close Window, and no Save or Save As; and View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
@@ -518,6 +525,66 @@ which the end-to-end tests read.
 `--features screenshot` runs a script of keystrokes and clicks against the real
 window (see "Screenshots" below).
 
+### Saving
+
+Content is only ever saved automatically, as Linear and the web app save
+it: the app has no Save, no save options and no save prompts. What is
+typed survives a crash or a power cut in the middle of typing, losing at
+most the last 150 ms or so.
+
+- The app's one database, `forska.db` (`crates/db/`), is SQLite in WAL
+  mode with `synchronous=FULL`, `fullfsync` and `checkpoint_fullfsync`
+  (a plain fsync on macOS leaves data in the drive's cache), in
+  `~/Library/Application Support/forska.ai` on macOS, `$XDG_DATA_HOME/forska.ai`
+  (`~/.local/share/forska.ai`) on Linux and `%APPDATA%\forska.ai` on Windows;
+  `FORSKA_DATA_DIR` names another directory. One background thread does
+  every write, and commits what is queued at most every 150 ms while writes
+  keep coming, and at once after a quiet spell: a throttle, not a wait for
+  a pause.
+- Each document, a file's text or an untitled buffer's, has an id that
+  stays across launches, and its journal is a snapshot and the edits made
+  since, each as the byte range of the version before and what replaces it
+  (`documents` and `operations`), not copies of the whole text. The same
+  rows can later go to the server as a sync's outbox. Changes to the
+  server's data, such as a prompt's edits, go to the `outbox` table in the
+  same commits: one pending change per thing, applied over the server's
+  data on launch, until the API takes them.
+- The file is written a second after typing stops (Zed's `after_delay`
+  autosave), and at once when the editor loses focus, its tab is switched
+  away from or closes, or the window goes to the back, closes or the app
+  quits; closing and quitting wait for it, two seconds at most. A write
+  goes to a temporary file, synced, renamed over the file, and then the
+  directory is synced (not on Windows, where NTFS journals the rename).
+  Then the snapshot becomes the file's version and the edits up to it
+  go. An untitled buffer's journal is compacted the same way, to a
+  snapshot.
+- A write that fails, say into a directory that is gone, shows the red
+  dot and is tried again after 1, 2, 4… seconds, up to a minute apart.
+- Before each write, and as the window comes to the front, the file is
+  checked against its modified time and length, and its text when those
+  changed. A buffer whose file holds all its edits takes the file's new
+  text, as Zed reloads one. One with edits the file doesn't have, under a
+  file changed by something else, keeps both, as Zed does: the editor keeps
+  its text, which the journal holds, the file is left alone, and the tab
+  shows Zed's conflict dot. A click on it asks Zed's question, "This file
+  has changed on disk since you started editing it. Do you want to
+  overwrite it?": Overwrite writes the editor's text, Discard takes the
+  file's (undo brings the editor's back), Cancel leaves both. That dot and
+  that prompt, which Zed shows on Save, are the whole of the conflict UI.
+- Launching brings back the panes and tabs (the session, kept as they
+  change), and editors open from the journal where it holds edits the file
+  doesn't, writing them, or keeping both as above if the file changed while
+  the app was down. Files the journal is ahead of that no tab shows, their
+  tabs closed while a write kept failing, open too. The first launch opens
+  `Welcome.md`. Untitled buffers live in the journal alone and come back
+  after a quit or a crash. Closing one keeps it in the journal, and
+  `⇧⌘T` brings it back, after a relaunch too: the closed tabs of each pane
+  are part of the session (unlike Zed's, a closed pane's go to the pane
+  that takes over). Closed tabs older than 30 days, or past the 50 most
+  recent in a pane, are forgotten, and the documents nothing keeps any
+  more go: at once where the file holds everything, after 30 days where it
+  doesn't.
+
 ### Tests
 
 The shell is tested in three tiers:
@@ -555,9 +622,18 @@ The shell is tested in three tiers:
    selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
-   typing, saving, the save dialogs (stubbed
-   by GPUI's test platform), each answer to the unsaved-changes prompts,
-   split views of one buffer, opening files and the Linux and Windows keys;
+   typing, the file written a second after typing stops and at once on a
+   tab switch, focus loss, closing a tab or the window, never a prompt, no
+   Save, a failed write's dot and its retries, a file changed underneath
+   with each answer to the conflict prompt, the journal keeping up with
+   typing that never pauses, and what a relaunch after a power cut brings
+   back (untitled buffers in their panes, files the journal is ahead of,
+   both versions of a file changed meanwhile, a closed untitled tab for
+   `⇧⌘T`), Move To…, split views of one buffer, opening files and the
+   Linux and Windows keys; the prompt page's edits applying without `⌘S`,
+   reaching the outbox and coming back on the next launch; the database's
+   commits while writes keep coming, what survives killing the process
+   mid-typing, the journal's compaction and the outbox (`crates/db/tests/`);
    and in the demo's layout plus an untitled editor tab, every way to split:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down; and in the agent panel, with a scripted backend,
@@ -575,9 +651,10 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Seventy-nine states
-   (default, panel hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
-   the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty states
+   (default, panel hidden, hover, splits, menus, drags; an editor, one with
+   a line typed and written, one whose file can't be written, and one whose
+   file changed on disk; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
    add box hovered, the Data Source page with sources on, and their boxes
    on the 🔬 page; the AI Classifier page, as it opens and with a prompt included, the included
@@ -642,25 +719,30 @@ cargo test -p agent --test agent -- --ignored live --nocapture  # ask the real C
 
 ## Architecture
 
-The app is a Cargo workspace of seven crates under `crates/`, after Zed's.
+The app is a Cargo workspace of eight crates under `crates/`, after Zed's.
 They depend one way, each only on those before it:
 
 ```
-ui ← workspace ← editor ┐
-               ← settings ┘ ← project ← agent ← forska
+db, ui ← workspace ← editor ┐
+                   ← settings ┘ ← project ← agent ← forska
 ```
 
 (`project` needs `editor`, whose code editor shows the 🔬 page's JSON, but
 not `settings`.)
 
+- `db`: the app's SQLite database and its single background writer: the
+  document journal, the session and the mutation outbox (see "Saving").
+  It depends on no other crate of the app.
 - `ui`: the look every crate shares: One Dark's colours and the fonts
   (`theme`), the icons, zoom, and `list_page`, the page chrome of the
   settings and project pages. It holds the fonts in `assets/fonts/`.
 - `workspace`: the Zed-style shell: the workspace, panes, the split tree,
-  the dock, tabs, the window controls and the placeholder item and panel.
+  the dock, tabs, the window controls and the placeholder item and panel,
+  and the session that brings them back.
   `actions.rs` holds every action and the keymap, as Zed's `zed_actions`
   and default keymaps do.
-- `editor`: `Buffer` and `Editor`.
+- `editor`: `Buffer`, which journals its edits and writes its file, and
+  `Editor`.
 - `settings`: the providers, the models and Project Settings, kept in a
   store (`lib.rs`), and their pages (`page.rs`), with the sample JSON.
 - `project`: the 🔬 project's setup and its pages, a folder per feature.
@@ -700,7 +782,8 @@ Where a new aspect goes:
 - The target architecture's data layer ("State and retries" in
   `AGENTS.md`) slots in under `project` and `agent`: `crates/api` for the
   `Backend` trait, `ApiError` and `Retrying`, and `crates/store` for the
-  `Store` and its SQLite persistence, each depending on `ui` at most.
+  `Store`, each depending on `ui` at most, with the `Store`'s tables in
+  `db`'s database, written by its writer, beside the journal and outbox.
 
 Outside the crates: `script/` holds the run and production bundle scripts,
 and `resources/` the app icons, the shared Windows build script and the

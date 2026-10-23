@@ -46,24 +46,22 @@ pub fn trials() -> Vec<Trial> {
                 shot.key("down");
             }
         }),
-        // Unsaved changes: the tab's dot. The scrollbar that going to
-        // the end showed fades first, on the wall clock, so that it
-        // isn't caught half way.
-        editor_snapshot("11-editor-dirty", |shot| {
+        // A line typed, which the file holds a second later: no dot, as
+        // nothing is ever unsaved. The scrollbar that going to the end
+        // showed fades first, on the wall clock, so that it isn't caught
+        // half way, and the clock passes the write's second meanwhile.
+        writable_editor_snapshot("11-editor-edited", |shot| {
             shot.key("cmd-down");
             shot.type_text("unsaved line");
             shot.hide_scrollbars();
         }),
-        // Closing it asks about them. macOS asks in a native alert,
-        // which renders nothing offscreen; this is GPUI's in-window
-        // prompt, which Linux shows, with the same text and buttons.
-        editor_snapshot("12-editor-save-prompt", |shot| {
-            shot.cx
-                .update(|cx| cx.set_prompt_builder(gpui_kit::fallback_prompt_renderer));
+        // The same in a file that can't be written, its directory not
+        // there: the tab's dot in Zed's error red, while the write is
+        // tried again.
+        editor_snapshot("12-editor-write-failed", |shot| {
             shot.key("cmd-down");
             shot.type_text("unsaved line");
-            shot.key("cmd-w");
-            shot.settle();
+            shot.hide_scrollbars();
         }),
         // The permanent 🔬 tab, active: the dot grid, and on the first
         // level, with no data sources, the box to add one.
@@ -833,6 +831,15 @@ pub fn trials() -> Vec<Trial> {
             shot.keep_text(2, 0, TextKeep::Regex, "(?i)\\b(adults?");
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);
+        }),
+        // A line typed while another app rewrote the file: the write
+        // leaves the file alone, and the tab shows Zed's conflict dot, in
+        // its warning yellow, until one version is picked.
+        writable_editor_snapshot("80-editor-changed-on-disk", |shot| {
+            shot.key("cmd-down");
+            shot.type_text("unsaved line");
+            std::fs::write(super::writable_welcome(), "# Rewritten elsewhere\n").unwrap();
+            shot.hide_scrollbars();
         }),
     ]
 }

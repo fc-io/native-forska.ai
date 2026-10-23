@@ -102,6 +102,29 @@ fn editors(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Work
     }
 }
 
+/// Where [`writable_editors`] keeps Welcome.md: a directory that exists,
+/// unlike `/forska-snapshots`, so its writes succeed.
+fn writable_welcome() -> std::path::PathBuf {
+    std::env::temp_dir()
+        .join(format!("forska-snapshots-{}", std::process::id()))
+        .join("Welcome.md")
+}
+
+/// [`editors`], with Welcome.md in a file the editor can write, fresh from
+/// the sample.
+fn writable_editors(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    let path = writable_welcome();
+    let text = include_str!("../../../assets/demo/Welcome.md");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    let welcome = cx.new(|cx| Buffer::new(text, Some(path), cx));
+    let untitled = cx.new(|cx| Buffer::new("", None, cx));
+    for buffer in [untitled, welcome] {
+        let editor = cx.new(|cx| Editor::new(buffer, window, cx));
+        workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
+    }
+}
+
 /// The demo's editor: Welcome.md.
 fn demo_editors(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     let welcome = cx.new(|cx| {
@@ -698,6 +721,15 @@ fn snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
 fn editor_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
     Trial::test(name, move || {
         let mut shot = Shot::with_items(editors);
+        steps(&mut shot);
+        shot.check(name)
+    })
+}
+
+/// [`editor_snapshot`], with Welcome.md in a file it can write.
+fn writable_editor_snapshot(name: &'static str, steps: fn(&mut Shot)) -> Trial {
+    Trial::test(name, move || {
+        let mut shot = Shot::with_items(writable_editors);
         steps(&mut shot);
         shot.check(name)
     })

@@ -1,9 +1,14 @@
 //! What a tab shows. Implement [`Item`] for a view and add it to a pane as a
 //! `Box<dyn ItemHandle>` (`Box::new(entity)`).
+//!
+//! Nothing is saved by hand: an item keeps what it holds as it changes, and
+//! [`Item::flush`] has it write out what is still pending, as the window
+//! closes or the app quits.
 
-use std::{io, path::PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::*;
+use serde::{Deserialize, Serialize};
 use ui::theme;
 
 use crate::workspace::Workspace;
@@ -34,20 +39,32 @@ impl TabContentParams {
     }
 }
 
-/// What closing or saving an item does about unsaved changes, following
-/// Zed's `SaveIntent`.
+/// How a tab's indicator looks: Zed's `Indicator::dot()` in its `Warning`
+/// or `Error` color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SaveIntent {
-    /// Ask whether to save a dirty item, then close it.
-    Close,
-    /// Save without asking, prompting for a path where there is none.
-    SaveAll,
-    /// Save even if clean (cmd-s).
-    Save,
-    /// Prompt for a new path and save there (cmd-shift-s).
-    SaveAs,
-    /// Discard the changes.
-    Skip,
+pub enum Severity {
+    Warning,
+    Error,
+}
+
+/// Something a tab's start slot shows about its item, where Zed shows the
+/// dot for unsaved changes: a file that changed on disk under edits not yet
+/// written to it, or a write that failed. A click on it hands it to
+/// [`Item::tab_indicator_clicked`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabIndicator {
+    pub severity: Severity,
+    /// What it means, for its tooltip and screen readers.
+    pub tooltip: SharedString,
+}
+
+/// An item as the session keeps it, to bring it back on the next launch:
+/// the kind registered with [`crate::register_item_deserializer`], and
+/// what that kind needs, as JSON.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SerializedItem {
+    pub kind: String,
+    pub data: serde_json::Value,
 }
 
 /// A view that lives in a tab.
@@ -146,53 +163,30 @@ pub trait Item: Focusable + Render + Sized {
     ) {
     }
 
-    /// The item has changes that are not saved.
-    fn is_dirty(&self, _cx: &App) -> bool {
-        false
+    /// What the tab's start slot shows: nothing, unless the item needs
+    /// the user, as when its file can't be written.
+    fn tab_indicator(&self, _cx: &App) -> Option<TabIndicator> {
+        None
     }
 
-    /// The item has a file to save to.
-    fn can_save(&self, _cx: &App) -> bool {
-        false
+    /// The tab's indicator was clicked.
+    fn tab_indicator_clicked(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+
+    /// Writes out now what the item holds that isn't written yet, as the
+    /// window closes or the app quits. Resolves once that is done or has
+    /// failed.
+    fn flush(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> Task<()> {
+        Task::ready(())
     }
 
-    /// The item can be saved to a new path.
-    fn can_save_as(&self, _cx: &App) -> bool {
-        false
-    }
-
-    /// Saves to the item's file.
-    fn save(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> Task<io::Result<()>> {
-        Task::ready(Ok(()))
-    }
-
-    /// Saves to `path`, which becomes the item's file.
-    fn save_as(
-        &mut self,
-        _path: PathBuf,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) -> Task<io::Result<()>> {
-        Task::ready(Ok(()))
-    }
-
-    /// Discards unsaved changes, as Zed's `reload` after "Don't Save".
-    fn discard_changes(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
-
-    /// The file name the save dialog suggests.
-    fn suggested_filename(&self, cx: &App) -> SharedString {
-        self.tab_content_text(cx)
+    /// The item as the session keeps it, or `None` for one the next launch
+    /// doesn't bring back.
+    fn serialize(&self, _cx: &App) -> Option<SerializedItem> {
+        None
     }
 
     /// The file the item shows, if any.
     fn abs_path(&self, _cx: &App) -> Option<PathBuf> {
-        None
-    }
-
-    /// The entity holding what the item edits, shared by every view of it,
-    /// like Zed's project items. Closing one view of it while another stays
-    /// open loses nothing, so it doesn't ask to save.
-    fn buffer_id(&self, _cx: &App) -> Option<EntityId> {
         None
     }
 }
@@ -218,15 +212,11 @@ pub trait ItemHandle: 'static {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     );
-    fn is_dirty(&self, cx: &App) -> bool;
-    fn can_save(&self, cx: &App) -> bool;
-    fn can_save_as(&self, cx: &App) -> bool;
-    fn save(&self, window: &mut Window, cx: &mut App) -> Task<io::Result<()>>;
-    fn save_as(&self, path: PathBuf, window: &mut Window, cx: &mut App) -> Task<io::Result<()>>;
-    fn discard_changes(&self, window: &mut Window, cx: &mut App);
-    fn suggested_filename(&self, cx: &App) -> SharedString;
+    fn tab_indicator(&self, cx: &App) -> Option<TabIndicator>;
+    fn tab_indicator_clicked(&self, window: &mut Window, cx: &mut App);
+    fn flush(&self, window: &mut Window, cx: &mut App) -> Task<()>;
+    fn serialize(&self, cx: &App) -> Option<SerializedItem>;
     fn abs_path(&self, cx: &App) -> Option<PathBuf>;
-    fn buffer_id(&self, cx: &App) -> Option<EntityId>;
 }
 
 impl<T: Item> ItemHandle for Entity<T> {
@@ -294,40 +284,24 @@ impl<T: Item> ItemHandle for Entity<T> {
         });
     }
 
-    fn is_dirty(&self, cx: &App) -> bool {
-        self.read(cx).is_dirty(cx)
+    fn tab_indicator(&self, cx: &App) -> Option<TabIndicator> {
+        self.read(cx).tab_indicator(cx)
     }
 
-    fn can_save(&self, cx: &App) -> bool {
-        self.read(cx).can_save(cx)
+    fn tab_indicator_clicked(&self, window: &mut Window, cx: &mut App) {
+        self.update(cx, |item, cx| item.tab_indicator_clicked(window, cx));
     }
 
-    fn can_save_as(&self, cx: &App) -> bool {
-        self.read(cx).can_save_as(cx)
+    fn flush(&self, window: &mut Window, cx: &mut App) -> Task<()> {
+        self.update(cx, |item, cx| item.flush(window, cx))
     }
 
-    fn save(&self, window: &mut Window, cx: &mut App) -> Task<io::Result<()>> {
-        self.update(cx, |item, cx| item.save(window, cx))
-    }
-
-    fn save_as(&self, path: PathBuf, window: &mut Window, cx: &mut App) -> Task<io::Result<()>> {
-        self.update(cx, |item, cx| item.save_as(path, window, cx))
-    }
-
-    fn discard_changes(&self, window: &mut Window, cx: &mut App) {
-        self.update(cx, |item, cx| item.discard_changes(window, cx));
-    }
-
-    fn suggested_filename(&self, cx: &App) -> SharedString {
-        self.read(cx).suggested_filename(cx)
+    fn serialize(&self, cx: &App) -> Option<SerializedItem> {
+        self.read(cx).serialize(cx)
     }
 
     fn abs_path(&self, cx: &App) -> Option<PathBuf> {
         self.read(cx).abs_path(cx)
-    }
-
-    fn buffer_id(&self, cx: &App) -> Option<EntityId> {
-        self.read(cx).buffer_id(cx)
     }
 }
 
