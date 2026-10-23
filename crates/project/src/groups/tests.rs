@@ -425,6 +425,53 @@ fn a_dragged_row_goes_next_to_another_into_or_out_of_groups() {
 }
 
 #[test]
+fn a_dragged_row_crosses_a_sets_edges_into_and_out_of_it() {
+    let mut tree = tree(3);
+    let (mut next, mut copy) = (2, copier());
+    tree.add_group(2, true, &mut next, &mut copy);
+    assert_eq!(outline(&tree), "G1: 1 {G2: 2 3 | G3: 101 102}");
+    // Next to a row: another row, a set, its group's edge, or the end of
+    // the top's only group.
+    assert_eq!(tree.next_to(1, false), Some(Next::End));
+    assert_eq!(tree.next_to(1, true), Some(Next::Set(vec![2, 3])));
+    assert_eq!(tree.next_to(2, true), Some(Next::Row(3)));
+    assert_eq!(tree.next_to(3, true), Some(Next::Edge));
+    assert_eq!(tree.next_to(2, false), Some(Next::Edge));
+    // With no row under the set, out across its bottom edge, and back in.
+    assert!(tree.move_row_out(3, true, &mut next));
+    assert_eq!(outline(&tree), "G1: 1 {G2: 2 | G3: 101 102} 3");
+    assert_eq!(tree.next_to(3, false), Some(Next::Set(vec![2, 3])));
+    assert!(tree.move_row_into(3, 3, true));
+    assert_eq!(outline(&tree), "G1: 1 {G2: 2 | G3: 101 102 3}");
+    // Out across its top edge, under the data sources row; not a row
+    // alone in its tab, nor one that doesn't end its tab.
+    assert!(tree.move_row_out(101, false, &mut next));
+    assert_eq!(outline(&tree), "G1: 1 101 {G2: 2 | G3: 102 3}");
+    assert!(!tree.move_row_out(2, false, &mut next), "alone in its tab");
+    assert!(!tree.move_row_out(102, true, &mut next));
+    // Into a set across its top edge, first.
+    assert!(tree.move_row_into(101, 2, false));
+    assert_eq!(outline(&tree), "G1: 1 {G2: 101 2 | G3: 102 3}");
+    assert_eq!(next, 4, "no group made");
+}
+
+#[test]
+fn a_row_dragged_under_the_top_sets_tabs_goes_around_them_and_back() {
+    let mut tree = tree(3);
+    let (mut next, mut copy) = (2, copier());
+    tree.add_group(1, true, &mut next, &mut copy);
+    assert_eq!(outline(&tree), "G1: 1 2 3 | G2: 101 102 103");
+    assert_eq!(tree.next_to(103, true), Some(Next::Edge));
+    assert!(tree.move_row_out(103, true, &mut next));
+    assert_eq!(outline(&tree), "G3: {G1: 1 2 3 | G2: 101 102} 103");
+    // Back in, the group around the set gives way to it.
+    assert!(tree.move_row_into(103, 2, true));
+    assert_eq!(outline(&tree), "G1: 1 2 3 | G2: 101 102 103");
+    // Never out above the tabs, which start with data sources rows.
+    assert!(!tree.move_row_out(1, false, &mut next));
+}
+
+#[test]
 fn a_page_shows_the_rows_of_the_tabs_picked() {
     let mut tree = tree(4);
     let (mut next, mut copy) = (2, copier());

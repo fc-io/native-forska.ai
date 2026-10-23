@@ -142,7 +142,7 @@ impl Render for TreeItem {
         // The highlighted row's band, painted under the border and the
         // arrows, from where the rows shown were laid out, by their places
         // among them.
-        let row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
+        let row_bounds = self.row_bounds.clone();
         let highlighted = self
             .highlighted_row()
             .and_then(|id| rows.iter().position(|level| level.id == id))
@@ -180,6 +180,12 @@ impl Render for TreeItem {
                     .debug_selector(|| "tree-levels".into())
                     .track_scroll(&self.scroll)
                     .overflow_y_scroll()
+                    // A row dragged by its handle, wherever the pointer is.
+                    .when(self.editing_rows, |levels| {
+                        levels.on_drag_move(
+                            cx.listener(|this, event, _, cx| this.drag_row(event, cx)),
+                        )
+                    })
                     .absolute()
                     .top_0()
                     .left_0()

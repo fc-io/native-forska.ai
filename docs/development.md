@@ -326,10 +326,12 @@ Group", adds one above the tab's set instead, in the sequence that holds
 it, disabled on a data sources row as "Add Row Above" is; on a row that
 ends a tab, "Add Row Below Outside the Group", after "Add Row Below", adds
 one under the set. Under the top set's tabs, the set and the new row go into
-a new group, the top's only one, so the row shows under every tab. A row
-dragged past another goes next to it, in its sequence, into or out of
-groups, but never leaves a tab empty, so a row alone in its tab stays; every
-row but the data sources' has a handle. Removing a tab's last row
+a new group, the top's only one, so the row shows under every tab. Every
+row but the data sources' has a handle, and a dragged row goes a step at a
+time: past another row's middle, next to it, in its sequence; past a set's
+top edge from above or bottom edge from below, into its tab shown; past its
+own group's edge, out of it, next to the set, even with no row beyond. It
+never leaves a tab empty, so a row alone in its tab stays. Removing a tab's last row
 removes the tab, and a set left with one tab gives way to that tab's rows.
 
 The 🔬 page shows one tab of each set at a time, its first until another is

@@ -488,16 +488,114 @@ impl<R: TreeRow> Tree<R> {
         if !self.can_insert_beside(id, below, out) {
             return false;
         }
-        match self.beside(id, below, out) {
-            Some(Beside::At(path, ix)) => self.group_mut(&path).items.insert(ix, Item::Row(row)),
-            Some(Beside::AroundTop) => {
+        let Some(place) = self.beside(id, below, out) else {
+            return false;
+        };
+        self.put(place, below, Item::Row(row), next_group);
+        true
+    }
+
+    /// Puts `item` at `place`: around the top set, above it or `below`, in
+    /// a new group whose id is taken from `next_group`.
+    fn put(&mut self, place: Beside, below: bool, item: Item<R>, next_group: &mut usize) {
+        match place {
+            Beside::At(path, ix) => self.group_mut(&path).items.insert(ix, item),
+            Beside::AroundTop => {
                 let set = std::mem::replace(&mut self.top, GroupSet { groups: Vec::new() });
                 let mut items = vec![Item::Set(set)];
-                items.insert(usize::from(below), Item::Row(row));
+                items.insert(usize::from(below), item);
                 self.top.groups.push(Group::new(take(next_group), items));
             }
-            None => return false,
         }
+    }
+
+    /// What is next to the row `id` in its sequence, above it or `below`
+    /// it, which a row dragged by its handle passes to go a step that way.
+    pub fn next_to(&self, id: usize, below: bool) -> Option<Next> {
+        let (path, ix) = self.find_row(id)?;
+        let items = &self.group(&path).items;
+        let next = if below {
+            Some(ix + 1).filter(|&next| next < items.len())
+        } else {
+            ix.checked_sub(1)
+        };
+        Some(match next.map(|next| &items[next]) {
+            Some(Item::Row(row)) => Next::Row(row.row_id()),
+            Some(Item::Set(set)) => Next::Set(set.groups.iter().map(|group| group.id).collect()),
+            None if self.set_of(&path).groups.len() > 1 => Next::Edge,
+            None => Next::End,
+        })
+    }
+
+    /// Moves the row `id` into the group `group`, first or `last`, as a row
+    /// dragged into a set across its edge goes into its tab shown, unless
+    /// that would leave the row's tab empty or break a way through the tabs.
+    /// Returns whether it did.
+    pub fn move_row_into(&mut self, id: usize, group: usize, last: bool) -> bool {
+        let mut tree = self.clone();
+        let Some(row) = tree.lift_row(id) else {
+            return false;
+        };
+        let Some(path) = tree.find_group(group) else {
+            return false;
+        };
+        let items = &mut tree.group_mut(&path).items;
+        items.insert(if last { items.len() } else { 0 }, row);
+        self.settle(tree)
+    }
+
+    /// Moves the row `id`, which starts its group, or with `below` ends it,
+    /// out of it, next to its set in the sequence that holds the set, as a
+    /// row dragged across its set's edge goes: around the top set, in a new
+    /// group whose id is taken from `next_group`, as [`Tree::insert_beside`]
+    /// puts a row. Not where that would leave its tab empty or break a way
+    /// through the tabs. Returns whether it did.
+    pub fn move_row_out(&mut self, id: usize, below: bool, next_group: &mut usize) -> bool {
+        let Some(place) = self.beside(id, below, 1) else {
+            return false;
+        };
+        let mut tree = self.clone();
+        let Some(row) = tree.lift_row(id) else {
+            return false;
+        };
+        let mut next = *next_group;
+        tree.put(place, below, row, &mut next);
+        let moved = self.settle(tree);
+        if moved {
+            *next_group = next;
+        }
+        moved
+    }
+
+    /// Takes the row `id` out of its sequence, unless it is all its group
+    /// holds.
+    fn lift_row(&mut self, id: usize) -> Option<Item<R>> {
+        let (path, ix) = self.find_row(id)?;
+        let items = &mut self.group_mut(&path).items;
+        (items.len() > 1).then(|| items.remove(ix))
+    }
+
+    /// Makes the tree `tree`, edited from it, if every way through its tabs
+    /// is whole, with a group made around the top set giving way to the set
+    /// once it holds nothing else. Returns whether it did.
+    fn settle(&mut self, mut tree: Self) -> bool {
+        if !tree.keeps_its_rows_whole() {
+            return false;
+        }
+        let wraps_alone = matches!(
+            tree.top.groups.as_slice(),
+            [group] if group.id != DEFAULT_GROUP_ID && matches!(group.items.as_slice(), [Item::Set(_)])
+        );
+        if wraps_alone
+            && let Some(Item::Set(set)) = tree
+                .top
+                .groups
+                .pop()
+                .and_then(|group| group.items.into_iter().next())
+        {
+            tree.top = set;
+        }
+        *self = tree;
         true
     }
 
@@ -595,25 +693,16 @@ impl<R: TreeRow> Tree<R> {
     /// Returns whether it did.
     pub fn move_row(&mut self, id: usize, target: usize, below: bool) -> bool {
         let mut tree = self.clone();
-        let Some((path, ix)) = tree.find_row(id).filter(|_| id != target) else {
+        let Some(row) = tree.lift_row(id).filter(|_| id != target) else {
             return false;
         };
-        let items = &mut tree.group_mut(&path).items;
-        if items.len() < 2 {
-            return false;
-        }
-        let row = items.remove(ix);
         let Some((path, ix)) = tree.find_row(target) else {
             return false;
         };
         tree.group_mut(&path)
             .items
             .insert(ix + usize::from(below), row);
-        if !tree.keeps_its_rows_whole() {
-            return false;
-        }
-        *self = tree;
-        true
+        self.settle(tree)
     }
 
     /// Whether the row `id` has a handle to drag it by: every row but a data
@@ -634,6 +723,19 @@ impl<R: TreeRow> Tree<R> {
         group.name = name;
         true
     }
+}
+
+/// What is next to a row in its sequence, on one side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// Another row, by its id.
+    Row(usize),
+    /// A set, by its groups' ids.
+    Set(Vec<usize>),
+    /// The edge of the row's group, a tab of a set of two or more.
+    Edge,
+    /// Nothing: the start or end of the top's only group.
+    End,
 }
 
 /// Where a row goes next to another, or next to a set it starts or ends.
