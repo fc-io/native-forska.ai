@@ -466,10 +466,13 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     assert_eq!(h.bounds("reviews-row-0".into()).origin, row.origin);
     h.keys("cmd-b");
 
-    // "Select all rows" checks the shown rows; then a note says so and
-    // offers every article the filters keep. A row's checkbox unchecks it.
-    let select_all = h.bounds("reviews-top-select-all".into()).center();
-    h.click(select_all, MouseButton::Left);
+    // The header's checkbox, in the checkboxes' column, checks the shown
+    // rows; then a note says so and offers every article the filters keep.
+    // A row's checkbox unchecks it.
+    let select_all = h.bounds("reviews-select-all".into());
+    let check = h.bounds("reviews-row-0-check".into());
+    assert_eq!(select_all.center().x, check.center().x);
+    h.click(select_all.center(), MouseButton::Left);
     assert_eq!(read(&mut h), (100, 50, 50));
     assert!(h.drawn("reviews-selection".into()));
     let matching = h.bounds("reviews-select-matching".into()).center();
@@ -484,6 +487,8 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     let check = h.bounds("reviews-row-0-check".into()).center();
     h.click(check, MouseButton::Left);
     assert_eq!(read(&mut h), (100, 50, 50));
+    // The note back, the table moved down again.
+    let select_all = h.bounds("reviews-select-all".into()).center();
     h.click(select_all, MouseButton::Left);
     assert_eq!(read(&mut h), (100, 50, 0));
 

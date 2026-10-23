@@ -231,16 +231,12 @@ impl ReviewsView {
 
     // MARK: Rendering
 
-    /// The filters' box: the title search and the calendar button.
+    /// The filters: the title search and the calendar button.
     fn render_filters(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         div()
             .debug_selector(|| "reviews-filters".into())
             .flex()
-            .p_4()
-            .rounded(rems(0.375))
-            .border_1()
-            .border_color(colors.border_variant)
             .child(
                 div()
                     .flex()
@@ -344,8 +340,8 @@ impl ReviewsView {
             )
     }
 
-    /// The bar over and under the table: "Select all rows" and, once rows
-    /// are checked, what to do with them; then "Load More".
+    /// The bar over and under the table: once rows are checked, what to do
+    /// with them; then "Load More".
     fn render_toolbar(
         &self,
         place: &'static str,
@@ -390,26 +386,7 @@ impl ReviewsView {
             .justify_between()
             .gap_2()
             .min_h(CONTROL_HEIGHT)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_4()
-                    .child(
-                        checkbox(
-                            SharedString::from(format!("reviews-{place}-select-all")),
-                            SELECT_ALL_LABEL.into(),
-                            self.shown_selection(),
-                            true,
-                            colors,
-                        )
-                        .debug_selector(move || format!("reviews-{place}-select-all"))
-                        .on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_all_shown(cx)),
-                        ),
-                    )
-                    .children(actions),
-            )
+            .child(div().children(actions))
             .child(load_more.debug_selector(move || format!("reviews-{place}-load-more")))
     }
 
@@ -475,8 +452,23 @@ impl ReviewsView {
                     .id("reviews-column-select")
                     .role(Role::ColumnHeader)
                     .aria_label("Select")
+                    .flex()
+                    .flex_none()
+                    .justify_center()
                     .w(CHECKBOX_COLUMN_WIDTH)
-                    .flex_none(),
+                    .child(
+                        checkbox(
+                            "reviews-select-all",
+                            SELECT_ALL_LABEL.into(),
+                            self.shown_selection(),
+                            false,
+                            colors,
+                        )
+                        .debug_selector(|| "reviews-select-all".into())
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_all_shown(cx)),
+                        ),
+                    ),
             )
             .children(COLUMNS.into_iter().enumerate().map(|(ix, (name, width))| {
                 cell(
