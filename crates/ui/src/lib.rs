@@ -1,13 +1,14 @@
 //! The look the app's crates share: One Dark's colours and the fonts
-//! ([`theme`]), the shell's icons ([`icons`]), zoom ([`zoom`]), and the
-//! page chrome that the settings and project pages share
-//! ([`list_page`]).
+//! ([`theme`]), the shell's icons ([`icons`]), zoom ([`zoom`]), the page
+//! chrome that the settings and project pages share ([`list_page`]), and
+//! textareas that grow with their text ([`textarea`]).
 //!
 //! It depends on none of the app's crates, and every other crate may
 //! depend on it.
 
 pub mod icons;
 pub mod list_page;
+pub mod textarea;
 pub mod theme;
 pub mod zoom;
 

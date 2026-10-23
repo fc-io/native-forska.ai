@@ -6,9 +6,9 @@
 //! in the outbox for the server, so a crash mid-typing keeps them. There is
 //! nothing to save, and nothing here talks to the API.
 
-use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::*;
-use ui::{list_page, theme};
+use ui::{list_page, textarea, theme};
 use workspace::Item;
 
 use crate::{
@@ -229,8 +229,7 @@ impl PromptPage {
             .child(field(
                 "text",
                 "Prompt",
-                Textarea::new(&self.text)
-                    .aria_label("Prompt")
+                textarea::auto_grow(&self.text, |textarea| textarea.aria_label("Prompt"))
                     .into_any_element(),
             ))
     }

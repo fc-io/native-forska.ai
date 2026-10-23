@@ -768,8 +768,10 @@ fn a_prompt_pages_text_shows_whole_and_the_page_scrolls(cx: &mut TestAppContext)
     let classifiers = h.ai_classifiers();
     let existing = h.cx.read(|cx| classifiers.read(cx).groups()[0].1[0].0);
     h.include_prompts(&[existing]);
+    // Only the frames the app asks for are drawn: the textarea counts its
+    // rows as it is first drawn, too late for that frame.
     let node = h.bounds("tree-level-1-node-0".into()).center();
-    h.click(node, MouseButton::Left);
+    h.platform_click(node);
     let page = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()

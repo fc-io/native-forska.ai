@@ -163,6 +163,55 @@ impl Harness {
         self.cx.run_until_parked();
     }
 
+    /// Runs the frames views ask for (`Window::on_next_frame`) until none
+    /// do. With it a test draws what the platform would: GPUI's tests draw a
+    /// window as soon as it is invalidated, as the platform does on its next
+    /// frame, and nothing else. [`Self::draw`] draws every view again, which
+    /// hides a view that changes as it is drawn and asks for no other frame.
+    fn run_frames(&mut self) {
+        for _ in 0..8 {
+            self.cx.run_until_parked();
+            if self.cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+                return;
+            }
+        }
+        panic!("views ask for frames without end");
+    }
+
+    /// Clicks at `position` as [`Self::click`] does, drawing only what the
+    /// platform would ([`Self::run_frames`]).
+    fn platform_click(&mut self, position: Point<Pixels>) {
+        let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+        let events = [
+            MouseMoveEvent {
+                position,
+                pressed_button: None,
+                modifiers,
+            }
+            .to_platform_input(),
+            MouseDownEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+                first_mouse: false,
+            }
+            .to_platform_input(),
+            MouseUpEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+            }
+            .to_platform_input(),
+        ];
+        for event in events {
+            self.cx
+                .update(|window, cx| window.dispatch_event(event, cx));
+            self.run_frames();
+        }
+    }
+
     fn event(&mut self, event: impl InputEvent) {
         self.cx.update(|window, cx| {
             window.dispatch_event(event.to_platform_input(), cx);

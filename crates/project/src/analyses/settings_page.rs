@@ -25,11 +25,11 @@
 
 use std::collections::HashMap;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use ui::{list_page, theme};
+use ui::{list_page, textarea, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
@@ -595,7 +595,9 @@ impl AnalysisSettingsPage {
                             let selector = format!("{selector}-criteria");
                             div()
                                 .debug_selector(move || selector)
-                                .child(Textarea::new(&criteria).aria_label(CRITERIA_LABEL))
+                                .child(textarea::auto_grow(&criteria, |textarea| {
+                                    textarea.aria_label(CRITERIA_LABEL)
+                                }))
                                 .into_any_element()
                         }
                         (None, None) => continue,

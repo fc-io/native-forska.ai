@@ -18,11 +18,11 @@ mod prompt_page;
 use std::collections::{HashMap, HashSet};
 
 use gpui_kit::component::Icon;
-use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{Input, InputState, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use serde::Deserialize;
-use ui::{icons, list_page, theme};
+use ui::{icons, list_page, textarea, theme};
 
 pub use classifications::{
     ADD_CLASSIFICATION_LABEL, ALLOWED_ANSWERS_LABEL, ClassificationKind, Classifications,

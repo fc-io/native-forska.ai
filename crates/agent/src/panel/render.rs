@@ -315,13 +315,13 @@ impl AgentPanel {
             .child(
                 div()
                     .relative()
-                    .child(
-                        Textarea::new(&self.composer)
+                    .child(textarea::auto_grow(&self.composer, |textarea| {
+                        textarea
                             .appearance(false)
                             .aria_label(COMPOSER_LABEL)
                             .font_family(theme::BUFFER_FONT_FAMILY)
-                            .text_size(zoom::zoom(cx).agent_buffer_font_size()),
-                    )
+                            .text_size(zoom::zoom(cx).agent_buffer_font_size())
+                    }))
                     .when(self.composer_text(cx).is_empty(), |this| {
                         this.child(composer_placeholder(cx))
                     }),
