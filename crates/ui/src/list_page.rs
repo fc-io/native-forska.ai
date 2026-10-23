@@ -16,6 +16,7 @@ const LIST_MAX_WIDTH: Rems = rems(45.);
 const SWITCH_WIDTH: Rems = rems(2.25);
 const SWITCH_HEIGHT: Rems = rems(1.25);
 const SWITCH_THUMB: Rems = rems(1.);
+const CHECKBOX_SIZE: Rems = rems(0.875);
 
 /// A page: the header, with any `summary` after the title and any `button`
 /// top right, then `groups` in a column that scrolls. `name` prefixes the
@@ -336,4 +337,60 @@ pub fn render_switch(name: SharedString, on: bool, colors: theme::ThemeColors) -
                     colors.switch_off_thumb
                 }),
         )
+}
+
+/// A checkbox in Zed's manner, filled with the accent colour while checked
+/// and holding a dash while `state` is mixed, with `label` after it when
+/// `show_label`. The caller adds what a click does.
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    state: Toggled,
+    show_label: bool,
+    colors: theme::ThemeColors,
+) -> Stateful<Div> {
+    let mark = match state {
+        Toggled::True => Some(icons::CHECK),
+        Toggled::Mixed => Some(icons::DASH),
+        _ => None,
+    };
+    div()
+        .id(id)
+        .role(Role::CheckBox)
+        .aria_label(label.clone())
+        .aria_toggled(state)
+        .focusable()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .rounded(rems(0.25))
+        .cursor_pointer()
+        .text_color(colors.text)
+        .focus_visible(|style| style.bg(colors.ghost_element_hover))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(CHECKBOX_SIZE)
+                .rounded(rems(0.1875))
+                .border_1()
+                .map(|check| match mark {
+                    Some(_) => check
+                        .border_color(colors.switch_on_background)
+                        .bg(colors.switch_on_background),
+                    None => check
+                        .border_color(colors.border)
+                        .bg(colors.element_background),
+                })
+                .children(mark.map(|mark| {
+                    Icon::default()
+                        .data(mark)
+                        .size(rems(0.75))
+                        .text_color(colors.editor_background)
+                })),
+        )
+        .when(show_label, |checkbox| checkbox.child(label))
 }

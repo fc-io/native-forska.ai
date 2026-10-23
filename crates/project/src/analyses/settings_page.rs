@@ -4,21 +4,36 @@
 //! prompts its AI Classifier rows include, each named by its heading over
 //! the name of its row. They are listed by the group whose tab their row is
 //! on, under the group's name, in the order of the groups and of the rows;
-//! with only the default group, they are listed without a name. Once the
-//! row no longer runs the analysis, the page says so. Nothing is set on it
-//! yet, and nothing here talks to the API.
+//! with only the default group, they are listed without a name. Each has
+//! on its right a checkbox for each answer its prompt allows, which picks
+//! the answers the AI filter keeps: a record is kept when each AI
+//! Classifier gives it an answer picked, or any answer where none is. A
+//! prompt whose answers are any text, or whole numbers in a range of more
+//! than twenty, says instead that every answer is kept. The answers picked
+//! live in the [`Analyses`] entity, by the row's id. Once the row no longer
+//! runs the analysis, the page says so. Nothing here talks to the API.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use ui::{list_page, theme};
 use workspace::{Item, Workspace};
 
-use crate::{analyses::Analysis, level::LevelKind, setup::ProjectSetup};
+use crate::{
+    ai_classifiers::Classifications,
+    analyses::{Analyses, Analysis, ClassifierId},
+    level::LevelKind,
+    setup::ProjectSetup,
+};
 
 /// What screen readers call the page's list, or each group's list in it.
 pub const CLASSIFIERS_LABEL: &str = "AI Classifiers";
 /// What the page says while no AI Classifier is added.
 pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers added yet.";
+/// What screen readers call an AI Classifier's checkboxes.
+pub const KEEP_LABEL: &str = "Answers to keep";
+/// What the page says over the AI Classifiers.
+pub const KEEP_DESCRIPTION: &str = "Pick the answers to keep. A record is kept when each AI \
+     Classifier gives it an answer picked, or any answer where none is.";
 
 /// An AI Classifier on the 🔬 page: a prompt an AI Classifier row includes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +44,39 @@ pub struct Classifier {
     pub prompt: SharedString,
     /// Its prompt's heading, or the start of its text, as its box shows it.
     pub title: SharedString,
+    /// Its prompt's answer type, such as `'yes' | 'no' | 'maybe'`.
+    pub answer_type: Option<SharedString>,
+    /// The answers to pick from, if it offers any (see
+    /// [`Classifications::answers`]).
+    pub answers: Option<Vec<SharedString>>,
+}
+
+impl Classifier {
+    pub fn id(&self) -> ClassifierId {
+        ClassifierId {
+            row: self.row,
+            prompt: self.prompt.clone(),
+        }
+    }
+
+    /// What it says in place of checkboxes when it offers no answers to
+    /// pick: what its answers are, and that every one is kept.
+    pub fn every_answer_text(&self) -> String {
+        let answer_type = self.answer_type.as_deref();
+        let answers = match Classifications::parse(answer_type) {
+            Some(Classifications::AnyText) => "Any text".to_string(),
+            Some(Classifications::Range { from, to }) => match (from, to) {
+                (Some(from), Some(to)) => {
+                    format!("Whole numbers from {} to {}", from.min(to), from.max(to))
+                }
+                (Some(from), None) => format!("Whole numbers from {from}"),
+                (None, Some(to)) => format!("Whole numbers up to {to}"),
+                (None, None) => "Any whole number".into(),
+            },
+            _ => answer_type.unwrap_or_default().to_string(),
+        };
+        format!("{answers}: every answer is kept")
+    }
 }
 
 /// The AI Classifiers whose rows are on one group's tab.
@@ -71,6 +119,8 @@ pub fn classifiers_by_group(setup: &ProjectSetup, cx: &App) -> Vec<ClassifierGro
                 row_name: level.name.clone(),
                 prompt: prompt.id.clone(),
                 title: prompt.title(),
+                answer_type: prompt.answer_type.clone(),
+                answers: prompt.answers(),
             }));
     }
     groups.retain(|group| !group.classifiers.is_empty());
@@ -124,8 +174,8 @@ impl AnalysisSettingsPage {
         runs.then(|| level.name.clone())
     }
 
-    /// The AI Classifiers, a list for each group, its name over it while
-    /// there are groups besides the default.
+    /// What the answers are for, then the AI Classifiers, a list for each
+    /// group, its name over it while there are groups besides the default.
     fn render_classifiers(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
         let groups = classifiers_by_group(&self.setup, cx);
@@ -140,58 +190,80 @@ impl AnalysisSettingsPage {
             ];
         }
         let named = self.setup.levels.read(cx).group_count() > 1;
-        groups
-            .into_iter()
-            .enumerate()
-            .map(|(gx, group)| {
-                let label: SharedString = if named {
-                    format!("{CLASSIFIERS_LABEL} in {}", group.name).into()
-                } else {
-                    CLASSIFIERS_LABEL.into()
-                };
-                let last = group.classifiers.len() - 1;
-                let rows = group
-                    .classifiers
-                    .into_iter()
-                    .enumerate()
-                    .map(|(ix, classifier)| {
-                        render_classifier(gx, ix, classifier, ix == last, colors)
-                    });
-                div()
-                    .debug_selector(move || format!("analysis-settings-group-{gx}"))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .when(named, |section| {
-                        section.child(
-                            list_page::group_label(group.name, colors).debug_selector(move || {
-                                format!("analysis-settings-group-{gx}-name")
-                            }),
-                        )
-                    })
-                    .child(
-                        list_page::group_rows(
-                            format!("analysis-settings-group-{gx}-list").into(),
-                            label,
-                            colors,
-                        )
-                        .children(rows),
+        let analyses = &self.setup.analyses;
+        let description = div()
+            .debug_selector(|| "analysis-settings-description".into())
+            .px_1()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_muted)
+            .child(KEEP_DESCRIPTION)
+            .into_any_element();
+        let lists = groups.into_iter().enumerate().map(|(gx, group)| {
+            let label: SharedString = if named {
+                format!("{CLASSIFIERS_LABEL} in {}", group.name).into()
+            } else {
+                CLASSIFIERS_LABEL.into()
+            };
+            let last = group.classifiers.len() - 1;
+            let rows = group
+                .classifiers
+                .into_iter()
+                .enumerate()
+                .map(|(ix, classifier)| {
+                    let place = ClassifierPlace {
+                        gx,
+                        ix,
+                        last: ix == last,
+                    };
+                    render_classifier(place, classifier, self.row, analyses, colors, cx)
+                });
+            div()
+                .debug_selector(move || format!("analysis-settings-group-{gx}"))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .when(named, |section| {
+                    section.child(
+                        list_page::group_label(group.name, colors)
+                            .debug_selector(move || format!("analysis-settings-group-{gx}-name")),
                     )
-                    .into_any_element()
-            })
-            .collect()
+                })
+                .child(
+                    list_page::group_rows(
+                        format!("analysis-settings-group-{gx}-list").into(),
+                        label,
+                        colors,
+                    )
+                    .children(rows),
+                )
+                .into_any_element()
+        });
+        std::iter::once(description).chain(lists).collect()
     }
 }
 
-/// An AI Classifier: its heading over the name of its row.
-fn render_classifier(
+/// Where an AI Classifier is on the page: its group's index, its own in the
+/// group and whether it is the group's last.
+struct ClassifierPlace {
     gx: usize,
     ix: usize,
-    classifier: Classifier,
     last: bool,
+}
+
+/// An AI Classifier: its heading over the name of its row, and on its
+/// right a checkbox for each answer to pick, checked while the AI filter of
+/// the row `row` keeps it.
+fn render_classifier(
+    place: ClassifierPlace,
+    classifier: Classifier,
+    row: usize,
+    analyses: &Entity<Analyses>,
     colors: theme::ThemeColors,
+    cx: &App,
 ) -> impl IntoElement {
+    let ClassifierPlace { gx, ix, last } = place;
     let selector = format!("analysis-settings-group-{gx}-classifier-{ix}");
+    let answers = render_answers(&selector, &classifier, row, analyses, colors, cx);
     list_page::list_row(
         ElementId::NamedInteger(format!("analysis-settings-{gx}").into(), ix as u64),
         classifier.title.clone(),
@@ -203,6 +275,7 @@ fn render_classifier(
         move || selector
     })
     .aria_description(format!("Row Name: {}", classifier.row_name))
+    .items_center()
     .child(
         div()
             .flex_1()
@@ -227,6 +300,74 @@ fn render_classifier(
                     .child(format!("Row Name: {}", classifier.row_name)),
             ),
     )
+    .child(answers)
+}
+
+/// An AI Classifier's checkboxes, one for each answer to pick, which picks
+/// it for the AI filter of the row `row` to keep, or unpicks it; or with no
+/// answers to pick, a line saying that every answer is kept.
+fn render_answers(
+    selector: &str,
+    classifier: &Classifier,
+    row: usize,
+    analyses: &Entity<Analyses>,
+    colors: theme::ThemeColors,
+    cx: &App,
+) -> AnyElement {
+    let selector = format!("{selector}-answers");
+    let Some(answers) = &classifier.answers else {
+        return div()
+            .debug_selector(move || format!("{selector}-every"))
+            .flex_none()
+            .max_w(relative(0.5))
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_muted)
+            .child(classifier.every_answer_text())
+            .into_any_element();
+    };
+    let id = classifier.id();
+    let kept = analyses.read(cx);
+    let checkboxes: Vec<_> = answers
+        .iter()
+        .enumerate()
+        .map(|(ax, answer)| {
+            let state = if kept.is_kept(row, &id, answer) {
+                Toggled::True
+            } else {
+                Toggled::False
+            };
+            let (analyses, id, answer) = (analyses.clone(), id.clone(), answer.clone());
+            let selector = format!("{selector}-{ax}");
+            list_page::checkbox(
+                ElementId::NamedInteger("analysis-settings-answer".into(), ax as u64),
+                answer.clone(),
+                state,
+                true,
+                colors,
+            )
+            .debug_selector(move || selector)
+            .on_click(move |_, _, cx| {
+                analyses.update(cx, |analyses, cx| {
+                    analyses.toggle_kept(row, &id, &answer, cx)
+                })
+            })
+        })
+        .collect();
+    div()
+        .id("analysis-settings-answers")
+        .debug_selector(move || selector)
+        .role(Role::Group)
+        .aria_label(KEEP_LABEL)
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .justify_end()
+        .items_center()
+        .gap_x_4()
+        .gap_y_1()
+        .max_w(relative(0.6))
+        .children(checkboxes)
+        .into_any_element()
 }
 
 /// Shows the settings page of `analysis` for the row `row`, as its box's

@@ -1,6 +1,7 @@
 //! The Filter analysis page's list: its filters, the table of articles and "Load More".
 
 use super::*;
+use ui::list_page::checkbox;
 
 /// The table's heading, and what screen readers call the table.
 pub const TABLE_LABEL: &str = "Articles with Judgments";
@@ -25,7 +26,6 @@ const CHECKBOX_COLUMN_WIDTH: Rems = rems(2.25);
 const TITLE_MIN_WIDTH: Rems = rems(14.);
 /// How many lines of a title a row shows.
 const TITLE_LINES: usize = 3;
-const CHECKBOX_SIZE: Rems = rems(0.875);
 /// The filters' inputs and buttons, as tall as gpui-component's medium ones.
 const CONTROL_HEIGHT: Rems = rems(2.);
 
@@ -730,60 +730,4 @@ fn button_frame(
         .bg(colors.element_background)
         .whitespace_nowrap()
         .child(label)
-}
-
-/// A checkbox in Zed's manner, filled with the accent colour while checked
-/// and holding a dash while `state` is mixed, with `label` after it when
-/// `show_label`. The caller adds what a click does.
-fn checkbox(
-    id: impl Into<ElementId>,
-    label: SharedString,
-    state: Toggled,
-    show_label: bool,
-    colors: theme::ThemeColors,
-) -> Stateful<Div> {
-    let mark = match state {
-        Toggled::True => Some(icons::CHECK),
-        Toggled::Mixed => Some(icons::DASH),
-        _ => None,
-    };
-    div()
-        .id(id)
-        .role(Role::CheckBox)
-        .aria_label(label.clone())
-        .aria_toggled(state)
-        .focusable()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap_2()
-        .rounded(rems(0.25))
-        .cursor_pointer()
-        .text_color(colors.text)
-        .focus_visible(|style| style.bg(colors.ghost_element_hover))
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(CHECKBOX_SIZE)
-                .rounded(rems(0.1875))
-                .border_1()
-                .map(|check| match mark {
-                    Some(_) => check
-                        .border_color(colors.switch_on_background)
-                        .bg(colors.switch_on_background),
-                    None => check
-                        .border_color(colors.border)
-                        .bg(colors.element_background),
-                })
-                .children(mark.map(|mark| {
-                    Icon::default()
-                        .data(mark)
-                        .size(rems(0.75))
-                        .text_color(colors.editor_background)
-                })),
-        )
-        .when(show_label, |checkbox| checkbox.child(label))
 }

@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use libtest_mimic::Trial;
 use project::{
-    analyses::{Analysis, AnalysisPage, open_analysis_settings},
+    analyses::{Analysis, AnalysisPage, classifiers_by_group, open_analysis_settings},
     data_sources::DataSource,
     level::LevelKind,
     tree::TreeItem,
@@ -402,6 +402,40 @@ impl Shot {
                 })
             })
             .unwrap();
+        self.draw();
+    }
+
+    /// Picks for the AI filter of the AI analysis row at `ix` on the 🔬 tab
+    /// the answers `picks` to keep, as its settings page's checkboxes do:
+    /// each the index of an AI Classifier in the page's first list, and an
+    /// answer.
+    fn keep_answers(&mut self, ix: usize, picks: &[(usize, &str)]) {
+        let tree = self.tree();
+        self.cx.update(|cx| {
+            let setup = tree.read(cx).setup().clone();
+            let row = tree.read(cx).levels(cx)[ix].id;
+            let classifiers = classifiers_by_group(&setup, cx).remove(0).classifiers;
+            setup.analyses.update(cx, |analyses, cx| {
+                for &(c, answer) in picks {
+                    analyses.toggle_kept(row, &classifiers[c].id(), &answer.into(), cx);
+                }
+            })
+        });
+        self.draw();
+    }
+
+    /// Gives the prompt at `ix` in the 🔬 tab's list the answers
+    /// `answer_type`, as its page's "Allowed Answers" saves them.
+    fn set_answer_type(&mut self, ix: usize, answer_type: &str) {
+        let tree = self.tree();
+        self.cx.update(|cx| {
+            let prompts = tree.read(cx).ai_classifiers().clone();
+            prompts.update(cx, |prompts, cx| {
+                let saved = prompts.prompts()[ix].clone();
+                let heading = saved.heading.as_deref().unwrap_or_default();
+                prompts.edit_prompt(&saved.id, heading, answer_type, &saved.text, cx)
+            })
+        });
         self.draw();
     }
 

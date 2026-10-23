@@ -1,6 +1,7 @@
 //! The layout and the JSON views' text, kept by the 🔬 tab, and reading the text back into a layout.
 
 use super::*;
+use crate::analyses::ClassifierId;
 
 /// The project's layout and the JSON views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
@@ -141,10 +142,11 @@ impl TreeLayout {
 
     /// `layout` as the rows can hold it: each row's boxes those of the
     /// project's data sources or prompts that it lists, in their pages'
-    /// order, and the analysis it names.
+    /// order, the analysis it names and the answers it keeps of the AI
+    /// Classifiers the rows have.
     fn resolve(&self, layout: Layout, cx: &App) -> Layout {
         let (sources, classifiers) = (self.data_sources.read(cx), self.ai_classifiers.read(cx));
-        Layout {
+        let resolved = Layout {
             tree: layout.tree.map(&mut |row: &LayoutRow| {
                 let listed: HashSet<&String> = row
                     .data_sources
@@ -152,7 +154,7 @@ impl TreeLayout {
                     .chain(&row.prompts)
                     .flatten()
                     .collect();
-                layout_row(
+                let mut resolved = layout_row(
                     row.id,
                     row.name.clone(),
                     row.kind,
@@ -160,18 +162,33 @@ impl TreeLayout {
                     classifiers,
                     |_, key| listed.iter().any(|listed| listed.as_str() == key),
                     row.analysis.flatten(),
-                )
+                );
+                resolved.keep = row.keep.clone();
+                resolved
             }),
-        }
+        };
+        with_kept(resolved, classifiers, |row, classifier, answer| {
+            row.keep.iter().flatten().any(|kept| {
+                kept.row == classifier.row
+                    && kept.prompt == classifier.prompt.as_ref()
+                    && kept.answers.iter().any(|kept| kept == answer)
+            })
+        })
     }
 
     /// Gives the rows, their groups, the data sources, the prompts and the
-    /// analyses the layout.
+    /// analyses the layout, and the AI filters the answers it keeps of the
+    /// AI Classifiers it has.
     fn apply(&self, cx: &mut App) {
         let tree = self
             .layout
             .tree
             .map(&mut |row: &LayoutRow| (row.id, SharedString::from(row.name.clone()), row.kind));
+        let classifiers: Vec<ClassifierId> =
+            pickable_classifiers(&self.layout, self.ai_classifiers.read(cx))
+                .into_iter()
+                .map(|(classifier, _)| classifier)
+                .collect();
         self.levels
             .update(cx, |levels, cx| levels.set_tree(&tree, cx));
         for row in self.layout.rows() {
@@ -191,7 +208,23 @@ impl TreeLayout {
                     .ai_classifiers
                     .update(cx, |prompts, cx| prompts.set_included(row.id, keys(), cx)),
                 Some(LevelKind::AiAnalysis) => self.analyses.update(cx, |analyses, cx| {
-                    analyses.set(row.id, row.analysis.flatten(), cx)
+                    analyses.set(row.id, row.analysis.flatten(), cx);
+                    if row.runs_ai_filter() {
+                        let kept = row
+                            .keep
+                            .iter()
+                            .flatten()
+                            .map(|kept| {
+                                let classifier = ClassifierId {
+                                    row: kept.row,
+                                    prompt: kept.prompt.clone().into(),
+                                };
+                                let answers = kept.answers.iter().cloned().map(Into::into);
+                                (classifier, answers.collect())
+                            })
+                            .collect();
+                        analyses.set_kept(row.id, &classifiers, kept, cx);
+                    }
                 }),
                 None => {}
             }
@@ -217,15 +250,15 @@ impl TreeLayout {
 }
 
 /// What `levels` hold, in their groups, with the data sources each data
-/// sources row has on, the prompts each AI Classifier row includes and the
-/// analysis each AI analysis row runs.
+/// sources row has on, the prompts each AI Classifier row includes, the
+/// analysis each AI analysis row runs and the answers its AI filter keeps.
 fn read(
     levels: &Levels,
     sources: &DataSources,
     classifiers: &Prompts,
     analyses: &Analyses,
 ) -> Layout {
-    Layout {
+    let layout = Layout {
         tree: levels.tree().map(&mut |level| {
             let row = level.id;
             layout_row(
@@ -240,6 +273,64 @@ fn read(
                 },
                 analyses.analysis(row),
             )
+        }),
+    };
+    with_kept(layout, classifiers, |row, classifier, answer| {
+        analyses.is_kept(row.id, classifier, answer)
+    })
+}
+
+/// The AI Classifiers of `layout` that offer answers to pick, those of its
+/// AI Classifier rows from the top, each with its answers.
+fn pickable_classifiers(
+    layout: &Layout,
+    prompts: &Prompts,
+) -> Vec<(ClassifierId, Vec<SharedString>)> {
+    layout
+        .rows()
+        .into_iter()
+        .filter(|row| row.kind == Some(LevelKind::AiClassifiers))
+        .flat_map(|row| row.prompts.iter().flatten().map(move |id| (row.id, id)))
+        .filter_map(|(row, id)| {
+            let answers = prompts.prompt(id)?.answers()?;
+            let prompt = id.clone().into();
+            Some((ClassifierId { row, prompt }, answers))
+        })
+        .collect()
+}
+
+/// `layout` with each row running the AI filter keeping the answers that
+/// `kept` picks of the AI Classifiers of `layout` (see
+/// [`pickable_classifiers`]), in their order, and with no `"keep"` while
+/// it keeps none.
+fn with_kept(
+    layout: Layout,
+    prompts: &Prompts,
+    kept: impl Fn(&LayoutRow, &ClassifierId, &str) -> bool,
+) -> Layout {
+    let classifiers = pickable_classifiers(&layout, prompts);
+    Layout {
+        tree: layout.tree.map(&mut |row: &LayoutRow| {
+            let keep: Vec<Kept> = classifiers
+                .iter()
+                .filter(|_| row.runs_ai_filter())
+                .filter_map(|(classifier, answers)| {
+                    let answers: Vec<String> = answers
+                        .iter()
+                        .filter(|answer| kept(row, classifier, answer))
+                        .map(ToString::to_string)
+                        .collect();
+                    (!answers.is_empty()).then(|| Kept {
+                        row: classifier.row,
+                        prompt: classifier.prompt.to_string(),
+                        answers,
+                    })
+                })
+                .collect();
+            LayoutRow {
+                keep: (!keep.is_empty()).then_some(keep),
+                ..row.clone()
+            }
         }),
     }
 }
@@ -263,6 +354,7 @@ fn layout_row(
         data_sources: None,
         prompts: None,
         analysis: None,
+        keep: None,
     };
     match kind {
         Some(LevelKind::DataSources) => {

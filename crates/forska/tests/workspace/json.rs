@@ -209,6 +209,7 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
                 data_sources: None,
                 prompts: None,
                 analysis: Some(None),
+                keep: None,
             },
         );
     });

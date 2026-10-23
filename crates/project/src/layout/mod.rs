@@ -50,7 +50,17 @@
 //!       "id": 5,
 //!       "name": "5 Niacin Oxford",
 //!       "kind": "ai_analysis",
-//!       "analysis": "ai_filter"
+//!       "analysis": "ai_filter",
+//!       "keep": [
+//!         {
+//!           "row": 2,
+//!           "prompt": "4530d7df-19f1-42ad-8d60-7d2e6498c29a",
+//!           "answers": [
+//!             "yes",
+//!             "maybe"
+//!           ]
+//!         }
+//!       ]
 //!     }
 //!   ]
 //! }
@@ -68,6 +78,15 @@
 //! boxes keep their pages' order, whatever the text's, and a route or id
 //! that isn't the project's is left out of the layout, though the text
 //! keeps it.
+//!
+//! A row running the AI filter lists in `"keep"` the answers it keeps of
+//! each AI Classifier it has any picked for (see
+//! [`crate::analyses::AnalysisSettingsPage`]): the AI Classifier's row and
+//! prompt by their ids, and the answers. A missing `"keep"` keeps every
+//! answer, and so does an AI Classifier left out of it. The layout holds
+//! only the AI Classifiers the rows have, those of the rows from the top,
+//! and of their answers only those the prompt offers to pick, in its
+//! order; the text keeps the rest.
 //!
 //! A set of groups (see [`crate::groups`]) is an item among the rows, in its
 //! place: its `"groups"`, two or more, its tabs, each with its id, name and
@@ -313,6 +332,20 @@ pub struct LayoutRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub analysis: Option<Option<Analysis>>,
+    /// On a row running the AI filter, the answers it keeps of each AI
+    /// Classifier it has any picked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<Vec<Kept>>,
+}
+
+/// The answers an AI filter keeps of an AI Classifier: its row's id, its
+/// prompt's id and the answers picked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Kept {
+    pub row: usize,
+    pub prompt: String,
+    pub answers: Vec<String>,
 }
 
 /// A field that is there, if only as `null`, which serde would otherwise
@@ -331,6 +364,11 @@ impl LayoutRow {
             .chain(&self.prompts)
             .any(|boxes| !boxes.is_empty())
             || matches!(self.analysis, Some(Some(_)))
+    }
+
+    /// Whether it is an AI analysis row running the AI filter.
+    pub fn runs_ai_filter(&self) -> bool {
+        self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Some(Analysis::AiFilter))
     }
 }
 
@@ -392,6 +430,11 @@ impl Layout {
             if row.analysis.is_some() && row.kind != Some(LevelKind::AiAnalysis) {
                 return Err(format!(
                     r#"row {id}: only AI analysis rows have "analysis""#
+                ));
+            }
+            if row.keep.is_some() && !row.runs_ai_filter() {
+                return Err(format!(
+                    r#"row {id}: only rows running the AI filter have "keep""#
                 ));
             }
         }
