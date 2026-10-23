@@ -1,7 +1,7 @@
 //! The layout and the JSON views' text, kept by the 🔬 tab, and reading the text back into a layout.
 
 use super::*;
-use crate::analyses::ClassifierId;
+use crate::analyses::{ClassifierId, Keep, KeepOptions};
 
 /// The project's layout and the JSON views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
@@ -167,25 +167,33 @@ impl TreeLayout {
                 resolved
             }),
         };
-        with_kept(resolved, classifiers, |row, classifier, answer| {
-            row.keep.iter().flatten().any(|kept| {
-                kept.row == classifier.row
-                    && kept.prompt == classifier.prompt.as_ref()
-                    && kept.answers.iter().any(|kept| kept == answer)
-            })
+        with_kept(resolved, classifiers, |row, classifier| {
+            let mut keep = Keep::default();
+            let listed = row.keep.iter().flatten().filter(|kept| {
+                kept.row == classifier.row && kept.prompt == classifier.prompt.as_ref()
+            });
+            for kept in listed {
+                let answers = kept.answers.iter().cloned().map(SharedString::from);
+                keep.answers.extend(answers);
+                if let Some(judge) = &kept.judge {
+                    keep.judged = true;
+                    keep.criteria = judge.clone().into();
+                }
+            }
+            keep
         })
     }
 
     /// Gives the rows, their groups, the data sources, the prompts and the
-    /// analyses the layout, and the AI filters the answers it keeps of the
-    /// AI Classifiers it has.
+    /// analyses the layout, and the AI filters what it keeps of the AI
+    /// Classifiers it has.
     fn apply(&self, cx: &mut App) {
         let tree = self
             .layout
             .tree
             .map(&mut |row: &LayoutRow| (row.id, SharedString::from(row.name.clone()), row.kind));
         let classifiers: Vec<ClassifierId> =
-            pickable_classifiers(&self.layout, self.ai_classifiers.read(cx))
+            filter_classifiers(&self.layout, self.ai_classifiers.read(cx))
                 .into_iter()
                 .map(|(classifier, _)| classifier)
                 .collect();
@@ -219,8 +227,12 @@ impl TreeLayout {
                                     row: kept.row,
                                     prompt: kept.prompt.clone().into(),
                                 };
-                                let answers = kept.answers.iter().cloned().map(Into::into);
-                                (classifier, answers.collect())
+                                let keep = Keep {
+                                    answers: kept.answers.iter().cloned().map(Into::into).collect(),
+                                    judged: kept.judge.is_some(),
+                                    criteria: kept.judge.clone().unwrap_or_default().into(),
+                                };
+                                (classifier, keep)
                             })
                             .collect();
                         analyses.set_kept(row.id, &classifiers, kept, cx);
@@ -275,55 +287,67 @@ fn read(
             )
         }),
     };
-    with_kept(layout, classifiers, |row, classifier, answer| {
-        analyses.is_kept(row.id, classifier, answer)
+    with_kept(layout, classifiers, |row, classifier| {
+        analyses
+            .keep(row.id, classifier)
+            .cloned()
+            .unwrap_or_default()
     })
 }
 
-/// The AI Classifiers of `layout` that offer answers to pick, those of its
-/// AI Classifier rows from the top, each with its answers.
-fn pickable_classifiers(
-    layout: &Layout,
-    prompts: &Prompts,
-) -> Vec<(ClassifierId, Vec<SharedString>)> {
+/// The AI Classifiers of `layout` an AI filter has something to set for,
+/// those of its AI Classifier rows from the top, each with what it offers.
+fn filter_classifiers(layout: &Layout, prompts: &Prompts) -> Vec<(ClassifierId, KeepOptions)> {
     layout
         .rows()
         .into_iter()
         .filter(|row| row.kind == Some(LevelKind::AiClassifiers))
         .flat_map(|row| row.prompts.iter().flatten().map(move |id| (row.id, id)))
         .filter_map(|(row, id)| {
-            let answers = prompts.prompt(id)?.answers()?;
+            let options = KeepOptions::of(prompts.prompt(id)?.answer_type.as_deref());
             let prompt = id.clone().into();
-            Some((ClassifierId { row, prompt }, answers))
+            (options != KeepOptions::Every).then_some((ClassifierId { row, prompt }, options))
         })
         .collect()
 }
 
-/// `layout` with each row running the AI filter keeping the answers that
-/// `kept` picks of the AI Classifiers of `layout` (see
-/// [`pickable_classifiers`]), in their order, and with no `"keep"` while
-/// it keeps none.
+/// `layout` with each row running the AI filter keeping of the AI
+/// Classifiers of `layout` (see [`filter_classifiers`]) what `keep` says,
+/// in their order: the answers picked of those that offer some, and the
+/// judge of those whose answers are any text. It has no `"keep"` while it
+/// keeps every answer.
 fn with_kept(
     layout: Layout,
     prompts: &Prompts,
-    kept: impl Fn(&LayoutRow, &ClassifierId, &str) -> bool,
+    keep: impl Fn(&LayoutRow, &ClassifierId) -> Keep,
 ) -> Layout {
-    let classifiers = pickable_classifiers(&layout, prompts);
+    let classifiers = filter_classifiers(&layout, prompts);
     Layout {
         tree: layout.tree.map(&mut |row: &LayoutRow| {
             let keep: Vec<Kept> = classifiers
                 .iter()
                 .filter(|_| row.runs_ai_filter())
-                .filter_map(|(classifier, answers)| {
-                    let answers: Vec<String> = answers
-                        .iter()
-                        .filter(|answer| kept(row, classifier, answer))
-                        .map(ToString::to_string)
-                        .collect();
-                    (!answers.is_empty()).then(|| Kept {
+                .filter_map(|(classifier, options)| {
+                    let keep = keep(row, classifier);
+                    let (answers, judge) = match options {
+                        KeepOptions::Answers(answers) => {
+                            let answers: Vec<String> = answers
+                                .iter()
+                                .filter(|answer| keep.answers.contains(*answer))
+                                .map(ToString::to_string)
+                                .collect();
+                            (!answers.is_empty()).then_some((answers, None))?
+                        }
+                        KeepOptions::AnyText if keep.judged => {
+                            (Vec::new(), Some(keep.criteria.to_string()))
+                        }
+                        _ => return None,
+                    };
+                    Some(Kept {
                         row: classifier.row,
                         prompt: classifier.prompt.to_string(),
                         answers,
+                        judge,
                     })
                 })
                 .collect();

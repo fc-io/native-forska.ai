@@ -105,12 +105,6 @@ impl Prompt {
             .filter(|answer_type| answer_type != USUAL_ANSWER_TYPE)
     }
 
-    /// Its answers to pick from, as the AI filter's settings offer them
-    /// (see [`Classifications::answers`]).
-    pub fn answers(&self) -> Option<Vec<SharedString>> {
-        Classifications::parse(self.answer_type.as_deref()).and_then(|answers| answers.answers())
-    }
-
     /// What screen readers call the row: the heading, else the text's first
     /// line.
     pub fn title(&self) -> SharedString {

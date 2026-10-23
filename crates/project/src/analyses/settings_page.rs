@@ -1,18 +1,27 @@
 //! An analysis's settings page, such as "AI filter settings", which the cog
 //! wheel on its box on an AI analysis row shows, as does the "…" menu's
 //! item of the same name: the AI Classifiers added on the 🔬 page, the
-//! prompts its AI Classifier rows include, each named by its heading over
-//! the name of its row. They are listed by the group whose tab their row is
-//! on, under the group's name, in the order of the groups and of the rows;
-//! with only the default group, they are listed without a name. Each has
-//! on its right a checkbox for each answer its prompt allows, which picks
-//! the answers the AI filter keeps: a record is kept when each AI
-//! Classifier gives it an answer picked, or any answer where none is. A
-//! prompt whose answers are any text, or whole numbers in a range of more
-//! than twenty, says instead that every answer is kept. The answers picked
-//! live in the [`Analyses`] entity, by the row's id. Once the row no longer
-//! runs the analysis, the page says so. Nothing here talks to the API.
+//! prompts its AI Classifier rows include, each named by its heading. They
+//! are listed by the group whose tab their row is on, under the group's
+//! name, in the order of the groups and of the rows; with only the default
+//! group, they are listed without a name.
+//!
+//! Under each heading, one to a line, is what the AI filter keeps of its
+//! answers: a checkbox for each answer its prompt allows, which picks it.
+//! A record is kept when each AI Classifier gives it an answer picked, or
+//! any answer where none is. A prompt whose answers are any text offers
+//! instead two radio buttons, to keep every answer or to have an LLM judge
+//! them, and while it judges, a textarea for the criteria the LLM judges
+//! them against. One whose answers are whole numbers in a range of more
+//! than twenty, or a type the select doesn't offer, says every answer is
+//! kept. What is set lives in the [`Analyses`](super::Analyses) entity,
+//! by the row's id.
+//! Once the row no longer runs the analysis, the page says so. Nothing here
+//! talks to the API.
 
+use std::collections::HashMap;
+
+use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use ui::{list_page, theme};
@@ -20,7 +29,7 @@ use workspace::{Item, Workspace};
 
 use crate::{
     ai_classifiers::Classifications,
-    analyses::{Analyses, Analysis, ClassifierId},
+    analyses::{Analysis, ClassifierId, KeepOptions},
     level::LevelKind,
     setup::ProjectSetup,
 };
@@ -29,26 +38,37 @@ use crate::{
 pub const CLASSIFIERS_LABEL: &str = "AI Classifiers";
 /// What the page says while no AI Classifier is added.
 pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers added yet.";
-/// What screen readers call an AI Classifier's checkboxes.
+/// What screen readers call an AI Classifier's checkboxes or radio buttons.
 pub const KEEP_LABEL: &str = "Answers to keep";
 /// What the page says over the AI Classifiers.
 pub const KEEP_DESCRIPTION: &str = "Pick the answers to keep. A record is kept when each AI \
      Classifier gives it an answer picked, or any answer where none is.";
+/// The radio button that keeps every answer that is any text.
+pub const EVERY_ANSWER_LABEL: &str = "Keep every answer";
+/// The radio button that has an LLM judge the answers that are any text.
+pub const JUDGE_LABEL: &str = "LLM as a judge";
+/// What screen readers call the textarea of the criteria the LLM judges
+/// the answers against.
+pub const CRITERIA_LABEL: &str = "Criteria for the LLM judge";
+
+/// The criteria textarea's lines, at its fewest and most.
+const CRITERIA_LINES: (usize, usize) = (2, 8);
+/// How far the criteria sit in, under the radio buttons' labels: a radio
+/// button and its gap.
+const RADIO_INDENT: Rems = rems(1.375);
 
 /// An AI Classifier on the 🔬 page: a prompt an AI Classifier row includes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Classifier {
     /// The id of the row that includes it.
     pub row: usize,
-    pub row_name: SharedString,
     pub prompt: SharedString,
     /// Its prompt's heading, or the start of its text, as its box shows it.
     pub title: SharedString,
     /// Its prompt's answer type, such as `'yes' | 'no' | 'maybe'`.
     pub answer_type: Option<SharedString>,
-    /// The answers to pick from, if it offers any (see
-    /// [`Classifications::answers`]).
-    pub answers: Option<Vec<SharedString>>,
+    /// What the AI filter offers to keep of its answers.
+    pub options: KeepOptions,
 }
 
 impl Classifier {
@@ -59,8 +79,8 @@ impl Classifier {
         }
     }
 
-    /// What it says in place of checkboxes when it offers no answers to
-    /// pick: what its answers are, and that every one is kept.
+    /// What it says when it offers nothing to set: what its answers are,
+    /// and that every one is kept.
     pub fn every_answer_text(&self) -> String {
         let answer_type = self.answer_type.as_deref();
         let answers = match Classifications::parse(answer_type) {
@@ -116,11 +136,10 @@ pub fn classifiers_by_group(setup: &ProjectSetup, cx: &App) -> Vec<ClassifierGro
             .classifiers
             .extend(prompts.included_prompts(level.id).map(|prompt| Classifier {
                 row: level.id,
-                row_name: level.name.clone(),
                 prompt: prompt.id.clone(),
                 title: prompt.title(),
                 answer_type: prompt.answer_type.clone(),
-                answers: prompt.answers(),
+                options: KeepOptions::of(prompt.answer_type.as_deref()),
             }));
     }
     groups.retain(|group| !group.classifiers.is_empty());
@@ -133,8 +152,11 @@ pub struct AnalysisSettingsPage {
     /// The id of the row whose box opened the page.
     row: usize,
     analysis: Analysis,
+    /// The criteria the LLM judges each AI Classifier's answers against,
+    /// for those whose answers are any text.
+    criteria: HashMap<ClassifierId, Entity<TextareaState>>,
     focus_handle: FocusHandle,
-    _observe: [Subscription; 3],
+    _subscriptions: Vec<Subscription>,
 }
 
 impl AnalysisSettingsPage {
@@ -142,19 +164,34 @@ impl AnalysisSettingsPage {
         setup: ProjectSetup,
         row: usize,
         analysis: Analysis,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self {
-            _observe: [
-                cx.observe(&setup.levels, |_, _, cx| cx.notify()),
-                cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
-                cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
-            ],
+        let observe = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.sync_criteria(window, cx);
+            cx.notify();
+        };
+        let subscriptions = vec![
+            cx.observe_in(&setup.levels, window, move |this, _, window, cx| {
+                observe(this, window, cx)
+            }),
+            cx.observe_in(&setup.analyses, window, move |this, _, window, cx| {
+                observe(this, window, cx)
+            }),
+            cx.observe_in(&setup.ai_classifiers, window, move |this, _, window, cx| {
+                observe(this, window, cx)
+            }),
+        ];
+        let mut page = Self {
             setup,
             row,
             analysis,
+            criteria: HashMap::new(),
             focus_handle: cx.focus_handle(),
-        }
+            _subscriptions: subscriptions,
+        };
+        page.sync_criteria(window, cx);
+        page
     }
 
     /// The id of the row the page is for.
@@ -165,6 +202,58 @@ impl AnalysisSettingsPage {
     /// The analysis whose settings it shows.
     pub fn analysis(&self) -> Analysis {
         self.analysis
+    }
+
+    /// The textarea of the criteria the LLM judges the answers of
+    /// `classifier` against, once it has answers that are any text.
+    pub fn criteria(&self, classifier: &ClassifierId) -> Option<&Entity<TextareaState>> {
+        self.criteria.get(classifier)
+    }
+
+    /// Gives each AI Classifier whose answers are any text a textarea of
+    /// the criteria, and each textarea the criteria set, if they differ,
+    /// as when the JSON sets them. Typing in one sets them.
+    fn sync_criteria(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let classifiers = classifiers_by_group(&self.setup, cx)
+            .into_iter()
+            .flat_map(|group| group.classifiers)
+            .filter(|classifier| classifier.options == KeepOptions::AnyText);
+        for classifier in classifiers {
+            let id = classifier.id();
+            let criteria = self
+                .setup
+                .analyses
+                .read(cx)
+                .keep(self.row, &id)
+                .map(|keep| keep.criteria.clone())
+                .unwrap_or_default();
+            if let Some(textarea) = self.criteria.get(&id) {
+                if textarea.read(cx).value() != criteria {
+                    textarea.update(cx, |textarea, cx| textarea.set_value(criteria, window, cx));
+                }
+                continue;
+            }
+            let textarea = cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .placeholder("Describe the answers to keep")
+                    .auto_grow(CRITERIA_LINES.0, CRITERIA_LINES.1)
+                    .default_value(criteria)
+            });
+            let classifier = id.clone();
+            self._subscriptions.push(cx.subscribe(
+                &textarea,
+                move |this, textarea, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        let criteria = textarea.read(cx).value();
+                        let row = this.row;
+                        this.setup.analyses.update(cx, |analyses, cx| {
+                            analyses.set_criteria(row, &classifier, criteria, cx)
+                        });
+                    }
+                },
+            ));
+            self.criteria.insert(id, textarea);
+        }
     }
 
     /// The row's name, while it is there and runs the analysis.
@@ -190,7 +279,6 @@ impl AnalysisSettingsPage {
             ];
         }
         let named = self.setup.levels.read(cx).group_count() > 1;
-        let analyses = &self.setup.analyses;
         let description = div()
             .debug_selector(|| "analysis-settings-description".into())
             .px_1()
@@ -210,12 +298,30 @@ impl AnalysisSettingsPage {
                 .into_iter()
                 .enumerate()
                 .map(|(ix, classifier)| {
-                    let place = ClassifierPlace {
-                        gx,
-                        ix,
-                        last: ix == last,
-                    };
-                    render_classifier(place, classifier, self.row, analyses, colors, cx)
+                    let selector = format!("analysis-settings-group-{gx}-classifier-{ix}");
+                    let options = self.render_options(&selector, &classifier, colors, cx);
+                    list_page::list_row(
+                        ElementId::NamedInteger(
+                            format!("analysis-settings-{gx}").into(),
+                            ix as u64,
+                        ),
+                        classifier.title.clone(),
+                        ix == last,
+                        colors,
+                    )
+                    .debug_selector({
+                        let selector = selector.clone();
+                        move || selector
+                    })
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .debug_selector(move || format!("{selector}-title"))
+                            .text_color(colors.text)
+                            .child(classifier.title),
+                    )
+                    .child(options)
                 });
             div()
                 .debug_selector(move || format!("analysis-settings-group-{gx}"))
@@ -240,134 +346,113 @@ impl AnalysisSettingsPage {
         });
         std::iter::once(description).chain(lists).collect()
     }
-}
 
-/// Where an AI Classifier is on the page: its group's index, its own in the
-/// group and whether it is the group's last.
-struct ClassifierPlace {
-    gx: usize,
-    ix: usize,
-    last: bool,
-}
-
-/// An AI Classifier: its heading over the name of its row, and on its
-/// right a checkbox for each answer to pick, checked while the AI filter of
-/// the row `row` keeps it.
-fn render_classifier(
-    place: ClassifierPlace,
-    classifier: Classifier,
-    row: usize,
-    analyses: &Entity<Analyses>,
-    colors: theme::ThemeColors,
-    cx: &App,
-) -> impl IntoElement {
-    let ClassifierPlace { gx, ix, last } = place;
-    let selector = format!("analysis-settings-group-{gx}-classifier-{ix}");
-    let answers = render_answers(&selector, &classifier, row, analyses, colors, cx);
-    list_page::list_row(
-        ElementId::NamedInteger(format!("analysis-settings-{gx}").into(), ix as u64),
-        classifier.title.clone(),
-        last,
-        colors,
-    )
-    .debug_selector({
-        let selector = selector.clone();
-        move || selector
-    })
-    .aria_description(format!("Row Name: {}", classifier.row_name))
-    .items_center()
-    .child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap_0p5()
-            .child(
-                div()
-                    .debug_selector({
-                        let selector = format!("{selector}-title");
-                        move || selector
+    /// What the AI filter keeps of an AI Classifier's answers, under its
+    /// heading, one to a line: a checkbox for each answer to pick; for any
+    /// text, the radio buttons and, while an LLM judges them, the criteria;
+    /// or a line saying every answer is kept.
+    fn render_options(
+        &self,
+        selector: &str,
+        classifier: &Classifier,
+        colors: theme::ThemeColors,
+        cx: &App,
+    ) -> AnyElement {
+        let (row, analyses, id) = (self.row, &self.setup.analyses, classifier.id());
+        let keep = analyses
+            .read(cx)
+            .keep(row, &id)
+            .cloned()
+            .unwrap_or_default();
+        let options = div().flex().flex_col().items_start().gap_1p5();
+        match &classifier.options {
+            KeepOptions::Answers(answers) => {
+                let checkboxes = answers.iter().enumerate().map(|(ax, answer)| {
+                    let state = if keep.answers.contains(answer) {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    };
+                    let (analyses, id, answer) = (analyses.clone(), id.clone(), answer.clone());
+                    let selector = format!("{selector}-answers-{ax}");
+                    list_page::checkbox(
+                        ElementId::NamedInteger("analysis-settings-answer".into(), ax as u64),
+                        answer.clone(),
+                        state,
+                        true,
+                        colors,
+                    )
+                    .debug_selector(move || selector)
+                    .on_click(move |_, _, cx| {
+                        analyses.update(cx, |analyses, cx| {
+                            analyses.toggle_kept(row, &id, &answer, cx)
+                        })
                     })
-                    .text_color(colors.text)
-                    .child(classifier.title),
-            )
-            .child(
+                });
+                let selector = format!("{selector}-answers");
+                options
+                    .id("analysis-settings-answers")
+                    .debug_selector(move || selector)
+                    .role(Role::Group)
+                    .aria_label(KEEP_LABEL)
+                    .children(checkboxes.collect::<Vec<_>>())
+                    .into_any_element()
+            }
+            KeepOptions::AnyText => {
+                let criteria = self.criteria.get(&id).cloned();
+                let radio = |name: &'static str, label: &'static str, judged: bool| {
+                    let (analyses, id, criteria) = (analyses.clone(), id.clone(), criteria.clone());
+                    let selector = format!("{selector}-{name}");
+                    list_page::radio(
+                        SharedString::from(format!("analysis-settings-{name}")),
+                        label.into(),
+                        keep.judged == judged,
+                        colors,
+                    )
+                    .debug_selector(move || selector)
+                    .on_click(move |_, window, cx| {
+                        analyses
+                            .update(cx, |analyses, cx| analyses.set_judged(row, &id, judged, cx));
+                        // Picking the judge goes on to its criteria.
+                        if let Some(criteria) = criteria.as_ref().filter(|_| judged) {
+                            criteria.update(cx, |criteria, cx| criteria.focus(window, cx));
+                        }
+                    })
+                };
+                let radios = [
+                    radio("every", EVERY_ANSWER_LABEL, false),
+                    radio("judge", JUDGE_LABEL, true),
+                ];
+                let criteria = criteria.filter(|_| keep.judged).map(|criteria| {
+                    let selector = format!("{selector}-criteria");
+                    div().w_full().pl(RADIO_INDENT).child(
+                        div()
+                            .debug_selector(move || selector)
+                            .child(Textarea::new(&criteria).aria_label(CRITERIA_LABEL)),
+                    )
+                });
+                let selector = format!("{selector}-answers");
+                options
+                    .id("analysis-settings-answers")
+                    .debug_selector(move || selector)
+                    .role(Role::RadioGroup)
+                    .aria_label(KEEP_LABEL)
+                    .w_full()
+                    .children(radios)
+                    .children(criteria)
+                    .into_any_element()
+            }
+            KeepOptions::Every => {
+                let selector = format!("{selector}-note");
                 div()
-                    .debug_selector(move || format!("{selector}-row"))
+                    .debug_selector(move || selector)
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_muted)
-                    .child(format!("Row Name: {}", classifier.row_name)),
-            ),
-    )
-    .child(answers)
-}
-
-/// An AI Classifier's checkboxes, one for each answer to pick, which picks
-/// it for the AI filter of the row `row` to keep, or unpicks it; or with no
-/// answers to pick, a line saying that every answer is kept.
-fn render_answers(
-    selector: &str,
-    classifier: &Classifier,
-    row: usize,
-    analyses: &Entity<Analyses>,
-    colors: theme::ThemeColors,
-    cx: &App,
-) -> AnyElement {
-    let selector = format!("{selector}-answers");
-    let Some(answers) = &classifier.answers else {
-        return div()
-            .debug_selector(move || format!("{selector}-every"))
-            .flex_none()
-            .max_w(relative(0.5))
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .text_color(colors.text_muted)
-            .child(classifier.every_answer_text())
-            .into_any_element();
-    };
-    let id = classifier.id();
-    let kept = analyses.read(cx);
-    let checkboxes: Vec<_> = answers
-        .iter()
-        .enumerate()
-        .map(|(ax, answer)| {
-            let state = if kept.is_kept(row, &id, answer) {
-                Toggled::True
-            } else {
-                Toggled::False
-            };
-            let (analyses, id, answer) = (analyses.clone(), id.clone(), answer.clone());
-            let selector = format!("{selector}-{ax}");
-            list_page::checkbox(
-                ElementId::NamedInteger("analysis-settings-answer".into(), ax as u64),
-                answer.clone(),
-                state,
-                true,
-                colors,
-            )
-            .debug_selector(move || selector)
-            .on_click(move |_, _, cx| {
-                analyses.update(cx, |analyses, cx| {
-                    analyses.toggle_kept(row, &id, &answer, cx)
-                })
-            })
-        })
-        .collect();
-    div()
-        .id("analysis-settings-answers")
-        .debug_selector(move || selector)
-        .role(Role::Group)
-        .aria_label(KEEP_LABEL)
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .justify_end()
-        .items_center()
-        .gap_x_4()
-        .gap_y_1()
-        .max_w(relative(0.6))
-        .children(checkboxes)
-        .into_any_element()
+                    .child(classifier.every_answer_text())
+                    .into_any_element()
+            }
+        }
+    }
 }
 
 /// Shows the settings page of `analysis` for the row `row`, as its box's
@@ -383,7 +468,7 @@ pub fn open_analysis_settings(
 ) {
     workspace.show_or_add_item(
         |page: &AnalysisSettingsPage| page.row == row && page.analysis == analysis,
-        |_, cx| AnalysisSettingsPage::new(setup, row, analysis, cx),
+        |window, cx| AnalysisSettingsPage::new(setup, row, analysis, window, cx),
         window,
         cx,
     );
@@ -404,9 +489,9 @@ impl Item for AnalysisSettingsPage {
         true
     }
 
-    fn clone_on_split(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
+    fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
         let (setup, row, analysis) = (self.setup.clone(), self.row, self.analysis);
-        Some(cx.new(|cx| Self::new(setup, row, analysis, cx)))
+        Some(cx.new(|cx| Self::new(setup, row, analysis, window, cx)))
     }
 }
 

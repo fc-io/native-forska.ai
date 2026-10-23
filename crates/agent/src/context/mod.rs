@@ -580,8 +580,9 @@ fn render_drafts(snapshot: &AppSnapshot, out: &mut String) {
     }
 }
 
-/// The answers an AI filter keeps, as its settings page picks them: those
-/// of each AI Classifier with any picked, and every answer of the others.
+/// The answers an AI filter keeps, as its settings page sets them: those
+/// of each AI Classifier with any picked or an LLM judging them, and every
+/// answer of the others.
 fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut String) {
     if kept.is_empty() {
         out.push_str("   - Keeps every answer: none is picked on its settings page\n");
@@ -594,14 +595,19 @@ fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut St
                 .get(kept.prompt.as_str())
                 .cloned()
                 .unwrap_or_else(|| kept.prompt.clone());
-            let answers: Vec<String> = kept
-                .answers
-                .iter()
-                .map(|answer| format!("\"{answer}\""))
-                .collect();
+            let answers = match &kept.judge {
+                Some(criteria) => format!("an LLM judges to meet \"{criteria}\""),
+                None => {
+                    let answers: Vec<String> = kept
+                        .answers
+                        .iter()
+                        .map(|answer| format!("\"{answer}\""))
+                        .collect();
+                    answers.join(" or ")
+                }
+            };
             format!(
-                "the answers {} of prompt \"{name}\" in row id {}",
-                answers.join(" or "),
+                "the answers {answers} of prompt \"{name}\" in row id {}",
                 kept.row
             )
         })
