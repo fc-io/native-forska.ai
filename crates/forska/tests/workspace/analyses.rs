@@ -337,12 +337,16 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         prompt: classifiers[c].prompt.to_string(),
         answers: strings(answers),
         judge: None,
+        from: None,
+        to: None,
     };
     let judge = |c: usize, criteria: &str| Kept {
         row: classifiers[c].row,
         prompt: classifiers[c].prompt.to_string(),
         answers: Vec::new(),
         judge: Some(criteria.into()),
+        from: None,
+        to: None,
     };
     let selector =
         |c: usize, name: &str| format!("analysis-settings-group-0-classifier-{c}-{name}");
@@ -457,18 +461,62 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     });
     assert_eq!(textarea, "over 18");
 
-    // Whole numbers in a wide range offer nothing and say every answer is
-    // kept; a narrow range offers its numbers.
+    // Whole numbers in a range offer a range slider over them, from the
+    // lowest to the highest, its ends there at first, which keeps every
+    // answer. A click on its track moves the nearer end there, and the
+    // layout keeps the numbers between.
+    answer_type(&mut h, "1 <= number.integer <= 101");
+    assert!(h.drawn(selector(0, "range-slider")));
+    assert!(h.drawn(selector(0, "range-text")));
+    assert!(!h.drawn(selector(0, "judge")));
+    assert!(!h.drawn(answer(0, 0)));
+    let slider_value = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let slider = page.read(cx).slider(&classifiers[0]).expect("the slider");
+            slider.read(cx).value()
+        })
+    };
+    let range = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            setup
+                .analyses
+                .read(cx)
+                .keep(row, &classifiers[0])
+                .and_then(|keep| keep.range)
+        })
+    };
+    assert_eq!(slider_value(&mut h), SliderValue::Range(1., 101.));
+    assert_eq!(h.layout().rows()[2].keep, Some(vec![keep(1, &["no"])]));
+    let track = h.bounds(selector(0, "range-slider"));
+    let at = |share: f32| point(track.left() + track.size.width * share, track.center().y);
+    h.click(at(0.25), MouseButton::Left);
+    h.click(at(0.75), MouseButton::Left);
+    assert_eq!(range(&mut h), Some((26, 76)));
+    assert_eq!(slider_value(&mut h), SliderValue::Range(26., 76.));
+    let numbers = |from: i64, to: i64| Kept {
+        from: Some(from),
+        to: Some(to),
+        ..keep(0, &[])
+    };
     assert_eq!(
-        answer_type(&mut h, "1 <= number.integer <= 100"),
-        "Whole numbers from 1 to 100: every answer is kept"
+        h.layout().rows()[2].keep,
+        Some(vec![numbers(26, 76), keep(1, &["no"])])
+    );
+    // Set otherwise, as the JSON does, the slider follows.
+    h.cx.update(|_, cx| {
+        setup.analyses.update(cx, |analyses, cx| {
+            analyses.set_range(row, &classifiers[0], (10, 20), cx)
+        })
+    });
+    assert_eq!(slider_value(&mut h), SliderValue::Range(10., 20.));
+    // Numbers with no upper bound offer nothing and say every answer is
+    // kept.
+    assert_eq!(
+        answer_type(&mut h, "number.integer >= 1"),
+        "Whole numbers from 1: every answer is kept"
     );
     assert!(h.drawn(selector(0, "note")));
-    assert!(!h.drawn(selector(0, "judge")));
-    answer_type(&mut h, "1 <= number.integer <= 5");
-    assert!(!h.drawn(selector(0, "note")));
-    assert!(h.drawn(answer(0, 4)));
-    assert!(!h.drawn(answer(0, 5)));
+    assert!(!h.drawn(selector(0, "range-slider")));
     answer_type(&mut h, USUAL_ANSWER_TYPE);
     assert_eq!(
         h.layout().rows()[2].keep,
@@ -513,6 +561,18 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         h.layout().rows()[2].keep,
         Some(vec![keep(1, &["yes", "maybe"])])
     );
+
+    // JSON that keeps numbers of a range moves its slider's ends, the
+    // numbers kept within the range.
+    answer_type(&mut h, "1 <= number.integer <= 10");
+    let mut edited = h.layout();
+    edit_rows(&mut edited, |rows| {
+        rows[2].keep = Some(vec![numbers(4, 30)]);
+    });
+    h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
+    assert_eq!(range(&mut h), Some((4, 10)));
+    assert_eq!(slider_value(&mut h), SliderValue::Range(4., 10.));
+    assert_eq!(h.layout().rows()[2].keep, Some(vec![numbers(4, 10)]));
 }
 
 /// The AI filter analysis page of a row running the AI filter, shown from its

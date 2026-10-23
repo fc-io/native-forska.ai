@@ -378,12 +378,24 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
                 prompt: "a".into(),
                 answers: vec!["yes".into(), "maybe".into()],
                 judge: None,
+                from: None,
+                to: None,
             },
             Kept {
                 row: 2,
                 prompt: "b".into(),
                 answers: Vec::new(),
                 judge: Some("adults".into()),
+                from: None,
+                to: None,
+            },
+            Kept {
+                row: 2,
+                prompt: "c".into(),
+                answers: Vec::new(),
+                judge: None,
+                from: Some(3),
+                to: Some(8),
             },
         ]);
     }
@@ -392,7 +404,8 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
         json.contains(
             "\"keep\": [\n        {\n          \"row\": 2,\n          \"prompt\": \"a\",\n          \
              \"answers\": [\n            \"yes\",\n            \"maybe\"\n          ]\n        },\n        \
-             {\n          \"row\": 2,\n          \"prompt\": \"b\",\n          \"judge\": \"adults\"\n        }\n      ]"
+             {\n          \"row\": 2,\n          \"prompt\": \"b\",\n          \"judge\": \"adults\"\n        },\n        \
+             {\n          \"row\": 2,\n          \"prompt\": \"c\",\n          \"from\": 3,\n          \"to\": 8\n        }\n      ]"
         ),
         "{json}"
     );

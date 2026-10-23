@@ -595,9 +595,10 @@ fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut St
                 .get(kept.prompt.as_str())
                 .cloned()
                 .unwrap_or_else(|| kept.prompt.clone());
-            let answers = match &kept.judge {
-                Some(criteria) => format!("an LLM judges to meet \"{criteria}\""),
-                None => {
+            let answers = match (&kept.judge, kept.from, kept.to) {
+                (Some(criteria), ..) => format!("an LLM judges to meet \"{criteria}\""),
+                (None, Some(from), Some(to)) => format!("from {from} to {to}"),
+                _ => {
                     let answers: Vec<String> = kept
                         .answers
                         .iter()

@@ -189,16 +189,19 @@ by its heading, under the name of the group whose tab
 the row is on, in the order of the groups and rows; with only the default
 group there are no group names, and with no AI Classifier it says so.
 Under each heading, one to a line, a checkbox for each of its prompt's
-allowed answers (yes, no, maybe; custom text's; a range's numbers, up to
-twenty) picks the answers the filter keeps: a record is kept when each AI
-Classifier gives it an answer picked, or any answer where none is. A
-prompt whose answers are any text offers two radio buttons instead, "Keep
-every answer" (at first) and "LLM as a judge", which shows a textarea, focused,
-for the criteria the LLM judges the answers against. A wider range, or a
-type the select doesn't offer, says every answer is kept. What is set is
-the row's, kept while the AI Classifier or the analysis is gone, copied
-with the row, and in the JSON as the row's `"keep"` (`"answers"`, or
-`"judge"` with the criteria). Once the row no longer runs the analysis, the AI
+allowed answers (yes, no, maybe; custom text's) picks the answers the
+filter keeps: a record is kept when each AI Classifier gives it an answer
+picked, or any answer where none is. A prompt whose answers are any text
+offers two radio buttons instead, "Keep every answer" (at first) and "LLM
+as a judge", which shows a textarea, focused, for the criteria the LLM
+judges the answers against. One whose answers are a range's whole numbers
+offers a range slider from its From to its To, whose two ends, there at
+first, pick the numbers kept, which "Keep answers from 4 to 8" over it
+says. Numbers with no lower or upper bound, or a type the select doesn't
+offer, say every answer is kept. What is set is the row's, kept while the
+AI Classifier or the analysis is gone, copied with the row, and in the
+JSON as the row's `"keep"` (`"answers"`; `"judge"` with the criteria; or
+`"from"` and `"to"`). Once the row no longer runs the analysis, the AI
 filter analysis and AI filter settings pages say it was removed. Until a
 data source feeds the row through an AI Classifier, the AI filter analysis
 page says what is missing instead, a line each: a data source to
@@ -589,7 +592,8 @@ The shell is tested in three tiers:
    with no source on and no prompt, and with its calendar open on the upload
    days picked; an AI Classifier's page with Range picked, and with
    Custom text picked; and the AI filter settings page, as it opens, with
-   groups, and with answers picked to keep and an LLM judging any text) are
+   groups, and with answers picked to keep, a range slider and an LLM
+   judging any text) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

@@ -66,6 +66,7 @@ use workspace::{
 };
 
 use forska::{APP_NAME, app_menus};
+use gpui_kit::component::slider::SliderValue;
 use gpui_kit::{
     AppContext, Axis, Bounds, ClipboardItem, Entity, Focusable, InputEvent, KeyUpEvent, Keystroke,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, OwnedMenuItem, Pixels,
