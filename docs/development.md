@@ -188,7 +188,13 @@ Classifiers added on the 🔬 page, each prompt an AI Classifier row includes,
 by its heading over its row's name, under the name of the group whose tab
 the row is on, in the order of the groups and rows; with only the default
 group there are no group names, and with no AI Classifier it says so.
-Nothing is set there yet. Once the row no longer runs the analysis, the AI
+Right of each, a checkbox for each of its prompt's allowed answers (yes,
+no, maybe; custom text's; a range's numbers, up to twenty) picks the
+answers the filter keeps: a record is kept when each AI Classifier gives
+it an answer picked, or any answer where none is. A prompt whose answers
+are any text, or a wider range, says every answer is kept. The picks are
+the row's, kept while the AI Classifier or the analysis is gone, copied
+with the row, and in the JSON as the row's `"keep"`. Once the row no longer runs the analysis, the AI
 filter analysis and AI filter settings pages say it was removed. Until a
 data source feeds the row through an AI Classifier, the AI filter analysis
 page says what is missing instead, a line each: a data source to
@@ -545,7 +551,7 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, and the shortcuts the macOS menu bar shows
    beside View's items.
    They run on every platform.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Seventy-five states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Seventy-eight states
    (default, panel hidden, hover, splits, menus, drags; an editor, a dirty editor tab and
    the unsaved-changes prompt; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
@@ -577,8 +583,9 @@ The shell is tested in three tiers:
    three buttons, its "…" menu, and the AI filter analysis page, as it opens
    and with the dock hidden and its rows scrolled to, saying what it lacks
    with no source on and no prompt, and with its calendar open on the upload
-   days picked; and an AI Classifier's page with Range picked, and with
-   Custom text picked) are
+   days picked; an AI Classifier's page with Range picked, and with
+   Custom text picked; and the AI filter settings page, as it opens, with
+   groups, and with answers picked to keep) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

@@ -4,7 +4,9 @@
 //! with a switch, and switching one on switches off the one the row ran.
 //!
 //! Which analysis each row runs lives in an [`Analyses`] entity that the 🔬
-//! tab owns, by the row's id, so it outlives the page. On the 🔬 page the
+//! tab owns, by the row's id, so it outlives the page, as do the answers of
+//! each AI Classifier that the row's AI filter keeps, picked on its settings
+//! page. On the 🔬 page the
 //! row's box is named after it and holds three square buttons: an eye that
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
 //! that shows its settings page (see [`AnalysisSettingsPage`]), and a "…"
@@ -15,7 +17,7 @@ mod analysis_page;
 mod page;
 mod settings_page;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -33,8 +35,8 @@ use crate::{
 pub use analysis_page::{AnalysisPage, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
-    AnalysisSettingsPage, CLASSIFIERS_LABEL, Classifier, ClassifierGroup, NO_CLASSIFIERS_TEXT,
-    classifiers_by_group, open_analysis_settings,
+    AnalysisSettingsPage, CLASSIFIERS_LABEL, Classifier, ClassifierGroup, KEEP_DESCRIPTION,
+    KEEP_LABEL, NO_CLASSIFIERS_TEXT, classifiers_by_group, open_analysis_settings,
 };
 
 /// The heading of the AI analysis page's list, and what screen readers call
@@ -109,10 +111,24 @@ impl Analysis {
     }
 }
 
-/// The analysis each AI analysis row runs, by the row's id: at most one.
+/// An AI Classifier on the 🔬 page, whose answers an AI filter keeps: an
+/// AI Classifier row and a prompt it includes.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ClassifierId {
+    pub row: usize,
+    pub prompt: SharedString,
+}
+
+/// The analysis each AI analysis row runs, by the row's id: at most one;
+/// and the answers its AI filter keeps.
 #[derive(Default)]
 pub struct Analyses {
     chosen: HashMap<usize, Analysis>,
+    /// The answers each row's AI filter keeps, by the row's id and then by
+    /// AI Classifier. With none picked, an AI Classifier's every answer is
+    /// kept. They stay while the row runs no analysis, or the AI Classifier
+    /// is gone, for when it is back.
+    kept: HashMap<usize, HashMap<ClassifierId, HashSet<SharedString>>>,
 }
 
 impl Analyses {
@@ -140,9 +156,75 @@ impl Analyses {
         self.set(row, on.then_some(analysis), cx);
     }
 
-    /// Makes the row `to` run what the row `from` runs, as a copy of the
-    /// row does.
+    /// Whether the AI filter of the row `row` keeps `answer` of
+    /// `classifier`: whether it is picked.
+    pub fn is_kept(&self, row: usize, classifier: &ClassifierId, answer: &str) -> bool {
+        self.kept
+            .get(&row)
+            .and_then(|kept| kept.get(classifier))
+            .is_some_and(|answers| answers.contains(answer))
+    }
+
+    /// Picks `answer` of `classifier` for the AI filter of the row `row` to
+    /// keep, or if it is picked, unpicks it, as its checkbox does.
+    pub fn toggle_kept(
+        &mut self,
+        row: usize,
+        classifier: &ClassifierId,
+        answer: &SharedString,
+        cx: &mut Context<Self>,
+    ) {
+        let answers = self
+            .kept
+            .entry(row)
+            .or_default()
+            .entry(classifier.clone())
+            .or_default();
+        if !answers.remove(answer) {
+            answers.insert(answer.clone());
+        }
+        cx.notify();
+    }
+
+    /// Picks for the AI filter of the row `row` the answers `kept` holds of
+    /// each of `classifiers`, and none of those it leaves out. The AI
+    /// Classifiers not among `classifiers` keep theirs.
+    pub fn set_kept(
+        &mut self,
+        row: usize,
+        classifiers: &[ClassifierId],
+        mut kept: HashMap<ClassifierId, HashSet<SharedString>>,
+        cx: &mut Context<Self>,
+    ) {
+        let picked = self.kept.entry(row).or_default();
+        let mut changed = false;
+        for classifier in classifiers {
+            let answers = kept.remove(classifier).unwrap_or_default();
+            if picked
+                .get(classifier)
+                .map_or(answers.is_empty(), |picked| *picked == answers)
+            {
+                continue;
+            }
+            changed = true;
+            if answers.is_empty() {
+                picked.remove(classifier);
+            } else {
+                picked.insert(classifier.clone(), answers);
+            }
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+
+    /// Makes the row `to` run what the row `from` runs, keeping the same
+    /// answers, as a copy of the row does.
     pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if let Some(kept) = self.kept.get(&from).cloned() {
+            self.kept.insert(to, kept);
+            cx.notify();
+        }
         if let Some(analysis) = self.analysis(from) {
             self.set(to, Some(analysis), cx);
         }

@@ -21,7 +21,9 @@ use project::{
         ClassificationKind, Classifications, PREVIEW_LINES, PromptGroup, PromptPage, Prompts,
         USUAL_ANSWER_TYPE, prompt_page_prefix,
     },
-    analyses::{Analysis, AnalysisPage, AnalysisSettingsPage, Missing, classifiers_by_group},
+    analyses::{
+        Analysis, AnalysisPage, AnalysisSettingsPage, ClassifierId, Missing, classifiers_by_group,
+    },
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
         EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
@@ -30,7 +32,7 @@ use project::{
         GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSet, GroupSettingsPage, Item,
         REMOVE_GROUP_LABEL,
     },
-    layout::{JsonView, Layout, LayoutRow, TreeLayout},
+    layout::{JsonView, Kept, Layout, LayoutRow, TreeLayout},
     level::{Level, LevelKind},
     records::{RecordCounts, format_count, record_counts},
     reviews::ReviewsView,

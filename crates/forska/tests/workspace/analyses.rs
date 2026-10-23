@@ -292,6 +292,151 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     h.draw();
     assert!(h.drawn("analysis-settings-empty".into()));
     assert!(!h.drawn("analysis-settings-group-0".into()));
+    assert!(!h.drawn("analysis-settings-description".into()));
+}
+
+#[gpui_kit::test]
+fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.include_prompts(&[0, 1]);
+    let tree = h.tree();
+    let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    h.cx.update(|_, cx| {
+        setup.analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::AiFilter), cx)
+        })
+    });
+    h.draw();
+    let classifiers: Vec<ClassifierId> = h.cx.read(|cx| {
+        classifiers_by_group(&setup, cx)[0]
+            .classifiers
+            .iter()
+            .map(|classifier| classifier.id())
+            .collect()
+    });
+    let kept = |h: &mut Harness, row: usize, c: usize| -> Vec<String> {
+        h.cx.read(|cx| {
+            ["yes", "no", "maybe"]
+                .into_iter()
+                .filter(|answer| {
+                    setup
+                        .analyses
+                        .read(cx)
+                        .is_kept(row, &classifiers[c], answer)
+                })
+                .map(String::from)
+                .collect()
+        })
+    };
+    let keep = |c: usize, answers: &[&str]| Kept {
+        row: classifiers[c].row,
+        prompt: classifiers[c].prompt.to_string(),
+        answers: strings(answers),
+    };
+    let answer =
+        |c: usize, a: usize| format!("analysis-settings-group-0-classifier-{c}-answers-{a}");
+
+    // The cog wheel's page says what the answers are for, and gives each
+    // AI Classifier a checkbox for each answer its prompt allows, yes, no
+    // and maybe, side by side right of its heading. None is checked, so
+    // every answer is kept.
+    let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
+    h.click(settings, MouseButton::Left);
+    assert!(h.drawn("analysis-settings-description".into()));
+    for c in 0..2 {
+        for a in 0..3 {
+            assert!(h.drawn(answer(c, a)));
+        }
+        assert!(!h.drawn(answer(c, 3)));
+        assert!(!h.drawn(format!(
+            "analysis-settings-group-0-classifier-{c}-answers-every"
+        )));
+    }
+    let title = h.bounds("analysis-settings-group-0-classifier-0-title".into());
+    let [yes, no, maybe] = [0, 1, 2].map(|a| h.bounds(answer(0, a)));
+    assert!(yes.left() >= title.right());
+    assert!(yes.right() < no.left() && no.right() < maybe.left());
+    assert_eq!(yes.center().y, maybe.center().y);
+    assert_eq!(kept(&mut h, row, 0), Vec::<String>::new());
+    assert_eq!(h.layout().rows()[2].keep, None);
+
+    // A click picks an answer to keep, and another unpicks it.
+    for (c, a) in [(0, 0), (0, 2), (1, 1), (0, 1), (0, 1)] {
+        let checkbox = h.bounds(answer(c, a)).center();
+        h.click(checkbox, MouseButton::Left);
+    }
+    assert_eq!(kept(&mut h, row, 0), ["yes", "maybe"]);
+    assert_eq!(kept(&mut h, row, 1), ["no"]);
+    // The layout has them, and so the JSON.
+    let layout = h.layout();
+    assert_eq!(
+        layout.rows()[2].keep,
+        Some(vec![keep(0, &["yes", "maybe"]), keep(1, &["no"])])
+    );
+    assert!(layout.to_json().contains(r#""keep": ["#));
+
+    // A prompt whose answers are any text, or whole numbers in a wide range,
+    // offers none to pick and says every answer is kept; the layout leaves
+    // its picks out until its answers are back. A narrow range offers its
+    // numbers.
+    let prompt = classifiers[0].prompt.clone();
+    let answer_type = |h: &mut Harness, answer_type: &str| {
+        h.cx.update(|_, cx| {
+            setup.ai_classifiers.update(cx, |prompts, cx| {
+                let saved = prompts.prompt(&prompt).expect("the prompt").clone();
+                let heading = saved.heading.as_deref().unwrap_or_default();
+                prompts.edit_prompt(&prompt, heading, answer_type, &saved.text, cx)
+            })
+        });
+        h.draw();
+        h.cx.read(|cx| classifiers_by_group(&setup, cx)[0].classifiers[0].every_answer_text())
+    };
+    let every = "analysis-settings-group-0-classifier-0-answers-every";
+    assert_eq!(answer_type(&mut h, ""), "Any text: every answer is kept");
+    assert!(h.drawn(every.into()));
+    assert!(!h.drawn(answer(0, 0)));
+    assert_eq!(h.layout().rows()[2].keep, Some(vec![keep(1, &["no"])]));
+    assert_eq!(
+        answer_type(&mut h, "1 <= number.integer <= 100"),
+        "Whole numbers from 1 to 100: every answer is kept"
+    );
+    assert!(h.drawn(every.into()));
+    answer_type(&mut h, "1 <= number.integer <= 5");
+    assert!(!h.drawn(every.into()));
+    assert!(h.drawn(answer(0, 4)));
+    assert!(!h.drawn(answer(0, 5)));
+    answer_type(&mut h, USUAL_ANSWER_TYPE);
+    assert_eq!(
+        h.layout().rows()[2].keep,
+        Some(vec![keep(0, &["yes", "maybe"]), keep(1, &["no"])])
+    );
+
+    // A copy of the row keeps the same answers.
+    h.cx.update(|_, cx| {
+        setup
+            .analyses
+            .update(cx, |analyses, cx| analyses.copy_row(row, 99, cx))
+    });
+    assert_eq!(kept(&mut h, 99, 1), ["no"]);
+
+    // JSON that keeps other answers applies at once, the answers the prompt
+    // doesn't allow left out.
+    let mut edited = h.layout();
+    edit_rows(&mut edited, |rows| {
+        rows[2].keep = Some(vec![keep(1, &["maybe", "nope", "yes"])])
+    });
+    h.json_beside_tree();
+    h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
+    assert_eq!(kept(&mut h, row, 0), Vec::<String>::new());
+    assert_eq!(kept(&mut h, row, 1), ["yes", "maybe"]);
+    assert_eq!(
+        h.layout().rows()[2].keep,
+        Some(vec![keep(1, &["yes", "maybe"])])
+    );
 }
 
 /// The AI filter analysis page of a row running the AI filter, shown from its

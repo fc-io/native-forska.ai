@@ -1,4 +1,4 @@
-use super::{Layout, LayoutRow};
+use super::{Kept, Layout, LayoutRow};
 use crate::analyses::Analysis;
 use crate::groups::{Group, GroupSet, Item, Tree};
 use crate::level::LevelKind;
@@ -18,6 +18,7 @@ fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
             .then_some(boxes)
             .flatten(),
         analysis: (kind == Some(LevelKind::AiAnalysis)).then_some(None),
+        keep: None,
     }
 }
 
@@ -366,6 +367,25 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
     }
     let json = layout.to_json();
     assert!(json.contains(r#""analysis": "ai_filter""#), "{json}");
+    assert!(!json.contains("keep"), "{json}");
+    assert_eq!(Layout::parse(&json), Ok(layout.clone()));
+
+    // Running the AI filter, it lists the answers it keeps.
+    if let Item::Row(row) = &mut layout.tree.top.groups[0].items[3] {
+        row.keep = Some(vec![Kept {
+            row: 2,
+            prompt: "a".into(),
+            answers: vec!["yes".into(), "maybe".into()],
+        }]);
+    }
+    let json = layout.to_json();
+    assert!(
+        json.contains(
+            "\"keep\": [\n        {\n          \"row\": 2,\n          \"prompt\": \"a\",\n          \
+             \"answers\": [\n            \"yes\",\n            \"maybe\"\n          ]\n        }\n      ]"
+        ),
+        "{json}"
+    );
     assert_eq!(Layout::parse(&json), Ok(layout));
 }
 
@@ -422,6 +442,18 @@ fn json_that_doesnt_fit_the_schema_is_no_layout() {
                 r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_classifier", "analysis": null }}] }}"#
             ),
             r#"row 2: only AI analysis rows have "analysis""#,
+        ),
+        (
+            format!(
+                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": null, "keep": [] }}] }}"#
+            ),
+            r#"row 2: only rows running the AI filter have "keep""#,
+        ),
+        (
+            format!(
+                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": "ai_filter", "keep": [{{ "row": 3, "answers": [] }}] }}] }}"#
+            ),
+            "missing field `prompt`",
         ),
         (
             format!(

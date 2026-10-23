@@ -18,7 +18,7 @@ use project::{
     ai_classifiers::{PromptGroup, Prompts},
     analyses::Analysis,
     data_sources::ImportGroup,
-    layout::Layout,
+    layout::{Kept, Layout},
     level::LevelKind,
     records::{CLASSIFIER_RATIO, RECORDS_PER_SOURCE, format_count, record_counts},
     tree::TreeItem,
@@ -409,11 +409,16 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                 }
             }
             Some(LevelKind::AiAnalysis) => match row.analysis.flatten() {
-                Some(analysis) => out.push_str(&format!(
-                    "   - Analysis \"{}\": {}\n",
-                    analysis.name(),
-                    analysis.description()
-                )),
+                Some(analysis) => {
+                    out.push_str(&format!(
+                        "   - Analysis \"{}\": {}\n",
+                        analysis.name(),
+                        analysis.description()
+                    ));
+                    if analysis == Analysis::AiFilter {
+                        render_kept(row.keep.as_deref().unwrap_or_default(), &prompt_names, out);
+                    }
+                }
                 None => out.push_str("   - No analysis picked yet.\n"),
             },
             None => {}
@@ -575,6 +580,38 @@ fn render_drafts(snapshot: &AppSnapshot, out: &mut String) {
     }
 }
 
+/// The answers an AI filter keeps, as its settings page picks them: those
+/// of each AI Classifier with any picked, and every answer of the others.
+fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut String) {
+    if kept.is_empty() {
+        out.push_str("   - Keeps every answer: none is picked on its settings page\n");
+        return;
+    }
+    let kept: Vec<String> = kept
+        .iter()
+        .map(|kept| {
+            let name = prompt_names
+                .get(kept.prompt.as_str())
+                .cloned()
+                .unwrap_or_else(|| kept.prompt.clone());
+            let answers: Vec<String> = kept
+                .answers
+                .iter()
+                .map(|answer| format!("\"{answer}\""))
+                .collect();
+            format!(
+                "the answers {} of prompt \"{name}\" in row id {}",
+                answers.join(" or "),
+                kept.row
+            )
+        })
+        .collect();
+    out.push_str(&format!(
+        "   - Keeps {}; every answer of the others\n",
+        kept.join(", ")
+    ));
+}
+
 /// The analyses the AI analysis page offers, each with the rows that run
 /// it.
 fn render_analyses(snapshot: &AppSnapshot, out: &mut String) {
@@ -706,7 +743,7 @@ mod tests {
     use super::*;
     use project::{
         groups::{Item, Tree},
-        layout::LayoutRow,
+        layout::{Kept, LayoutRow},
     };
 
     const PUBMED: &str = "/api/datasources/import/pubmed";
@@ -748,6 +785,7 @@ mod tests {
                         data_sources: Some(vec![PREPRINTS.into(), PUBMED.into()]),
                         prompts: None,
                         analysis: None,
+                        keep: None,
                     },
                     LayoutRow {
                         id: 2,
@@ -756,6 +794,7 @@ mod tests {
                         data_sources: None,
                         prompts: Some(vec!["p1".into()]),
                         analysis: None,
+                        keep: None,
                     },
                     LayoutRow {
                         id: 3,
@@ -764,6 +803,11 @@ mod tests {
                         data_sources: None,
                         prompts: None,
                         analysis: Some(Some(Analysis::AiFilter)),
+                        keep: Some(vec![Kept {
+                            row: 2,
+                            prompt: "p1".into(),
+                            answers: vec!["yes".into(), "maybe".into()],
+                        }]),
                     },
                 ]),
             }),
@@ -835,7 +879,8 @@ mod tests {
         assert!(context.contains("3. Row \"3 Thiamine Sorbonne\" (id 3, AI analysis)"));
         assert!(context.contains(
             "   - Analysis \"AI filter\": Keep the records that meet your criteria and filter \
-             out the rest.\n   - Total records received: 200\n"
+             out the rest.\n   - Keeps the answers \"yes\" or \"maybe\" of prompt \"RCTs only\" \
+             in row id 2; every answer of the others\n   - Total records received: 200\n"
         ));
         assert!(context.contains("The project's revision is 2 (1f0c7a2)."));
         assert!(context.contains("The tree is not running; the play button would run it."));
@@ -847,6 +892,7 @@ mod tests {
             .and_then(|layout| layout.tree.top.groups[0].items.get_mut(2))
         {
             row.analysis = Some(None);
+            row.keep = None;
         }
         let context = render_context(&snapshot);
         assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));

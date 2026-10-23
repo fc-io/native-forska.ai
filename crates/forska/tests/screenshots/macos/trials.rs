@@ -800,5 +800,18 @@ pub fn trials() -> Vec<Trial> {
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);
         }),
+        // Answers picked to keep: yes and maybe of the first prompt, and 4
+        // and 5 of the second, whose answers are whole numbers from 1 to 5;
+        // the third, whose answers are any text, says every answer is kept.
+        tree_snapshot("78-ai-filter-settings-answers", false, |shot| {
+            shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+            shot.set_answer_type(1, "1 <= number.integer <= 5");
+            shot.set_answer_type(2, "");
+            shot.include_prompts(3);
+            shot.run_ai_filter(2);
+            shot.keep_answers(2, &[(0, "yes"), (0, "maybe"), (1, "4"), (1, "5")]);
+            shot.show_analysis_settings(2);
+            shot.move_to(point(px(120.), px(400.)), None);
+        }),
     ]
 }
