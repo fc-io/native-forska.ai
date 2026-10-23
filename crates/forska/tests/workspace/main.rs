@@ -39,15 +39,16 @@ use project::{
     reviews::ReviewsView,
     rows::{ROW_NAME_FIELD_LABEL, ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage, names},
     tree::{
-        ADD_BUTTON_SIZE, CHOSEN_GAP, DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH,
-        EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER, GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET,
-        GROUP_NEST_INSET, GROUP_PADDING, GROUP_ROW_LABEL, GROUP_TAB_CLOSE_SIZE, GROUP_TAB_GAP,
-        GROUP_TAB_HEIGHT, GROUP_TAB_INSET, INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelPage,
-        NEW_ROW_FADE, NODE_BUTTON_GAP, NODE_BUTTON_SIZE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES,
-        NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE,
-        ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RowContent,
-        STACK_INSET, STACK_OFFSET, TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent,
-        TreeItem, boxes_shown, description_fits, flowing_dashes, row_name_width,
+        ADD_BUTTON_SIZE, ADD_ROW_ABOVE_OUTSIDE_LABEL, ADD_ROW_BELOW_OUTSIDE_LABEL, CHOSEN_GAP,
+        DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH, EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER,
+        GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET, GROUP_NEST_INSET, GROUP_PADDING, GROUP_ROW_LABEL,
+        GROUP_TAB_CLOSE_SIZE, GROUP_TAB_GAP, GROUP_TAB_HEIGHT, GROUP_TAB_INSET,
+        INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelPage, NEW_ROW_FADE, NODE_BUTTON_GAP,
+        NODE_BUTTON_SIZE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
+        REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET,
+        ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET,
+        TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
+        description_fits, flowing_dashes, row_name_width,
     },
 };
 use settings::{ModelRole, SettingsPage};
@@ -598,8 +599,13 @@ fn control_columns(right: Pixels) -> (Pixels, Pixels) {
 /// Picks the item `downs` presses of the down key into the menu of the 🔬
 /// row at `ix`'s "…" button: 1 "Add Row Above", 2 "Add Row Below", 3 "Row
 /// Settings", 4 "Group Row", 5 "Group From Here Down" and, with two or more
-/// groups, 6 "Group Settings". The pointer then goes to the page's top left
-/// corner, so that it selects no item where the menu opens over it.
+/// groups, 6 "Group Settings". On a row that starts a group of a set of tabs,
+/// "Add Row Above Outside the Group" comes first, and on one that ends it,
+/// "Add Row Below Outside the Group" after "Add Row Below", each one more
+/// press for the items after it. The keys pass over a disabled item, but for
+/// the first, which the first press selects. The pointer then goes to the
+/// page's top left corner, so that it selects no item where the menu opens
+/// over it.
 fn row_menu(h: &mut Harness, ix: usize, downs: usize) {
     let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
     h.click(actions, MouseButton::Left);

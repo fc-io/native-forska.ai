@@ -308,6 +308,37 @@ impl Levels {
         Some(new)
     }
 
+    /// Whether the row `id` starts its group, or with `below` ends it, in a
+    /// set of tabs, so that its "…" menu offers to add a row outside the
+    /// group (see [`Tree::at_group_edge`]).
+    pub fn at_group_edge(&self, id: usize, below: bool) -> bool {
+        self.tree.at_group_edge(id, below)
+    }
+
+    /// Inserts a row, with no kind yet, above or below the set of the row
+    /// `id`'s group, outside it, as the row's "…" menu does where the row
+    /// starts or ends the group: anywhere but above a data sources row (see
+    /// [`Tree::insert_outside`]). Returns its id.
+    pub fn insert_outside(
+        &mut self,
+        id: usize,
+        below: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let above_sources = !below && self.level_by_id(id)?.is_data_sources();
+        if above_sources || !self.tree.at_group_edge(id, below) {
+            return None;
+        }
+        let level = self.level(None, true);
+        let new = level.id;
+        let tree = &mut self.tree;
+        if !tree.insert_outside(id, below, level, &mut self.next_group) {
+            return None;
+        }
+        cx.notify();
+        Some(new)
+    }
+
     /// Whether the row `id` can be removed: every way through the tabs
     /// still starts with a data sources row and has a row after it.
     pub fn can_remove(&self, id: usize) -> bool {

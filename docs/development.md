@@ -317,7 +317,13 @@ never used twice, and the page shows the copy, and in it the copies of the
 tabs it showed. Every way through the tabs
 starts with a data sources row, has no other, and has a row after it; edits
 that would break that are refused. A row added next to another goes in its
-sequence, as does one from an insert button, under the row above, and a
+sequence, as does one from an insert button, under the row above. On a row
+that starts a tab, the "…" menu's first item, "Add Row Above Outside the
+Group", adds one above the tab's set instead, in the sequence that holds
+it, disabled on a data sources row as "Add Row Above" is; on a row that
+ends a tab, "Add Row Below Outside the Group", after "Add Row Below", adds
+one under the set. Under the top set's tabs, the set and the new row go into
+a new group, the top's only one, so the row shows under every tab. A
 dragged row trades places within its sequence. Removing a tab's last row
 removes the tab, and a set left with one tab gives way to that tab's rows.
 
@@ -583,7 +589,8 @@ The shell is tested in three tiers:
    the agent panel's empty thread, and a conversation with Markdown answers;
    and "Group Row" and "Group From Here Down" on the first row and on the
    second, a third tab, sets nested in a tab with their tabs stacked, tabs
-   switched after a copy was edited, the last row's "…" menu with "Group From
+   switched after a copy was edited, the last row's "…" menu with "Add Row
+   Below Outside the Group" and "Group From
    Here Down" disabled, editing rows with a
    row inserted, a group's Group Settings page, the JSON beside them,
    "Group From Here Down" on a data sources row alone in its tab, copying

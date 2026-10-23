@@ -334,6 +334,17 @@ impl TreeItem {
         self.mark_new(id, cx);
     }
 
+    /// Inserts a row above or below the set of the row `id`'s group, outside
+    /// it, as its "…" menu's "Add Row Above Outside the Group" and "Add Row
+    /// Below Outside the Group" do.
+    pub fn insert_level_outside(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
+        let id = self
+            .setup
+            .levels
+            .update(cx, |levels, cx| levels.insert_outside(id, below, cx));
+        self.mark_new(id, cx);
+    }
+
     /// Groups the row `id` alone, as its "…" menu's "Group Row" does.
     pub fn group_row(&mut self, id: usize, cx: &mut Context<Self>) {
         self.add_group(id, false, cx)

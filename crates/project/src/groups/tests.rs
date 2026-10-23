@@ -282,6 +282,68 @@ fn edits_that_would_break_a_way_through_the_tabs_are_refused() {
 }
 
 #[test]
+fn a_row_goes_outside_the_group_its_row_starts_or_ends() {
+    let mut tree = tree(4);
+    let (mut next, mut copy) = (2, copier());
+    // Not in the default group alone, which shows no tabs.
+    assert!(!tree.at_group_edge(2, false) && !tree.at_group_edge(4, true));
+    assert!(!tree.insert_outside(4, true, Row(9, false), &mut next));
+    tree.add_group(2, true, &mut next, &mut copy);
+    tree.add_group(3, false, &mut next, &mut copy);
+    assert_eq!(
+        outline(&tree),
+        "G1: 1 {G2: 2 {G4: 3 | G5: 104} 4 | G3: 101 102 103}"
+    );
+    // Only a row that starts or ends its group: 2 starts G2, 4 ends it.
+    assert!(tree.at_group_edge(2, false) && !tree.at_group_edge(2, true));
+    assert!(tree.at_group_edge(3, false) && tree.at_group_edge(3, true));
+    assert!(!tree.at_group_edge(4, false) && tree.at_group_edge(4, true));
+    assert!(!tree.insert_outside(4, false, Row(9, false), &mut next));
+    // Outside the group the row is in, not those around it: above the
+    // inner set, in G2.
+    assert!(tree.insert_outside(3, false, Row(9, false), &mut next));
+    assert_eq!(
+        outline(&tree),
+        "G1: 1 {G2: 2 9 {G4: 3 | G5: 104} 4 | G3: 101 102 103}"
+    );
+    assert!(tree.insert_outside(104, true, Row(10, false), &mut next));
+    assert!(tree.insert_outside(103, true, Row(11, false), &mut next));
+    assert!(tree.insert_outside(2, false, Row(12, false), &mut next));
+    assert_eq!(
+        outline(&tree),
+        "G1: 1 12 {G2: 2 9 {G4: 3 | G5: 104} 10 4 | G3: 101 102 103} 11"
+    );
+    assert!(tree.keeps_its_rows_whole());
+    assert_eq!(next, 6, "no group made");
+}
+
+#[test]
+fn a_row_goes_above_a_group_only_after_the_data_sources_row() {
+    let mut tree = tree(3);
+    let (mut next, mut copy) = (2, copier());
+    tree.add_group(1, false, &mut next, &mut copy);
+    assert_eq!(outline(&tree), "G1: {G2: 1 | G3: 101} 2 3");
+    assert!(tree.at_group_edge(1, false));
+    assert!(!tree.insert_outside(1, false, Row(9, false), &mut next));
+    assert!(tree.insert_outside(101, true, Row(9, false), &mut next));
+    assert_eq!(outline(&tree), "G1: {G2: 1 | G3: 101} 9 2 3");
+    // Under the top set's tabs, the set and the row go into a new group,
+    // the top's only one; above them a row would come first.
+    let mut tree = super::tests::tree(3);
+    tree.add_group(1, true, &mut next, &mut copy);
+    assert_eq!(outline(&tree), "G1: 1 2 3 | G4: 102 103 104");
+    assert!(!tree.insert_outside(1, false, Row(9, false), &mut next));
+    assert!(tree.insert_outside(104, true, Row(9, false), &mut next));
+    assert_eq!(outline(&tree), "G5: {G1: 1 2 3 | G4: 102 103 104} 9");
+    assert_eq!(next, 6);
+    assert!(tree.keeps_its_rows_whole());
+    let ids: Vec<usize> = tree.shown(&|_| 1).rows.iter().map(|row| row.0).collect();
+    assert_eq!(ids, [102, 103, 104, 9]);
+    // Its row, in the top's only group, starts or ends no group of tabs.
+    assert!(!tree.at_group_edge(9, true));
+}
+
+#[test]
 fn a_row_trades_places_only_in_its_own_sequence() {
     let mut tree = tree(5);
     let (mut next, mut copy) = (2, copier());

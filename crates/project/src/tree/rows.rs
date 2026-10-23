@@ -601,7 +601,11 @@ impl TreeItem {
     /// row, where a row's remove button is while they are, for a
     /// menu of the row's actions, opening under it towards the page: "Add
     /// Row Above" and "Add Row Below", which add a row to the row's sequence,
-    /// "Add Row Above" disabled on a data sources row, then "Row Settings",
+    /// on a row that starts a group of a set of tabs "Add Row Above Outside
+    /// the Group" before them, and on one that ends it "Add Row Below
+    /// Outside the Group" after them, which add a row next to the group's
+    /// set, in the sequence that holds it (see [`Levels::insert_outside`]),
+    /// those adding above disabled on a data sources row, then "Row Settings",
     /// which shows the Row Settings page, then "Group Row" and "Group From
     /// Here Down", which group the row, or it and the rows after it in its
     /// sequence (see [`Levels::add_group`]), "Group From Here Down" disabled
@@ -663,6 +667,7 @@ impl TreeItem {
         let rows = setup.levels.read(cx);
         let (removable, grouped) = (rows.can_remove(id), rows.group_count() > 1);
         let down = rows.can_group_from_here_down(id);
+        let edges = (rows.at_group_edge(id, false), rows.at_group_edge(id, true));
         let sources = level.kind == Some(LevelKind::DataSources);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
@@ -670,13 +675,19 @@ impl TreeItem {
                 open: false,
             }
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
-                let add = |label, below: bool| {
+                let add = |label, below: bool, outside: bool| {
                     let tree = tree.clone();
                     menu_entry(label, None, focus.clone())
                         .disabled(!below && sources)
                         .on_click(move |_, _, cx| {
-                            tree.update(cx, |tree, cx| tree.insert_level_next_to(id, below, cx))
-                                .ok();
+                            tree.update(cx, |tree, cx| {
+                                if outside {
+                                    tree.insert_level_outside(id, below, cx)
+                                } else {
+                                    tree.insert_level_next_to(id, below, cx)
+                                }
+                            })
+                            .ok();
                         })
                 };
                 let group = |label, down: bool| {
@@ -721,28 +732,34 @@ impl TreeItem {
                             .ok();
                         })
                 };
-                menu.item(add("Add Row Above", false))
-                    .item(add("Add Row Below", true))
-                    .separator()
-                    .item(
-                        menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
-                            move |_, window, cx| {
-                                if let Some(workspace) =
-                                    workspace.as_ref().and_then(WeakEntity::upgrade)
-                                {
-                                    let setup = setup.clone();
-                                    workspace.update(cx, |workspace, cx| {
-                                        open_row_settings(workspace, setup, id, window, cx)
-                                    });
-                                }
-                            },
-                        ),
-                    )
-                    .separator()
-                    .item(group(GROUP_ROW_LABEL, false))
-                    .item(group(GROUP_FROM_HERE_DOWN_LABEL, true).disabled(!down))
-                    .when(grouped, |menu| menu.item(group_settings))
-                    .when(removable || !sources, |menu| menu.separator().item(remove))
+                menu.when(edges.0, |menu| {
+                    menu.item(add(ADD_ROW_ABOVE_OUTSIDE_LABEL, false, true))
+                })
+                .item(add("Add Row Above", false, false))
+                .item(add("Add Row Below", true, false))
+                .when(edges.1, |menu| {
+                    menu.item(add(ADD_ROW_BELOW_OUTSIDE_LABEL, true, true))
+                })
+                .separator()
+                .item(
+                    menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
+                        move |_, window, cx| {
+                            if let Some(workspace) =
+                                workspace.as_ref().and_then(WeakEntity::upgrade)
+                            {
+                                let setup = setup.clone();
+                                workspace.update(cx, |workspace, cx| {
+                                    open_row_settings(workspace, setup, id, window, cx)
+                                });
+                            }
+                        },
+                    ),
+                )
+                .separator()
+                .item(group(GROUP_ROW_LABEL, false))
+                .item(group(GROUP_FROM_HERE_DOWN_LABEL, true).disabled(!down))
+                .when(grouped, |menu| menu.item(group_settings))
+                .when(removable || !sources, |menu| menu.separator().item(remove))
             })
             .on_open_change(on_open_change),
         )
