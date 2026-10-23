@@ -55,8 +55,9 @@ pub fn render_sections(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> V
 }
 
 /// The prompts being written under "New prompt" and, on its right, the
-/// button that adds another; each a heading, an answer type and the prompt
-/// in a card, with a button to remove all but the last one.
+/// button that adds another; each a heading, its allowed answers, picked
+/// as on a prompt's page, and the prompt, with a button to remove all but
+/// the last one.
 fn render_drafts(
     classifiers: &Entity<Prompts>,
     model: &Prompts,
@@ -77,10 +78,6 @@ fn render_drafts(
                 .flex()
                 .items_start()
                 .gap_2()
-                .p_3()
-                .rounded(rems(0.375))
-                .border_1()
-                .border_color(colors.border_variant)
                 .child(
                     div()
                         .flex_1()
@@ -96,7 +93,7 @@ fn render_drafts(
                         .child(
                             div()
                                 .debug_selector(move || format!("prompt-draft-{ix}-answers"))
-                                .child(Input::new(&draft.answer_type).aria_label("Answers")),
+                                .child(draft.allowed_answers.clone()),
                         )
                         .child(
                             div()
@@ -144,7 +141,9 @@ fn render_drafts(
                 )
                 .child(add_prompt_button(classifiers, colors)),
         )
-        .children(cards)
+        // Set apart by more than their fields are, with no card to frame
+        // each.
+        .child(div().flex().flex_col().gap_6().children(cards))
 }
 
 /// A group: a heading that opens and closes it, and when open its prompts.

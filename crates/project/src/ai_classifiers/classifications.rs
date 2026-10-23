@@ -276,6 +276,9 @@ pub struct ClassificationsEditor {
     /// What the select shows while nothing is picked: the answer type it
     /// doesn't offer.
     placeholder: SharedString,
+    /// Whether the select says what it picks, "Allowed Answers: ", before
+    /// the answers, where no heading above it does.
+    titled: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -324,10 +327,18 @@ impl ClassificationsEditor {
             from,
             to,
             placeholder: SharedString::default(),
+            titled: false,
             _subscriptions: subscriptions,
         };
         editor.set_answer_type(answer_type, window, cx);
         editor
+    }
+
+    /// The editor with its select saying what it picks, for where no
+    /// heading above it does.
+    pub fn titled(mut self) -> Self {
+        self.titled = true;
+        self
     }
 
     /// The select of the kind.
@@ -604,7 +615,10 @@ impl Render for ClassificationsEditor {
                     .child(select::button(
                         Select::new(&self.kind)
                             .accessibility_label(ALLOWED_ANSWERS_LABEL)
-                            .placeholder(self.placeholder.clone()),
+                            .placeholder(self.placeholder.clone())
+                            .when(self.titled, |select| {
+                                select.title_prefix(format!("{ALLOWED_ANSWERS_LABEL}: "))
+                            }),
                         colors,
                     )),
             )

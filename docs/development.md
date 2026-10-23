@@ -143,8 +143,10 @@ shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
 (`crates/project/src/data_sources/`), not yet fetched. The AI Classifier page offers the
 prompts as the same web page does (`crates/project/src/ai_classifiers/`): new prompts to
-write (a heading, the answers and the prompt; "Add Prompt", right of the
-"New prompt" heading, adds another), then the saved prompts in groups that
+write (a heading, the allowed answers, picked in the select a prompt's page
+has and starting at Yes, No or Maybe, and the prompt, each new prompt set
+apart by space rather than a card; "Add Prompt", right of the "New prompt"
+heading, adds another), then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
 each with a switch to include it. A row shows
 the prompt's heading, its answers only when they aren't the usual

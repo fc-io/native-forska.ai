@@ -185,11 +185,17 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
             .iter()
             .map(|draft| DraftSnapshot {
                 heading: draft.heading.read(cx).value().to_string(),
-                answer_type: draft.answer_type.read(cx).value().to_string(),
+                answer_type: draft
+                    .allowed_answers
+                    .read(cx)
+                    .answer_type(None, cx)
+                    .unwrap_or_default(),
                 text: draft.text.read(cx).value().to_string(),
             })
+            // The answers start picked, so a prompt is being written once
+            // it has a heading or text.
             .filter(|draft| {
-                [&draft.heading, &draft.answer_type, &draft.text]
+                [&draft.heading, &draft.text]
                     .iter()
                     .any(|part| !part.trim().is_empty())
             })

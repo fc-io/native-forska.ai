@@ -164,10 +164,10 @@ impl PromptGroup {
 /// The outbox's kind for an edit to a saved prompt, keyed by its id.
 pub const PROMPT_EDIT: &str = "prompt.edit";
 
-/// A prompt being written: its heading, answer type and text.
+/// A prompt being written: its heading, allowed answers and text.
 pub struct PromptDraft {
     pub heading: Entity<InputState>,
-    pub answer_type: Entity<InputState>,
+    pub allowed_answers: Entity<ClassificationsEditor>,
     pub text: Entity<TextareaState>,
 }
 
@@ -400,12 +400,12 @@ impl Prompts {
         &self.drafts
     }
 
-    /// Adds an empty prompt to write, after the others.
+    /// Adds an empty prompt to write, after the others, its allowed
+    /// answers the usual ones.
     pub fn add_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let heading = cx.new(|cx| InputState::new(window, cx).placeholder("Heading"));
-        let answer_type = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Answers, such as 'yes' | 'no' | 'maybe'")
-        });
+        let allowed_answers =
+            cx.new(|cx| ClassificationsEditor::new(Some(USUAL_ANSWER_TYPE), window, cx).titled());
         let text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Prompt")
@@ -413,7 +413,7 @@ impl Prompts {
         });
         self.drafts.push(PromptDraft {
             heading,
-            answer_type,
+            allowed_answers,
             text,
         });
         cx.notify();
