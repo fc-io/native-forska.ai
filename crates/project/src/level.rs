@@ -295,17 +295,7 @@ impl Levels {
         below: bool,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let above_sources = !below && self.level_by_id(id)?.is_data_sources();
-        if above_sources {
-            return None;
-        }
-        let level = self.level(None, true);
-        let new = level.id;
-        if !self.tree.insert_next_to(id, below, level) {
-            return None;
-        }
-        cx.notify();
-        Some(new)
+        self.insert_beside(id, below, 0, cx)
     }
 
     /// Whether the row `id` starts its group, or with `below` ends it, in a
@@ -315,24 +305,24 @@ impl Levels {
         self.tree.at_group_edge(id, below)
     }
 
-    /// Inserts a row, with no kind yet, above or below the set of the row
-    /// `id`'s group, outside it, as the row's "…" menu does where the row
-    /// starts or ends the group: anywhere but above a data sources row (see
-    /// [`Tree::insert_outside`]). Returns its id.
-    pub fn insert_outside(
+    /// Inserts a row, with no kind yet, above or below the row `id`, or `out`
+    /// sets out from it, outside the groups it starts or ends, as its "…"
+    /// menu and the insert buttons do: anywhere but above a data sources row
+    /// (see [`Tree::insert_beside`]). Returns its id.
+    pub fn insert_beside(
         &mut self,
         id: usize,
         below: bool,
+        out: usize,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let above_sources = !below && self.level_by_id(id)?.is_data_sources();
-        if above_sources || !self.tree.at_group_edge(id, below) {
+        if !self.tree.can_insert_beside(id, below, out) {
             return None;
         }
         let level = self.level(None, true);
         let new = level.id;
         let tree = &mut self.tree;
-        if !tree.insert_outside(id, below, level, &mut self.next_group) {
+        if !tree.insert_beside(id, below, out, level, &mut self.next_group) {
             return None;
         }
         cx.notify();
@@ -399,16 +389,16 @@ impl Levels {
         }
     }
 
-    /// Whether the row `id` can be dragged: it can trade places in its
-    /// sequence (see [`Tree::can_move_row`]).
+    /// Whether the row `id` can be dragged: any but a data sources row (see
+    /// [`Tree::can_move_row`]).
     pub fn can_move(&self, id: usize) -> bool {
         self.tree.can_move_row(id)
     }
 
-    /// Moves the row `id` to the place of the row `target`, in the same
-    /// sequence, shifting the items between.
-    pub fn move_level(&mut self, id: usize, target: usize, cx: &mut Context<Self>) {
-        if self.tree.move_row(id, target) {
+    /// Moves the row `id` next to the row `target`, above it or with `below`
+    /// below it, in the target's sequence (see [`Tree::move_row`]).
+    pub fn move_level(&mut self, id: usize, target: usize, below: bool, cx: &mut Context<Self>) {
+        if self.tree.move_row(id, target, below) {
             cx.notify();
         }
     }

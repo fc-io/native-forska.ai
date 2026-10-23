@@ -59,16 +59,32 @@ pub(super) struct GroupView {
     /// How far in from the page's sides the rows are: a padding in from the
     /// innermost border.
     pub(super) inset: Rems,
+    /// Under the first row, the padding between an edge and the bands of
+    /// the rows next to it, and between edges: [`GROUP_PADDING`], or while
+    /// editing rows [`EDIT_GROUP_PADDING`].
+    pub(super) padding: Rems,
+    /// How much further apart, past the padding, the bottom edges of sets
+    /// that end on the same row are: none, or while editing rows a tab's
+    /// height, as the top edges of sets that start together are.
+    closing_step: Rems,
 }
 
 impl GroupView {
-    /// What the page shows of the sets of `shown`: none without one.
-    pub(super) fn new(shown: &Shown<Level>) -> Option<Self> {
+    /// What the page shows of the sets of `shown`, while `editing` rows or
+    /// not: none without one.
+    pub(super) fn new(shown: &Shown<Level>, editing: bool) -> Option<Self> {
         let depth = shown.sets.iter().map(|set| set.depth).max()?;
+        let (padding, closing_step) = if editing {
+            (EDIT_GROUP_PADDING, GROUP_TAB_HEIGHT)
+        } else {
+            (GROUP_PADDING, Rems::ZERO)
+        };
         Some(Self {
             sets: shown.sets.clone(),
             rows: shown.rows.len(),
             inset: GROUP_INSET + GROUP_NEST_INSET * depth as f32 + GROUP_PADDING,
+            padding,
+            closing_step,
         })
     }
 
@@ -77,20 +93,39 @@ impl GroupView {
         self.sets.iter().filter(move |set| set.rows.start == ix)
     }
 
+    /// The sets that end on the row above the one at `ix`, or with `ix` past
+    /// the last row on the last, from the innermost out.
+    fn ending(&self, ix: usize) -> Vec<&ShownSet> {
+        let mut ending: Vec<_> = self.sets.iter().filter(|set| set.rows.end == ix).collect();
+        ending.sort_by_key(|set| std::cmp::Reverse(set.depth));
+        ending
+    }
+
     /// The room made above the row at `ix`, under the first row, past what
     /// rows have between them: for the bottom edges of the sets that end on
     /// the row above, then the tabs and top edges of those that start on
     /// this one, with a padding between each two.
     fn room_above(&self, ix: usize) -> Rems {
-        let ending = self.sets.iter().filter(|set| set.rows.end == ix);
-        group_room(ending.count(), self.starting(ix).count())
+        self.room(self.ending(ix).len(), self.starting(ix).count())
     }
 
     /// The room made under the last row, for the bottom edges of the sets
     /// that end on it.
     pub(super) fn room_below(&self) -> Rems {
-        let ending = self.sets.iter().filter(|set| set.rows.end == self.rows);
-        group_room(ending.count(), 0)
+        self.room(self.ending(self.rows).len(), 0)
+    }
+
+    /// The room made between two rows, past what rows have between them,
+    /// for the bottom edges of `ending` groups, then the tabs and top edges
+    /// of `starting` ones, with a padding between each two and at either
+    /// end, and the closing step between each two bottom edges.
+    fn room(&self, ending: usize, starting: usize) -> Rems {
+        if ending + starting == 0 {
+            return Rems::ZERO;
+        }
+        self.padding * (ending + starting + 1) as f32
+            + GROUP_TAB_HEIGHT * starting as f32
+            + self.closing_step * ending.saturating_sub(1) as f32
     }
 
     /// Where `set`'s border goes on `page`, around the bands of its rows,
@@ -112,28 +147,28 @@ impl GroupView {
         let Range { start, end } = set.rows;
         let (top, bottom) = (band(start)?, band(end.checked_sub(1)?)?);
         let above = set.starting - set.stair;
-        let (padding, tab) = (
-            GROUP_PADDING.to_pixels(rem_size),
+        // Over the first row, there is nothing to insert.
+        let top_padding = if start == 0 {
+            GROUP_PADDING
+        } else {
+            self.padding
+        };
+        let (top_padding, padding, closing_step, tab) = (
+            top_padding.to_pixels(rem_size),
+            self.padding.to_pixels(rem_size),
+            self.closing_step.to_pixels(rem_size),
             GROUP_TAB_HEIGHT.to_pixels(rem_size),
         );
-        let top = top.top() - padding * above as f32 - tab * (above - 1) as f32;
-        let bottom = bottom.bottom() + padding * (set.closing + 1) as f32;
+        let top = top.top() - top_padding * above as f32 - tab * (above - 1) as f32;
+        let bottom = bottom.bottom()
+            + padding * (set.closing + 1) as f32
+            + closing_step * set.closing as f32;
         let side = (GROUP_INSET + GROUP_NEST_INSET * set.depth as f32).to_pixels(rem_size);
         Some(Bounds::from_corners(
             point(page.left() + side, top),
             point(page.right() - side, bottom),
         ))
     }
-}
-
-/// The room made between two rows, past what rows have between them, for
-/// the bottom edges of `ending` groups, then the tabs and top edges of
-/// `starting` ones, with a padding between each two and at either end.
-fn group_room(ending: usize, starting: usize) -> Rems {
-    if ending + starting == 0 {
-        return Rems::ZERO;
-    }
-    GROUP_PADDING * (ending + starting + 1) as f32 + GROUP_TAB_HEIGHT * starting as f32
 }
 
 /// The page above the row at `ix` of `levels`, under another row shown: a
@@ -148,39 +183,104 @@ pub(super) fn gap_above(ix: usize, levels: &[Level], view: Option<&GroupView>) -
     gap + view.map_or(Rems::ZERO, |view| view.room_above(ix))
 }
 
-/// Where the groups' `borders` stop short of the insert buttons in the gaps
-/// between `rows`, which they would otherwise run under, at `rem_size`: the
-/// stretches of their top and bottom edges that cross a button, and
-/// [`GROUP_NOTCH`] to either side.
-pub(super) fn insert_button_notches(
-    rows: &[Bounds<Pixels>],
-    borders: &[(usize, Bounds<Pixels>)],
-    rem_size: Pixels,
-) -> Vec<Bounds<Pixels>> {
-    let (inset, notch, control, border_width) = (
-        ROW_HANDLES_INSET.to_pixels(rem_size),
-        GROUP_NOTCH.to_pixels(rem_size),
-        ROW_CONTROL_SIZE.to_pixels(rem_size),
-        GROUP_BORDER.to_pixels(rem_size),
-    );
-    let mut notches = Vec::new();
-    for pair in rows.windows(2) {
-        let middle = (pair[0].bottom() + pair[1].top()) / 2.;
-        let right = pair[1].right() - inset + notch;
-        let left = right - control - notch * 2.;
-        let (top, bottom) = (middle - control / 2., middle + control / 2.);
-        for (_, border) in borders {
-            for edge in [border.top(), border.bottom() - border_width] {
-                if edge + border_width > top && edge < bottom {
-                    notches.push(Bounds::from_corners(
-                        point(left, edge - px(0.5)),
-                        point(right, edge + border_width + px(0.5)),
-                    ));
-                }
+/// While editing rows, a place in a gap where an insert button puts a row:
+/// next to the row `id`, above it or `below`, `out` sets out from its
+/// sequence (see [`Levels::insert_beside`]).
+pub(super) struct InsertSlot {
+    pub(super) id: usize,
+    pub(super) below: bool,
+    pub(super) out: usize,
+    /// How far under the bottom of the upper row the middle of its button
+    /// is: between the edges on either side of it, or the boxes of the rows
+    /// next to them.
+    pub(super) middle: Rems,
+    /// What its button says it does: "Insert row below Group 3".
+    pub(super) label: SharedString,
+}
+
+/// While editing rows, the places where a row can be inserted in the gap
+/// above the row at `ix` of `levels`, or with `ix` past the last row under
+/// it, from the top: one on each side of every edge in it, so inside each
+/// set that ends on the row above, from the innermost out, and then inside
+/// each that starts on the row below, from the outermost in. A place under
+/// the last row's last edge, or the last row itself, is as far under it as
+/// a place between two edges is, or as a gap between rows.
+pub(super) fn insert_slots(
+    ix: usize,
+    levels: &[Level],
+    view: Option<&GroupView>,
+) -> Vec<InsertSlot> {
+    let upper = &levels[ix - 1];
+    let lower = levels.get(ix);
+    let ending = view.map_or_else(Vec::new, |view| view.ending(ix));
+    let starting: Vec<&ShownSet> = match (view, lower) {
+        (Some(view), Some(_)) => view.starting(ix).collect(),
+        _ => Vec::new(),
+    };
+    let (padding, closing_step) = view.map_or((GROUP_PADDING, Rems::ZERO), |view| {
+        (view.padding, view.closing_step)
+    });
+    // From the bottom of the upper row's band: the bottom of its boxes,
+    // its sets' bottom edges, those of the lower row's top edges, and the
+    // top of its boxes.
+    let mut lines = vec![-INSERTED_ROW_MARGIN];
+    for k in 1..=ending.len() {
+        lines.push(padding * k as f32 + closing_step * (k - 1) as f32);
+    }
+    match lower {
+        Some(lower) => {
+            let between =
+                gap_above(ix, levels, view) - row_band_margin(upper) - row_band_margin(lower);
+            for k in (1..=starting.len()).rev() {
+                lines.push(between - padding * k as f32 - GROUP_TAB_HEIGHT * (k - 1) as f32);
             }
+            lines.push(between + INSERTED_ROW_MARGIN);
+        }
+        None => {
+            let last = lines[lines.len() - 1];
+            let room = if ending.is_empty() {
+                LEVEL_GAP
+            } else {
+                padding + GROUP_TAB_HEIGHT
+            };
+            lines.push(last + room);
         }
     }
-    notches
+    let shown_name = |set: &ShownSet| {
+        set.tabs
+            .iter()
+            .find(|(id, _)| *id == set.shown)
+            .map_or_else(SharedString::default, |(_, name)| name.clone())
+    };
+    let (e, s) = (ending.len(), starting.len());
+    (0..=e + s)
+        .map(|n| {
+            let (id, below, out, label) = if n <= e {
+                let next = if n == 0 {
+                    upper.label().into()
+                } else {
+                    shown_name(ending[n - 1])
+                };
+                (upper.id, true, n, format!("Insert row below {next}"))
+            } else {
+                let lower = lower.expect("sets start on a row under it");
+                let out = e + s - n;
+                let next = if out == 0 {
+                    lower.label().into()
+                } else {
+                    shown_name(starting[s - out])
+                };
+                (lower.id, false, out, format!("Insert row above {next}"))
+            };
+            InsertSlot {
+                id,
+                below,
+                out,
+                middle: (lines[n] + lines[n + 1]) / 2. + row_band_margin(upper),
+                label: label.into(),
+            }
+        })
+        .collect()
 }
 
 /// How far a row's band reaches above and below its boxes outside the row:

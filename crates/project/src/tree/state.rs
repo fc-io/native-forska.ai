@@ -317,31 +317,29 @@ impl TreeItem {
     }
 
     /// Inserts a row under the row at `ix` among those shown, in its
-    /// sequence, as the insert button in the gap under it does.
+    /// sequence, as the first insert button in the gap under it does.
     pub fn insert_level_below(&mut self, ix: usize, cx: &mut Context<Self>) {
         if let Some(above) = self.levels(cx).get(ix).map(|level| level.id) {
-            self.insert_level_next_to(above, true, cx);
+            self.insert_level_beside(above, true, 0, cx);
         }
     }
 
-    /// Inserts a row above or below the row `id`, as its "…" menu's "Add
-    /// Row Above" and "Add Row Below" do.
-    pub fn insert_level_next_to(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
+    /// Inserts a row above or below the row `id`, in its sequence or `out`
+    /// sets out from it (see [`Levels::insert_beside`]), as its "…" menu's
+    /// "Add Row Above" and "Add Row Below" do with none, "Add Row Above
+    /// Outside the Group" and "Add Row Below Outside the Group" with one,
+    /// and the insert buttons on each side of the sets' edges in a gap.
+    pub fn insert_level_beside(
+        &mut self,
+        id: usize,
+        below: bool,
+        out: usize,
+        cx: &mut Context<Self>,
+    ) {
         let id = self
             .setup
             .levels
-            .update(cx, |levels, cx| levels.insert_next_to(id, below, cx));
-        self.mark_new(id, cx);
-    }
-
-    /// Inserts a row above or below the set of the row `id`'s group, outside
-    /// it, as its "…" menu's "Add Row Above Outside the Group" and "Add Row
-    /// Below Outside the Group" do.
-    pub fn insert_level_outside(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
-        let id = self
-            .setup
-            .levels
-            .update(cx, |levels, cx| levels.insert_outside(id, below, cx));
+            .update(cx, |levels, cx| levels.insert_beside(id, below, out, cx));
         self.mark_new(id, cx);
     }
 
@@ -442,10 +440,10 @@ impl TreeItem {
         self.clear_row_highlight();
     }
 
-    /// While a row is dragged, moves it into the place of the row `target`,
-    /// whose row was last drawn in `bounds`, when the pointer is past the
-    /// target's middle in the direction it is moving from: above it for a
-    /// row from below, below it for a row from above.
+    /// While a row is dragged, moves it next to the row `target`, in the
+    /// target's sequence, when the pointer is past the target's middle in
+    /// the direction it is moving from: above it for a row from below, below
+    /// it for a row from above (see [`Levels::move_level`]).
     pub(super) fn drag_row_over(
         &mut self,
         target: usize,
@@ -467,10 +465,11 @@ impl TreeItem {
         let (Some(from), Some(to)) = (place(dragged.id), place(target)) else {
             return;
         };
-        if (to < from && y < middle) || (to > from && y > middle) {
-            self.setup
-                .levels
-                .update(cx, |levels, cx| levels.move_level(dragged.id, target, cx));
+        let below = to > from;
+        if (to < from && y < middle) || (below && y > middle) {
+            self.setup.levels.update(cx, |levels, cx| {
+                levels.move_level(dragged.id, target, below, cx)
+            });
         }
     }
 

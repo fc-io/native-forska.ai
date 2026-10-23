@@ -41,10 +41,9 @@
 //! rows on its own, and a split's clone shows what the page did. While row
 //! editing is on, the arrows, the plus buttons and the
 //! descriptions are hidden, leaving the boxes where they were, and a column
-//! of controls runs down the page's right side: between each two rows a
-//! button that inserts one there, and on each row but the first and the
-//! last a handle to drag it by, once there are two such rows to trade
-//! places.
+//! of controls runs down the page's right side: between each two rows and
+//! under the last a button that inserts one there, and on each row but the
+//! data sources', which stays first, a handle to drag it by.
 //!
 //! An inserted row holds two add boxes, one for an AI Classifier and one for an
 //! AI analysis. A click on one makes the row that type and shows its Row
@@ -54,16 +53,16 @@
 //! half the gap between two rows. The band marks what is new only: it shows
 //! while the rows are being edited, and fades away, easing in and out, once
 //! editing is turned off, not to show again; a row inserted from a "…" menu
-//! fades at once. Its handle stands where the insert button was. The insert
-//! buttons in the gaps above and below it, half a gap high, overlap its
-//! band. Right of the handles, in a column of its own so that the handles
+//! fades at once. The insert buttons in the gaps above and below it, half a
+//! gap high, centred between its boxes and those next to them, stand on
+//! its band's edges. Right of the handles, in a column of its own so that the handles
 //! and insert buttons line up, every row but the data sources' has a button
 //! that removes it, inserted or one the tree starts with, unless it is the
 //! only row under the data sources'.
 //!
-//! Dragged by its handle, a row trades places with each row whose middle
-//! the pointer passes, as it goes, but it never passes the first row or the
-//! last. The rows belong to the project: a split's clone of the page shows
+//! Dragged by its handle, a row goes next to each row whose middle the
+//! pointer passes, as it goes, past the last row too, but never above the
+//! first. The rows belong to the project: a split's clone of the page shows
 //! the same ones. When they don't fit, the page scrolls, its dots and the
 //! buttons in its top corners with it.
 //!
@@ -160,9 +159,15 @@
 //! each a step down on its own border. Room is made between the rows for
 //! the edges and tabs, and the rows are a padding in from the innermost
 //! border, the same for every row so that their controls line up. While
-//! editing rows, the insert buttons add a row under the row above, in its
-//! sequence, the edges stop short of them, and a row dragged trades places
-//! within its sequence. A row's bands, the new row's and the highlighted
+//! editing rows, the edges in a gap move apart, under the first row, to
+//! make room for an insert button on each side of every edge (see
+//! [`EDIT_GROUP_PADDING`]): the first adds a row under the row above, in
+//! its sequence, and the others outside each set that ends on it, from the
+//! innermost out, then inside each that starts on the row below, from the
+//! outermost in, the last above that row, in its sequence; under the last
+//! row, outside each set that ends on it. A row dragged past another goes
+//! next to it, in its sequence, into or out of groups, but never leaves a
+//! tab empty: a row alone in its tab stays. A row's bands, the new row's and the highlighted
 //! row's, span the page, under the borders. With the default group alone,
 //! none of this shows, and the page is as it was.
 //!
@@ -217,7 +222,7 @@ use crate::{
 };
 
 use layout::{
-    Anchors, GroupView, gap_above, insert_button_notches, paint_dot_grid, paint_edge, row_band,
+    Anchors, GroupView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edge, row_band,
     row_band_margin,
 };
 pub use layout::{Edge, flowing_dashes};
@@ -361,9 +366,11 @@ pub const GROUP_PADDING: Rems = rems(0.5);
 /// A border, a little heavier than a box's.
 pub const GROUP_BORDER: Rems = rems(0.09375);
 const GROUP_RADIUS: Rems = rems(0.625);
-/// While editing rows, how far a border's edge stops short of an insert
-/// button it would run under, either side.
-pub const GROUP_NOTCH: Rems = rems(0.25);
+/// While editing rows, under the first row, the padding in
+/// [`GROUP_PADDING`]'s place: with a tab's height, as much as an insert
+/// button and a quarter rem either side, so that one fits between every two
+/// edges in a gap, and one between an edge and the boxes of a row.
+pub const EDIT_GROUP_PADDING: Rems = rems(1.25);
 /// A group's tab, on its border's top edge: how far it stands above the
 /// edge, which a group's own tab covers too, how far in from the border's
 /// left end the first is, and how far apart tabs side by side are. The

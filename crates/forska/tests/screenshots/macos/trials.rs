@@ -234,9 +234,9 @@ pub fn trials() -> Vec<Trial> {
         // The sources and classifiers of "26-tree-arrows", with the button
         // in the page's top right corner turned on: no arrows, plus
         // buttons or description, and down the page's right side a
-        // button to insert a row in each gap between rows, and at its
-        // edge a remove button on each row but the data sources'. No
-        // handles: with three rows, none can move.
+        // button to insert a row in each gap between rows and under the
+        // last, a handle on each row but the data sources', and at its
+        // edge a remove button on each row but the data sources'.
         tree_snapshot("32-tree-edit-rows", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.click(point(px(700.), px(170.)));
@@ -254,8 +254,8 @@ pub fn trials() -> Vec<Trial> {
         // sources clicked: a row there, in a darker band with as much
         // band above and below its add boxes, for an AI Classifier and an
         // AI analysis, as there is page between it and the rows
-        // next to it; its handle where the insert button was, and its
-        // remove button right of that, as the rows under it have.
+        // next to it, the insert buttons on its band's edges; its handle,
+        // and its remove button right of that, as the rows under it have.
         tree_snapshot("33-tree-inserted-row", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.click(point(px(700.), px(170.)));
@@ -560,8 +560,8 @@ pub fn trials() -> Vec<Trial> {
         }),
         // The groups of "54-tree-group-nested" while editing rows, with
         // a row inserted under the AI Classifiers row, in its tab: the new
-        // row's band across the page, under the borders, and the
-        // borders stopping short of the insert buttons.
+        // row's band across the page, under the borders, and the edges
+        // moved apart for an insert button on each side of every edge.
         tree_snapshot("57-tree-groups-edit-rows", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
