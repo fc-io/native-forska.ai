@@ -172,13 +172,12 @@ impl TreeLayout {
             let listed = row.keep.iter().flatten().filter(|kept| {
                 kept.row == classifier.row && kept.prompt == classifier.prompt.as_ref()
             });
-            for kept in listed {
-                let answers = kept.answers.iter().cloned().map(SharedString::from);
-                keep.answers.extend(answers);
-                if let Some(judge) = &kept.judge {
-                    keep.judged = true;
-                    keep.criteria = judge.clone().into();
+            for kept in listed.map(keep_of) {
+                keep.answers.extend(kept.answers);
+                if kept.judged {
+                    (keep.judged, keep.criteria) = (true, kept.criteria);
                 }
+                keep.range = kept.range.or(keep.range);
             }
             keep
         })
@@ -227,12 +226,7 @@ impl TreeLayout {
                                     row: kept.row,
                                     prompt: kept.prompt.clone().into(),
                                 };
-                                let keep = Keep {
-                                    answers: kept.answers.iter().cloned().map(Into::into).collect(),
-                                    judged: kept.judge.is_some(),
-                                    criteria: kept.judge.clone().unwrap_or_default().into(),
-                                };
-                                (classifier, keep)
+                                (classifier, keep_of(kept))
                             })
                             .collect();
                         analyses.set_kept(row.id, &classifiers, kept, cx);
@@ -311,11 +305,24 @@ fn filter_classifiers(layout: &Layout, prompts: &Prompts) -> Vec<(ClassifierId, 
         .collect()
 }
 
+/// What a `"keep"` entry says to keep: its answers, its judge and its
+/// range, a missing end of which is open.
+fn keep_of(kept: &Kept) -> Keep {
+    let range = (kept.from.is_some() || kept.to.is_some())
+        .then(|| (kept.from.unwrap_or(i64::MIN), kept.to.unwrap_or(i64::MAX)));
+    Keep {
+        answers: kept.answers.iter().cloned().map(Into::into).collect(),
+        judged: kept.judge.is_some(),
+        criteria: kept.judge.clone().unwrap_or_default().into(),
+        range,
+    }
+}
+
 /// `layout` with each row running the AI filter keeping of the AI
 /// Classifiers of `layout` (see [`filter_classifiers`]) what `keep` says,
-/// in their order: the answers picked of those that offer some, and the
-/// judge of those whose answers are any text. It has no `"keep"` while it
-/// keeps every answer.
+/// in their order: the answers picked of those that offer some, the judge
+/// of those whose answers are any text, and the numbers of a range, while
+/// narrower than it. It has no `"keep"` while it keeps every answer.
 fn with_kept(
     layout: Layout,
     prompts: &Prompts,
@@ -329,26 +336,34 @@ fn with_kept(
                 .filter(|_| row.runs_ai_filter())
                 .filter_map(|(classifier, options)| {
                     let keep = keep(row, classifier);
-                    let (answers, judge) = match options {
+                    let mut kept = Kept {
+                        row: classifier.row,
+                        prompt: classifier.prompt.to_string(),
+                        answers: Vec::new(),
+                        judge: None,
+                        from: None,
+                        to: None,
+                    };
+                    match options {
                         KeepOptions::Answers(answers) => {
-                            let answers: Vec<String> = answers
+                            kept.answers = answers
                                 .iter()
                                 .filter(|answer| keep.answers.contains(*answer))
                                 .map(ToString::to_string)
                                 .collect();
-                            (!answers.is_empty()).then_some((answers, None))?
+                            (!kept.answers.is_empty()).then_some(kept)
                         }
                         KeepOptions::AnyText if keep.judged => {
-                            (Vec::new(), Some(keep.criteria.to_string()))
+                            kept.judge = Some(keep.criteria.to_string());
+                            Some(kept)
                         }
-                        _ => return None,
-                    };
-                    Some(Kept {
-                        row: classifier.row,
-                        prompt: classifier.prompt.to_string(),
-                        answers,
-                        judge,
-                    })
+                        &KeepOptions::Range { low, high } => {
+                            let (from, to) = KeepOptions::kept_range(low, high, keep.range);
+                            (kept.from, kept.to) = (Some(from), Some(to));
+                            ((from, to) != (low, high)).then_some(kept)
+                        }
+                        _ => None,
+                    }
                 })
                 .collect();
             LayoutRow {

@@ -424,6 +424,22 @@ impl Shot {
         self.draw();
     }
 
+    /// Keeps the numbers `from` to `to` of the AI Classifier at
+    /// `classifier` in the first list of the settings page of the AI
+    /// analysis row at `ix`, as its range slider's ends do.
+    fn keep_range(&mut self, ix: usize, classifier: usize, range: (i64, i64)) {
+        let tree = self.tree();
+        self.cx.update(|cx| {
+            let setup = tree.read(cx).setup().clone();
+            let row = tree.read(cx).levels(cx)[ix].id;
+            let id = classifiers_by_group(&setup, cx).remove(0).classifiers[classifier].id();
+            setup
+                .analyses
+                .update(cx, |analyses, cx| analyses.set_range(row, &id, range, cx))
+        });
+        self.draw();
+    }
+
     /// Has an LLM judge the answers of the AI Classifier at `classifier` in
     /// the first list of the settings page of the AI analysis row at `ix`
     /// against `criteria`, as its "LLM as a judge" and the criteria typed

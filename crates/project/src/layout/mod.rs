@@ -82,12 +82,14 @@
 //! A row running the AI filter lists in `"keep"` what it keeps of each AI
 //! Classifier it has set (see [`crate::analyses::AnalysisSettingsPage`]):
 //! the AI Classifier's row and prompt by their ids, and the answers picked
-//! in `"answers"`, or, for answers that are any text, what an LLM judges
-//! them against in `"judge"`. A missing `"keep"` keeps every answer, and so
+//! in `"answers"`; for answers that are any text, what an LLM judges them
+//! against in `"judge"`; or for whole numbers in a range, the numbers kept
+//! in `"from"` and `"to"`. A missing `"keep"` keeps every answer, and so
 //! does an AI Classifier left out of it. The layout holds only the AI
 //! Classifiers the rows have, those of the rows from the top, of their
-//! answers only those the prompt offers to pick, in its order, and a judge
-//! only for any text; the text keeps the rest.
+//! answers only those the prompt offers to pick, in its order, a judge only
+//! for any text, and a range only for a range, within it and narrower; the
+//! text keeps the rest.
 //!
 //! A set of groups (see [`crate::groups`]) is an item among the rows, in its
 //! place: its `"groups"`, two or more, its tabs, each with its id, name and
@@ -352,6 +354,12 @@ pub struct Kept {
     /// against, keeping those that meet them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judge: Option<String>,
+    /// For answers that are whole numbers in a range, the lowest kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
+    /// For answers that are whole numbers in a range, the highest kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
 }
 
 /// A field that is there, if only as `null`, which serde would otherwise

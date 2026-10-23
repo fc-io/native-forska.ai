@@ -12,16 +12,19 @@
 //! any answer where none is. A prompt whose answers are any text offers
 //! instead two radio buttons, to keep every answer or to have an LLM judge
 //! them, and while it judges, a textarea for the criteria the LLM judges
-//! them against. One whose answers are whole numbers in a range of more
-//! than twenty, or a type the select doesn't offer, says every answer is
-//! kept. What is set lives in the [`Analyses`](super::Analyses) entity,
-//! by the row's id.
-//! Once the row no longer runs the analysis, the page says so. Nothing here
-//! talks to the API.
+//! them against. One whose answers are whole numbers in a range offers a
+//! range slider instead, from the range's lowest to its highest, whose two
+//! ends pick the numbers kept, which a line over it says. One whose
+//! numbers have no lower or upper bound, or a type the select doesn't
+//! offer, says every answer is kept. What is set lives in the
+//! [`Analyses`](super::Analyses) entity, by the row's id. Once the row no
+//! longer runs the analysis, the page says so. Nothing here talks to the
+//! API.
 
 use std::collections::HashMap;
 
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use ui::{list_page, theme};
@@ -155,8 +158,20 @@ pub struct AnalysisSettingsPage {
     /// The criteria the LLM judges each AI Classifier's answers against,
     /// for those whose answers are any text.
     criteria: HashMap<ClassifierId, Entity<TextareaState>>,
+    /// The range slider of each AI Classifier whose answers are whole
+    /// numbers in a range.
+    sliders: HashMap<ClassifierId, RangeSlider>,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
+}
+
+/// A range slider over a range's numbers, from its lowest to its highest,
+/// which sets the numbers kept as its ends move.
+struct RangeSlider {
+    /// The range's lowest and highest numbers.
+    bounds: (i64, i64),
+    state: Entity<SliderState>,
+    _subscription: Subscription,
 }
 
 impl AnalysisSettingsPage {
@@ -169,6 +184,7 @@ impl AnalysisSettingsPage {
     ) -> Self {
         let observe = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
             this.sync_criteria(window, cx);
+            this.sync_sliders(window, cx);
             cx.notify();
         };
         let subscriptions = vec![
@@ -187,10 +203,12 @@ impl AnalysisSettingsPage {
             row,
             analysis,
             criteria: HashMap::new(),
+            sliders: HashMap::new(),
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
         page.sync_criteria(window, cx);
+        page.sync_sliders(window, cx);
         page
     }
 
@@ -208,6 +226,64 @@ impl AnalysisSettingsPage {
     /// `classifier` against, once it has answers that are any text.
     pub fn criteria(&self, classifier: &ClassifierId) -> Option<&Entity<TextareaState>> {
         self.criteria.get(classifier)
+    }
+
+    /// The range slider of `classifier`, once its answers are whole numbers
+    /// in a range.
+    pub fn slider(&self, classifier: &ClassifierId) -> Option<&Entity<SliderState>> {
+        self.sliders.get(classifier).map(|slider| &slider.state)
+    }
+
+    /// Gives each AI Classifier whose answers are whole numbers in a range
+    /// a range slider over them, anew when the range changes, and each
+    /// slider the numbers kept, if they differ, as when the JSON sets them.
+    /// Moving an end of one sets them.
+    fn sync_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_by_group(&self.setup, cx)
+            .into_iter()
+            .flat_map(|group| group.classifiers)
+            .filter_map(|classifier| match classifier.options {
+                KeepOptions::Range { low, high } => Some((classifier.id(), low, high)),
+                _ => None,
+            })
+            .collect();
+        for (id, low, high) in ranges {
+            let kept = self.setup.analyses.read(cx).keep(self.row, &id);
+            let (from, to) = KeepOptions::kept_range(low, high, kept.and_then(|keep| keep.range));
+            let value = SliderValue::Range(from as f32, to as f32);
+            if let Some(slider) = self.sliders.get(&id)
+                && slider.bounds == (low, high)
+            {
+                if slider.state.read(cx).value() != value {
+                    slider
+                        .state
+                        .update(cx, |state, cx| state.set_value(value, window, cx));
+                }
+                continue;
+            }
+            let state = cx.new(|_| {
+                SliderState::new()
+                    .min(low as f32)
+                    .max(high as f32)
+                    .step(1.)
+                    .default_value(value)
+            });
+            let classifier = id.clone();
+            let subscription = cx.subscribe(&state, move |this, _, event: &SliderEvent, cx| {
+                let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
+                let range = (value.start().round() as i64, value.end().round() as i64);
+                let row = this.row;
+                this.setup.analyses.update(cx, |analyses, cx| {
+                    analyses.set_range(row, &classifier, range, cx)
+                });
+            });
+            let slider = RangeSlider {
+                bounds: (low, high),
+                state,
+                _subscription: subscription,
+            };
+            self.sliders.insert(id, slider);
+        }
     }
 
     /// Gives each AI Classifier whose answers are any text a textarea of
@@ -350,7 +426,8 @@ impl AnalysisSettingsPage {
     /// What the AI filter keeps of an AI Classifier's answers, under its
     /// heading, one to a line: a checkbox for each answer to pick; for any
     /// text, the radio buttons and, while an LLM judges them, the criteria;
-    /// or a line saying every answer is kept.
+    /// for a range, the numbers kept over a range slider between its lowest
+    /// and highest; or a line saying every answer is kept.
     fn render_options(
         &self,
         selector: &str,
@@ -440,6 +517,50 @@ impl AnalysisSettingsPage {
                     .w_full()
                     .children(radios)
                     .children(criteria)
+                    .into_any_element()
+            }
+            &KeepOptions::Range { low, high } => {
+                let (from, to) = KeepOptions::kept_range(low, high, keep.range);
+                let bound = |n: i64| {
+                    div()
+                        .flex_none()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted)
+                        .child(n.to_string())
+                };
+                let slider = self.sliders.get(&id).map(|slider| {
+                    let selector = format!("{selector}-range-slider");
+                    div().debug_selector(move || selector).flex_1().child(
+                        Slider::new(&slider.state)
+                            .horizontal()
+                            .bg(colors.switch_on_background),
+                    )
+                });
+                let text = format!("{selector}-range-text");
+                let selector = format!("{selector}-range");
+                options
+                    .id("analysis-settings-range")
+                    .debug_selector(move || selector)
+                    .role(Role::Group)
+                    .aria_label(KEEP_LABEL)
+                    .w_full()
+                    .child(
+                        div()
+                            .debug_selector(move || text)
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text)
+                            .child(format!("Keep answers from {from} to {to}")),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(bound(low))
+                            .children(slider)
+                            .child(bound(high)),
+                    )
                     .into_any_element()
             }
             KeepOptions::Every => {

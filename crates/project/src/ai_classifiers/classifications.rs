@@ -83,8 +83,6 @@ pub enum Classifications {
 
 /// The arktype keyword of a range's numbers.
 const INTEGER: &str = "number.integer";
-/// The most whole numbers a range offers to pick from one by one.
-pub const MAX_PICKED_NUMBERS: i64 = 20;
 
 impl Classifications {
     pub fn kind(&self) -> ClassificationKind {
@@ -170,9 +168,8 @@ impl Classifications {
     }
 
     /// The answers to pick from, one by one, as the AI filter's settings
-    /// offer them: the yes or no kinds' and custom text's, and a range's
-    /// whole numbers while there are at most [`MAX_PICKED_NUMBERS`]. None
-    /// for any text, a wider range or custom text with no answers.
+    /// offer them: the yes or no kinds' and custom text's. None for any
+    /// text, a range or custom text with no answers.
     pub fn answers(&self) -> Option<Vec<SharedString>> {
         let answers: Vec<SharedString> = match self {
             Self::Custom(values) => {
@@ -184,18 +181,7 @@ impl Classifications {
                 }
                 answers
             }
-            Self::AnyText => return None,
-            Self::Range {
-                from: Some(from),
-                to: Some(to),
-            } => {
-                let (low, high) = (*from.min(to), *from.max(to));
-                if high.saturating_sub(low) >= MAX_PICKED_NUMBERS {
-                    return None;
-                }
-                (low..=high).map(|n| n.to_string().into()).collect()
-            }
-            Self::Range { .. } => return None,
+            Self::AnyText | Self::Range { .. } => return None,
             known => known
                 .kind()
                 .values()
@@ -738,7 +724,7 @@ mod tests {
     }
 
     #[test]
-    fn the_answers_to_pick_are_the_lists_and_narrow_ranges() {
+    fn the_answers_to_pick_are_the_lists() {
         let answers = |answer_type: &str| {
             parse(answer_type)
                 .and_then(|classifications| classifications.answers())
@@ -752,12 +738,7 @@ mod tests {
             answers("'include' | 'exclude' | 'include'").unwrap(),
             ["include", "exclude"]
         );
-        assert_eq!(
-            answers("3 <= number.integer <= 1").unwrap(),
-            ["1", "2", "3"]
-        );
-        assert_eq!(answers("0 <= number.integer <= 19").unwrap().len(), 20);
-        assert_eq!(answers("0 <= number.integer <= 20"), None);
+        assert_eq!(answers("3 <= number.integer <= 1"), None);
         assert_eq!(answers("number.integer >= 1"), None);
         assert_eq!(answers("string"), None);
     }

@@ -800,17 +800,19 @@ pub fn trials() -> Vec<Trial> {
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // Answers picked to keep, one to a line: yes and maybe of the
-        // first prompt, and 4 and 5 of the second, whose answers are whole
-        // numbers from 1 to 5; the third, whose answers are any text, has
-        // "LLM as a judge" picked, with its criteria under it.
+        // Answers picked to keep, one to a line, yes and maybe of the
+        // first prompt; a range slider over the second's answers, whole
+        // numbers from 1 to 10, its ends at 4 and 8; and the third, whose
+        // answers are any text, with "LLM as a judge" picked and its
+        // criteria under it.
         tree_snapshot("78-ai-filter-settings-answers", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
-            shot.set_answer_type(1, "1 <= number.integer <= 5");
+            shot.set_answer_type(1, "1 <= number.integer <= 10");
             shot.set_answer_type(2, "");
             shot.include_prompts(3);
             shot.run_ai_filter(2);
-            shot.keep_answers(2, &[(0, "yes"), (0, "maybe"), (1, "4"), (1, "5")]);
+            shot.keep_answers(2, &[(0, "yes"), (0, "maybe")]);
+            shot.keep_range(2, 1, (4, 8));
             shot.judge_answers(2, 2, "The participants are adults, 18 or older.");
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);

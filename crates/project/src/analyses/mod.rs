@@ -129,8 +129,11 @@ pub enum KeepOptions {
     Answers(Vec<SharedString>),
     /// Any text: every answer, or those an LLM judges to meet criteria.
     AnyText,
-    /// Nothing to set, as for whole numbers in a wide range: every answer
-    /// is kept.
+    /// Whole numbers from `low` to `high`, of which a range is kept, `low`
+    /// below `high`.
+    Range { low: i64, high: i64 },
+    /// Nothing to set, as for whole numbers with no lower or upper bound:
+    /// every answer is kept.
     Every,
 }
 
@@ -139,11 +142,28 @@ impl KeepOptions {
     /// `answer_type`.
     pub fn of(answer_type: Option<&str>) -> Self {
         let classifications = Classifications::parse(answer_type);
-        match classifications.as_ref().and_then(Classifications::answers) {
-            Some(answers) => Self::Answers(answers),
-            None if classifications == Some(Classifications::AnyText) => Self::AnyText,
-            None => Self::Every,
+        if let Some(answers) = classifications.as_ref().and_then(Classifications::answers) {
+            return Self::Answers(answers);
         }
+        match classifications {
+            Some(Classifications::AnyText) => Self::AnyText,
+            Some(Classifications::Range {
+                from: Some(from),
+                to: Some(to),
+            }) if from != to => Self::Range {
+                low: from.min(to),
+                high: from.max(to),
+            },
+            _ => Self::Every,
+        }
+    }
+
+    /// The numbers kept of a range, `range` within its bounds, or with
+    /// none, all of them.
+    pub fn kept_range(low: i64, high: i64, range: Option<(i64, i64)>) -> (i64, i64) {
+        let (from, to) = range.unwrap_or((low, high));
+        let (from, to) = (from.min(to), from.max(to));
+        (from.clamp(low, high), to.clamp(low, high))
     }
 }
 
@@ -158,6 +178,9 @@ pub struct Keep {
     /// What the LLM judges the answers against. It stays while `judged` is
     /// off, for when it is back on.
     pub criteria: SharedString,
+    /// For answers that are whole numbers in a range, the numbers kept,
+    /// from and to; with none, all of them.
+    pub range: Option<(i64, i64)>,
 }
 
 /// The analysis each AI analysis row runs, by the row's id: at most one;
@@ -262,6 +285,22 @@ impl Analyses {
         let keep = self.keep_mut(row, classifier);
         if keep.criteria != criteria {
             keep.criteria = criteria;
+            cx.notify();
+        }
+    }
+
+    /// Sets the numbers the AI filter of the row `row` keeps of
+    /// `classifier`, from and to, as its range slider does.
+    pub fn set_range(
+        &mut self,
+        row: usize,
+        classifier: &ClassifierId,
+        range: (i64, i64),
+        cx: &mut Context<Self>,
+    ) {
+        let keep = self.keep_mut(row, classifier);
+        if keep.range != Some(range) {
+            keep.range = Some(range);
             cx.notify();
         }
     }
