@@ -146,7 +146,8 @@ prompts as the same web page does (`crates/project/src/ai_classifiers/`): a new 
 write (a heading, the allowed answers, picked in the select a prompt's page
 has and starting at Yes, No or Maybe, and the prompt; "Add Prompt", right
 of the "New prompt" heading and dimmed while there is no prompt text,
-adds it first among the saved prompts, dated today, queues it in the
+adds it first among the saved prompts, dated today, switched on in the
+row whose page added it, its group opened to show it, queues it in the
 outbox, so the next launch has it, and empties the fields for the next),
 then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",

@@ -443,12 +443,14 @@ impl Prompts {
             .is_some_and(|draft| !draft.text.read(cx).value().trim().is_empty())
     }
 
-    /// "Add Prompt": adds the new prompt to the saved prompts, first, as
-    /// the newest, queues it for the server in the outbox, and empties the
-    /// fields for the next. Returns its id, or nothing while it has no
-    /// text.
+    /// "Add Prompt" on the page of the row `row`: adds the new prompt to
+    /// the saved prompts, first, as the newest, includes it in the row, its
+    /// group open to show it, queues it for the server in the outbox, and
+    /// empties the fields for the next. Returns its id, or nothing while it
+    /// has no text.
     pub fn add_draft(
         &mut self,
+        row: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<SharedString> {
@@ -470,7 +472,9 @@ impl Prompts {
         }
         let prompt = Prompt::from_api(prompt);
         let id = prompt.id.clone();
+        self.open_groups.insert(PromptGroup::of(&prompt));
         self.add(prompt, cx);
+        self.include(row, &id, cx);
         Some(id)
     }
 }
