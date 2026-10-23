@@ -1,0 +1,249 @@
+// `gpui_kit::*` has a `test` attribute of its own.
+use core::prelude::v1::test;
+
+use super::*;
+use project::{
+    groups::{Item, Tree},
+    layout::{Kept, LayoutRow},
+};
+
+const PUBMED: &str = "/api/datasources/import/pubmed";
+const PREPRINTS: &str = "/api/datasources/import/europe-pmc-ppr";
+
+fn source(name: &str, route: &str, on: bool) -> SourceSnapshot {
+    SourceSnapshot {
+        name: name.into(),
+        route: route.into(),
+        group: ImportGroup::of(route).label().into(),
+        date_range: route
+            .starts_with("/api/")
+            .then(|| "2026-01-01 to today".into()),
+        on,
+    }
+}
+
+fn prompt(id: &str, heading: &str, text: &str) -> PromptSnapshot {
+    PromptSnapshot {
+        id: id.into(),
+        heading: Some(heading.into()),
+        group: "Prompts".into(),
+        answer_type: Some("'yes' | 'no' | 'maybe'".into()),
+        saved: Some("2026-10-10".into()),
+        text: text.into(),
+    }
+}
+
+/// Two sources on, an AI Classifier row that includes one of two prompts,
+/// an AI analysis row that runs the AI filter, and Welcome.md open.
+fn snapshot() -> AppSnapshot {
+    AppSnapshot {
+        layout: Some(Layout {
+            tree: Tree::new(vec![
+                LayoutRow {
+                    id: 1,
+                    name: "1 Ascorbic Karolinska".into(),
+                    kind: Some(LevelKind::DataSources),
+                    data_sources: Some(vec![PREPRINTS.into(), PUBMED.into()]),
+                    prompts: None,
+                    analysis: None,
+                    keep: None,
+                },
+                LayoutRow {
+                    id: 2,
+                    name: "2 Retinol Uppsala".into(),
+                    kind: Some(LevelKind::AiClassifiers),
+                    data_sources: None,
+                    prompts: Some(vec!["p1".into()]),
+                    analysis: None,
+                    keep: None,
+                },
+                LayoutRow {
+                    id: 3,
+                    name: "3 Thiamine Sorbonne".into(),
+                    kind: Some(LevelKind::AiAnalysis),
+                    data_sources: None,
+                    prompts: None,
+                    analysis: Some(Some(Analysis::AiFilter)),
+                    keep: Some(vec![Kept {
+                        row: 2,
+                        prompt: "p1".into(),
+                        answers: vec!["yes".into(), "maybe".into()],
+                    }]),
+                },
+            ]),
+        }),
+        layout_error: None,
+        running: false,
+        revision: Some((2, "1f0c7a2".into())),
+        data_sources: vec![
+            source("Europe PMC preprints", PREPRINTS, true),
+            source("Europe PMC PubMed Mirror", PUBMED, true),
+            source("cov 6", "covidence:5cc79008", false),
+        ],
+        ai_classifier_prompts: vec![
+            prompt("p1", "RCTs only", "Is this a randomised controlled trial?"),
+            prompt("p2", "Adults", &"Are the participants adults? ".repeat(40)),
+        ],
+        prompt_drafts: vec![],
+        providers: vec![ProviderSnapshot {
+            label: "Claude Code".into(),
+            kind: "Claude Code".into(),
+            on: true,
+            details: vec![("Auth".into(), "claude-cli".into())],
+            error: None,
+        }],
+        project_models: vec![
+            (
+                "AI suggestions".into(),
+                Some("Claude Opus 5.5 (effort: high)".into()),
+            ),
+            ("Default AI Classifier model".into(), None),
+        ],
+        available_models: vec![(
+            "Claude Opus 5.5 (effort: high)".into(),
+            Some("claude-code".into()),
+        )],
+        tabs: vec![
+            TabSnapshot {
+                title: "🔬".into(),
+                active: true,
+                focused: true,
+            },
+            TabSnapshot {
+                title: "Welcome.md".into(),
+                active: false,
+                focused: false,
+            },
+        ],
+        documents: vec![DocumentSnapshot {
+            title: "Welcome.md".into(),
+            path: Some("/tmp/forska-demo/Welcome.md".into()),
+            dirty: true,
+            text: "# Welcome\n\nUse ```code``` here.\n".into(),
+        }],
+    }
+}
+
+#[test]
+fn the_tree_lists_each_row_with_its_boxes_and_records() {
+    let context = render_context(&snapshot());
+    assert!(context.contains("1. Row \"1 Ascorbic Karolinska\" (id 1, data sources)"));
+    assert!(context.contains("   - Data source \"Europe PMC preprints\": 100 000 records"));
+    assert!(context.contains("   - Data source \"Europe PMC PubMed Mirror\": 100 000 records"));
+    assert!(context.contains("   - Total records: 200 000"));
+    assert!(context.contains("2. Row \"2 Retinol Uppsala\" (id 2, AI Classifier)"));
+    assert!(context.contains("   - Prompt \"RCTs only\" (id p1)"));
+    assert!(context.contains("   - Total records received: 200 000"));
+    assert!(context.contains("   - Total records forwarded: 200"));
+    // The AI analysis row runs the AI filter, which takes in what the
+    // AI Classifier row forwards.
+    assert!(context.contains("3. Row \"3 Thiamine Sorbonne\" (id 3, AI analysis)"));
+    assert!(context.contains(
+        "   - Analysis \"AI filter\": Keep the records that meet your criteria and filter \
+         out the rest.\n   - Keeps the answers \"yes\" or \"maybe\" of prompt \"RCTs only\" \
+         in row id 2; every answer of the others\n   - Total records received: 200\n"
+    ));
+    assert!(context.contains("The project's revision is 2 (1f0c7a2)."));
+    assert!(context.contains("The tree is not running; the play button would run it."));
+    // With no analysis, it takes in nothing.
+    let mut snapshot = snapshot();
+    if let Some(Item::Row(row)) = snapshot
+        .layout
+        .as_mut()
+        .and_then(|layout| layout.tree.top.groups[0].items.get_mut(2))
+    {
+        row.analysis = Some(None);
+        row.keep = None;
+    }
+    let context = render_context(&snapshot);
+    assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));
+    assert!(context.contains("- \"AI filter\" (no row runs it): "));
+}
+
+#[test]
+fn the_analyses_say_which_rows_run_them() {
+    let context = render_context(&snapshot());
+    assert!(context.contains(
+        "# AI analysis page: analyses\n\nAn AI analysis row runs one of these at a time.\n\n\
+         - \"AI filter\" (run by row \"3 Thiamine Sorbonne\"): Keep the records that meet \
+         your criteria and filter out the rest.\n"
+    ));
+    assert!(!context.contains("AI analysis page: saved prompts"));
+}
+
+#[test]
+fn the_tree_includes_the_layout_json() {
+    let snapshot = snapshot();
+    let json = snapshot.layout.as_ref().unwrap().to_json();
+    assert!(render_context(&snapshot).contains(&format!("```json\n{json}```\n")));
+}
+
+#[test]
+fn the_data_sources_are_grouped_and_say_whether_they_are_on() {
+    let context = render_context(&snapshot());
+    assert!(context.contains("2 of 3 data sources are on."));
+    assert!(context.contains("## Life Sciences Databases"));
+    assert!(context.contains(
+        "- \"Europe PMC PubMed Mirror\" (on; route /api/datasources/import/pubmed, covers 2026-01-01 to today)"
+    ));
+    assert!(context.contains("## Covidence imports"));
+    assert!(context.contains("- \"cov 6\" (off; route covidence:5cc79008)"));
+}
+
+#[test]
+fn included_prompts_go_in_whole_and_the_others_cut_short() {
+    let snapshot = snapshot();
+    let context = render_context(&snapshot);
+    assert!(context.contains(
+        "### \"RCTs only\" (id p1; saved 2026-10-10; answers 'yes' | 'no' | 'maybe'; \
+         38 characters; included in row \"2 Retinol Uppsala\")"
+    ));
+    assert!(context.contains("Is this a randomised controlled trial?"));
+    assert!(context.contains("not included in any row"));
+    let long = &snapshot.ai_classifier_prompts[1].text;
+    assert!(!context.contains(long.as_str()));
+    assert!(context.contains(&excerpt(long, PROMPT_EXCERPT_CHARS)));
+}
+
+#[test]
+fn settings_tabs_and_documents_are_listed() {
+    let context = render_context(&snapshot());
+    assert!(context.contains("- \"Claude Code\" (Claude Code, on)\n  - Auth: claude-cli"));
+    assert!(context.contains("- AI suggestions: using model \"Claude Opus 5.5 (effort: high)\""));
+    assert!(context.contains("- Default AI Classifier model: using model \"none picked\""));
+    assert!(context.contains("- 🔬 (the project's tree) (active, shown in the focused pane)"));
+    assert!(context.contains("- Welcome.md\n"));
+    assert!(context.contains("## Welcome.md, /tmp/forska-demo/Welcome.md, with unsaved changes"));
+    // The document's own backticks don't close its block.
+    assert!(context.contains("````markdown\n# Welcome\n\nUse ```code``` here.\n````\n"));
+}
+
+#[test]
+fn without_a_tree_tab_the_snapshot_says_so() {
+    let snapshot = AppSnapshot::default();
+    let context = render_context(&snapshot);
+    assert!(context.contains("There is no 🔬 tab."));
+    assert!(context.contains("0 of 0 data sources are on."));
+    assert!(context.contains("# Open documents (editor tabs)\n\nNone."));
+}
+
+#[test]
+fn the_system_prompt_frames_the_snapshot() {
+    let snapshot = snapshot();
+    let prompt = system_prompt(&snapshot);
+    assert!(prompt.starts_with("You are Forska's assistant, inside the forska.ai desktop app."));
+    assert!(
+        prompt.contains("Answer from the snapshot only. When it doesn't hold the answer, say so")
+    );
+    assert!(prompt.contains(&format!(
+        "<app_state>\n{}</app_state>\n",
+        render_context(&snapshot)
+    )));
+}
+
+#[test]
+fn excerpts_cut_on_characters() {
+    assert_eq!(excerpt("short", 10), "short");
+    assert_eq!(excerpt("åäö and more", 3), "åäö…");
+    assert_eq!(excerpt("two words", 4), "two…");
+}
