@@ -742,7 +742,10 @@ not `settings`.)
   It depends on no other crate of the app.
 - `ui`: the look every crate shares: One Dark's colours and the fonts
   (`theme`), the icons, zoom, `list_page`, the page chrome of the
-  settings and project pages, and `textarea`, which every textarea that
+  settings and project pages, `select`, which draws every select as a
+  button: a lighter fill than the inputs', a hand under the pointer and
+  chevrons up and down, as Zed's and macOS's pop-up buttons, so it doesn't
+  read as a field to type in, and `textarea`, which every textarea that
   grows with its text is drawn through. It holds the fonts in `assets/fonts/`.
 - `workspace`: the Zed-style shell: the workspace, panes, the split tree,
   the dock, tabs, the window controls and the placeholder item and panel,

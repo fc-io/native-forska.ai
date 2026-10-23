@@ -291,7 +291,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
         })
     };
     let pick = |h: &mut Harness, keys: &str| {
-        let select = h.bounds("row-settings-type-field".into()).center();
+        let select = h.bounds("row-settings-type-select".into()).center();
         h.click(select, MouseButton::Left);
         h.keys(keys);
     };

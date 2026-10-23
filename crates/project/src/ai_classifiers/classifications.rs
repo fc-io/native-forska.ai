@@ -10,7 +10,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use ui::{icons, list_page, theme};
+use ui::{icons, list_page, select, theme};
 
 use crate::ai_classifiers::icon_button;
 
@@ -600,11 +600,13 @@ impl Render for ClassificationsEditor {
             .child(
                 div()
                     .debug_selector(|| "allowed-answers-select".into())
-                    .child(
+                    .w(select::WIDTH)
+                    .child(select::button(
                         Select::new(&self.kind)
                             .accessibility_label(ALLOWED_ANSWERS_LABEL)
                             .placeholder(self.placeholder.clone()),
-                    ),
+                        colors,
+                    )),
             )
             .when(
                 self.picked == Some(ClassificationKind::CustomText),
