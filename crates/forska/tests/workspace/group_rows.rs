@@ -124,3 +124,68 @@ fn a_dragged_row_goes_into_and_out_of_a_tab(cx: &mut TestAppContext) {
     drag(&mut h, 1, row.center().y + px(10.));
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 3} 5 4");
 }
+
+/// Drags the row at `ix` by its handle straight up or down to `to`.
+fn drag(h: &mut Harness, ix: usize, to: Pixels) {
+    let handle = h.bounds(format!("tree-level-{ix}-drag-handle")).center();
+    h.drag(handle, point(handle.x, to));
+}
+
+/// The border of the one set shown, by the id of its tab shown.
+fn border(h: &mut Harness) -> (usize, Bounds<Pixels>) {
+    let [border] = group_borders(h)[..] else {
+        panic!("one border");
+    };
+    border
+}
+
+#[gpui_kit::test]
+fn a_dragged_row_crosses_a_sets_edge_with_no_row_beyond_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // A set from the AI Classifiers row down: no row under it, and only the
+    // data sources row above it.
+    row_menu(&mut h, 1, 5);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
+    toggle_editing(&mut h);
+
+    // Down past the set's bottom edge, the tab's last row goes out of it,
+    // and back up past it, into the tab again, last.
+    let (3, set) = border(&mut h) else {
+        panic!("Group 3's border");
+    };
+    drag(&mut h, 2, set.bottom() + px(20.));
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4} 5");
+    let (_, set) = border(&mut h);
+    drag(&mut h, 2, set.bottom() - px(20.));
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
+    // Up past its top edge, the tab's first row goes out of it, under the
+    // data sources row, and back down past it, into the tab, first.
+    let (_, set) = border(&mut h);
+    drag(&mut h, 1, set.top() - px(10.));
+    assert_eq!(outline(&mut h), "G1: 1 4 {G2: 2 3 | G3: 5}");
+    let (_, set) = border(&mut h);
+    drag(&mut h, 1, set.top() + px(10.));
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
+}
+
+#[gpui_kit::test]
+fn a_row_dragged_under_the_top_sets_tabs_goes_under_every_tab(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    // Every row in Group 1's tabs.
+    row_menu(&mut h, 0, 5);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6");
+    toggle_editing(&mut h);
+    let (2, set) = border(&mut h) else {
+        panic!("Group 2's border");
+    };
+    drag(&mut h, 2, set.bottom() + px(20.));
+    assert_eq!(outline(&mut h), "G3: {G1: 1 2 3 | G2: 4 5} 6");
+    // Back in, the group around the tabs goes.
+    let (_, set) = border(&mut h);
+    drag(&mut h, 2, set.bottom() - px(20.));
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6");
+}

@@ -65,6 +65,7 @@ impl TreeItem {
             actions_hovered: None,
             actions_menu: None,
             highlight: Rc::default(),
+            row_bounds: Rc::default(),
             picked: Vec::new(),
             group_borders: Rc::default(),
             new_row_bands: Rc::default(),
@@ -444,37 +445,68 @@ impl TreeItem {
         self.clear_row_highlight();
     }
 
-    /// While a row is dragged, moves it next to the row `target`, in the
-    /// target's sequence, when the pointer is past the target's middle in
-    /// the direction it is moving from: above it for a row from below, below
-    /// it for a row from above (see [`Levels::move_level`]).
-    pub(super) fn drag_row_over(
-        &mut self,
-        target: usize,
-        event: &DragMoveEvent<DraggedRow>,
-        cx: &mut Context<Self>,
-    ) {
+    /// While a row is dragged, takes it a step up or down when the pointer
+    /// passes what is next to it that way in its sequence, where the last
+    /// frame drew it: another row's middle, and the row goes next to it; a
+    /// set's top edge from above, or its bottom edge from below, and the
+    /// row goes into its tab shown, first or last; or the edge of its own
+    /// group, and it goes out of it, next to its set (see
+    /// [`Levels::move_out`]). A step at a time, each from where the rows
+    /// were drawn after the last, so that it can't skip past an edge.
+    pub(super) fn drag_row(&mut self, event: &DragMoveEvent<DraggedRow>, cx: &mut Context<Self>) {
         let dragged = event.drag(cx).clone();
         if dragged.tree != cx.entity_id() {
             return;
         }
-        if self.dragged != Some(dragged.id) {
-            self.dragged = Some(dragged.id);
+        let id = dragged.id;
+        if self.dragged != Some(id) {
+            self.dragged = Some(id);
             cx.notify();
         }
         let y = event.event.position.y;
-        let middle = event.bounds.center().y;
-        let rows = self.levels(cx);
-        let place = |id: usize| rows.iter().position(|level| level.id == id);
-        let (Some(from), Some(to)) = (place(dragged.id), place(target)) else {
+        let shown = self.levels(cx);
+        let rows = self.row_bounds.borrow().clone();
+        let borders = self.group_borders.borrow().clone();
+        let middle = |row: usize| {
+            let ix = shown.iter().position(|level| level.id == row)?;
+            Some(rows.get(ix)?.center().y)
+        };
+        let border = |group: usize| {
+            borders
+                .iter()
+                .find(|(shown, _)| *shown == group)
+                .map(|(_, border)| *border)
+        };
+        let levels = self.setup.levels.read(cx);
+        let step = [true, false].into_iter().find_map(|below| {
+            let passed = |at: Pixels| if below { y > at } else { y < at };
+            let (step, at) = match levels.next_to(id, below)? {
+                Next::Row(target) => (Step::Row(target), middle(target)?),
+                // Its border is its tab shown's.
+                Next::Set(groups) => {
+                    let (group, border) = groups
+                        .into_iter()
+                        .find_map(|group| Some((group, border(group)?)))?;
+                    let edge = if below { border.top() } else { border.bottom() };
+                    (Step::Into(group), edge)
+                }
+                Next::Edge => {
+                    let border = border(levels.group_of_row(id)?.id)?;
+                    let edge = if below { border.bottom() } else { border.top() };
+                    (Step::Out, edge)
+                }
+                Next::End => return None,
+            };
+            passed(at).then_some((step, below))
+        });
+        let Some((step, below)) = step else {
             return;
         };
-        let below = to > from;
-        if (to < from && y < middle) || (below && y > middle) {
-            self.setup.levels.update(cx, |levels, cx| {
-                levels.move_level(dragged.id, target, below, cx)
-            });
-        }
+        self.setup.levels.update(cx, |levels, cx| match step {
+            Step::Row(target) => levels.move_level(id, target, below, cx),
+            Step::Into(group) => levels.move_into(id, group, !below, cx),
+            Step::Out => levels.move_out(id, below, cx),
+        });
     }
 
     /// The records each of `levels` receives and forwards, by its boxes.
@@ -490,4 +522,12 @@ impl TreeItem {
             .collect();
         record_counts(&rows)
     }
+}
+
+/// A step a dragged row takes: next to another row, into a set's group
+/// shown, or out of its own group.
+enum Step {
+    Row(usize),
+    Into(usize),
+    Out,
 }

@@ -100,20 +100,16 @@ impl TreeItem {
                 .left_0(),
             )
         });
-        // Every row but the data sources', which stays first, has a handle:
-        // dragged past another row, it goes next to it, into or out of
-        // groups.
+        // Every row but the data sources', which stays first, has a handle
+        // to drag it by, into and out of groups (see
+        // [`TreeItem::drag_row`]).
         let rows = self.setup.levels.read(cx);
         let (draggable, removable) = (rows.can_move(level.id), rows.can_remove(level.id));
-        let target = level.id;
         row.when(!self.editing_rows, |row| {
             row.child(self.render_row_actions_button(ix, level, cx))
         })
         .when(self.editing_rows && draggable, |row| {
-            row.on_drag_move(
-                cx.listener(move |this, event, _, cx| this.drag_row_over(target, event, cx)),
-            )
-            .when(self.is_dragged(level), |row| {
+            row.when(self.is_dragged(level), |row| {
                 row.opacity(DRAGGED_ROW_OPACITY)
             })
             .child(self.render_drag_handle(ix, level, cx))

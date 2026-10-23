@@ -62,7 +62,8 @@
 //!
 //! Dragged by its handle, a row goes next to each row whose middle the
 //! pointer passes, as it goes, past the last row too, but never above the
-//! first. The rows belong to the project: a split's clone of the page shows
+//! first, and into and out of groups across their edges (see
+//! [`TreeItem::drag_row`]). The rows belong to the project: a split's clone of the page shows
 //! the same ones. When they don't fit, the page scrolls, its dots and the
 //! buttons in its top corners with it.
 //!
@@ -165,9 +166,12 @@
 //! its sequence, and the others outside each set that ends on it, from the
 //! innermost out, then inside each that starts on the row below, from the
 //! outermost in, the last above that row, in its sequence; under the last
-//! row, outside each set that ends on it. A row dragged past another goes
-//! next to it, in its sequence, into or out of groups, but never leaves a
-//! tab empty: a row alone in its tab stays. A row's bands, the new row's and the highlighted
+//! row, outside each set that ends on it. A row dragged goes a step at a
+//! time: past another row's middle, next to it, in its sequence; past the
+//! top edge of a set under it, or the bottom edge of one above, into its
+//! tab shown; and past its own group's edge, out of it, next to its set,
+//! whether or not there is a row beyond. It never leaves a tab empty: a
+//! row alone in its tab stays. A row's bands, the new row's and the highlighted
 //! row's, span the page, under the borders. With the default group alone,
 //! none of this shows, and the page is as it was.
 //!
@@ -213,7 +217,7 @@ use crate::{
         self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
     },
     data_sources::{self, DataSources, DataSourcesPageEvent},
-    groups::{GROUP_SETTINGS_TITLE, GroupSet, Shown, ShownSet, Tree, open_group_settings},
+    groups::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
     layout::{JsonView, TreeLayout},
     level::{GroupRemoved, Level, LevelKind, Levels},
     records::{RecordCounts, format_count, record_counts},
@@ -461,6 +465,9 @@ pub struct TreeItem {
     actions_menu: Option<usize>,
     /// The band the last frame drew behind the highlighted row.
     highlight: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    /// Where the last frame laid out the rows shown, from the top, which a
+    /// row being dragged passes.
+    row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     /// The ids of the groups whose tabs were picked on this page, the last
     /// picked last: each set shows the one of its tabs picked last, or else
     /// its first. The page's own state, which a split's clone keeps.

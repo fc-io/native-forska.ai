@@ -4,7 +4,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    groups::{DEFAULT_GROUP_ID, Group, Tree, TreeRow},
+    groups::{DEFAULT_GROUP_ID, Group, Next, Tree, TreeRow},
     rows::names,
 };
 
@@ -399,6 +399,28 @@ impl Levels {
     /// below it, in the target's sequence (see [`Tree::move_row`]).
     pub fn move_level(&mut self, id: usize, target: usize, below: bool, cx: &mut Context<Self>) {
         if self.tree.move_row(id, target, below) {
+            cx.notify();
+        }
+    }
+
+    /// What is next to the row `id` in its sequence, above it or `below` it
+    /// (see [`Tree::next_to`]).
+    pub fn next_to(&self, id: usize, below: bool) -> Option<Next> {
+        self.tree.next_to(id, below)
+    }
+
+    /// Moves the row `id` into the group `group`, first or `last` (see
+    /// [`Tree::move_row_into`]).
+    pub fn move_into(&mut self, id: usize, group: usize, last: bool, cx: &mut Context<Self>) {
+        if self.tree.move_row_into(id, group, last) {
+            cx.notify();
+        }
+    }
+
+    /// Moves the row `id` out of its group, above its set or `below` it
+    /// (see [`Tree::move_row_out`]).
+    pub fn move_out(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
+        if self.tree.move_row_out(id, below, &mut self.next_group) {
             cx.notify();
         }
     }
