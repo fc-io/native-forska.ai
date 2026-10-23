@@ -502,11 +502,12 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn add_prompt_adds_the_new_prompt_to_the_list_and_empties_it(cx: &mut TestAppContext) {
+fn add_prompt_adds_the_new_prompt_to_the_list_selected_and_empties_it(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("forska.db");
     cx.update(|cx| db::Db::open(&db).unwrap().set_global(cx));
     let mut h = Harness::with_tree(cx, &["A"]);
+    let row = h.classifiers_row();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let add = h.bounds("tree-level-1-add".into()).center();
@@ -527,7 +528,11 @@ fn add_prompt_adds_the_new_prompt_to_the_list_and_empties_it(cx: &mut TestAppCon
     assert_eq!(count(&mut h), before);
 
     // Written, with its answers picked, it is added first among the
-    // prompts, the newest, saved today.
+    // prompts, the newest, saved today, and included in the row whose page
+    // added it, its group opened to show it switched on.
+    let group = h.bounds("prompt-group-0-heading".into()).center();
+    h.click(group, MouseButton::Left);
+    assert!(!h.drawn("prompt-0".into()));
     let select = h.bounds("allowed-answers-select".into()).center();
     h.click(select, MouseButton::Left);
     h.keys("down enter");
@@ -553,7 +558,12 @@ fn add_prompt_adds_the_new_prompt_to_the_list_and_empties_it(cx: &mut TestAppCon
     let first =
         h.cx.read(|cx| classifiers.read(cx).groups()[0].1[0].1.id.clone());
     assert_eq!(first, added.id);
-    assert!(h.drawn("prompt-0".into()));
+    assert!(h.cx.read(|cx| classifiers.read(cx).is_included(row, &added.id)));
+    assert_eq!(h.cx.read(|cx| classifiers.read(cx).included_count(row)), 1);
+    // Its switch is on: the thumb sits right.
+    let switch = h.bounds("prompt-0-switch".into());
+    let thumb = h.bounds("prompt-0-thumb".into());
+    assert!(thumb.center().x > switch.center().x, "{switch:?} {thumb:?}");
 
     // The new prompt's fields are empty again, its answers the usual ones.
     let (heading, answers, text) = h.cx.read(|cx| {

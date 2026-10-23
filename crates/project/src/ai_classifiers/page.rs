@@ -30,12 +30,13 @@ fn summary(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> String {
     )
 }
 
-/// "Add Prompt", which adds the new prompt to the saved prompts and
-/// empties its fields. Dimmed, it does nothing while the prompt has no
-/// text.
+/// "Add Prompt", which adds the new prompt to the saved prompts, included
+/// in the row `row`, and empties its fields. Dimmed, it does nothing while
+/// the prompt has no text.
 fn add_prompt_button(
     classifiers: &Entity<Prompts>,
     model: &Prompts,
+    row: usize,
     colors: theme::ThemeColors,
     cx: &App,
 ) -> Stateful<Div> {
@@ -45,7 +46,7 @@ fn add_prompt_button(
     }
     let weak = classifiers.downgrade();
     button.on_click(move |_, window, cx| {
-        weak.update(cx, |classifiers, cx| classifiers.add_draft(window, cx))
+        weak.update(cx, |classifiers, cx| classifiers.add_draft(row, window, cx))
             .ok();
     })
 }
@@ -56,7 +57,7 @@ fn add_prompt_button(
 pub fn render_sections(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> Vec<AnyElement> {
     let colors = theme::colors(cx);
     let model = classifiers.read(cx);
-    let mut sections = vec![render_draft(classifiers, model, colors, cx).into_any_element()];
+    let mut sections = vec![render_draft(classifiers, model, row, colors, cx).into_any_element()];
     sections.extend(model.groups().into_iter().map(|(group, rows)| {
         render_group(classifiers, model, row, group, rows, colors).into_any_element()
     }));
@@ -69,6 +70,7 @@ pub fn render_sections(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> V
 fn render_draft(
     classifiers: &Entity<Prompts>,
     model: &Prompts,
+    row: usize,
     colors: theme::ThemeColors,
     cx: &App,
 ) -> impl IntoElement + use<> {
@@ -98,7 +100,7 @@ fn render_draft(
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("New prompt"),
                 )
-                .child(add_prompt_button(classifiers, model, colors, cx)),
+                .child(add_prompt_button(classifiers, model, row, colors, cx)),
         )
         .when_some(model.draft(), |section, draft| {
             section
