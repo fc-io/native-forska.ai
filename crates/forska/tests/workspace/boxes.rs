@@ -76,6 +76,7 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
+    h.add_sources(12);
     let sources = h.data_sources();
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
     let all: Vec<usize> = (0..total).collect();
@@ -187,7 +188,7 @@ fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // A short name, "cov 6", beside one far too long for its box.
+    // A short name, "OpenAlex", beside one far too long for its box.
     let sources = h.data_sources();
     let long = DataSource {
         name: Some(
@@ -200,8 +201,8 @@ fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
     };
     h.cx.update(|_, cx| sources.update(cx, |sources, cx| sources.add(long, cx)));
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
-    h.switch_on(&[7, total - 1]);
-    assert_eq!(h.sources_on()[0], "cov 6");
+    h.switch_on(&[2, total - 1]);
+    assert_eq!(h.sources_on()[0], "OpenAlex");
     let line = h.bounds("tree-level-0-node-0-label".into()).size.height;
 
     // The long one stops at three lines, inside its box, and stays centred.
@@ -434,6 +435,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     // All sources on and one classifier: an arrow from each box shown, the last
     // leaving from the bottom of the stack it stands for.
     h.include_prompts(&existing[..1]);
+    h.add_sources(12);
     let sources = h.data_sources();
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
     let off: Vec<usize> = (1..total).collect();

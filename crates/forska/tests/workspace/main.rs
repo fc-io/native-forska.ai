@@ -480,6 +480,25 @@ impl Harness {
         self.draw();
     }
 
+    /// Adds `count` Covidence imports, "cov 1" to "cov {count}", at the end
+    /// of the list, all off.
+    fn add_sources(&mut self, count: usize) {
+        let sources = self.data_sources();
+        self.cx.update(|_, cx| {
+            sources.update(cx, |sources, cx| {
+                for n in 1..=count {
+                    let source = DataSource {
+                        name: Some(format!("cov {n}").into()),
+                        route: format!("covidence:{n}").into(),
+                        date_range: None,
+                    };
+                    sources.add(source, cx);
+                }
+            })
+        });
+        self.draw();
+    }
+
     /// The id of the data sources row the 🔬 page shows first.
     fn sources_row(&mut self) -> usize {
         let tree = self.tree();

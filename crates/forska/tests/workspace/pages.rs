@@ -618,7 +618,7 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     });
     assert_eq!(
         groups,
-        [(ImportGroup::DataSource, 3), (ImportGroup::Covidence, 13)]
+        [(ImportGroup::DataSource, 3), (ImportGroup::Covidence, 1)]
     );
     let (first, pubmed, openalex, covidence) = h.cx.read(|cx| {
         let sources = sources.read(cx).sources();

@@ -115,9 +115,10 @@ const EUROPE_PMC_ROUTES: [&str; 2] = [
 ];
 pub const EUROPE_PMC_DATE_RANGE: &str = "2026-01-01 to today";
 
-/// The server's import routes on 2026-10-17, and OpenAlex, which it has no
-/// route for yet, as `(name, route)`. The two Europe PMC routes' names are
-/// ours; the server names them by their routes.
+/// The server's import routes on 2026-10-17, with only the first of its
+/// Covidence imports, and OpenAlex, which it has no route for yet, as
+/// `(name, route)`. The two Europe PMC routes' names are ours; the server
+/// names them by their routes.
 pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
     (
         "Europe PMC preprints",
@@ -128,48 +129,6 @@ pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
     (
         "cov | GPT 5.5 xhigh | 3",
         "covidence:2f8434fd-0169-432d-b1f8-2430814be9dc",
-    ),
-    (
-        "cov | opus 4.7 max | 1",
-        "covidence:305c8ed4-d804-4efe-ab84-3ad856a35fd9",
-    ),
-    (
-        "cov | GPT 5.5 xhigh – observations more okey | 1.5",
-        "covidence:3a7583ec-dd76-4f7f-80fc-075d8701eec4",
-    ),
-    (
-        "cov | GPT 5.5 xhigh | 5",
-        "covidence:4d2403a2-7732-4f0c-951e-f6f6041969e8",
-    ),
-    ("cov 6", "covidence:5cc79008-9ea8-4637-b935-4507c0d4b91f"),
-    (
-        "cov | GPT 5.5 xhigh | 2",
-        "covidence:5d82dadc-3770-4c3f-8bc1-5f426f306a18",
-    ),
-    (
-        "cov | GPT 5.5 xhigh | 3.1 – special chinese",
-        "covidence:7fced08c-1c3e-4dce-b4fa-1c24f93d6029",
-    ),
-    ("cov 6", "covidence:8315746a-5241-46c3-b1bb-e2ebd156d473"),
-    (
-        "cov | GPT ASTRA xhigh | 6",
-        "covidence:bab59488-2bb9-4317-85e8-b3b7bacb461a",
-    ),
-    (
-        "cov | GPT 5.5 xhigh | 4",
-        "covidence:c761b5fe-67f0-47fd-8d7d-b946e4386a89",
-    ),
-    (
-        "cov 6 | 3",
-        "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de",
-    ),
-    (
-        "cov 6 | 2",
-        "covidence:d41b5f49-a197-4273-9a30-324670995fdd",
-    ),
-    (
-        "cov 6 | original prompt",
-        "covidence:dc51585b-ded1-4d78-a2ab-8a3ec16393d4",
     ),
 ];
 
