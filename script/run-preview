@@ -12,8 +12,9 @@
 # Where one conflicts only in README.md, docs/ or tests/, which the app
 # doesn't build, those files keep what was merged before it; a PR that
 # conflicts anywhere else is left out and named. Then script/run-latest
-# --no-pull builds the preview and quits and reopens the app, losing any
-# unsaved edits in it. One run at a time: another waits for it.
+# --no-pull builds the preview and quits and reopens the app, which brings
+# back its tabs and what was typed from its journal. One run at a time:
+# another waits for it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The preview builds in its own target directory: cargo sharing one across
