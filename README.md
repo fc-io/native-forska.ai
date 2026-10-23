@@ -22,8 +22,9 @@ library). The web app and its API server live in a separate repository,
 It is a prototype. Much of it runs on local copies and mock data rather than
 the API server, and some of its buttons don't act yet.
 
-How the app behaves, how it is tested, and how production bundles are built
-and released is in [docs/development.md](docs/development.md).
+How the app behaves and how it is tested is in
+[docs/development.md](docs/development.md), and how production bundles are
+built and released in [docs/production-builds.md](docs/production-builds.md).
 
 ## Install
 
@@ -44,8 +45,8 @@ cargo run --release -p forska
 ```
 
 To build an installable bundle (`.app` and `.dmg`, AppImage, `.deb` and
-tarball, or `.msi` and setup `.exe`), see "Production builds" in
-[docs/development.md](docs/development.md#production-builds).
+tarball, or `.msi` and setup `.exe`), see
+[docs/production-builds.md](docs/production-builds.md).
 
 ## License
 

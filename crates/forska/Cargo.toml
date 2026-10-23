@@ -62,7 +62,7 @@ harness = false
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true
 
-# Bundle settings for cargo-packager; see "Production builds" in docs/development.md.
+# Bundle settings for cargo-packager; see docs/production-builds.md.
 # Paths are relative to this directory.
 [package.metadata.packager]
 product-name = "forska.ai"

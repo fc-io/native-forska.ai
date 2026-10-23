@@ -6,7 +6,7 @@ The app (`crates/forska`) is built on a Zed-style workspace shell, `crates/works
 
 The tests have three tiers (`docs/development.md`, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
 
-Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see "Production builds" in `docs/development.md`).
+Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see `docs/production-builds.md`).
 
 ## Where code goes
 
