@@ -155,12 +155,12 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
         levels(&mut h),
         [sources, classifiers, new, new, analysis, new]
     );
-    // The new last row stays put while editing rows, and the AI analysis
-    // row, no longer last, has a handle to drag it by.
+    // While editing rows, the AI analysis row and the new last row have
+    // handles to drag them by.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
     assert!(h.drawn("tree-level-4-drag-handle".into()));
-    assert!(!h.drawn("tree-level-5-drag-handle".into()));
+    assert!(h.drawn("tree-level-5-drag-handle".into()));
     h.click(edit, MouseButton::Left);
 
     // No row goes above the first: there "Add Row Above" is disabled, and
@@ -758,19 +758,19 @@ fn a_dragged_row_trades_places_with_the_rows_it_passes(cx: &mut TestAppContext) 
     drag(&mut h, 1, top + px(5.));
     assert_eq!(ids(&mut h), [sources, inserted, classifiers, analysis]);
 
-    // Nor past the last: dragged to the bottom, it passes the AI Classifiers
-    // row and stops above AI analysis.
+    // Past the last, though: dragged to the bottom, it passes every row under
+    // it and is the last.
     let bottom = h.bounds("tree-level-3".into()).bottom();
     drag(&mut h, 1, bottom - px(5.));
-    assert_eq!(ids(&mut h), [sources, classifiers, inserted, analysis]);
+    assert_eq!(ids(&mut h), [sources, classifiers, analysis, inserted]);
 
     // Short of a row's middle, it stays where it is.
-    let row = h.bounds("tree-level-1".into());
-    drag(&mut h, 2, row.center().y + px(10.));
-    assert_eq!(ids(&mut h), [sources, classifiers, inserted, analysis]);
-
-    // The AI Classifiers row drags too.
     let row = h.bounds("tree-level-2".into());
-    drag(&mut h, 1, row.center().y + px(10.));
-    assert_eq!(ids(&mut h), [sources, inserted, classifiers, analysis]);
+    drag(&mut h, 3, row.center().y + px(10.));
+    assert_eq!(ids(&mut h), [sources, classifiers, analysis, inserted]);
+
+    // The rows the tree started with drag too.
+    let row = h.bounds("tree-level-1".into());
+    drag(&mut h, 2, row.center().y - px(10.));
+    assert_eq!(ids(&mut h), [sources, analysis, classifiers, inserted]);
 }

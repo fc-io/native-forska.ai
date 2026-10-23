@@ -28,10 +28,11 @@
 //! Every way through the tabs, from the top, starts with a data sources row,
 //! has no other, and has a row after it. Edits that would break that are
 //! refused. A row added next to another goes in the same sequence, but one
-//! added outside the group of a row that starts or ends it goes next to the
-//! group's set, in the sequence that holds the set (see
-//! [`Tree::insert_outside`]), and a row dragged trades places within its
-//! sequence. Removing a tab's last
+//! added outside the groups a row starts or ends goes next to the set that
+//! far out, in the sequence that holds it (see [`Tree::insert_beside`]). A
+//! row dragged past another goes next to it, in its sequence, into or out
+//! of groups, but never leaves a tab with nothing in it (see
+//! [`Tree::move_row`]). Removing a tab's last
 //! row removes the tab, and a set left with one tab is dissolved: that
 //! tab's items take the set's place.
 
@@ -451,66 +452,74 @@ impl<R: TreeRow> Tree<R> {
     /// Puts `row` above or below the row `id`, in its sequence, unless it
     /// would come before a data sources row. Returns whether it did.
     pub fn insert_next_to(&mut self, id: usize, below: bool, row: R) -> bool {
-        let Some((path, ix)) = self.find_row(id) else {
-            return false;
-        };
-        if !below && self.row(id).is_some_and(TreeRow::is_data_sources) {
-            return false;
-        }
-        let items = &mut self.group_mut(&path).items;
-        items.insert(ix + usize::from(below), Item::Row(row));
-        true
+        self.insert_beside(id, below, 0, row, &mut 0)
     }
 
     /// Whether the row `id` is the first item of its group, or with `below`
     /// the last, in a group that is a tab of a set of two or more: where its
     /// "…" menu offers to add a row above or below the group, outside it.
     pub fn at_group_edge(&self, id: usize, below: bool) -> bool {
-        let Some((path, ix)) = self.find_row(id) else {
-            return false;
-        };
-        let last = self.group(&path).items.len() - 1;
-        self.set_of(&path).groups.len() > 1 && ix == if below { last } else { 0 }
+        self.beside(id, below, 1).is_some()
     }
 
-    /// Puts `row` above or below the set of the row `id`'s group, in the
-    /// sequence that holds the set, where the row starts its group, or with
-    /// `below` ends it (see [`Tree::at_group_edge`]), unless it would come
-    /// before a data sources row: the set starts every way through it just
-    /// where the row `id` is one. Under the top set, the set and the row go
+    /// Whether [`Tree::insert_beside`] puts a row there.
+    pub fn can_insert_beside(&self, id: usize, below: bool, out: usize) -> bool {
+        let sources = self.row(id).is_some_and(TreeRow::is_data_sources);
+        (below || !sources) && self.beside(id, below, out).is_some()
+    }
+
+    /// Puts `row` above or below the row `id`, in its sequence, or `out`
+    /// sets out from it, next to the set that far out, in the sequence that
+    /// holds that set, where the row starts each group on the way, or with
+    /// `below` ends it; with one, outside its group, as its "…" menu does,
+    /// and with more, as the insert buttons between the edges of sets that
+    /// start or end together do. Out of the top set, the set and the row go
     /// into a new group, the top's only one, its id taken from
-    /// `next_group`. Returns whether it did.
-    pub fn insert_outside(
+    /// `next_group`. Never above a data sources row: a set starts every way
+    /// through it just where the row `id` is one. Returns whether it did.
+    pub fn insert_beside(
         &mut self,
         id: usize,
         below: bool,
+        out: usize,
         row: R,
         next_group: &mut usize,
     ) -> bool {
-        let Some((path, _)) = self.find_row(id) else {
-            return false;
-        };
-        let sources = self.row(id).is_some_and(TreeRow::is_data_sources);
-        if !self.at_group_edge(id, below) || (!below && sources) {
+        if !self.can_insert_beside(id, below, out) {
             return false;
         }
-        match path.steps.split_last() {
-            Some((&(item, _), steps)) => {
-                let parent = GroupPath {
-                    top: path.top,
-                    steps: steps.to_vec(),
-                };
-                let items = &mut self.group_mut(&parent).items;
-                items.insert(item + usize::from(below), Item::Row(row));
-            }
-            None => {
+        match self.beside(id, below, out) {
+            Some(Beside::At(path, ix)) => self.group_mut(&path).items.insert(ix, Item::Row(row)),
+            Some(Beside::AroundTop) => {
                 let set = std::mem::replace(&mut self.top, GroupSet { groups: Vec::new() });
                 let mut items = vec![Item::Set(set)];
                 items.insert(usize::from(below), Item::Row(row));
                 self.top.groups.push(Group::new(take(next_group), items));
             }
+            None => return false,
         }
         true
+    }
+
+    /// Where [`Tree::insert_beside`] puts a row, if the row `id` starts, or
+    /// with `below` ends, each group on the way `out` sets out.
+    fn beside(&self, id: usize, below: bool, out: usize) -> Option<Beside> {
+        let (mut path, mut ix) = self.find_row(id)?;
+        for step in 1..=out {
+            let last = self.group(&path).items.len() - 1;
+            if ix != if below { last } else { 0 } || self.set_of(&path).groups.len() < 2 {
+                return None;
+            }
+            let Some((&(item, _), steps)) = path.steps.split_last() else {
+                return (step == out).then_some(Beside::AroundTop);
+            };
+            path = GroupPath {
+                top: path.top,
+                steps: steps.to_vec(),
+            };
+            ix = item;
+        }
+        Some(Beside::At(path, ix + usize::from(below)))
     }
 
     /// Whether the row `id` can be removed: every way through the tabs is
@@ -579,39 +588,38 @@ impl<R: TreeRow> Tree<R> {
         true
     }
 
-    /// Moves the row `id` to the place of the row `target`, shifting the
-    /// items between, if both are in the same sequence and neither is its
-    /// first or its last. Returns whether it did.
-    pub fn move_row(&mut self, id: usize, target: usize) -> bool {
-        let (Some((path, from)), Some((target_path, to))) =
-            (self.find_row(id), self.find_row(target))
-        else {
+    /// Moves the row `id` next to the row `target`, above it or with `below`
+    /// below it, in the target's sequence, into or out of groups, as a row
+    /// dragged past another's middle does, unless that would leave the
+    /// row's tab with nothing in it or break a way through the tabs.
+    /// Returns whether it did.
+    pub fn move_row(&mut self, id: usize, target: usize, below: bool) -> bool {
+        let mut tree = self.clone();
+        let Some((path, ix)) = tree.find_row(id).filter(|_| id != target) else {
             return false;
         };
-        let items = &mut self.group_mut(&path).items;
-        let middle = 1..items.len().saturating_sub(1);
-        if path != target_path || from == to || !middle.contains(&from) || !middle.contains(&to) {
+        let items = &mut tree.group_mut(&path).items;
+        if items.len() < 2 {
             return false;
         }
-        let row = items.remove(from);
-        items.insert(to, row);
+        let row = items.remove(ix);
+        let Some((path, ix)) = tree.find_row(target) else {
+            return false;
+        };
+        tree.group_mut(&path)
+            .items
+            .insert(ix + usize::from(below), row);
+        if !tree.keeps_its_rows_whole() {
+            return false;
+        }
+        *self = tree;
         true
     }
 
-    /// Whether the row `id` can trade places in its sequence: it is neither
-    /// the first nor the last, and another row is neither.
+    /// Whether the row `id` has a handle to drag it by: every row but a data
+    /// sources row, which stays first.
     pub fn can_move_row(&self, id: usize) -> bool {
-        let Some((path, ix)) = self.find_row(id) else {
-            return false;
-        };
-        let items = &self.group(&path).items;
-        let middle = 1..items.len().saturating_sub(1);
-        middle.contains(&ix)
-            && items[middle]
-                .iter()
-                .filter(|item| matches!(item, Item::Row(_)))
-                .count()
-                > 1
+        self.row(id).is_some_and(|row| !row.is_data_sources())
     }
 
     /// Names the group `id` `name`. Returns whether that changed it.
@@ -626,6 +634,14 @@ impl<R: TreeRow> Tree<R> {
         group.name = name;
         true
     }
+}
+
+/// Where a row goes next to another, or next to a set it starts or ends.
+enum Beside {
+    /// In the sequence of the group at the path, at the place.
+    At(GroupPath, usize),
+    /// Out of the top set: in a new group around it.
+    AroundTop,
 }
 
 /// Takes the next number from `next`.

@@ -96,8 +96,10 @@ impl Render for TreeItem {
             window.request_animation_frame();
         }
         let counts = self.record_counts(&rows, cx);
-        // The rows of the tabs shown, and the sets they are in.
-        let view = GroupView::new(&shown);
+        // The rows of the tabs shown, and the sets they are in, with room
+        // for the insert buttons on each side of their edges while editing
+        // rows.
+        let view = GroupView::new(&shown, self.editing_rows);
         let levels: Vec<_> = (0..rows.len())
             .map(|ix| self.render_level(ix, &rows, counts[ix], &anchors, view.as_ref(), cx))
             .collect();
@@ -153,8 +155,6 @@ impl Render for TreeItem {
             Some(view) => (view.inset, self.render_top_tabs(view, cx)),
             None => (Rems::ZERO, None),
         };
-        let editing = self.editing_rows;
-        let page_color = colors.editor_background;
         let skipped = usize::from(tabs.is_some());
         div()
             .id("tree-item")
@@ -241,12 +241,6 @@ impl Render for TreeItem {
                                         theme::group_color(id),
                                         BorderStyle::Solid,
                                     ));
-                                }
-                                if editing {
-                                    let notches = insert_button_notches(&rows, &borders, rem_size);
-                                    for notch in notches {
-                                        window.paint_quad(fill(notch, page_color));
-                                    }
                                 }
                                 *group_borders.borrow_mut() = borders;
                                 let edges = if show_edges {

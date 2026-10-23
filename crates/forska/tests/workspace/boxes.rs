@@ -642,22 +642,24 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     }
     let after: Vec<_> = boxes.iter().map(|b| h.bounds(b.to_string())).collect();
     assert_eq!(after, before);
-    // No handles: the first and last rows stay put, and the AI Classifiers row
-    // has no other row between them to trade places with.
-    for ix in 0..3 {
-        assert!(!h.drawn(format!("tree-level-{ix}-drag-handle")));
+    // A handle on every row but the data sources', which stays first.
+    assert!(!h.drawn("tree-level-0-drag-handle".into()));
+    for ix in 1..3 {
+        assert!(h.drawn(format!("tree-level-{ix}-drag-handle")));
     }
-    // An insert button in each gap between rows, centred in it.
-    assert!(!h.drawn("tree-level-2-insert-below".into()));
-    for ix in 0..2 {
+    // An insert button in each gap between rows, centred in it, and one
+    // under the last row, as far under it.
+    for ix in 0..3 {
         let insert = h.bounds(format!("tree-level-{ix}-insert-below"));
         assert_eq!(
             insert.size,
             size(unzoomed(ROW_CONTROL_SIZE), unzoomed(ROW_CONTROL_SIZE))
         );
-        let gap = (rows[ix].bottom() + rows[ix + 1].top()) / 2.;
+        let gap = rows[ix].bottom() + unzoomed(LEVEL_GAP) / 2.;
         assert_eq!(insert.center(), point(column, gap));
-        assert_eq!(rows[ix + 1].top() - rows[ix].bottom(), unzoomed(LEVEL_GAP));
+        if ix < 2 {
+            assert_eq!(rows[ix + 1].top() - rows[ix].bottom(), unzoomed(LEVEL_GAP));
+        }
     }
 
     // Clicked again, the page is back as it was.
@@ -675,6 +677,7 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
         "tree-level-1-drag-handle",
         "tree-level-0-insert-below",
         "tree-level-1-insert-below",
+        "tree-level-2-insert-below",
     ] {
         assert!(!h.drawn(selector.into()), "{selector}");
     }
@@ -788,13 +791,12 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
     );
     assert_eq!(remove.center(), point(edge, rows[1].center().y));
     assert_eq!(remove.left() - handle.right(), unzoomed(ROW_CONTROL_GAP));
-    // Insert buttons stand in the half gaps above and below it, centred
-    // in them, overlapping its band.
-    for ix in 0..2 {
-        let insert = h.bounds(format!("tree-level-{ix}-insert-below"));
-        let gap = (rows[ix].bottom() + rows[ix + 1].top()) / 2.;
-        assert_eq!(insert.center(), point(column, gap));
-    }
+    // Insert buttons stand on its band's top and bottom edges, centred
+    // between its boxes and those of the rows next to it.
+    let above = h.bounds("tree-level-0-insert-below".into()).center();
+    assert_eq!(above, point(column, rows[1].top()));
+    let below = h.bounds("tree-level-1-insert-below".into()).center();
+    assert_eq!(below, point(column, rows[1].bottom()));
 
     // One of them inserts another row next to it, half a gap from it, with
     // an insert button between the two.
@@ -827,9 +829,8 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
         [started[0], (None, true), started[1], started[2]]
     );
     assert_eq!(h.bounds("tree-level-1".into()), rows[1]);
-    // The AI Classifiers row, now with a row to trade places with, has a
-    // handle in the same column, and its remove button in the same column
-    // as the inserted row's.
+    // The AI Classifiers row has its handle in the same column, and its
+    // remove button in the same column as the inserted row's.
     let classifiers_handle = h.bounds("tree-level-2-drag-handle".into());
     assert_eq!(classifiers_handle.center().x, column);
     let classifiers_remove = h.bounds("tree-level-2-remove-row".into());
@@ -844,5 +845,5 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
     assert_eq!(h.bounds("tree-level-1-node-0".into()), classifier_boxes);
     assert!(h.drawn("tree-level-0-insert-below".into()));
     assert!(!h.drawn("tree-level-3".into()));
-    assert!(!h.drawn("tree-level-1-drag-handle".into()));
+    assert!(!h.drawn("tree-level-0-drag-handle".into()));
 }

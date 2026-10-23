@@ -100,10 +100,9 @@ impl TreeItem {
                 .left_0(),
             )
         });
-        // The first and last rows stay put, so a row in between moves only
-        // when there is another shown to trade places with.
-        // A row trades places within its sequence, never its first or its
-        // last, when there is another row to trade with.
+        // Every row but the data sources', which stays first, has a handle:
+        // dragged past another row, it goes next to it, into or out of
+        // groups.
         let rows = self.setup.levels.read(cx);
         let (draggable, removable) = (rows.can_move(level.id), rows.can_remove(level.id));
         let target = level.id;
@@ -119,11 +118,32 @@ impl TreeItem {
             })
             .child(self.render_drag_handle(ix, level, cx))
         })
-        // The button in the gap above the row is the row's, not the one
-        // above's, so that it is painted over the band of an inserted row. It
-        // inserts a row under the row above, in that row's sequence.
+        // The buttons in the gap above the row are the row's, not the one
+        // above's, so that they are painted over the band of an inserted
+        // row. One inserts a row under the row above, in that row's
+        // sequence, and the others outside or inside the sets whose edges
+        // are between, one on each side of every edge.
         .when(self.editing_rows && ix > 0, |row| {
-            row.child(self.render_insert_button(ix - 1, &levels[ix - 1], top, cx))
+            let slots = insert_slots(ix, levels, view);
+            row.children(slots.into_iter().enumerate().map(|(n, slot)| {
+                let at = slot.middle - top - ROW_CONTROL_SIZE / 2.;
+                self.render_insert_button(ix - 1, n, slot, at, cx)
+            }))
+        })
+        // Those under the last row hang from its bottom.
+        .when(self.editing_rows && ix == last, |row| {
+            let slots = insert_slots(ix + 1, levels, view);
+            row.child(
+                div()
+                    .absolute()
+                    .top(relative(1.))
+                    .left_0()
+                    .right_0()
+                    .children(slots.into_iter().enumerate().map(|(n, slot)| {
+                        let at = slot.middle - ROW_CONTROL_SIZE / 2.;
+                        self.render_insert_button(ix, n, slot, at, cx)
+                    })),
+            )
         })
         // A row goes if every way through the tabs keeps its data sources
         // row and a row after it, as with its "…" menu's "Remove Row".
@@ -208,7 +228,7 @@ impl TreeItem {
         }
         let starting: Vec<ShownSet> = view.starting(ix).cloned().collect();
         let first = starting.first()?;
-        let step = GROUP_PADDING + GROUP_TAB_HEIGHT;
+        let step = view.padding + GROUP_TAB_HEIGHT;
         let left = GROUP_INSET + GROUP_NEST_INSET * first.depth as f32 + GROUP_TAB_INSET;
         let strips: Vec<_> = starting
             .iter()
@@ -511,21 +531,31 @@ impl TreeItem {
         )
     }
 
-    /// While editing rows, a button in the gap under the row at `ix`,
-    /// `gap` high, in the column of handles, that inserts a row there: an
-    /// add button's dashed frame, centred in the gap. Next to an inserted
-    /// row, whose band leaves half a gap, it overlaps the band.
+    /// While editing rows, the `n`th button from the top in the gap under
+    /// the row at `ix`, `top` down from the top of what holds it, in the
+    /// column of handles, that inserts a row in its place, `slot`: an add
+    /// button's dashed frame. Next to an inserted row, whose band leaves
+    /// half a gap, it overlaps the band. The first is "tree-level-<ix>-insert-below",
+    /// and the others "tree-level-<ix>-insert-below-<n>".
     fn render_insert_button(
         &self,
         ix: usize,
-        level: &Level,
-        gap: Rems,
+        n: usize,
+        slot: InsertSlot,
+        top: Rems,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
+        let InsertSlot {
+            id,
+            below,
+            out,
+            label,
+            ..
+        } = slot;
         let frame = div()
             .absolute()
-            .top(-(gap + ROW_CONTROL_SIZE) / 2.)
+            .top(top)
             .right(ROW_HANDLES_INSET)
             .flex()
             .items_center()
@@ -537,22 +567,22 @@ impl TreeItem {
             .bg(colors.node_background);
         add_style(frame, colors)
             .id(ElementId::NamedInteger(
-                "tree-insert-row".into(),
-                level.id as u64,
+                format!("tree-insert-row-{n}").into(),
+                id as u64,
             ))
-            .debug_selector(move || format!("tree-level-{ix}-insert-below"))
+            .debug_selector(move || match n {
+                0 => format!("tree-level-{ix}-insert-below"),
+                n => format!("tree-level-{ix}-insert-below-{n}"),
+            })
             .role(Role::Button)
-            .aria_label(SharedString::from(format!(
-                "Insert row below {}",
-                level.label()
-            )))
+            .aria_label(label)
             .focusable()
             .focus_visible(|style| style.border_color(colors.border_focused))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 // The button gives way to the new row's handle: the page
                 // keeps the focus.
                 window.focus(&this.focus_handle, cx);
-                this.insert_level_below(ix, cx)
+                this.insert_level_beside(id, below, out, cx)
             }))
             .child(
                 Icon::default()
@@ -604,7 +634,7 @@ impl TreeItem {
     /// on a row that starts a group of a set of tabs "Add Row Above Outside
     /// the Group" before them, and on one that ends it "Add Row Below
     /// Outside the Group" after them, which add a row next to the group's
-    /// set, in the sequence that holds it (see [`Levels::insert_outside`]),
+    /// set, in the sequence that holds it (see [`Levels::insert_beside`]),
     /// those adding above disabled on a data sources row, then "Row Settings",
     /// which shows the Row Settings page, then "Group Row" and "Group From
     /// Here Down", which group the row, or it and the rows after it in its
@@ -680,12 +710,9 @@ impl TreeItem {
                     menu_entry(label, None, focus.clone())
                         .disabled(!below && sources)
                         .on_click(move |_, _, cx| {
+                            let out = usize::from(outside);
                             tree.update(cx, |tree, cx| {
-                                if outside {
-                                    tree.insert_level_outside(id, below, cx)
-                                } else {
-                                    tree.insert_level_next_to(id, below, cx)
-                                }
+                                tree.insert_level_beside(id, below, out, cx)
                             })
                             .ok();
                         })

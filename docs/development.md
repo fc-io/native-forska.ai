@@ -243,8 +243,8 @@ frame. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
 level is for; boxes and description are centred together across the page. At
 each row's right end, a "…" button opens the row's menu: "Add Row Above" and
-"Add Row Below" insert a row as the insert buttons do (not above the first row
-or below the last), and "Row Settings" opens the row's Row Settings page
+"Add Row Below" insert a row as the insert buttons do (not above the first
+row), and "Row Settings" opens the row's Row Settings page
 (`crates/project/src/rows/settings_page.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change under "Row Name" and, on every row but the data
 sources', a select of its type, AI Classifier or AI analysis, which makes it one.
@@ -323,8 +323,10 @@ Group", adds one above the tab's set instead, in the sequence that holds
 it, disabled on a data sources row as "Add Row Above" is; on a row that
 ends a tab, "Add Row Below Outside the Group", after "Add Row Below", adds
 one under the set. Under the top set's tabs, the set and the new row go into
-a new group, the top's only one, so the row shows under every tab. A
-dragged row trades places within its sequence. Removing a tab's last row
+a new group, the top's only one, so the row shows under every tab. A row
+dragged past another goes next to it, in its sequence, into or out of
+groups, but never leaves a tab empty, so a row alone in its tab stays; every
+row but the data sources' has a handle. Removing a tab's last row
 removes the tab, and a set left with one tab gives way to that tab's rows.
 
 The 🔬 page shows one tab of each set at a time, its first until another is
@@ -347,7 +349,11 @@ tab of its set it showed last, or else the one left of it, or right: Zed's
 `activate_on_close: history`, as a pane picks its next tab. The tabs of sets
 that start on the same row go
 side by side, each a step down on its own border. While editing rows, the
-borders stop short of the insert buttons. A new row's band and a
+edges in a gap move apart to make room for an insert button on each side
+of every edge, under the last row too: the first adds a row under the row
+above, in its sequence, and the others outside each set that ends on it,
+from the innermost out, then inside each that starts on the row below,
+from the outermost in. A new row's band and a
 highlighted row's span the page, under the borders. With one group there
 are no tabs or borders, and the page is as it was. The menu then also has
 "Group Settings", which shows the Group Settings page

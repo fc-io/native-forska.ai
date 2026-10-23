@@ -4,7 +4,7 @@ use super::*;
 
 /// The 🔬 rows' tree written out: rows by id, sets as "{G2: … | G3: …}",
 /// and the top set's tabs as "G1: … | G2: …".
-fn outline(h: &mut Harness) -> String {
+pub(super) fn outline(h: &mut Harness) -> String {
     fn items(items: &[Item<Level>]) -> String {
         let parts: Vec<String> = items
             .iter()
@@ -28,7 +28,7 @@ fn outline(h: &mut Harness) -> String {
 }
 
 /// The borders the 🔬 page last drew, by the id of each set's group shown.
-fn group_borders(h: &mut Harness) -> Vec<(usize, Bounds<Pixels>)> {
+pub(super) fn group_borders(h: &mut Harness) -> Vec<(usize, Bounds<Pixels>)> {
     let tree = h.tree();
     h.cx.read(|cx| tree.read(cx).group_borders())
 }
@@ -760,29 +760,22 @@ fn rows_are_added_and_dragged_within_their_sequence(cx: &mut TestAppContext) {
     row_menu(&mut h, 1, 4);
     row_menu(&mut h, 1, 3);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5} 3");
-    // In edit mode, the insert button under the tab's last row adds to the
-    // tab too, and those under the data sources row to Group 1.
+    // In edit mode, the first insert button under the tab's last row adds
+    // to the tab too.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
     let insert = h.bounds("tree-level-2-insert-below".into()).center();
     h.click(insert, MouseButton::Left);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5 6} 3");
+    // A row dragged past another in its tab trades places with it.
+    let handle = h.bounds("tree-level-1-drag-handle".into()).center();
+    let target = h.bounds("tree-level-2".into()).center().y + px(10.);
+    h.drag(handle, point(handle.x, target));
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 5 4 6} 3");
+    // The first under the data sources row adds to Group 1.
     let insert = h.bounds("tree-level-0-insert-below".into()).center();
     h.click(insert, MouseButton::Left);
-    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 4 5 6} 3");
-    // With another row in the tab, its rows between its first and last
-    // trade places, with each other only.
-    assert!(!h.drawn("tree-level-3-drag-handle".into()));
-    let insert = h.bounds("tree-level-3-insert-below".into()).center();
-    h.click(insert, MouseButton::Left);
-    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 4 5 8 6} 3");
-    let handle = h.bounds("tree-level-3-drag-handle".into()).center();
-    let target = h.bounds("tree-level-4".into()).center().y + px(10.);
-    h.drag(handle, point(handle.x, target));
-    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 4 8 5 6} 3");
-    // In Group 1, the only row between its first and last is the new one,
-    // beside the set: it has no row to trade places with.
-    assert!(!h.drawn("tree-level-1-drag-handle".into()));
+    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 5 4 6} 3");
 }
 
 #[gpui_kit::test]

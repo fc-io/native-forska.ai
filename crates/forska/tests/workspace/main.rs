@@ -5,6 +5,7 @@
 mod add_boxes;
 mod analyses;
 mod boxes;
+mod group_rows;
 mod groups;
 mod json;
 mod menus;
