@@ -113,11 +113,32 @@ fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane).len(), 3);
 }
 
+/// The app's prompt library kept in a new `classification_prompts/` in
+/// `dir`, filled with the sample prompts, as on the first launch. Its
+/// folder watcher's thread may wake the test.
+fn prompt_folder(cx: &mut TestAppContext, dir: &tempfile::TempDir) -> std::path::PathBuf {
+    cx.executor().allow_parking();
+    let folder = dir.path().join("classification_prompts");
+    cx.update(|cx| PromptLibrary::open_global(folder.clone(), cx));
+    cx.run_until_parked();
+    folder
+}
+
+/// What the prompt `id`'s file holds, once the writes due have landed.
+fn prompt_file(h: &mut Harness, id: &str) -> PromptFile {
+    h.cx.executor().advance_clock(project::file::WRITE_INTERVAL);
+    h.draw();
+    let path = h.cx.update(|_, cx| {
+        let library = PromptLibrary::global(cx);
+        library.read(cx).path(id).unwrap().to_path_buf()
+    });
+    PromptFile::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
 #[gpui_kit::test]
-fn a_prompt_pages_edits_reach_the_outbox_and_survive_a_relaunch(cx: &mut TestAppContext) {
+fn a_prompt_pages_edits_write_its_file_and_survive_a_relaunch(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("forska.db");
-    cx.update(|cx| db::Db::open(&db).unwrap().set_global(cx));
+    let folder = prompt_folder(cx, &dir);
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -145,22 +166,14 @@ fn a_prompt_pages_edits_reach_the_outbox_and_survive_a_relaunch(cx: &mut TestApp
     });
     h.draw();
 
-    // Within a commit interval the outbox holds it, on disk, for the
-    // server: one pending change for the prompt, whatever the keystrokes.
-    std::thread::sleep(db::COMMIT_INTERVAL * 3);
-    let reader = db::Db::open(&db).unwrap();
-    let pending = reader.pending_mutations(project::ai_classifiers::PROMPT_EDIT);
-    assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].key, id.as_ref());
-    assert!(pending[0].payload.contains("Is it a randomised trial?"));
+    // Within a write interval the prompt's file holds it.
+    assert_eq!(prompt_file(&mut h, &id).text, "Is it a randomised trial?");
 
-    // The next launch's 🔬 tab starts from the server's prompts, with what
-    // the outbox holds applied over them.
-    let tree = h.cx.update(|_, cx| cx.new(TreeItem::new));
-    let text = h.cx.read(|cx| {
-        let prompts = tree.read(cx).setup().ai_classifiers.clone();
-        prompts.read(cx).prompt(&id).unwrap().text.clone()
-    });
+    // The next launch's prompts come from the files.
+    let relaunched =
+        h.cx.update(|_, cx| cx.new(|cx| PromptLibrary::open(folder, cx)));
+    let text =
+        h.cx.read(|cx| relaunched.read(cx).prompt(&id).unwrap().text.clone());
     assert_eq!(text.as_ref(), "Is it a randomised trial?");
 }
 
@@ -368,7 +381,8 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
     assert_eq!(h.active_label(&pane).as_deref(), Some("AI Classifier"));
 
     // The saved prompts, grouped as the web app groups them, none included.
-    // Only an unusual answer type shows: "'yes' | 'no' | 'unsure'", not the
+    // Only an unusual answer type shows: "'yes' | 'no' | 'unsure'", or
+    // "string" for the one the server has no type for, any text, not the
     // usual "'yes' | 'no' | 'maybe'".
     let classifiers = h.ai_classifiers();
     let (groups, first, unusual, usual) = h.cx.read(|cx| {
@@ -394,7 +408,7 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
         groups,
         [(PromptGroup::Existing, 26), (PromptGroup::Covidence, 50)]
     );
-    assert_eq!((unusual, usual), (7, 68));
+    assert_eq!((unusual, usual), (8, 68));
     assert_eq!(PromptGroup::Existing.label(), "Prompts");
     assert_eq!(
         PromptGroup::Covidence.label(),
@@ -504,8 +518,7 @@ fn the_ai_classifier_page_lists_the_prompts_to_include(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn add_prompt_adds_the_new_prompt_to_the_list_selected_and_empties_it(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("forska.db");
-    cx.update(|cx| db::Db::open(&db).unwrap().set_global(cx));
+    let folder = prompt_folder(cx, &dir);
     let mut h = Harness::with_tree(cx, &["A"]);
     let row = h.classifiers_row();
     let tab = h.tab(TREE_TITLE).center();
@@ -578,19 +591,16 @@ fn add_prompt_adds_the_new_prompt_to_the_list_selected_and_empties_it(cx: &mut T
     assert_eq!(answers.as_deref(), Some(USUAL_ANSWER_TYPE));
     assert_eq!(text, "");
 
-    // The outbox holds it for the server, and the next launch's 🔬 tab
-    // has it.
-    std::thread::sleep(db::COMMIT_INTERVAL * 3);
-    let reader = db::Db::open(&db).unwrap();
-    let pending = reader.pending_mutations(project::ai_classifiers::PROMPT_CREATE);
-    assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].key, added.id.as_ref());
-    let tree = h.cx.update(|_, cx| cx.new(TreeItem::new));
-    let relaunched = h.cx.read(|cx| {
-        let prompts = tree.read(cx).setup().ai_classifiers.clone();
-        prompts.read(cx).prompts()[0].clone()
-    });
-    assert_eq!(relaunched, added);
+    // It has a file of its own, named after its heading, and the next
+    // launch has it, first.
+    let file = prompt_file(&mut h, &added.id);
+    assert_eq!(file.id.as_deref(), Some(added.id.as_ref()));
+    assert_eq!(file.answers, Answers::YesNoUnsure);
+    assert!(folder.join("comparator-criteria.json").exists());
+    let relaunched =
+        h.cx.update(|_, cx| cx.new(|cx| PromptLibrary::open(folder, cx)));
+    let first = h.cx.read(|cx| relaunched.read(cx).prompts()[0].clone());
+    assert_eq!(first, added);
 }
 
 #[gpui_kit::test]

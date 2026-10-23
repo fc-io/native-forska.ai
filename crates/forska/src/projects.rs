@@ -2,12 +2,15 @@
 //! with or without a window open.
 //!
 //! Create New Project… asks where in the save dialog, suggesting
-//! "Untitled Project.json" in the directory of the project opened last, or
-//! else Documents, writes a new project's layout there, the one a fresh 🔬
-//! tab starts with, and opens it in a window of its own (see
-//! [`crate::window`]). Open Project… asks for one file in the open dialog
-//! and opens it so, unless its text isn't a layout, when an alert says why
-//! and nothing opens. A project already open in a window isn't opened
+//! "Untitled Project.json" (or "Untitled Project 2.json" while that is
+//! taken) in the user folder's `projects/` (see [`project::user_folder`]),
+//! or without a user folder in Documents, writes a new project's layout
+//! there, the one a fresh 🔬 tab starts with, and opens it in a window of
+//! its own (see [`crate::window`]). Open Project… asks for one file in the
+//! open dialog, which starts in `projects/` too (on macOS: GPUI's open
+//! dialog takes no directory, so the app shows its own there, see
+//! [`crate::open_panel`]), and opens it so, unless its text isn't a layout,
+//! when an alert says why and nothing opens. A project already open in a window isn't opened
 //! again, or replaced by a new one: its window comes to the front, as
 //! Zed's does for a folder.
 //!
@@ -21,8 +24,9 @@ use std::path::{Path, PathBuf};
 use db::Db;
 use gpui_kit::*;
 use project::{
-    file::{UNTITLED_PROJECT_NAME, create_project_file, read_project_file},
+    file::{create_project_file, read_project_file, untitled_project_name},
     layout::Layout,
+    user_folder::UserFolder,
 };
 use serde::{Deserialize, Serialize};
 use workspace::{
@@ -36,12 +40,10 @@ use crate::window::{file_name, open_project_window};
 /// sessions.
 const PROJECTS_KEY: &str = "projects";
 
-/// The project windows open, each with the file it shows, and the project
-/// opened last.
+/// The project windows open, each with the file it shows.
 #[derive(Default)]
 struct ProjectWindows {
     windows: Vec<(AnyWindowHandle, PathBuf)>,
-    last: Option<PathBuf>,
 }
 
 impl Global for ProjectWindows {}
@@ -50,17 +52,12 @@ impl Global for ProjectWindows {}
 #[derive(Default, Serialize, Deserialize)]
 struct SavedProjects {
     open: Vec<PathBuf>,
-    last: Option<PathBuf>,
 }
 
 /// Handles Create New Project… and Open Project…, and keeps track of the
 /// project windows.
 pub(crate) fn init(cx: &mut App) {
-    let saved = saved_projects(cx);
-    cx.set_global(ProjectWindows {
-        windows: Vec::new(),
-        last: saved.last,
-    });
+    cx.set_global(ProjectWindows::default());
     cx.on_action(|_: &NewProject, cx| new_project(cx));
     cx.on_action(|_: &OpenProject, cx| open_project(cx));
     cx.on_window_closed(|cx, id| {
@@ -77,14 +74,12 @@ pub(crate) fn init(cx: &mut App) {
 /// Opens again the project windows open when the app last quit, each as
 /// its session left it.
 pub fn reopen_project_windows(cx: &mut App) {
-    let last = cx.global::<ProjectWindows>().last.clone();
     for path in saved_projects(cx).open {
         match read_project_file(&path) {
             Ok(layout) => open(path, layout, false, cx),
             Err(err) => eprintln!("forska: couldn't open {} again: {err}", path.display()),
         }
     }
-    cx.global_mut::<ProjectWindows>().last = last;
     save(cx);
 }
 
@@ -112,28 +107,35 @@ fn save(cx: &App) {
             .iter()
             .map(|(_, path)| path.clone())
             .collect(),
-        last: projects.last.clone(),
     };
     if let Ok(json) = serde_json::to_string(&saved) {
         db.put_session(PROJECTS_KEY, json);
     }
 }
 
-/// Where Create New Project… suggests a file: the directory of the
-/// project opened last, while it is there, or else Documents.
-fn new_project_directory(cx: &App) -> PathBuf {
-    cx.try_global::<ProjectWindows>()
-        .and_then(|projects| projects.last.as_deref()?.parent().map(Path::to_path_buf))
-        .filter(|dir| dir.is_dir())
-        .or_else(dirs::document_dir)
+/// Where Create New Project… suggests a file and Open Project… starts: the
+/// user folder's `projects/`, made if need be, or without a user folder,
+/// Documents.
+pub fn projects_directory(cx: &App) -> PathBuf {
+    if let Some(folder) = UserFolder::global(cx) {
+        match folder.ensure_projects() {
+            Ok(dir) => return dir,
+            Err(err) => eprintln!(
+                "forska: couldn't make {}: {err}",
+                folder.projects().display()
+            ),
+        }
+    }
+    dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// Create New Project…: see the module's docs.
 fn new_project(cx: &mut App) {
-    let directory = new_project_directory(cx);
-    let picked = cx.prompt_for_new_path(&directory, Some(UNTITLED_PROJECT_NAME));
+    let directory = projects_directory(cx);
+    let name = untitled_project_name(&directory);
+    let picked = cx.prompt_for_new_path(&directory, Some(&name));
     cx.spawn(async move |cx| {
         let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
             return;
@@ -164,15 +166,9 @@ fn new_project(cx: &mut App) {
 
 /// Open Project…: see the module's docs.
 fn open_project(cx: &mut App) {
-    let picked = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: None,
-    });
+    let picked = crate::open_panel::prompt_for_file_in(projects_directory(cx), cx);
     cx.spawn(async move |cx| {
-        let picked = picked.await.ok().and_then(Result::ok).flatten();
-        let Some(path) = picked.and_then(|paths| paths.into_iter().next()) else {
+        let Some(path) = picked.await else {
             return;
         };
         let path = normalize_path(&path);
@@ -223,8 +219,7 @@ fn open(path: PathBuf, layout: Layout, focus_tree: bool, cx: &mut App) {
     match open_project_window(path.clone(), layout, focus_tree, cx) {
         Ok(window) => {
             let projects = cx.global_mut::<ProjectWindows>();
-            projects.windows.push((window, path.clone()));
-            projects.last = Some(path);
+            projects.windows.push((window, path));
             save(cx);
         }
         Err(err) => eprintln!(

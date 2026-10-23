@@ -2,8 +2,10 @@
 //! launch window, with the agent panel, the 🔬 tab and the tabs the last
 //! launch had open, and the project windows open when the app last quit.
 //! The database is in the app data directory (`FORSKA_DATA_DIR` overrides
-//! it). `FORSKA_WORKSPACE_DEMO=placeholders` opens the end-to-end tests'
-//! layout instead, and no session or project windows. The agent panel asks
+//! it), and the project files and the AI Classifier prompts in the user
+//! folder, `~/Documents/forska.ai` (`FORSKA_USER_DIR` overrides it; see
+//! `project::user_folder`). `FORSKA_WORKSPACE_DEMO=placeholders` opens the
+//! end-to-end tests' layout instead, and no session or project windows. The agent panel asks
 //! the Claude Code CLI; `FORSKA_AGENT_BACKEND=scripted` makes it answer
 //! from a script instead.
 
@@ -21,11 +23,15 @@ fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
         open_database(cx);
+        // After the database, whose outbox the first launch's prompts
+        // take in.
+        project::user_folder::UserFolder::open_global(cx);
+        forska::open_panel::use_native_open_panel(cx);
         forska::init(cx);
         cx.on_action(|_: &Quit, cx| workspace::quit(cx));
         // A quit the app didn't start, as from the Dock, still commits
         // what the database has queued, within GPUI's shutdown time. The
-        // project files write themselves then too.
+        // project and prompt files write themselves then too.
         cx.on_app_quit(|cx| {
             let db = Db::global(cx);
             async move {

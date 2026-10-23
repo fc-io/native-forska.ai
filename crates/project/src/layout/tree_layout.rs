@@ -158,7 +158,8 @@ impl TreeLayout {
 
     /// `layout` as the rows can hold it: each row's boxes those of the
     /// project's data sources or prompts that it lists, in their pages'
-    /// order, the analysis it names and the answers it keeps of the AI
+    /// order, then the routes and ids it lists that the project doesn't
+    /// know, the analysis it names and the answers it keeps of the AI
     /// Classifiers the rows have.
     fn resolve(&self, layout: Layout, cx: &App) -> Layout {
         let (sources, classifiers) = (self.data_sources.read(cx), self.ai_classifiers.read(cx));
@@ -170,6 +171,18 @@ impl TreeLayout {
                     .chain(&row.prompts)
                     .flatten()
                     .collect();
+                let known = |key: &str| match row.kind {
+                    Some(LevelKind::DataSources) => {
+                        sources.sources().iter().any(|source| source.route == key)
+                    }
+                    _ => classifiers.prompt(key).is_some(),
+                };
+                let mut missing: Vec<String> = listed
+                    .iter()
+                    .filter(|key| !known(key))
+                    .map(|key| key.to_string())
+                    .collect();
+                missing.sort();
                 let mut resolved = layout_row(
                     row.id,
                     row.name.clone(),
@@ -177,6 +190,7 @@ impl TreeLayout {
                     sources,
                     classifiers,
                     |_, key| listed.iter().any(|listed| listed.as_str() == key),
+                    missing,
                     row.analysis.flatten(),
                 );
                 resolved.keep = row.keep.clone();
@@ -284,6 +298,10 @@ pub(crate) fn read(
     let layout = Layout {
         tree: levels.tree().map(&mut |level| {
             let row = level.id;
+            let missing = match level.kind {
+                Some(LevelKind::DataSources) => sources.missing_routes(row),
+                _ => classifiers.missing_ids(row),
+            };
             layout_row(
                 row,
                 level.name.to_string(),
@@ -294,6 +312,7 @@ pub(crate) fn read(
                     LevelKind::DataSources => sources.is_enabled(row, key),
                     _ => classifiers.is_included(row, key),
                 },
+                missing.into_iter().map(String::from).collect(),
                 analyses.analysis(row),
             )
         }),
@@ -307,17 +326,24 @@ pub(crate) fn read(
 }
 
 /// The AI Classifiers of `layout` an AI filter has something to set for,
-/// those of its AI Classifier rows from the top, each with what it offers.
-fn filter_classifiers(layout: &Layout, prompts: &Prompts) -> Vec<(ClassifierId, KeepOptions)> {
+/// those of its AI Classifier rows from the top, each with what it offers,
+/// or none for a prompt the library doesn't have, whose settings are kept
+/// as they are.
+fn filter_classifiers(
+    layout: &Layout,
+    prompts: &Prompts,
+) -> Vec<(ClassifierId, Option<KeepOptions>)> {
     layout
         .rows()
         .into_iter()
         .filter(|row| row.kind == Some(LevelKind::AiClassifiers))
         .flat_map(|row| row.prompts.iter().flatten().map(move |id| (row.id, id)))
         .filter_map(|(row, id)| {
-            let options = KeepOptions::of(prompts.prompt(id)?.answer_type.as_deref());
+            let options = prompts
+                .prompt(id)
+                .map(|prompt| KeepOptions::of(prompt.answer_type.as_deref()));
             let prompt = id.clone().into();
-            (options != KeepOptions::Every).then_some((ClassifierId { row, prompt }, options))
+            (options != Some(KeepOptions::Every)).then_some((ClassifierId { row, prompt }, options))
         })
         .collect()
 }
@@ -349,7 +375,8 @@ fn keep_of(kept: &Kept) -> Keep {
 /// Classifiers of `layout` (see [`filter_classifiers`]) what `keep` says,
 /// in their order: the answers picked of those that offer some, the text
 /// way of those whose answers are any text, and the numbers of a range,
-/// while narrower than it. It has no `"keep"` while it keeps every answer.
+/// while narrower than it; and for a prompt the library doesn't have, what
+/// is set, as it is. It has no `"keep"` while it keeps every answer.
 fn with_kept(
     layout: Layout,
     prompts: &Prompts,
@@ -367,6 +394,9 @@ fn with_kept(
                         row: classifier.row,
                         prompt: classifier.prompt.to_string(),
                         ..Kept::default()
+                    };
+                    let Some(options) = options else {
+                        return kept_as_is(kept, &keep);
                     };
                     match options {
                         KeepOptions::Answers(answers) => {
@@ -404,9 +434,48 @@ fn with_kept(
     }
 }
 
+/// What `keep` holds, all of it, in `kept`: the answers picked, in order,
+/// the text way picked and the numbers of a range; none while it keeps
+/// every answer.
+fn kept_as_is(mut kept: Kept, keep: &Keep) -> Option<Kept> {
+    let mut answers: Vec<String> = keep.answers.iter().map(ToString::to_string).collect();
+    answers.sort();
+    kept.answers = answers;
+    let text = Some(keep.text(keep.text).to_string());
+    match keep.text {
+        TextKeep::Every => {}
+        TextKeep::Includes => kept.includes = text,
+        TextKeep::Regex => kept.regex = text,
+        TextKeep::Judge => kept.judge = text,
+    }
+    (kept.from, kept.to) = keep
+        .range
+        .map_or((None, None), |(from, to)| (Some(from), Some(to)));
+    let keeps_all = kept.answers.is_empty() && keep.text == TextKeep::Every && keep.range.is_none();
+    (!keeps_all).then_some(kept)
+}
+
+/// The layout a fresh 🔬 tab on `levels` has: its rows with nothing chosen
+/// on them.
+pub(crate) fn fresh(levels: &Levels) -> Layout {
+    Layout {
+        tree: levels.tree().map(&mut |level| LayoutRow {
+            id: level.id,
+            name: level.name.to_string(),
+            kind: level.kind,
+            data_sources: (level.kind == Some(LevelKind::DataSources)).then(Vec::new),
+            prompts: (level.kind == Some(LevelKind::AiClassifiers)).then(Vec::new),
+            analysis: (level.kind == Some(LevelKind::AiAnalysis)).then_some(None),
+            keep: None,
+        }),
+    }
+}
+
 /// A row of a layout: its boxes those of its kind's data sources or
-/// prompts that are `chosen`, in their pages' order, or on an AI analysis
-/// row, `analysis`.
+/// prompts that are `chosen`, in their pages' order, then the `missing`
+/// routes or ids the project doesn't know, or on an AI analysis row,
+/// `analysis`.
+#[allow(clippy::too_many_arguments)]
 fn layout_row(
     id: usize,
     name: String,
@@ -414,6 +483,7 @@ fn layout_row(
     sources: &DataSources,
     classifiers: &Prompts,
     chosen: impl Fn(LevelKind, &str) -> bool,
+    missing: Vec<String>,
     analysis: Option<Analysis>,
 ) -> LayoutRow {
     let mut row = LayoutRow {
@@ -433,6 +503,7 @@ fn layout_row(
                     .iter()
                     .filter(|source| chosen(LevelKind::DataSources, &source.route))
                     .map(|source| source.route.to_string())
+                    .chain(missing)
                     .collect(),
             )
         }
@@ -442,6 +513,7 @@ fn layout_row(
                     .in_page_order()
                     .filter(|prompt| chosen(LevelKind::AiClassifiers, &prompt.id))
                     .map(|prompt| prompt.id.to_string())
+                    .chain(missing)
                     .collect(),
             )
         }

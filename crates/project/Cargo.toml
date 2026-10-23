@@ -10,18 +10,26 @@ publish.workspace = true
 # The Filter analysis page's upload days; gpui-component's calendar already
 # builds on it.
 chrono.workspace = true
-# The outbox the prompt pages' edits go to.
+# The outbox the prompts' changes were queued in before there were prompt
+# files.
 db.workspace = true
+# Where the user folder is: the Documents directory.
+dirs = "6.0"
 editor.workspace = true
 # Picks the vitamin and university in a new row's name.
 fastrand.workspace = true
+# The prompt library's folder watcher's events.
+futures.workspace = true
 gpui-kit.workspace = true
+# Watches the prompt library's folder for changes made outside the app.
+notify.workspace = true
 # Checks the regex an AI filter keeps answers that are any text by.
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ui.workspace = true
-# The ids of the prompts "Add Prompt" adds.
+# The ids of the prompts "Add Prompt" adds, and of prompt files that have
+# none.
 uuid.workspace = true
 workspace.workspace = true
 

@@ -248,14 +248,19 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     assert!(h.drawn("tree-level-1-node-1".into()));
     assert!(h.drawn("tree-level-2-add".into()));
 
-    // The text stays as typed, and applies: what isn't the project's is
-    // left out of the layout, which keeps the pages' order.
+    // The text stays as typed, and applies: the layout keeps the pages'
+    // order, then what isn't the project's, which no box shows.
     assert_eq!(h.json_text(&right), typed);
     assert!(!h.drawn("tree-json-error".into()));
+    assert!(!h.drawn("tree-level-0-node-2".into()));
     let layout = h.layout();
     assert_eq!(
         layout.rows()[0].data_sources,
-        Some(vec![routes[0].clone(), routes[2].clone()])
+        Some(vec![
+            routes[0].clone(),
+            routes[2].clone(),
+            "covidence:not-a-source".into()
+        ])
     );
     assert_eq!(layout.rows()[1].prompts, Some(prompts.clone()));
 
@@ -288,11 +293,11 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     let inserted = h.cx.read(|cx| tree.read(cx).levels(cx)[1].clone());
     assert_eq!(inserted.id, 10);
     assert!(inserted.name.starts_with("10 "), "{}", inserted.name);
-    // That change on the 🔬 page writes the text anew, which leaves out
-    // the source that isn't the project's.
+    // That change on the 🔬 page writes the text anew, which keeps the
+    // source that isn't the project's.
     let json = h.layout().to_json();
     assert_eq!(h.json_text(&right), json);
-    assert!(!json.contains("not-a-source"));
+    assert!(json.contains("not-a-source"));
     assert!(json.contains(r#""id": 10"#));
 }
 
