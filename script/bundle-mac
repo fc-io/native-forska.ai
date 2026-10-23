@@ -6,8 +6,8 @@
 #   script/bundle-mac [package ...]     # default: every app crate
 #
 # Without signing variables the app is ad-hoc signed, which runs locally but
-# meets Gatekeeper on other Macs (see "Production builds" in
-# docs/development.md).
+# meets Gatekeeper on other Macs (see
+# docs/production-builds.md).
 #
 # Signing, all optional:
 #   APPLE_SIGNING_IDENTITY      "Developer ID Application: Name (TEAMID)"
