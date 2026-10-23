@@ -3,17 +3,21 @@
 mod closing;
 mod files;
 mod render;
+mod session;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
+use db::Db;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use serde::{Deserialize, Serialize};
 use ui::{
     theme,
     zoom::{self, ZOOM_STEP, Zoom},
@@ -26,14 +30,20 @@ use crate::{
         workspace::*,
     },
     dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE},
-    item::{Item, ItemHandle, SaveIntent},
-    pane::{self, Pane, SplitMode, file_names_for_prompt},
-    pane_group::{PaneGroup, SplitDirection},
+    item::{Item, ItemHandle, SerializedItem},
+    pane::{self, Pane, SplitMode},
+    pane_group::{Member, PaneAxis, PaneGroup, SplitDirection},
     panel::{Panel, PanelHandle},
     window_controls,
 };
 
+pub use closing::{FLUSH_TIMEOUT, quit};
 pub use files::normalize_path;
+pub use session::{
+    CLOSED_ITEM_MAX_AGE_MS, SerializedClosed, SerializedMember, SerializedPane, SerializedTab,
+    SerializedWorkspace, register_item_deserializer,
+};
+use session::{ClosedEntry, ClosedItem};
 
 /// Zed's title bar height: 1.75 rem, at least 34px, and 32px on Windows.
 #[cfg(not(target_os = "windows"))]
@@ -74,31 +84,6 @@ struct Workspaces(Vec<(AnyWindowHandle, WeakEntity<Workspace>)>);
 
 impl Global for Workspaces {}
 
-/// Zed's `zed::Quit`: asks each window's workspace about unsaved changes,
-/// as closing it would, then quits unless the user cancels.
-pub fn quit(cx: &mut App) {
-    let workspaces = cx
-        .try_global::<Workspaces>()
-        .map(|workspaces| workspaces.0.clone())
-        .unwrap_or_default();
-    cx.spawn(async move |cx| {
-        for (window, workspace) in workspaces {
-            let prepare = window.update(cx, |_, window, cx| {
-                workspace
-                    .update(cx, |workspace, cx| workspace.prepare_to_close(window, cx))
-                    .ok()
-            });
-            if let Ok(Some(prepare)) = prepare
-                && !prepare.await
-            {
-                return;
-            }
-        }
-        cx.update(|cx| cx.quit());
-    })
-    .detach();
-}
-
 pub struct Workspace {
     weak_self: WeakEntity<Self>,
     focus_handle: FocusHandle,
@@ -109,10 +94,17 @@ pub struct Workspace {
     left_dock: Entity<Dock>,
     bounds: Bounds<Pixels>,
     previous_dock_drag_coordinates: Option<Point<Pixels>>,
-    /// Closed items per pane, most recent last, for `pane::ReopenClosedItem`.
-    /// Like Zed's per-pane closed stack, a pane's history goes with the pane.
-    closed_items: HashMap<EntityId, Vec<Box<dyn ItemHandle>>>,
+    /// Closed items per pane, most recent last, for `pane::ReopenClosedItem`,
+    /// as Zed's per-pane closed stack. Unlike Zed's, a pane's history isn't
+    /// lost with the pane: it joins the pane that takes over, so a closed
+    /// untitled buffer, which only the journal keeps, can always come back.
+    closed_items: HashMap<EntityId, Vec<ClosedEntry>>,
     new_item: Option<NewItemFn>,
+    /// The workspace keeps its session in the database once it has
+    /// restored the last one (see [`Self::restore_session`]).
+    keeps_session: bool,
+    /// The window is closing, once its items have written out.
+    closing: bool,
     title_bar_should_move: bool,
     pane_subscriptions: Vec<(EntityId, Subscription)>,
     workspace_actions: Vec<WorkspaceAction>,
@@ -141,13 +133,15 @@ impl Workspace {
             previous_dock_drag_coordinates: None,
             closed_items: HashMap::default(),
             new_item: None,
+            keeps_session: false,
+            closing: false,
             title_bar_should_move: false,
             pane_subscriptions: Vec::new(),
             workspace_actions: Vec::new(),
         };
         workspace.register_pane(pane, window, cx);
 
-        // Closing the window asks about unsaved changes first, as in Zed.
+        // Closing the window writes out what is pending first.
         let this = workspace.weak_self.clone();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |workspace, cx| workspace.close_window(window, cx))
@@ -334,17 +328,23 @@ impl Workspace {
                 if closed.len() >= MAX_CLOSED_ITEMS {
                     closed.remove(0);
                 }
-                closed.push(item.clone());
+                closed.push(ClosedEntry {
+                    item: ClosedItem::Item(item.clone()),
+                    closed_at: db::now_millis(),
+                });
             }
             pane::Event::AddItem { item } => {
                 item.added_to_workspace(self, window, cx);
                 let item_id = item.item_id();
                 for closed in self.closed_items.values_mut() {
-                    closed.retain(|closed| closed.item_id() != item_id);
+                    closed.retain(|closed| {
+                        !matches!(&closed.item, ClosedItem::Item(closed) if closed.item_id() == item_id)
+                    });
                 }
             }
             pane::Event::RemovedItem { .. } => {}
         }
+        self.save_session(cx);
         cx.notify();
     }
 
@@ -437,7 +437,21 @@ impl Workspace {
         self.panes.retain(|p| p != &pane);
         self.pane_subscriptions
             .retain(|(id, _)| *id != pane.entity_id());
-        self.closed_items.remove(&pane.entity_id());
+        // Its closed tabs join the pane that takes over, in the order they
+        // were closed.
+        let closed = self.closed_items.remove(&pane.entity_id());
+        let heir = focus_on
+            .clone()
+            .filter(|_| removing_active_pane)
+            .or_else(|| (!removing_active_pane).then(|| self.active_pane.clone()))
+            .unwrap_or_else(|| self.panes.last().expect("one pane remains").clone());
+        if let Some(closed) = closed.filter(|closed| !closed.is_empty()) {
+            let stack = self.closed_items.entry(heir.entity_id()).or_default();
+            stack.extend(closed);
+            stack.sort_by_key(|entry| entry.closed_at);
+            let excess = stack.len().saturating_sub(MAX_CLOSED_ITEMS);
+            stack.drain(..excess);
+        }
         if let Some(focus_on) = focus_on {
             if removing_active_pane {
                 self.set_active_pane(&focus_on, cx);
@@ -528,16 +542,47 @@ impl Workspace {
     }
 
     /// Reopens the item most recently closed in the active pane, as Zed
-    /// reopens from that pane's own closed stack.
+    /// reopens from that pane's own closed stack: the item itself, or one
+    /// closed before the last launch, as its session kept it.
     pub fn reopen_closed_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self
+        let Some(entry) = self
             .closed_items
             .get_mut(&self.active_pane.entity_id())
             .and_then(Vec::pop)
         else {
             return;
         };
-        self.add_item_to_active_pane(item, true, window, cx);
+        match entry.item {
+            ClosedItem::Item(item) => self.add_item_to_active_pane(item, true, window, cx),
+            ClosedItem::Serialized(serialized) => {
+                let Some(open) = session::deserialize(&serialized, window, cx) else {
+                    return;
+                };
+                let pane = self.active_pane.clone();
+                cx.spawn_in(window, async move |_, cx| match open.await {
+                    Ok(item) => {
+                        pane.update_in(cx, |pane, window, cx| {
+                            pane.add_item(item, true, true, None, window, cx)
+                        })
+                        .ok();
+                    }
+                    Err(err) => eprintln!("forska: couldn't reopen a closed tab: {err}"),
+                })
+                .detach();
+            }
+        }
+    }
+
+    /// The closed items still held, which may have writes pending.
+    fn closed_items(&self) -> Vec<Box<dyn ItemHandle>> {
+        self.closed_items
+            .values()
+            .flatten()
+            .filter_map(|entry| match &entry.item {
+                ClosedItem::Item(item) => Some(item.boxed_clone()),
+                ClosedItem::Serialized(_) => None,
+            })
+            .collect()
     }
 
     fn find_pane_in_direction(&self, direction: SplitDirection) -> Option<Entity<Pane>> {

@@ -29,7 +29,10 @@ fn a_split_shares_the_buffer_and_keeps_each_cursor(cx: &mut TestAppContext) {
     assert_eq!(h.text(&left), "> line one\nline two\n");
     assert_eq!(h.selection(&left), 7..10, "still on \"one\"");
     assert_eq!(h.selection(&right), 2..2);
-    assert!(h.dot("shared.md"));
+    assert!(
+        h.unwritten(&left),
+        "both views show the edit the file waits for"
+    );
 
     // An edit in the left view shows on the right without moving its
     // cursor.
@@ -43,21 +46,13 @@ fn a_split_shares_the_buffer_and_keeps_each_cursor(cx: &mut TestAppContext) {
     h.keys("cmd-z");
     assert_eq!(h.text(&right), "> line one\nline two\n");
 
-    // Closing one view of the buffer loses nothing, so it doesn't ask.
+    // Closing a view writes the file, and asks nothing.
     h.keys("cmd-k cmd-right");
     h.keys("cmd-w");
     assert!(!h.cx.has_pending_prompt());
     assert_eq!(h.panes().len(), 1);
-    assert!(h.dirty(&left), "the other view keeps the changes");
-
-    // Closing the last one does.
-    h.keys("cmd-w");
-    assert!(h.cx.has_pending_prompt());
-    h.answer("Save");
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap(),
-        "> line one\nline two\n"
-    );
+    assert_eq!(read(&path), "> line one\nline two\n");
+    assert_eq!(h.text(&left), "> line one\nline two\n");
 }
 
 #[gpui_kit::test]
@@ -110,13 +105,13 @@ fn cmd_shift_t_reopens_a_closed_editor_with_its_buffer(cx: &mut TestAppContext) 
     assert_eq!(h.text(&b_editor), "fn b() {}\n");
     assert_eq!(h.selection(&b_editor), 3..4, "with its selection");
 
-    // After "Don't Save", it comes back with the saved text.
+    // Edits made before closing it come back with it; closing wrote them.
     h.type_text("x");
     assert_eq!(h.text(&b_editor), "fn x() {}\n");
     h.keys("cmd-w");
-    h.answer("Don't Save");
+    assert!(!h.cx.has_pending_prompt());
+    assert_eq!(read(&b), "fn x() {}\n");
     h.keys("cmd-shift-t");
     assert_eq!(h.active_editor(), b_editor);
-    assert_eq!(h.text(&b_editor), "fn b() {}\n");
-    assert!(!h.dot("b.rs"));
+    assert_eq!(h.text(&b_editor), "fn x() {}\n");
 }

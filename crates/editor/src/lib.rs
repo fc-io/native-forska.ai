@@ -8,12 +8,16 @@
 //! buffer's: an edit in one goes to the buffer, which passes it on to the
 //! others. [`init`] makes the editor what the workspace opens files in.
 //!
-//! It depends on `ui` and `workspace`.
+//! Nothing is saved by hand: the buffer journals each edit and writes its
+//! file by itself (see [`Buffer`]). A tab shows a dot only when the file
+//! can't be written, or changed on disk under edits not yet written to it.
+//!
+//! It depends on `db`, `ui` and `workspace`.
 
 mod buffer;
 
 use std::{
-    io,
+    collections::HashSet,
     path::{Component, Path, PathBuf},
     rc::Rc,
 };
@@ -26,29 +30,129 @@ use gpui_kit::component::input::{
 use gpui_kit::component::{ActiveTheme as _, IconName, Selectable as _, Sizable as _};
 use gpui_kit::*;
 
-pub use buffer::{Buffer, BufferEvent, Edit, atomic_write, diff, map_offset};
+pub use buffer::{
+    AUTOSAVE_DELAY, Buffer, BufferEvent, CONFLICT_MESSAGE, Edit, atomic_write, diff, map_offset,
+};
 
 use ui::{theme, zoom};
-use workspace::{Item, ItemHandle};
+use workspace::{
+    CLOSED_ITEM_MAX_AGE_MS, Item, ItemHandle, SerializedItem, Severity, TabIndicator, Workspace,
+    workspace_actions::MoveTo,
+};
 
 /// Zed's `tab_size` default.
 pub const TAB_SIZE: usize = 4;
 /// The language gpui-component highlights nothing in.
 const PLAIN_TEXT: &str = "text";
 
+/// The kind the session keeps editors under.
+const SERIALIZED_KIND: &str = "editor";
+
 /// Makes an editor what the workspace opens a file in (see
 /// [`Workspace::open_paths`](workspace::Workspace::open_paths)): one on the
-/// file's buffer, the open one or one read from disk.
+/// file's buffer, the open one or one read from disk. Brings back the
+/// editors a session kept, and handles Move To….
 pub fn init(cx: &mut App) {
     workspace::register_path_opener(cx, |path, window, cx| {
         let open = Buffer::open(path, cx);
-        window.spawn(cx, async move |cx| {
-            let buffer = open.await?;
-            cx.update(|window, cx| {
-                Box::new(cx.new(|cx| Editor::new(buffer, window, cx))) as Box<dyn ItemHandle>
-            })
-        })
+        open_editor(open, window, cx)
     });
+    workspace::register_item_deserializer(cx, SERIALIZED_KIND, |data, window, cx| {
+        let id = data.get("document").and_then(|id| id.as_str());
+        let Some(id) = id else {
+            return Task::ready(Err(anyhow::anyhow!("an editor without a document")));
+        };
+        let path = data
+            .get("path")
+            .and_then(|path| path.as_str())
+            .map(PathBuf::from);
+        let open = Buffer::open_document(id.to_string().into(), path, cx);
+        open_editor(open, window, cx)
+    });
+    cx.observe_new(|workspace: &mut Workspace, _, _| {
+        workspace.register_action(|workspace, _: &MoveTo, window, cx| {
+            let editor = workspace
+                .active_pane()
+                .read(cx)
+                .active_item()
+                .and_then(|item| item.to_any_view().downcast::<Editor>().ok());
+            if let Some(editor) = editor {
+                editor.update(cx, |editor, cx| editor.move_to(window, cx));
+            }
+        });
+    })
+    .detach();
+}
+
+/// An editor on the buffer `open` resolves to.
+fn open_editor(
+    open: Task<std::io::Result<Entity<Buffer>>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Task<anyhow::Result<Box<dyn ItemHandle>>> {
+    window.spawn(cx, async move |cx| {
+        let buffer = open.await?;
+        cx.update(|window, cx| {
+            Box::new(cx.new(|cx| Editor::new(buffer, window, cx))) as Box<dyn ItemHandle>
+        })
+    })
+}
+
+/// Opens, after the active pane's tabs, every file the journal holds edits
+/// for that the file doesn't and no tab shows: their tabs closed while the
+/// file couldn't be written, or the app stopped before it was. Each writes
+/// itself, or shows why it can't.
+pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) -> Task<()> {
+    let Some(db) = db::Db::global(cx) else {
+        return Task::ready(());
+    };
+    let pane = workspace.active_pane().clone();
+    let shown: HashSet<SharedString> = workspace
+        .panes()
+        .iter()
+        .flat_map(|pane| pane.read(cx).items().cloned().collect::<Vec<_>>())
+        .filter_map(|item| item.to_any_view().downcast::<Editor>().ok())
+        .map(|editor| editor.read(cx).buffer.read(cx).id().clone())
+        .collect();
+    let documents = db.unwritten_documents();
+    let opens: Vec<_> = documents
+        .into_iter()
+        .filter(|document| !shown.contains(document.id.as_str()))
+        .map(|document| {
+            let open = Buffer::open_document(document.id.into(), document.path, cx);
+            open_editor(open, window, cx)
+        })
+        .collect();
+    window.spawn(cx, async move |cx| {
+        for open in opens {
+            match open.await {
+                Ok(item) => {
+                    pane.update_in(cx, |pane, window, cx| {
+                        let end = pane.items_len();
+                        pane.add_item(item, false, false, Some(end), window, cx)
+                    })
+                    .ok();
+                }
+                Err(err) => eprintln!("forska: couldn't open a file the journal holds: {err}"),
+            }
+        }
+    })
+}
+
+/// Lets the journal drop the documents nothing needs any more: those that
+/// no editor the session keeps, open or closed, shows and whose files hold
+/// all their edits, and any untouched for as long as closed tabs are kept.
+pub fn collect_garbage(workspace: &Workspace, cx: &App) {
+    let Some(db) = db::Db::global(cx) else {
+        return;
+    };
+    let keep: HashSet<String> = workspace
+        .session_items(cx)
+        .into_iter()
+        .filter(|item| item.kind == SERIALIZED_KIND)
+        .filter_map(|item| Some(item.data.get("document")?.as_str()?.to_string()))
+        .collect();
+    db.retain_documents(keep, CLOSED_ITEM_MAX_AGE_MS);
 }
 
 pub struct Editor {
@@ -79,10 +183,26 @@ impl Editor {
                 .line_number(true)
                 .default_value(text)
         });
+        let focus_handle = state.read(cx).focus_handle(cx);
         let subscriptions = vec![
             cx.subscribe_in(&state, window, Self::handle_state_event),
             cx.subscribe_in(&buffer, window, Self::handle_buffer_event),
             cx.observe(&buffer, |_, _, cx| cx.notify()),
+            // Losing focus writes the file; so does the window going to the
+            // back, and coming to the front looks for changes made to it.
+            cx.on_focus_out(&focus_handle, window, |editor, _, _, cx| {
+                editor.buffer.update(cx, |buffer, cx| buffer.write_now(cx));
+            }),
+            cx.observe_window_activation(window, |editor, window, cx| {
+                let active = window.is_window_active();
+                editor.buffer.update(cx, |buffer, cx| {
+                    if active {
+                        buffer.check_file(cx);
+                    } else {
+                        buffer.write_now(cx);
+                    }
+                });
+            }),
         ];
         Self {
             buffer,
@@ -99,6 +219,75 @@ impl Editor {
 
     pub fn buffer(&self) -> &Entity<Buffer> {
         &self.buffer
+    }
+
+    /// macOS's Move To…: asks where in the save dialog, then moves the file
+    /// there, or gives an untitled buffer its first file. A failed move
+    /// says why.
+    pub fn move_to(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (directory, name) = {
+            let buffer = self.buffer.read(cx);
+            let directory = buffer
+                .path()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+                .unwrap_or_else(home_dir);
+            (
+                directory,
+                buffer.file_name().unwrap_or_else(|| buffer.title()),
+            )
+        };
+        let picked = cx.prompt_for_new_path(&directory, Some(&name));
+        let buffer = self.buffer.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
+                return;
+            };
+            let moved = buffer.update(cx, |buffer, cx| buffer.move_to(path, cx));
+            if let Err(err) = moved.await {
+                let answer = cx.update(|window, cx| {
+                    window.prompt(
+                        PromptLevel::Critical,
+                        &format!("Couldn't move the file: {err}"),
+                        None,
+                        &["OK"],
+                        cx,
+                    )
+                });
+                if let Ok(answer) = answer {
+                    answer.await.ok();
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Asks Zed's question about a file changed on disk under edits not yet
+    /// written to it: "Overwrite" keeps the buffer's text and writes it,
+    /// "Discard" takes the file's, leaving the buffer's in its undo history.
+    pub fn resolve_conflict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.buffer.read(cx).has_conflict() {
+            return;
+        }
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            CONFLICT_MESSAGE,
+            None,
+            &["Overwrite", "Discard", "Cancel"],
+            cx,
+        );
+        let buffer = self.buffer.clone();
+        cx.spawn(async move |_, cx| match answer.await {
+            Ok(0) => buffer.update(cx, |buffer, cx| buffer.overwrite(cx)),
+            Ok(1) => {
+                let reload = buffer.update(cx, |buffer, cx| buffer.reload(cx));
+                if let Err(err) = reload.await {
+                    eprintln!("forska: couldn't read the file back: {err}");
+                }
+            }
+            _ => {}
+        })
+        .detach();
     }
 
     /// gpui-component's state for this editor: its text, cursor and scroll.
@@ -240,48 +429,60 @@ impl Item for Editor {
         }))
     }
 
-    fn is_dirty(&self, cx: &App) -> bool {
-        self.buffer.read(cx).is_dirty()
-    }
-
-    fn can_save(&self, cx: &App) -> bool {
-        self.buffer.read(cx).path().is_some()
-    }
-
-    fn can_save_as(&self, _: &App) -> bool {
-        true
-    }
-
-    fn save(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Task<io::Result<()>> {
-        self.buffer.update(cx, |buffer, cx| buffer.save(cx))
-    }
-
-    fn save_as(
-        &mut self,
-        path: PathBuf,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Task<io::Result<()>> {
-        self.buffer
-            .update(cx, |buffer, cx| buffer.save_as(path, cx))
-    }
-
-    fn discard_changes(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.buffer
-            .update(cx, |buffer, cx| buffer.discard_changes(cx));
-    }
-
-    fn suggested_filename(&self, cx: &App) -> SharedString {
+    /// Zed's conflict dot, in its warning color, while the file changed on
+    /// disk under edits not yet written to it; a red one while writing the
+    /// file fails.
+    fn tab_indicator(&self, cx: &App) -> Option<TabIndicator> {
         let buffer = self.buffer.read(cx);
-        buffer.file_name().unwrap_or_else(|| buffer.title())
+        let name = buffer.title();
+        if buffer.has_conflict() {
+            return Some(TabIndicator {
+                severity: Severity::Warning,
+                tooltip: format!(
+                    "{name} changed on disk since you started editing it. Click to keep \
+                     one version."
+                )
+                .into(),
+            });
+        }
+        let err = buffer.write_error()?;
+        Some(TabIndicator {
+            severity: Severity::Error,
+            tooltip: format!("Couldn't write {name}: {err}. Retrying; click to retry now.").into(),
+        })
+    }
+
+    fn tab_indicator_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.buffer.read(cx).has_conflict() {
+            self.resolve_conflict(window, cx);
+        } else {
+            self.buffer.update(cx, |buffer, cx| buffer.retry_write(cx));
+        }
+    }
+
+    /// Switching away from the tab, or closing it, writes the file.
+    fn deactivated(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.buffer.update(cx, |buffer, cx| buffer.write_now(cx));
+    }
+
+    fn flush(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        let flush = self.buffer.update(cx, |buffer, cx| buffer.flush(cx));
+        cx.background_spawn(flush)
+    }
+
+    fn serialize(&self, cx: &App) -> Option<SerializedItem> {
+        let buffer = self.buffer.read(cx);
+        Some(SerializedItem {
+            kind: SERIALIZED_KIND.into(),
+            data: serde_json::json!({
+                "document": buffer.id().as_ref(),
+                "path": buffer.path().map(|path| path.to_string_lossy()),
+            }),
+        })
     }
 
     fn abs_path(&self, cx: &App) -> Option<PathBuf> {
         self.buffer.read(cx).path().map(Path::to_path_buf)
-    }
-
-    fn buffer_id(&self, _: &App) -> Option<EntityId> {
-        Some(self.buffer.entity_id())
     }
 }
 
@@ -395,6 +596,15 @@ fn path_tail(path: &Path, count: usize) -> String {
         .map(|component| component.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
         .join(std::path::MAIN_SEPARATOR_STR)
+}
+
+/// The home directory, where Move To… starts for an untitled buffer, as
+/// Zed's save dialog does without a project.
+fn home_dir() -> PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .filter(|home| !home.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// The path with the home directory shown as `~`, as Zed's tooltips show it.

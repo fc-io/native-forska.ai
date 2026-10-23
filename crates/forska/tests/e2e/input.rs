@@ -15,6 +15,7 @@ pub const KEY_B: u16 = 0x0b;
 pub const KEY_E: u16 = 0x0e;
 pub const KEY_H: u16 = 0x04;
 pub const KEY_L: u16 = 0x25;
+pub const KEY_N: u16 = 0x2d;
 pub const KEY_O: u16 = 0x1f;
 pub const KEY_W: u16 = 0x0d;
 pub const KEY_EQUAL: u16 = 0x18;

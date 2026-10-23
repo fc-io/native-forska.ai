@@ -7,7 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+db.workspace = true
+# Waits for every tab's writes as the window closes or the app quits.
+futures.workspace = true
 gpui-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 ui.workspace = true
 
 # Picks the caption-button font by Windows version, as Zed does.

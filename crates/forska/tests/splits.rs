@@ -761,7 +761,7 @@ fn three_way_and_nested_splits_close_back_down(cx: &mut TestAppContext) {
 
     // Closing the clones collapses the tree again, focusing a neighbour.
     h.keys("cmd-w");
-    assert!(!h.cx.has_pending_prompt(), "other views keep the buffer");
+    assert!(!h.cx.has_pending_prompt(), "closing never asks");
     assert!(!h.panes().contains(&fourth));
     assert_eq!(
         h.layout(),

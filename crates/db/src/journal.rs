@@ -292,6 +292,27 @@ impl Db {
         .unwrap_or(None)
     }
 
+    /// The documents with files that hold edits their files don't, as
+    /// after a crash, or a write that kept failing until the tab closed.
+    pub fn unwritten_documents(&self) -> Vec<StoredDocument> {
+        self.read(|db| {
+            let mut statement = db.prepare(&format!(
+                "SELECT {DOCUMENT_COLUMNS} FROM documents WHERE path IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM operations WHERE document_id = documents.id
+                     AND version > COALESCE(documents.file_version, -1))
+                 ORDER BY updated_at"
+            ))?;
+            let documents: Vec<StoredDocument> = statement
+                .query_map([], document_from_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            documents
+                .into_iter()
+                .map(|document| with_operations(db, document))
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+
     /// Drops the documents not in `keep` that lose nothing by going: those
     /// whose files hold all their edits, and any last edited more than
     /// `max_age_ms` ago.

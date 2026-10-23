@@ -16,19 +16,41 @@ pub(super) struct App {
 impl App {
     /// Launches the placeholder demo, five tabs and the dock.
     pub(super) fn launch(name: &'static str) -> Self {
-        Self::start(name, Some("placeholders"), |ui| {
+        Self::start(name, Some("placeholders"), &data_dir(name), |ui| {
             ui.titles() == [INITIAL_TABS] && ui.dock.is_some() && ui.dock_handle.is_some()
         })
     }
 
-    /// Launches the default demo: the 🔬 tab, an editor tab and the dock.
+    /// Launches the default demo, as on a first launch: the 🔬 tab, an
+    /// editor tab and the dock.
     pub(super) fn launch_editors(name: &'static str) -> Self {
-        Self::start(name, None, |ui| {
+        Self::launch_editors_in(name, &data_dir(name))
+    }
+
+    /// [`Self::launch_editors`] with its data, the database and the demo's
+    /// file, in `data`, which another launch can use again.
+    pub(super) fn launch_editors_in(name: &'static str, data: &Path) -> Self {
+        Self::start(name, None, data, |ui| {
             ui.titles() == [EDITOR_TABS] && ui.dock.is_some() && ui.selected(0) == Some(TREE)
         })
     }
 
-    fn start(name: &'static str, demo: Option<&str>, ready: impl Fn(&Ui) -> bool) -> Self {
+    /// Launches the default demo again on `data`, a later launch, and waits
+    /// for `ready`.
+    pub(super) fn relaunch_in(
+        name: &'static str,
+        data: &Path,
+        ready: impl Fn(&Ui) -> bool,
+    ) -> Self {
+        Self::start(name, None, data, ready)
+    }
+
+    fn start(
+        name: &'static str,
+        demo: Option<&str>,
+        data: &Path,
+        ready: impl Fn(&Ui) -> bool,
+    ) -> Self {
         let input = INPUT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -40,6 +62,8 @@ impl App {
             None => command.env_remove("FORSKA_WORKSPACE_DEMO"),
         };
         command.env("FORSKA_AGENT_BACKEND", "scripted");
+        // Its own database and demo file, so no launch sees another's.
+        command.env("FORSKA_DATA_DIR", data);
         let child = command
             .spawn()
             .unwrap_or_else(|err| panic!("launch {}: {err}", binary.display()));
@@ -249,6 +273,17 @@ fn process_ancestry() -> String {
         }
     }
     lines
+}
+
+/// A fresh data directory for the app under test, under
+/// `target/forska-e2e/data/`.
+pub(super) fn data_dir(name: &str) -> PathBuf {
+    let dir = target_dir()
+        .join("forska-e2e/data")
+        .join(format!("{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("make the data directory");
+    dir
 }
 
 fn workspace_root() -> PathBuf {

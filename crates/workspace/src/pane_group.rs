@@ -250,6 +250,14 @@ impl PaneAxis {
         self.flexes.borrow().clone()
     }
 
+    /// Gives the members these shares, as a restored session had them, if
+    /// there is one for each.
+    pub(crate) fn set_flexes(&self, flexes: Vec<f32>) {
+        if flexes.len() == self.members.len() && flexes.iter().all(|flex| *flex > 0.) {
+            *self.flexes.borrow_mut() = flexes;
+        }
+    }
+
     fn reset_flexes(&self) {
         *self.flexes.borrow_mut() = vec![1.; self.members.len()];
         *self.bounding_boxes.borrow_mut() = vec![None; self.members.len()];

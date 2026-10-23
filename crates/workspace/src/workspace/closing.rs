@@ -1,12 +1,17 @@
-//! Closing every tab, the window and the app, asking once about unsaved changes.
+//! Closing every tab, the window and the app. Nothing asks first: items
+//! keep what they hold as it changes, and the window and the app wait, at
+//! most [`FLUSH_TIMEOUT`], for them to write out what is still pending.
 
 use super::*;
+
+/// The longest closing the window or quitting waits for the items to write
+/// out what is pending, so a hung disk can't hold the app open.
+pub const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 
 impl Workspace {
     /// Closes every unpinned item in every pane, so panes holding pinned
     /// items stay, as in Zed. With `retain_active_pane`, keeps the active
-    /// pane's active item too. Panes with unsaved changes ask about them
-    /// one pane after another.
+    /// pane's active item too.
     pub(super) fn close_all(
         &mut self,
         retain_active_pane: bool,
@@ -14,135 +19,85 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let active_pane = self.active_pane.clone();
-        let close = move |pane: &Entity<Pane>, window: &mut Window, cx: &mut App| {
-            let retain = retain_active_pane && *pane == active_pane;
+        for pane in self.panes.clone() {
+            let retain = retain_active_pane && pane == active_pane;
             pane.update(cx, |pane, cx| {
                 let keep = pane.active_item().map(|item| item.item_id());
                 let pinned = pane.pinned_item_ids();
-                pane.close_items_with_intent(SaveIntent::Close, window, cx, &|id| {
+                pane.close_items(window, cx, &|id| {
                     (!retain || Some(id) != keep) && !pinned.contains(&id)
                 })
-            })
-        };
-        let panes = self.panes.clone();
-        let any_dirty = panes
-            .iter()
-            .any(|pane| pane.read(cx).items().any(|item| item.is_dirty(cx)));
-        if !any_dirty {
-            for pane in &panes {
-                close(pane, window, cx).detach();
-            }
-            return;
+            });
         }
-        cx.spawn_in(window, async move |_, cx| {
-            for pane in panes {
-                if let Ok(task) = cx.update(|window, cx| close(&pane, window, cx)) {
-                    task.await;
-                }
-            }
-        })
-        .detach();
     }
 
-    /// Zed's `Pane::skip_save_on_close`: closing `item` loses nothing,
-    /// because it has no unsaved changes or another tab shows its buffer.
-    pub fn skip_save_on_close(&self, item: &dyn ItemHandle, cx: &App) -> bool {
-        if !item.is_dirty(cx) {
-            return true;
-        }
-        let Some(buffer_id) = item.buffer_id(cx) else {
-            return false;
-        };
-        self.panes
-            .iter()
-            .flat_map(|pane| pane.read(cx).items())
-            .any(|other| {
-                other.item_id() != item.item_id() && other.buffer_id(cx) == Some(buffer_id)
-            })
-    }
-
-    /// Whether closing would lose changes: an item other than a permanent
-    /// one, which never closes, has unsaved changes.
-    fn is_unsaved(item: &dyn ItemHandle, cx: &App) -> bool {
-        item.is_dirty(cx) && !item.is_permanent(cx)
-    }
-
-    /// Zed's `save_all_internal` for closing: one prompt for several items
-    /// with unsaved changes, one per item for a single one. Resolves to
-    /// whether the window may close.
-    pub fn prepare_to_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
-        let mut buffers = HashSet::new();
-        let dirty: Vec<(Entity<Pane>, Box<dyn ItemHandle>)> = self
+    /// Has every item write out what is pending, and keeps the session as
+    /// it is. Resolves once they are done, or after [`FLUSH_TIMEOUT`].
+    pub fn flush(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        self.save_session(cx);
+        let items: Vec<Box<dyn ItemHandle>> = self
             .panes
             .iter()
-            .flat_map(|pane| {
-                pane.read(cx)
-                    .items()
-                    .map(move |item| (pane.clone(), item.boxed_clone()))
-            })
-            .filter(|(_, item)| Self::is_unsaved(item.as_ref(), cx))
-            // One per buffer: saving or discarding it settles its other tabs.
-            .filter(|(_, item)| {
-                buffers.insert(item.buffer_id(cx).unwrap_or_else(|| item.item_id()))
-            })
+            .flat_map(|pane| pane.read(cx).items().cloned().collect::<Vec<_>>())
+            .chain(self.closed_items())
             .collect();
-        if dirty.is_empty() {
-            return Task::ready(true);
-        }
-        cx.spawn_in(window, async move |_, cx| {
-            let mut save_intent = SaveIntent::Close;
-            if dirty.len() > 1 {
-                let answer = cx.update(|window, cx| {
-                    window.activate_window();
-                    let items: Vec<_> = dirty.iter().map(|(_, item)| item.boxed_clone()).collect();
-                    window.prompt(
-                        PromptLevel::Warning,
-                        "Do you want to save all changes in the following files?",
-                        Some(&file_names_for_prompt(&items, cx)),
-                        &["Save all", "Discard all", "Cancel"],
-                        cx,
-                    )
-                });
-                let Ok(answer) = answer else {
-                    return false;
-                };
-                match answer.await {
-                    Ok(0) => save_intent = SaveIntent::SaveAll,
-                    Ok(1) => save_intent = SaveIntent::Skip,
-                    _ => return false,
-                }
+        let flushes: Vec<Task<()>> = items
+            .into_iter()
+            .map(|item| item.flush(window, cx))
+            .collect();
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |_, _| {
+            let all = futures::future::join_all(flushes);
+            if all.with_timeout(FLUSH_TIMEOUT, &executor).await.is_err() {
+                eprintln!("forska: gave up waiting for the tabs to write out");
             }
-            for (pane, item) in dirty {
-                if !Pane::save_item(pane, item.as_ref(), save_intent, cx)
-                    .await
-                    .unwrap_or(false)
-                {
-                    return false;
-                }
-            }
-            true
         })
     }
 
-    /// Zed's `CloseWindow`: closes at once when nothing is unsaved, else
-    /// asks first and closes unless the user cancels. Returns whether the
-    /// window may close now.
+    /// Zed's `CloseWindow`, without asking: writes out what is pending,
+    /// then closes the window. Returns false, as the window closes once
+    /// that is done.
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let unsaved = self.panes.iter().any(|pane| {
-            pane.read(cx)
-                .items()
-                .any(|item| Self::is_unsaved(item.as_ref(), cx))
-        });
-        if !unsaved {
-            return true;
+        if self.closing {
+            return false;
         }
-        let prepare = self.prepare_to_close(window, cx);
+        self.closing = true;
+        let flush = self.flush(window, cx);
         cx.spawn_in(window, async move |_, cx| {
-            if prepare.await {
-                cx.update(|window, _| window.remove_window()).ok();
-            }
+            flush.await;
+            cx.update(|window, _| window.remove_window()).ok();
         })
         .detach();
         false
     }
+}
+
+/// Zed's `zed::Quit`, without asking: has each window write out what is
+/// pending, commits the database, then quits.
+pub fn quit(cx: &mut App) {
+    let workspaces = cx
+        .try_global::<Workspaces>()
+        .map(|workspaces| workspaces.0.clone())
+        .unwrap_or_default();
+    cx.spawn(async move |cx| {
+        let mut flushes = Vec::new();
+        for (window, workspace) in workspaces {
+            let flush = window.update(cx, |_, window, cx| {
+                workspace
+                    .update(cx, |workspace, cx| workspace.flush(window, cx))
+                    .ok()
+            });
+            if let Ok(Some(flush)) = flush {
+                flushes.push(flush);
+            }
+        }
+        futures::future::join_all(flushes).await;
+        cx.update(|cx| {
+            if let Some(db) = Db::global(cx) {
+                db.flush(FLUSH_TIMEOUT);
+            }
+            cx.quit();
+        });
+    })
+    .detach();
 }

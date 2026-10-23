@@ -117,11 +117,12 @@ pub mod workspace {
             NewFile,
             /// Opens files through the platform's open dialog.
             Open,
-            /// Saves the active item, prompting for a path when it has none.
-            Save,
-            /// Saves the active item to a new path.
-            SaveAs,
-            /// Closes the window, asking about unsaved changes first.
+            /// Moves the active item's file to a location picked in the save
+            /// dialog, or gives an untitled one a file there: macOS's File >
+            /// Move To…. Everything is saved as it is typed, so there is no
+            /// Save or Save As.
+            MoveTo,
+            /// Closes the window, once what it holds is written out.
             CloseWindow,
             /// Closes every item and every split pane.
             CloseAllItemsAndPanes,
@@ -371,8 +372,6 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-w", CloseActiveItem, ws),
         KeyBinding::new("ctrl-alt-w", CloseActiveDock, ws),
         KeyBinding::new("cmd-n", NewFile, ws),
-        KeyBinding::new("cmd-s", Save, ws),
-        KeyBinding::new("cmd-shift-s", SaveAs, ws),
         KeyBinding::new("cmd-k cmd-left", ActivatePaneLeft, ws),
         KeyBinding::new("cmd-k cmd-right", ActivatePaneRight, ws),
         KeyBinding::new("cmd-k cmd-up", ActivatePaneUp, ws),
@@ -444,8 +443,6 @@ fn linux_windows_bindings(close_other_items: &str, zoom_in: &str) -> Vec<KeyBind
         KeyBinding::new("ctrl-k right", SplitRight, pane),
         KeyBinding::new("ctrl-n", NewFile, ws),
         KeyBinding::new("ctrl-n", agent::NewThread, AGENT_PANEL),
-        KeyBinding::new("ctrl-s", Save, ws),
-        KeyBinding::new("ctrl-shift-s", SaveAs, ws),
         KeyBinding::new("ctrl-b", ToggleLeftDock, ws),
         KeyBinding::new("ctrl-shift-t", ReopenClosedItem, ws),
         KeyBinding::new("ctrl-k ctrl-left", ActivatePaneLeft, ws),

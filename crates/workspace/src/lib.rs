@@ -11,7 +11,11 @@
 //! that crate with [`Workspace::register_action`], and files open as the
 //! item the editor registers with [`register_path_opener`].
 //!
-//! It depends only on `ui`.
+//! Nothing is saved by hand: items keep what they hold as it changes, and
+//! the workspace keeps its panes and tabs in the session, in `db`, to bring
+//! them back on the next launch.
+//!
+//! It depends on `ui` and `db`.
 //!
 //! ```no_run
 //! use gpui_kit::*;
@@ -50,7 +54,9 @@ pub use actions::{
     pane as pane_actions, workspace as workspace_actions,
 };
 pub use dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE};
-pub use item::{Item, ItemHandle, SaveIntent, TabContentParams, tab_details};
+pub use item::{
+    Item, ItemHandle, SerializedItem, Severity, TabContentParams, TabIndicator, tab_details,
+};
 pub use pane::{
     DROP_TARGET_SIZE, DraggedTab, Event as PaneEvent, Pane, Side, SplitMode, binding_label,
     menu_entry, move_item,
@@ -58,7 +64,11 @@ pub use pane::{
 pub use pane_group::{HANDLE_HITBOX_SIZE, Member, PaneAxis, PaneGroup, SplitDirection};
 pub use panel::{DEFAULT_PANEL_WIDTH, Panel, PanelHandle};
 pub use tab::{TAB_CONTAINER_HEIGHT, TAB_CONTENT_HEIGHT, TabBarButton};
-pub use workspace::{TITLE_BAR_HEIGHT, Workspace, normalize_path, quit, register_path_opener};
+pub use workspace::{
+    CLOSED_ITEM_MAX_AGE_MS, FLUSH_TIMEOUT, SerializedClosed, SerializedMember, SerializedPane,
+    SerializedTab, SerializedWorkspace, TITLE_BAR_HEIGHT, Workspace, normalize_path, quit,
+    register_item_deserializer, register_path_opener,
+};
 
 /// Binds this platform's keys. Call after `ui::init`.
 pub fn init(cx: &mut gpui_kit::App) {

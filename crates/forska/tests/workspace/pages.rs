@@ -61,44 +61,39 @@ fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
         prompt.text.to_string(),
     );
     assert_eq!(values(&mut h), original);
-    let dirty = |h: &mut Harness| h.cx.read(|cx| page.read(cx).has_edits(cx));
-    assert!(!dirty(&mut h));
 
-    // An edit is saved with cmd-s, as a file is: the prompt changes, and so
-    // do the tab and the box on the 🔬 page.
+    // An edit applies as it is typed, with no cmd-s and nothing to save:
+    // the prompt changes, and so do the tab and the box on the 🔬 page.
     h.cx.update(|window, cx| {
         let heading = page.read(cx).heading().clone();
         heading.update(cx, |input, cx| {
-            input.set_value("Design Criteria", window, cx)
+            input.replace_all("Design Criteria", window, cx)
         });
     });
     h.draw();
-    assert!(dirty(&mut h));
-    h.keys("cmd-s");
-    assert!(!dirty(&mut h));
-    let saved =
-        h.cx.read(|cx| classifiers.read(cx).prompt(&prompt.id).cloned().unwrap());
-    assert_eq!(saved.heading.as_deref(), Some("Design Criteria"));
-    assert_eq!(saved.text, prompt.text);
+    let saved = |h: &mut Harness| {
+        h.cx.read(|cx| classifiers.read(cx).prompt(&prompt.id).cloned().unwrap())
+    };
+    assert_eq!(saved(&mut h).heading.as_deref(), Some("Design Criteria"));
+    assert_eq!(saved(&mut h).text, prompt.text);
     assert_eq!(
         h.active_label(&pane).as_deref(),
         Some("AI Classifier: Design Criteria")
     );
+    // There is no cmd-s.
+    h.keys("cmd-s");
+    assert!(!h.cx.has_pending_prompt());
 
-    // Discarding the edits, as the prompt on closing does, puts the
-    // prompt back in the editor.
+    // The prompt's text too, keystroke by keystroke.
     h.cx.update(|window, cx| {
         let text = page.read(cx).text().clone();
         text.update(cx, |input, cx| {
-            input.set_value("Is it a trial?", window, cx)
+            input.replace_all("Is it a trial?", window, cx)
         });
     });
     h.draw();
-    assert!(dirty(&mut h));
-    h.cx.update(|window, cx| page.update(cx, |page, cx| page.discard_edits(window, cx)));
-    h.draw();
-    assert!(!dirty(&mut h));
-    assert_eq!(values(&mut h).2, prompt.text.to_string());
+    assert_eq!(saved(&mut h).text.as_ref(), "Is it a trial?");
+    assert_eq!(values(&mut h).2, "Is it a trial?");
 
     // On the 🔬 page, a box's remove button leaves its prompt out without
     // opening its page.
@@ -116,6 +111,57 @@ fn an_ai_classifier_box_opens_its_prompt_page(cx: &mut TestAppContext) {
     }));
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert_eq!(h.labels(&pane).len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_prompt_pages_edits_reach_the_outbox_and_survive_a_relaunch(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("forska.db");
+    cx.update(|cx| db::Db::open(&db).unwrap().set_global(cx));
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let classifiers = h.ai_classifiers();
+    let existing = h.cx.read(|cx| classifiers.read(cx).groups()[0].1[0].0);
+    h.include_prompts(&[existing]);
+    let id =
+        h.cx.read(|cx| classifiers.read(cx).prompts()[existing].id.clone());
+    let node = h.bounds("tree-level-1-node-0".into()).center();
+    h.click(node, MouseButton::Left);
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<PromptPage>().ok())
+            .expect("the prompt page")
+    });
+
+    // Typed into, with the page left open: no save, no close.
+    h.cx.update(|window, cx| {
+        let text = page.read(cx).text().clone();
+        text.update(cx, |input, cx| {
+            input.replace_all("Is it a randomised trial?", window, cx)
+        });
+    });
+    h.draw();
+
+    // Within a commit interval the outbox holds it, on disk, for the
+    // server: one pending change for the prompt, whatever the keystrokes.
+    std::thread::sleep(db::COMMIT_INTERVAL * 3);
+    let reader = db::Db::open(&db).unwrap();
+    let pending = reader.pending_mutations(project::ai_classifiers::PROMPT_EDIT);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].key, id.as_ref());
+    assert!(pending[0].payload.contains("Is it a randomised trial?"));
+
+    // The next launch's 🔬 tab starts from the server's prompts, with what
+    // the outbox holds applied over them.
+    let tree = h.cx.update(|_, cx| cx.new(TreeItem::new));
+    let text = h.cx.read(|cx| {
+        let prompts = tree.read(cx).setup().ai_classifiers.clone();
+        prompts.read(cx).prompt(&id).unwrap().text.clone()
+    });
+    assert_eq!(text.as_ref(), "Is it a randomised trial?");
 }
 
 #[gpui_kit::test]
@@ -156,7 +202,6 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
                 .and_then(|prompt| prompt.answer_type.clone())
         })
     };
-    let dirty = |h: &mut Harness| h.cx.read(|cx| page.read(cx).has_edits(cx));
     // The select opens on the kind picked, and arrow keys move from it.
     let pick = |h: &mut Harness, kind: ClassificationKind| {
         let at = |kind| ClassificationKind::ALL.iter().position(|k| *k == kind);
@@ -194,14 +239,10 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
     );
     assert!(!h.drawn("allowed-answers-custom".into()));
     assert!(!h.drawn("allowed-answers-range".into()));
-    assert!(!dirty(&mut h));
 
-    // Picking another is an edit, saved as its answer type.
+    // Picking another is an edit, applied at once as its answer type.
     pick(&mut h, ClassificationKind::YesNoUnsure);
     assert_eq!(picked(&mut h).1, Some(Classifications::YesNoUnsure));
-    assert!(dirty(&mut h));
-    h.keys("cmd-s");
-    assert!(!dirty(&mut h));
     assert_eq!(saved(&mut h).as_deref(), Some("'yes' | 'no' | 'unsure'"));
 
     // Custom text starts from the answers picked before, one to a row,
@@ -222,15 +263,15 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
     let (first, second, third) = (row(&mut h, 0), row(&mut h, 1), row(&mut h, 2));
     assert!(first.bottom() <= second.top() && second.bottom() <= third.top());
     assert!(third.bottom() <= add(&mut h).top());
-    // Unchanged, they are what was saved.
-    assert!(!dirty(&mut h));
+    // Unchanged, they are the prompt's answers.
+    assert_eq!(saved(&mut h).as_deref(), Some("'yes' | 'no' | 'unsure'"));
 
     // A row's remove button takes it out.
     let remove = h.bounds("allowed-answers-custom-1-remove".into());
     assert!(remove.left() >= second.left() && remove.right() <= second.right());
     h.click(remove.center(), MouseButton::Left);
     assert_eq!(rows(&mut h), ["yes", "unsure"]);
-    assert!(dirty(&mut h));
+    assert_eq!(saved(&mut h).as_deref(), Some("'yes' | 'unsure'"));
 
     // "Add Classification" adds an empty row last, to type in, and enter in
     // a row adds another under it. Commas are a row's own.
@@ -251,17 +292,18 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
     h.click(button, MouseButton::Left);
     h.cx.simulate_input("yes ");
     h.draw();
-    h.keys("cmd-s");
     assert_eq!(
         saved(&mut h).as_deref(),
         Some("'yes' | 'unsure' | 'it\\'s unclear' | 'unclear, maybe'")
     );
-    // Saved, the rows show what was: the empty and repeated rows go.
+    // The rows stay as typed, a repeated one too, while the prompt's
+    // answers leave it out.
     assert_eq!(
         rows(&mut h),
-        ["yes", "unsure", "it's unclear", "unclear, maybe"]
+        ["yes", "unsure", "it's unclear", "unclear, maybe", "yes "]
     );
-    assert!(!dirty(&mut h));
+    let remove = h.bounds("allowed-answers-custom-4-remove".into()).center();
+    h.click(remove, MouseButton::Left);
 
     // The last row left has no remove button.
     for _ in 0..3 {
@@ -270,7 +312,6 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
     }
     assert_eq!(rows(&mut h), ["unclear, maybe"]);
     assert!(!h.drawn("allowed-answers-custom-0-remove".into()));
-    h.keys("cmd-s");
     assert_eq!(saved(&mut h).as_deref(), Some("'unclear, maybe'"));
 
     // A range starts from 1 to 10, its bounds in fields side by side, and
@@ -292,11 +333,11 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
             let editor = editor.read(cx);
             (editor.from().clone(), editor.to().clone())
         };
-        from.update(cx, |input, cx| input.set_value("5", window, cx));
-        to.update(cx, |input, cx| input.set_value("0", window, cx));
+        from.update(cx, |input, cx| input.replace_all("5", window, cx));
+        to.update(cx, |input, cx| input.replace_all("0", window, cx));
     });
     h.draw();
-    h.keys("cmd-s");
+    // Applied in order, while the fields stay as typed.
     assert_eq!(saved(&mut h).as_deref(), Some("0 <= number.integer <= 5"));
     let bounds = h.cx.read(|cx| {
         let editor = editor.read(cx);
@@ -305,25 +346,14 @@ fn a_prompt_pages_allowed_answers_select_picks_its_answers(cx: &mut TestAppConte
             editor.to().read(cx).value().to_string(),
         )
     });
-    assert_eq!(bounds, ("0".to_string(), "5".to_string()));
-    assert!(!dirty(&mut h));
+    assert_eq!(bounds, ("5".to_string(), "0".to_string()));
 
     // Any text is a string.
     pick(&mut h, ClassificationKind::AnyText);
     assert!(!h.drawn("allowed-answers-range".into()));
-    h.keys("cmd-s");
     assert_eq!(saved(&mut h).as_deref(), Some("string"));
-
-    // Discarding an edit puts the saved classifications back.
     pick(&mut h, ClassificationKind::YesNo);
-    assert!(dirty(&mut h));
-    h.cx.update(|window, cx| page.update(cx, |page, cx| page.discard_edits(window, cx)));
-    h.draw();
-    assert!(!dirty(&mut h));
-    assert_eq!(
-        picked(&mut h),
-        (Some("Any text".into()), Some(Classifications::AnyText))
-    );
+    assert_eq!(saved(&mut h).as_deref(), Some("'yes' | 'no'"));
 }
 
 #[gpui_kit::test]

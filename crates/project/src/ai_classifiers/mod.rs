@@ -161,6 +161,9 @@ impl PromptGroup {
     }
 }
 
+/// The outbox's kind for an edit to a saved prompt, keyed by its id.
+pub const PROMPT_EDIT: &str = "prompt.edit";
+
 /// A prompt being written: its heading, answer type and text.
 pub struct PromptDraft {
     pub heading: Entity<InputState>,
@@ -258,8 +261,10 @@ impl Prompts {
         self.prompts.iter().find(|prompt| prompt.id == id)
     }
 
-    /// Changes a prompt's heading, answers and text, as its page saves
-    /// them. Empty heading and answers become none.
+    /// Changes a prompt's heading, answers and text, as its page does while
+    /// they are typed, and queues the change for the server in the outbox,
+    /// which commits it with the journal (see `db::outbox`). Empty heading
+    /// and answers become none.
     pub fn edit_prompt(
         &mut self,
         id: &str,
@@ -268,15 +273,57 @@ impl Prompts {
         text: &str,
         cx: &mut Context<Self>,
     ) {
+        if self.apply_edit(id, heading, answer_type, text) {
+            if let Some(db) = db::Db::global(cx) {
+                let payload = serde_json::json!({
+                    "id": id,
+                    "prompt_heading": heading,
+                    "type": answer_type,
+                    "original_text": text,
+                });
+                db.enqueue_mutation(PROMPT_EDIT, id, payload.to_string());
+            }
+            cx.notify();
+        }
+    }
+
+    /// Changes the prompt `id`; returns whether there is one.
+    fn apply_edit(&mut self, id: &str, heading: &str, answer_type: &str, text: &str) -> bool {
         let present = |value: &str| {
             let value = value.trim();
             (!value.is_empty()).then(|| SharedString::from(value.to_string()))
         };
-        if let Some(prompt) = self.prompts.iter_mut().find(|prompt| prompt.id == id) {
-            prompt.heading = present(heading);
-            prompt.answer_type = present(answer_type);
-            prompt.text = text.to_string().into();
-            cx.notify();
+        let Some(prompt) = self.prompts.iter_mut().find(|prompt| prompt.id == id) else {
+            return false;
+        };
+        prompt.heading = present(heading);
+        prompt.answer_type = present(answer_type);
+        prompt.text = text.to_string().into();
+        true
+    }
+
+    /// Applies the edits the outbox still holds for the server over the
+    /// server's prompts, as on launch: what was typed before a quit or a
+    /// crash.
+    pub fn apply_pending_edits(&mut self, cx: &App) {
+        let Some(db) = db::Db::global(cx) else {
+            return;
+        };
+        for mutation in db.pending_mutations(PROMPT_EDIT) {
+            let Ok(edit) = serde_json::from_str::<serde_json::Value>(&mutation.payload) else {
+                continue;
+            };
+            let field = |name: &str| {
+                edit.get(name)
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+            };
+            self.apply_edit(
+                &mutation.key,
+                field("prompt_heading"),
+                field("type"),
+                field("original_text"),
+            );
         }
     }
 

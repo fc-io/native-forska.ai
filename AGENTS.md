@@ -10,7 +10,7 @@ Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile
 
 ## Where code goes
 
-The crates depend one way: `ui` ← `workspace` ← `editor`, `settings` ← `project` ← `agent` ← `forska` ("Architecture" in `docs/development.md`). Never add a dependency on a later crate: a crate the shell must reach plugs in from its `init` instead, through `Workspace::register_action` or `register_path_opener`. Put code in the crate of the feature it serves, and a project feature in its folder under `crates/project/src/` (its model in `mod.rs`, its pages beside it); a new row kind is a `LevelKind` variant and a folder of its own. Put a test in the lowest crate whose dependencies cover it.
+The crates depend one way: `db`, `ui` ← `workspace` ← `editor`, `settings` ← `project` ← `agent` ← `forska` ("Architecture" in `docs/development.md`). Never add a dependency on a later crate: a crate the shell must reach plugs in from its `init` instead, through `Workspace::register_action` or `register_path_opener`. Put code in the crate of the feature it serves, and a project feature in its folder under `crates/project/src/` (its model in `mod.rs`, its pages beside it); a new row kind is a `LevelKind` variant and a folder of its own. Put a test in the lowest crate whose dependencies cover it.
 
 ## File length
 
@@ -49,15 +49,16 @@ This is the agreed direction. Some of it is not built yet. Build new data flow t
 - Local DB, in the style of Linear and TanStack DB:
   - A `Store` GPUI entity is the in-memory store. It holds projects, rows by id, details by id, and list windows by query key.
   - Views subscribe to the `Store` and never call the backend directly.
-  - The `Store` is persisted to SQLite (`rusqlite` bundled, WAL mode) through a single background writer.
+  - The `Store` is persisted to SQLite (`rusqlite` bundled, WAL mode) through a single background writer: `crates/db`, which already holds the document journal and the outbox.
   - On launch, load the `Store` from SQLite, render immediately, then revalidate in the background (stale-while-revalidate).
 - Cache keys:
   - list windows: `(query, snapshotId)`;
   - details: `(article_id, article_updated_at)`.
   - The server tracks `snapshotId` internally in `src/server/reviewServing` but does not return it yet. Add it to the warnings and page responses.
 - Cache what is visible, not the whole dataset. Detail full texts are large, and filtering and sorting stay server-side in the review index. Do not add a client-side query engine.
+- Nothing is saved by hand: content saves itself (the journal, files written by themselves; "Saving" in `docs/development.md`). Don't add Save actions, save prompts or dirty state.
 - Mutations such as review decisions:
-  - write them to an SQLite outbox table;
+  - write them to the SQLite outbox table (`db::outbox`, as prompt edits do);
   - apply them optimistically to the `Store`;
   - replay them with `backon`;
   - roll them back on a permanent error.

@@ -9,6 +9,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use ui::theme;
 
+use crate::item::Severity;
+
 const START_SLOT_SIZE: Pixels = px(12.);
 const END_SLOT_SIZE: Pixels = px(14.);
 
@@ -51,7 +53,7 @@ impl Tab {
         }
     }
 
-    /// What the slot before the label holds: the dirty indicator.
+    /// What the slot before the label holds: the item's indicator.
     pub fn start_slot(mut self, element: Option<AnyElement>) -> Self {
         self.start_slot = element;
         self
@@ -185,14 +187,19 @@ pub fn tab_button(
         )
 }
 
-/// Zed's `Indicator::dot()` in `Color::Accent`: the 6px dot a tab shows
-/// while its item has unsaved changes.
-pub fn dirty_indicator(cx: &App) -> Div {
+/// Zed's `Indicator::dot()`, the 6px dot in a tab's start slot, in the
+/// `Warning` color for a file changed on disk under edits not yet written to
+/// it (Zed's conflict dot) or the `Error` color for a failed write.
+pub fn indicator(severity: Severity, cx: &App) -> Div {
+    let colors = theme::colors(cx);
     div()
         .flex_none()
         .size(px(6.))
         .rounded_full()
-        .bg(theme::colors(cx).text_accent)
+        .bg(match severity {
+            Severity::Warning => colors.warning,
+            Severity::Error => colors.error,
+        })
 }
 
 /// Zed's `IconButton` at `ButtonSize::Default`: a 22px ghost button with a

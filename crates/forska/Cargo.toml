@@ -21,6 +21,7 @@ screenshot = ["gpui-kit/test-support", "dep:image"]
 
 [dependencies]
 agent.workspace = true
+db.workspace = true
 editor.workspace = true
 gpui-kit.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
@@ -36,6 +37,7 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 libtest-mimic = "0.8.2"
 serde_json.workspace = true
+tempfile.workspace = true
 
 # The end-to-end tests drive the release binary through the macOS
 # accessibility API and CoreGraphics events.

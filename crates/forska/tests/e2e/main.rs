@@ -3,8 +3,11 @@
 //! mouse and key events, and reads the result back through the macOS
 //! accessibility API: tab titles and order per pane, the pane count, the
 //! dock's presence and width, an editor's text, the agent panel's buttons
-//! and messages, and the size of a page's box as it zooms. The agent panel answers from a script
-//! (`FORSKA_AGENT_BACKEND=scripted`), not the Claude Code CLI.
+//! and messages, and the size of a page's box as it zooms, and what a
+//! launch after the app was killed brings back. The agent panel answers from a script
+//! (`FORSKA_AGENT_BACKEND=scripted`), not the Claude Code CLI. Each launch
+//! has its own data directory (`FORSKA_DATA_DIR`) under
+//! `target/forska-e2e/data/`.
 //!
 //! ```sh
 //! cargo test -p forska --test e2e -- --ignored --test-threads=1
@@ -29,6 +32,7 @@
 
 mod app;
 mod input;
+mod saving;
 mod ui;
 
 use std::{

@@ -151,7 +151,6 @@ fn snapshot() -> AppSnapshot {
         documents: vec![DocumentSnapshot {
             title: "Welcome.md".into(),
             path: Some("/tmp/forska-demo/Welcome.md".into()),
-            dirty: true,
             text: "# Welcome\n\nUse ```code``` here.\n".into(),
         }],
     }
@@ -248,7 +247,7 @@ fn settings_tabs_and_documents_are_listed() {
     assert!(context.contains("- Default AI Classifier model: using model \"none picked\""));
     assert!(context.contains("- 🔬 (the project's tree) (active, shown in the focused pane)"));
     assert!(context.contains("- Welcome.md\n"));
-    assert!(context.contains("## Welcome.md, /tmp/forska-demo/Welcome.md, with unsaved changes"));
+    assert!(context.contains("## Welcome.md, /tmp/forska-demo/Welcome.md\n"));
     // The document's own backticks don't close its block.
     assert!(context.contains("````markdown\n# Welcome\n\nUse ```code``` here.\n````\n"));
 }

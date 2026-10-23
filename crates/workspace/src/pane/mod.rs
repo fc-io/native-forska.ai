@@ -4,8 +4,9 @@
 //! the close button shows on hover (`show_close_button: hover`), closing the
 //! active tab activates the previously active one (`activate_on_close:
 //! history`), tabs drag to reorder or onto another pane's tab bar, and onto
-//! a pane's content to split it (`drop_target_size: 0.2`). Closing an item
-//! with unsaved changes asks whether to save them first, with Zed's prompts.
+//! a pane's content to split it (`drop_target_size: 0.2`). Unlike Zed,
+//! closing never asks about unsaved changes: there are none, as items keep
+//! what they hold as it changes.
 //!
 //! Pinned tabs are Zed's too: they sit left of the others and don't scroll
 //! with them, show a pin in place of the close button, and only the tab's
@@ -16,11 +17,7 @@ mod closing;
 mod moving;
 mod render;
 
-use std::{
-    cmp::Ordering,
-    collections::{BTreeSet, HashSet},
-    path::PathBuf,
-};
+use std::cmp::Ordering;
 
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
@@ -31,13 +28,12 @@ use ui::{icons, theme, zoom};
 
 use crate::{
     actions::{pane::*, workspace::NewFile},
-    item::{ItemHandle, SaveIntent, TabContentParams, tab_details},
+    item::{ItemHandle, TabContentParams, tab_details},
     pane_group::SplitDirection,
-    tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, dirty_indicator, tab_button},
-    workspace::{Workspace, normalize_path},
+    tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, indicator, tab_button},
+    workspace::Workspace,
 };
 
-pub(crate) use closing::file_names_for_prompt;
 pub use moving::move_item;
 pub use render::menu_entry;
 
@@ -119,8 +115,6 @@ pub struct Pane {
     /// A tab bar button's menu is open. Its menu takes focus away from the
     /// pane before it is drawn, so the buttons must not hide meanwhile.
     tab_bar_menu_open: bool,
-    /// Items with a "save changes?" prompt open, so one item gets one.
-    save_modals_spawned: HashSet<EntityId>,
     workspace: WeakEntity<Workspace>,
     _subscriptions: Vec<Subscription>,
 }
@@ -156,7 +150,6 @@ impl Pane {
             drag_split_direction: None,
             tab_bar_scroll_handle: ScrollHandle::new(),
             tab_bar_menu_open: false,
-            save_modals_spawned: HashSet::default(),
             workspace,
             _subscriptions: subscriptions,
         }
