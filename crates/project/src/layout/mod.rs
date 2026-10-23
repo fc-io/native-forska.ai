@@ -101,9 +101,10 @@
 //! and a group may share one. A group whose id is new is a new group, and a
 //! group left out is removed. The top level is the default group, "Group 1",
 //! as its `"rows"`. Once it is in a set of tabs, or named otherwise, the top
-//! level is that set instead, its `"groups"`, Group 1 first, as it may be in
-//! no other set; so JSON without sets of groups, as it was before there
-//! were any, has the default group alone.
+//! level is that set instead, its `"groups"`, Group 1 first. A row added
+//! under that set's tabs, outside them, puts the set and the row in a new
+//! group, which is then the top level's only one. JSON without sets of
+//! groups, as it was before there were any, has the default group alone.
 //!
 //! The rows, the data sources, the prompts and the analyses are the
 //! layout's source of truth. A change on the 🔬 page, or on a level's or a row's page, writes

@@ -134,7 +134,10 @@
 //! shows the copy, and in it the tabs it showed in the original. With two
 //! or more groups, the menu's "Group Settings" shows the Group Settings
 //! page of the group whose tab the row is on (see
-//! [`crate::groups`]).
+//! [`crate::groups`]). On a row that starts a tab, the menu's first item,
+//! "Add Row Above Outside the Group", adds a row above the tab's set, in
+//! the sequence that holds it, and on one that ends a tab, "Add Row Below
+//! Outside the Group", after "Add Row Below", a row under it.
 //!
 //! The page shows one tab of each set at a time, its first until another is
 //! picked, then the one picked last, and its rows are those of the tabs
@@ -343,6 +346,10 @@ const ROW_INFO_LABEL_GAP: Rems = rems(0.25);
 /// rows under it.
 pub const GROUP_ROW_LABEL: &str = "Group Row";
 pub const GROUP_FROM_HERE_DOWN_LABEL: &str = "Group From Here Down";
+/// The items of the "…" menu of a row that starts or ends its group that add
+/// a row above or below the group, outside it.
+pub const ADD_ROW_ABOVE_OUTSIDE_LABEL: &str = "Add Row Above Outside the Group";
+pub const ADD_ROW_BELOW_OUTSIDE_LABEL: &str = "Add Row Below Outside the Group";
 /// With two or more groups, how far in from the page's sides the border of
 /// the group shown is, and how much further in each group's inside it is
 /// than that of the group that holds it.
