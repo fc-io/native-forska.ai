@@ -1,0 +1,16 @@
+[package]
+name = "db"
+description = "The forska.ai app's local database: one SQLite file, written by a single background thread, holding the document journal, the session and the mutation outbox"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Where the database lives: the platform's app data directory.
+dirs = "6.0"
+gpui-kit.workspace = true
+rusqlite = { version = "0.40", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile.workspace = true
