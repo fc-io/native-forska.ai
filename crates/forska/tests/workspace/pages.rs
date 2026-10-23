@@ -728,3 +728,48 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert!(!menu_shown(&mut h));
     assert_eq!(picked.borrow().len(), 2);
 }
+
+#[gpui_kit::test]
+fn a_prompt_pages_text_shows_whole_and_the_page_scrolls(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let classifiers = h.ai_classifiers();
+    let existing = h.cx.read(|cx| classifiers.read(cx).groups()[0].1[0].0);
+    h.include_prompts(&[existing]);
+    let node = h.bounds("tree-level-1-node-0".into()).center();
+    h.click(node, MouseButton::Left);
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<PromptPage>().ok())
+            .expect("the prompt page")
+    });
+    let text = h.cx.read(|cx| page.read(cx).text().clone());
+    let offset = |h: &mut Harness| h.cx.read(|cx| text.read(cx).scroll_offset());
+
+    // The prompt is longer than the pane, and its textarea holds all of
+    // it as the page opens: it reaches past the pane's bottom.
+    let content = h.content(&pane);
+    let field = h.bounds("prompt-page-text".into());
+    assert!(field.bottom() > content.bottom());
+
+    // With the cursor moved to the end of the text, the textarea hasn't
+    // scrolled: there was nothing in it to scroll to.
+    let first_line = point(field.left() + px(40.), field.top() + px(60.));
+    h.click(first_line, MouseButton::Left);
+    h.keys("cmd-down");
+    assert_eq!(offset(&mut h), Point::default());
+
+    // A scroll over the textarea scrolls the page, up to the text's end.
+    let over = h.bounds("prompt-page-text".into());
+    h.scroll(content.center(), point(px(0.), px(-200.)));
+    let scrolled = h.bounds("prompt-page-text".into());
+    assert_eq!(scrolled.top(), over.top() - px(200.));
+    assert_eq!(offset(&mut h), Point::default());
+    h.scroll(content.center(), point(px(0.), px(-20000.)));
+    let end = h.bounds("prompt-page-text".into());
+    assert!(end.bottom() <= content.bottom());
+    assert_eq!(offset(&mut h), Point::default());
+}

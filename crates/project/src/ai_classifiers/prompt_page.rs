@@ -1,9 +1,10 @@
 //! A prompt's page, opened from its box on an AI Classifier row of the 🔬
 //! page, "AI Classifier: <name>", titled by the kind of the row whose box
-//! opened it, with the prompt to edit: its heading, its valid
-//! classifications ([`ClassificationsEditor`]) and its text. Edits are saved as a file is in Zed: ⌘S, a dot
-//! on the tab while there are some, and a prompt to save them on closing.
-//! They stay in [`Prompts`]: nothing here talks to the API.
+//! opened it, with the prompt to edit: its heading, its allowed answers
+//! ([`ClassificationsEditor`]) and its text, all of it showing from the
+//! start. Edits are saved as a file is in Zed: ⌘S, a dot on the tab while
+//! there are some, and a prompt to save them on closing. They stay in
+//! [`Prompts`]: nothing here talks to the API.
 
 use std::io;
 
@@ -63,10 +64,12 @@ impl PromptPage {
         });
         let classifications =
             cx.new(|cx| ClassificationsEditor::new(answer_type.as_deref(), window, cx));
+        // All of the text shows, so the page scrolls rather than the
+        // textarea.
         let text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Prompt")
-                .auto_grow(8, 24)
+                .auto_grow(8, usize::MAX)
                 .default_value(text)
         });
         // Typing changes whether there is anything to save.

@@ -165,7 +165,8 @@ as the server's prompt `type`, the arktype definition the judge checks
 answers against (`'yes' | 'no' | 'maybe'`, `'include' | 'exclude'`,
 `string`, `1 <= number.integer <= 10`), and a type the select doesn't offer
 shows as itself, with nothing picked, and stays as it is until one is.
-The edits are saved as a file is (`⌘S` or Save, a dot
+The prompt's text shows whole as the page opens, however long it is, so
+the page scrolls rather than its textarea. The edits are saved as a file is (`⌘S` or Save, a dot
 on the tab while edited, a prompt to save on closing) or discarded, and a
 button top right that takes it out of the row, keeping it among the
 prompts, or puts it back. The
