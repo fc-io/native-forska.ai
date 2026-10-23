@@ -65,8 +65,8 @@ prompt (`crates/agent/src/context.rs`): the open tabs; the 🔬 tab's rows, thei
 names, kinds, boxes and the records they receive and forward, whether it
 runs and its revision, and its layout as the `{}` view's JSON; the Data
 Source page's sources, grouped, on or off; the AI Classifier prompts (whole
-when a row includes them, else their first 400 characters), and new prompts
-being written; the AI analysis page's analyses and the rows that run them;
+when a row includes them, else their first 400 characters), and the new
+prompt being written; the AI analysis page's analyses and the rows that run them;
 the providers and Project Settings' models;
 and the text of every open document. It is told it is Forska's assistant in
 the app, to answer from the snapshot, and to say so when the snapshot
@@ -142,11 +142,13 @@ for its box wraps onto at most three lines and ends in an ellipsis. Hovering a b
 shows a remove button over its top right corner, which switches the source
 off. The list is a local copy of the server's import routes
 (`crates/project/src/data_sources/`), not yet fetched. The AI Classifier page offers the
-prompts as the same web page does (`crates/project/src/ai_classifiers/`): new prompts to
+prompts as the same web page does (`crates/project/src/ai_classifiers/`): a new prompt to
 write (a heading, the allowed answers, picked in the select a prompt's page
-has and starting at Yes, No or Maybe, and the prompt, each new prompt set
-apart by space rather than a card; "Add Prompt", right of the "New prompt"
-heading, adds another), then the saved prompts in groups that
+has and starting at Yes, No or Maybe, and the prompt; "Add Prompt", right
+of the "New prompt" heading and dimmed while there is no prompt text,
+adds it first among the saved prompts, dated today, queues it in the
+outbox, so the next launch has it, and empties the fields for the next),
+then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
 each with a switch to include it. A row shows
 the prompt's heading, its answers only when they aren't the usual
@@ -257,7 +259,7 @@ A new row's
 two add boxes, "Add AI Classifier" and "Add AI analysis", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI Classifier
-row's page then shows what its AI Classifier page does: the new prompts to write,
+row's page then shows what its AI Classifier page does: the new prompt to write,
 with "Add Prompt", and the saved prompts with their switches; an AI
 analysis row's, what its AI analysis page does. Each AI Classifier row
 includes its own prompts, from the project's, and the arrows run from the data
@@ -550,7 +552,7 @@ most the last 150 ms or so.
   since, each as the byte range of the version before and what replaces it
   (`documents` and `operations`), not copies of the whole text. The same
   rows can later go to the server as a sync's outbox. Changes to the
-  server's data, such as a prompt's edits, go to the `outbox` table in the
+  server's data, such as a prompt's edits or a prompt added, go to the `outbox` table in the
   same commits: one pending change per thing, applied over the server's
   data on launch, until the API takes them.
 - The file is written a second after typing stops (Zed's `after_delay`
@@ -635,7 +637,8 @@ The shell is tested in three tiers:
    both versions of a file changed meanwhile, a closed untitled tab for
    `⇧⌘T`), Move To…, split views of one buffer, opening files and the
    Linux and Windows keys; the prompt page's edits applying without `⌘S`,
-   reaching the outbox and coming back on the next launch; the database's
+   reaching the outbox and coming back on the next launch, as does a
+   prompt "Add Prompt" adds; the database's
    commits while writes keep coming, what survives killing the process
    mid-typing, the journal's compaction and the outbox (`crates/db/tests/`);
    and in the demo's layout plus an untitled editor tab, every way to split:

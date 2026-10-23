@@ -1,4 +1,4 @@
-//! The AI Classifier page: the new prompts to write, then the saved prompts in groups, each with a switch to include it.
+//! The AI Classifier page: the new prompt to write, then the saved prompts in groups, each with a switch to include it.
 
 use super::*;
 
@@ -30,99 +30,58 @@ fn summary(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> String {
     )
 }
 
-/// The button that adds a new prompt to write.
-fn add_prompt_button(classifiers: &Entity<Prompts>, colors: theme::ThemeColors) -> Stateful<Div> {
+/// "Add Prompt", which adds the new prompt to the saved prompts and
+/// empties its fields. Dimmed, it does nothing while the prompt has no
+/// text.
+fn add_prompt_button(
+    classifiers: &Entity<Prompts>,
+    model: &Prompts,
+    colors: theme::ThemeColors,
+    cx: &App,
+) -> Stateful<Div> {
+    let button = list_page::header_button("add-prompt-button", "Add Prompt", colors);
+    if !model.can_add_draft(cx) {
+        return button.opacity(0.5).cursor_default();
+    }
     let weak = classifiers.downgrade();
-    list_page::header_button("add-prompt-button", "Add Prompt", colors).on_click(
-        move |_, window, cx| {
-            weak.update(cx, |classifiers, cx| classifiers.add_draft(window, cx))
-                .ok();
-        },
-    )
+    button.on_click(move |_, window, cx| {
+        weak.update(cx, |classifiers, cx| classifiers.add_draft(window, cx))
+            .ok();
+    })
 }
 
-/// The new prompts being written, under a heading with the "Add Prompt"
+/// The new prompt being written, under a heading with the "Add Prompt"
 /// button on its right, then the saved prompts by group, each with a
 /// switch that includes it in the row `row`.
 pub fn render_sections(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> Vec<AnyElement> {
     let colors = theme::colors(cx);
     let model = classifiers.read(cx);
-    let mut sections = vec![render_drafts(classifiers, model, colors).into_any_element()];
+    let mut sections = vec![render_draft(classifiers, model, colors, cx).into_any_element()];
     sections.extend(model.groups().into_iter().map(|(group, rows)| {
         render_group(classifiers, model, row, group, rows, colors).into_any_element()
     }));
     sections
 }
 
-/// The prompts being written under "New prompt" and, on its right, the
-/// button that adds another; each a heading, its allowed answers, picked
-/// as on a prompt's page, and the prompt, with a button to remove all but
-/// the last one.
-fn render_drafts(
+/// The prompt being written under "New prompt", with "Add Prompt" on its
+/// right: a heading, its allowed answers, picked as on a prompt's page,
+/// and the prompt.
+fn render_draft(
     classifiers: &Entity<Prompts>,
     model: &Prompts,
     colors: theme::ThemeColors,
+    cx: &App,
 ) -> impl IntoElement + use<> {
-    let removable = model.drafts().len() > 1;
-    let cards: Vec<AnyElement> = model
-        .drafts()
-        .iter()
-        .enumerate()
-        .map(|(ix, draft)| {
-            let weak = classifiers.downgrade();
-            div()
-                .id(ElementId::NamedInteger("prompt-draft".into(), ix as u64))
-                .debug_selector(move || format!("prompt-draft-{ix}"))
-                .role(Role::Group)
-                .aria_label(SharedString::from(format!("New prompt {}", ix + 1)))
-                .flex()
-                .items_start()
-                .gap_2()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(
-                            div()
-                                .debug_selector(move || format!("prompt-draft-{ix}-heading"))
-                                .child(Input::new(&draft.heading).aria_label("Heading")),
-                        )
-                        .child(
-                            div()
-                                .debug_selector(move || format!("prompt-draft-{ix}-answers"))
-                                .child(draft.allowed_answers.clone()),
-                        )
-                        .child(
-                            div()
-                                .debug_selector(move || format!("prompt-draft-{ix}-text"))
-                                .child(textarea::auto_grow(&draft.text, |textarea| {
-                                    textarea.aria_label("Prompt")
-                                })),
-                        ),
-                )
-                .when(removable, |card| {
-                    card.child(
-                        icon_button(
-                            ElementId::NamedInteger("prompt-draft-remove".into(), ix as u64),
-                            icons::CLOSE,
-                            SharedString::from(format!("Remove new prompt {}", ix + 1)),
-                            colors,
-                        )
-                        .debug_selector(move || format!("prompt-draft-{ix}-remove"))
-                        .on_click(move |_, _, cx| {
-                            weak.update(cx, |classifiers, cx| classifiers.remove_draft(ix, cx))
-                                .ok();
-                        }),
-                    )
-                })
-                .into_any_element()
-        })
-        .collect();
+    let field = |name: &'static str, input: AnyElement| {
+        div()
+            .debug_selector(move || format!("prompt-draft-{name}"))
+            .child(input)
+    };
     div()
-        .debug_selector(|| "prompt-drafts".into())
+        .id("prompt-draft")
+        .debug_selector(|| "prompt-draft".into())
+        .role(Role::Group)
+        .aria_label("New prompt")
         .flex()
         .flex_col()
         .gap_2()
@@ -139,11 +98,26 @@ fn render_drafts(
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("New prompt"),
                 )
-                .child(add_prompt_button(classifiers, colors)),
+                .child(add_prompt_button(classifiers, model, colors, cx)),
         )
-        // Set apart by more than their fields are, with no card to frame
-        // each.
-        .child(div().flex().flex_col().gap_6().children(cards))
+        .when_some(model.draft(), |section, draft| {
+            section
+                .child(field(
+                    "heading",
+                    Input::new(&draft.heading)
+                        .aria_label("Heading")
+                        .into_any_element(),
+                ))
+                .child(field(
+                    "answers",
+                    draft.allowed_answers.clone().into_any_element(),
+                ))
+                .child(field(
+                    "text",
+                    textarea::auto_grow(&draft.text, |textarea| textarea.aria_label("Prompt"))
+                        .into_any_element(),
+                ))
+        })
 }
 
 /// A group: a heading that opens and closes it, and when open its prompts.

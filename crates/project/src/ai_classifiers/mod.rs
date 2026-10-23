@@ -21,7 +21,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::input::{Input, InputState, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ui::{icons, list_page, textarea, theme};
 
 pub use classifications::{
@@ -46,8 +46,9 @@ const PREVIEW_CHARS: usize = 400;
 /// The lines of a prompt's text a collapsed row shows.
 pub const PREVIEW_LINES: usize = 3;
 
-/// A prompt as `/api/prompts` returns it.
-#[derive(Deserialize)]
+/// A prompt as `/api/prompts` returns it, and as the outbox holds one
+/// added here.
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ApiPrompt {
     id: String,
@@ -163,6 +164,9 @@ impl PromptGroup {
 
 /// The outbox's kind for an edit to a saved prompt, keyed by its id.
 pub const PROMPT_EDIT: &str = "prompt.edit";
+/// The outbox's kind for a prompt added with "Add Prompt", keyed by the id
+/// it was given.
+pub const PROMPT_CREATE: &str = "prompt.create";
 
 /// A prompt being written: its heading, allowed answers and text.
 pub struct PromptDraft {
@@ -173,14 +177,15 @@ pub struct PromptDraft {
 
 /// The saved prompts of one kind, AI Classifier or AI analysis, and
 /// which each row includes, the groups that are open, the prompts shown
-/// whole, and the new prompts being written.
+/// whole, and the new prompt being written.
 pub struct Prompts {
     prompts: Vec<Prompt>,
     /// By the id of the row that includes them.
     included: HashMap<usize, HashSet<SharedString>>,
     open_groups: HashSet<PromptGroup>,
     expanded: HashSet<SharedString>,
-    drafts: Vec<PromptDraft>,
+    /// Made when a page first shows it, as its fields need a window.
+    draft: Option<PromptDraft>,
 }
 
 impl Prompts {
@@ -190,7 +195,7 @@ impl Prompts {
             included: HashMap::default(),
             open_groups: HashSet::from([PromptGroup::Existing]),
             expanded: HashSet::default(),
-            drafts: Vec::new(),
+            draft: None,
         }
     }
 
@@ -302,13 +307,21 @@ impl Prompts {
         true
     }
 
-    /// Applies the edits the outbox still holds for the server over the
-    /// server's prompts, as on launch: what was typed before a quit or a
-    /// crash.
-    pub fn apply_pending_edits(&mut self, cx: &App) {
+    /// Applies the prompts added and the edits the outbox still holds for
+    /// the server over the server's prompts, as on launch: what was added
+    /// and typed before a quit or a crash.
+    pub fn apply_pending_changes(&mut self, cx: &App) {
         let Some(db) = db::Db::global(cx) else {
             return;
         };
+        for mutation in db.pending_mutations(PROMPT_CREATE) {
+            let Ok(prompt) = serde_json::from_str::<ApiPrompt>(&mutation.payload) else {
+                continue;
+            };
+            if self.prompt(&prompt.id).is_none() {
+                self.prompts.insert(0, Prompt::from_api(prompt));
+            }
+        }
         for mutation in db.pending_mutations(PROMPT_EDIT) {
             let Ok(edit) = serde_json::from_str::<serde_json::Value>(&mutation.payload) else {
                 continue;
@@ -396,41 +409,68 @@ impl Prompts {
         cx.notify();
     }
 
-    pub fn drafts(&self) -> &[PromptDraft] {
-        &self.drafts
-    }
-
-    /// Adds an empty prompt to write, after the others, its allowed
-    /// answers the usual ones.
-    pub fn add_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let heading = cx.new(|cx| InputState::new(window, cx).placeholder("Heading"));
-        let allowed_answers =
-            cx.new(|cx| ClassificationsEditor::new(Some(USUAL_ANSWER_TYPE), window, cx).titled());
-        let text = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder("Prompt")
-                .auto_grow(4, 16)
-        });
-        self.drafts.push(PromptDraft {
-            heading,
-            allowed_answers,
-            text,
-        });
-        cx.notify();
+    /// The new prompt being written, once a page has shown it.
+    pub fn draft(&self) -> Option<&PromptDraft> {
+        self.draft.as_ref()
     }
 
     /// Makes sure there is a prompt to write, as the web app starts with one.
     pub fn ensure_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.drafts.is_empty() {
-            self.add_draft(window, cx);
+        if self.draft.is_none() {
+            self.draft = Some(Self::new_draft(window, cx));
+            cx.notify();
         }
     }
 
-    /// Removes the prompt being written at `ix`, unless it is the last one.
-    pub fn remove_draft(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if self.drafts.len() > 1 && ix < self.drafts.len() {
-            self.drafts.remove(ix);
-            cx.notify();
+    /// An empty prompt to write, its allowed answers the usual ones.
+    fn new_draft(window: &mut Window, cx: &mut Context<Self>) -> PromptDraft {
+        PromptDraft {
+            heading: cx.new(|cx| InputState::new(window, cx).placeholder("Heading")),
+            allowed_answers: cx
+                .new(|cx| ClassificationsEditor::new(Some(USUAL_ANSWER_TYPE), window, cx).titled()),
+            text: cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .placeholder("Prompt")
+                    .auto_grow(4, 16)
+            }),
         }
+    }
+
+    /// Whether the new prompt has text to add.
+    pub fn can_add_draft(&self, cx: &App) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| !draft.text.read(cx).value().trim().is_empty())
+    }
+
+    /// "Add Prompt": adds the new prompt to the saved prompts, first, as
+    /// the newest, queues it for the server in the outbox, and empties the
+    /// fields for the next. Returns its id, or nothing while it has no
+    /// text.
+    pub fn add_draft(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<SharedString> {
+        if !self.can_add_draft(cx) {
+            return None;
+        }
+        let draft = self.draft.replace(Self::new_draft(window, cx))?;
+        let prompt = ApiPrompt {
+            id: uuid::Uuid::now_v7().to_string(),
+            original_text: draft.text.read(cx).value().trim().to_string(),
+            prompt_heading: Some(draft.heading.read(cx).value().trim().to_string()),
+            answer_type: draft.allowed_answers.read(cx).answer_type(None, cx),
+            created_at: Some(chrono::Local::now().to_rfc3339()),
+            linked_to_covidence_project: false,
+        };
+        if let Some(db) = db::Db::global(cx) {
+            let payload = serde_json::to_string(&prompt).expect("a prompt serializes");
+            db.enqueue_mutation(PROMPT_CREATE, &prompt.id, payload);
+        }
+        let prompt = Prompt::from_api(prompt);
+        let id = prompt.id.clone();
+        self.add(prompt, cx);
+        Some(id)
     }
 }

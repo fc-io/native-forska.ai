@@ -322,7 +322,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     settings(&mut h, 0);
     assert!(h.drawn("row-settings-name".into()));
     assert!(!h.drawn("row-settings-type".into()));
-    assert!(!h.drawn("prompt-drafts".into()));
+    assert!(!h.drawn("prompt-draft".into()));
 
     // The AI Classifiers row's type is AI Classifier, under which its page
     // shows what its AI Classifier page does: a prompt to write, with "Add
@@ -336,19 +336,16 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     assert!(name.bottom() < row_type.top());
     assert_eq!(picked(&mut h).as_deref(), Some("AI Classifier"));
     for selector in [
-        "prompt-drafts",
+        "prompt-draft",
         "prompt-group-0-heading",
         "add-prompt-button",
     ] {
         assert!(h.drawn(selector.into()), "{selector}");
     }
-    let drafts = h.bounds("prompt-drafts".into());
+    let draft = h.bounds("prompt-draft".into());
     let button = h.bounds("add-prompt-button".into());
-    assert!(drafts.top() > row_type.bottom());
-    assert_eq!(
-        (button.top(), button.right()),
-        (drafts.top(), drafts.right())
-    );
+    assert!(draft.top() > row_type.bottom());
+    assert_eq!((button.top(), button.right()), (draft.top(), draft.right()));
     // Its switches include prompts in the row, whose boxes show on the 🔬
     // page, with arrows from the sources.
     let prompt = h.bounds(format!("prompt-{}", existing[0])).center();
@@ -365,7 +362,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     pick(&mut h, "down enter");
     assert_eq!(picked(&mut h).as_deref(), Some("AI analysis"));
     assert_eq!(kinds(&mut h)[1], Some(LevelKind::AiAnalysis));
-    assert!(!h.drawn("prompt-drafts".into()));
+    assert!(!h.drawn("prompt-draft".into()));
     assert!(!h.drawn("add-prompt-button".into()));
     h.click(tab, MouseButton::Left);
     assert!(!h.drawn("tree-level-1-node-0".into()));
@@ -382,7 +379,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     let new = ids(&mut h)[1];
     settings(&mut h, 1);
     assert_eq!(picked(&mut h), None);
-    assert!(!h.drawn("prompt-drafts".into()));
+    assert!(!h.drawn("prompt-draft".into()));
     pick(&mut h, "down enter");
     assert_eq!(picked(&mut h).as_deref(), Some("AI Classifier"));
     assert_eq!(
@@ -447,7 +444,7 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
     let title = format!("{ROW_SETTINGS_TITLE}: {}", new.name);
     assert_eq!(h.active_label(&pane).as_deref(), Some(title.as_str()));
     assert_eq!(page(&mut h), (new.id, Some("AI Classifier".into())));
-    assert!(h.drawn("prompt-drafts".into()));
+    assert!(h.drawn("prompt-draft".into()));
     // On the 🔬 page, the row now has the AI Classifiers' add box.
     h.click(tab, MouseButton::Left);
     assert!(h.drawn("tree-level-1-add".into()));
@@ -467,7 +464,7 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
     assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiAnalysis));
     assert_eq!(h.labels(&pane).len(), open);
     assert_eq!(page(&mut h), (new.id, Some("AI analysis".into())));
-    assert!(!h.drawn("prompt-drafts".into()));
+    assert!(!h.drawn("prompt-draft".into()));
 }
 
 #[gpui_kit::test]
