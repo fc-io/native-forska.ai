@@ -34,10 +34,10 @@
 //!
 //! A button in the page's top right corner turns row editing on, to add
 //! AI Classifier and AI analysis rows and reorder them. Left of it, a `{}`
-//! button shows the layout, the rows and their boxes, as JSON in the rows'
-//! place, under the strip of buttons, where editing the JSON edits them
+//! button shows the layout, the rows and their boxes, as TOML in the rows'
+//! place, under the strip of buttons, where editing the TOML edits them
 //! (see [`crate::layout`]); pressed again, or the button that edits the
-//! rows pressed, it shows the rows again. Each page shows the JSON or the
+//! rows pressed, it shows the rows again. Each page shows the TOML or the
 //! rows on its own, and a split's clone shows what the page did. While row
 //! editing is on, the arrows, the plus buttons and the
 //! descriptions are hidden, leaving the boxes where they were, and a column
@@ -73,8 +73,8 @@
 //! rows, runs the tree, and while it runs, a pause button in its place
 //! pauses it. The run is the project's too, and of the layout it started
 //! on: any change to the layout, made here, on a level's or a row's page or
-//! in the JSON, pauses it, and only the play button starts it again. It
-//! stops when nothing is left to run, as it does while the JSON shown holds
+//! in the TOML, pauses it, and only the play button starts it again. It
+//! stops when nothing is left to run, as it does while the TOML shown holds
 //! text that doesn't apply. Once shown, the button stays: with nothing to
 //! run, it shows a stop sign, disabled, until there is something to run
 //! again. Nothing runs yet: it is the button's state only. While it runs,
@@ -143,7 +143,7 @@
 //! picked, then the one picked last, and its rows are those of the tabs
 //! shown, from the top; the arrows run between them, across the sets'
 //! edges, and each row's counts of records follow them. Which tabs show is
-//! the page's own, as whether it shows the JSON is, and a split's clone
+//! the page's own, as whether it shows the TOML is, and a split's clone
 //! starts with them. Each set has a
 //! rounded border around the rows of its tab shown, in that group's colour
 //! (see [`theme::group_color`]), inset from the page's sides, and further
@@ -219,7 +219,7 @@ use crate::{
     data_sources::{self, DataSources, DataSourcesPageEvent},
     file::ProjectFile,
     groups::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
-    layout::{JsonView, TreeLayout},
+    layout::{TomlView, TreeLayout},
     level::{GroupRemoved, Level, LevelKind, Levels},
     records::{RecordCounts, format_count, record_counts},
     rows::{ROW_SETTINGS_TITLE, open_row_settings},
@@ -327,7 +327,7 @@ pub const INSERTED_ROW_MARGIN: Rems = rems(1.5);
 /// the tab bar: centred over the column of remove buttons, and in the strip
 /// above the rows. The play button mirrors it in the top left corner.
 pub const EDIT_ROWS_BUTTON_SIZE: Rems = rems(1.375);
-/// Between the button that shows the layout as JSON and the one that edits
+/// Between the button that shows the layout as TOML and the one that edits
 /// the rows, as between the buttons at a tab bar's end.
 pub const TOP_BAR_BUTTON_GAP: Rems = rems(0.25);
 /// Between the play button, or its place, and the revision right of it.
@@ -449,9 +449,9 @@ pub struct TreeItem {
     /// Whether the rows are being edited: the page's own state, which a
     /// split's clone starts without.
     editing_rows: bool,
-    /// While the `{}` button is pressed, the layout as JSON, shown in the
+    /// While the `{}` button is pressed, the layout as TOML, shown in the
     /// rows' place: the page's own state too, which a split's clone keeps.
-    json: Option<Entity<JsonView>>,
+    toml: Option<Entity<TomlView>>,
     /// The id of the row being dragged by its handle on this page.
     dragged: Option<usize>,
     /// Where the levels are scrolled to.

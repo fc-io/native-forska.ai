@@ -7,7 +7,6 @@ mod analyses;
 mod boxes;
 mod group_rows;
 mod groups;
-mod json;
 mod menus;
 mod pages;
 mod panes;
@@ -15,6 +14,7 @@ mod pinned_tabs;
 mod projects;
 mod rows;
 mod run;
+mod toml_view;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -37,7 +37,7 @@ use project::{
         GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSet, GroupSettingsPage, Item,
         REMOVE_GROUP_LABEL,
     },
-    layout::{JsonView, Kept, Layout, LayoutRow, TreeLayout},
+    layout::{Kept, Layout, LayoutRow, TomlView, TreeLayout},
     level::{Level, LevelKind},
     records::{RecordCounts, format_count, record_counts},
     reviews::ReviewsView,
@@ -514,7 +514,7 @@ impl Harness {
         (events, subscription)
     }
 
-    /// The project's layout, which the JSON shows.
+    /// The project's layout, which the TOML shows.
     fn tree_layout(&mut self) -> Entity<TreeLayout> {
         let tree = self.tree();
         self.cx.read(|cx| tree.read(cx).layout().clone())
@@ -526,8 +526,8 @@ impl Harness {
         self.cx.read(|cx| layout.read(cx).layout().clone())
     }
 
-    /// The JSON of the 🔬 pages that show it, pane by pane.
-    fn json_views(&mut self) -> Vec<Entity<JsonView>> {
+    /// The TOML of the 🔬 pages that show it, pane by pane.
+    fn toml_views(&mut self) -> Vec<Entity<TomlView>> {
         let panes = self.panes();
         self.cx.read(|cx| {
             panes
@@ -536,27 +536,27 @@ impl Harness {
                     pane.read(cx)
                         .items()
                         .filter_map(|item| item.to_any_view().downcast::<TreeItem>().ok())
-                        .filter_map(|tree| tree.read(cx).json_view().cloned())
+                        .filter_map(|tree| tree.read(cx).toml_view().cloned())
                         .collect::<Vec<_>>()
                 })
                 .collect()
         })
     }
 
-    fn json_text(&mut self, view: &Entity<JsonView>) -> String {
+    fn toml_text(&mut self, view: &Entity<TomlView>) -> String {
         self.cx.read(|cx| view.read(cx).text(cx))
     }
 
     /// Clicks the 🔬 page's `{}` button.
-    fn toggle_json(&mut self) {
-        let button = self.bounds("tree-show-json".into()).center();
+    fn toggle_toml(&mut self) {
+        let button = self.bounds("tree-show-toml".into()).center();
         self.click(button, MouseButton::Left);
     }
 
-    /// Splits the 🔬 page right, and shows the layout as JSON on the page
-    /// on the right, focused, whose JSON it returns: the rows on the left,
-    /// the JSON on the right.
-    fn json_beside_tree(&mut self) -> Entity<JsonView> {
+    /// Splits the 🔬 page right, and shows the layout as TOML on the page
+    /// on the right, focused, whose TOML it returns: the rows on the left,
+    /// the TOML on the right.
+    fn toml_beside_tree(&mut self) -> Entity<TomlView> {
         let tab = self.tab(TREE_TITLE).center();
         self.click(tab, MouseButton::Left);
         self.keys("cmd-k right");
@@ -570,17 +570,17 @@ impl Harness {
                 .expect("the 🔬 page's clone")
         });
         right.update_in(&mut self.cx, |tree, window, cx| {
-            tree.toggle_json(window, cx)
+            tree.toggle_toml(window, cx)
         });
         self.draw();
-        let views = self.json_views();
+        let views = self.toml_views();
         assert_eq!(views.len(), 1);
         views[0].clone()
     }
 
-    /// Replaces the focused JSON's text with `text`, pasted over all
+    /// Replaces the focused TOML's text with `text`, pasted over all
     /// of it: one edit.
-    fn replace_json(&mut self, text: &str) {
+    fn replace_toml(&mut self, text: &str) {
         let item = ClipboardItem::new_string(text.to_string());
         self.cx.update(|_, cx| cx.write_to_clipboard(item));
         self.keys("cmd-a cmd-v");

@@ -251,7 +251,7 @@ impl AnalysisSettingsPage {
 
     /// Gives each AI Classifier whose answers are whole numbers in a range
     /// a range slider over them, anew when the range changes, and each
-    /// slider the numbers kept, if they differ, as when the JSON sets them.
+    /// slider the numbers kept, if they differ, as when the TOML sets them.
     /// Moving an end of one sets them.
     fn sync_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_by_group(&self.setup, cx)
@@ -304,7 +304,7 @@ impl AnalysisSettingsPage {
     /// Gives each AI Classifier whose answers are any text a field of the
     /// text the answers kept include, one of the regex that matches them
     /// and a textarea of the criteria the LLM judges them against, and each
-    /// the text set, if it differs, as when the JSON sets it. Typing in one
+    /// the text set, if it differs, as when the TOML sets it. Typing in one
     /// sets it.
     fn sync_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let classifiers: Vec<ClassifierId> = classifiers_by_group(&self.setup, cx)

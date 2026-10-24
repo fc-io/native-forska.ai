@@ -674,14 +674,14 @@ fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
     h.draw();
     assert!(h.running());
 
-    // In the JSON beside it, an edit that leaves the layout as it is, such
+    // In the TOML beside it, an edit that leaves the layout as it is, such
     // as spacing, leaves it running too; one that changes it pauses it.
-    let right = h.json_beside_tree();
+    let right = h.toml_beside_tree();
     assert!(h.running());
-    let text = h.json_text(&right);
-    h.replace_json(&text.replace("\n", "\n "));
+    let text = h.toml_text(&right);
+    h.replace_toml(&text.replace("\n", "\n "));
     assert!(h.running());
-    h.replace_json(&text.replace("Screening", "Screened"));
+    h.replace_toml(&text.replace("Screening", "Screened"));
     assert!(!h.running());
     assert_eq!(
         h.cx.read(|cx| tree.read(cx).tree(cx).row(id).unwrap().name.to_string()),

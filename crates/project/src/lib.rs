@@ -5,7 +5,7 @@
 //! ([`level`]), the setup with its run and revision ([`setup`]), and the
 //! record counts ([`records`]). Each feature's folder holds its model in
 //! `mod.rs` and its pages beside it: [`tree`] is the 🔬 page, [`layout`]
-//! its JSON, [`file`] the project files that JSON is kept in, [`groups`]
+//! its TOML, [`file`] the project files that TOML is kept in, [`groups`]
 //! the tabbed groups of rows, [`rows`] a row's name and settings, and
 //! [`data_sources`], [`ai_classifiers`], [`analyses`] and [`reviews`] what
 //! a row draws on, screens with, runs and judged. [`user_folder`] is where

@@ -1,128 +1,117 @@
-//! The 🔬 tab's layout as JSON, which the `{}` button in the 🔬 page's top
-//! right corner shows in the page's place, under the strip of buttons: the
-//! rows from the top, each with its id, name and kind, and its boxes, the
-//! data sources switched on on a data sources row, the prompts an AI
-//! Classifier row includes and the analysis an AI analysis row runs; and
-//! the sets of groups the rows are in, each where it is, its groups' own
-//! rows in it.
+//! The 🔬 tab's layout as TOML, which the `{}` button in the 🔬 page's top
+//! right corner shows in the page's place, under the strip of buttons, and
+//! a project file holds (see [`crate::file`]): the rows from the top, each
+//! with its id, name and kind, and its boxes, the data sources switched on
+//! on a data sources row, the prompts an AI Classifier row includes and the
+//! analysis an AI analysis row runs; and the sets of groups the rows are
+//! in, each where it is, its groups' own rows in it.
 //!
-//! ```json
-//! {
-//!   "rows": [
-//!     {
-//!       "id": 1,
-//!       "name": "1 Ascorbic Karolinska",
-//!       "kind": "data_sources",
-//!       "data_sources": [
-//!         "/api/datasources/import/pubmed"
-//!       ]
-//!     },
-//!     {
-//!       "groups": [
-//!         {
-//!           "id": 2,
-//!           "name": "Screening",
-//!           "rows": [
-//!             {
-//!               "id": 2,
-//!               "name": "2 Retinol Uppsala",
-//!               "kind": "ai_classifier",
-//!               "prompts": [
-//!                 "4530d7df-19f1-42ad-8d60-7d2e6498c29a"
-//!               ]
-//!             }
-//!           ]
-//!         },
-//!         {
-//!           "id": 3,
-//!           "name": "Group 3",
-//!           "rows": [
-//!             {
-//!               "id": 4,
-//!               "name": "4 Thiamine Sorbonne",
-//!               "kind": null
-//!             }
-//!           ]
-//!         }
-//!       ]
-//!     },
-//!     {
-//!       "id": 5,
-//!       "name": "5 Niacin Oxford",
-//!       "kind": "ai_analysis",
-//!       "analysis": "ai_filter",
-//!       "keep": [
-//!         {
-//!           "row": 2,
-//!           "prompt": "4530d7df-19f1-42ad-8d60-7d2e6498c29a",
-//!           "answers": [
-//!             "yes",
-//!             "maybe"
-//!           ]
-//!         }
-//!       ]
-//!     }
-//!   ]
-//! }
+//! ```toml
+//! [[rows]]
+//! id = 1
+//! name = "1 Ascorbic Karolinska"
+//! kind = "data_sources"
+//! data_sources = ["/api/datasources/import/pubmed"]
+//!
+//! [[rows]]
+//!
+//! [[rows.groups]]
+//! id = 2
+//! name = "Screening"
+//!
+//! [[rows.groups.rows]]
+//! id = 2
+//! name = "2 Retinol Uppsala"
+//! kind = "ai_classifier"
+//! prompts = ["4530d7df-19f1-42ad-8d60-7d2e6498c29a"]
+//!
+//! [[rows.groups]]
+//! id = 3
+//! name = "Group 3"
+//!
+//! [[rows.groups.rows]]
+//! id = 4
+//! name = "4 Thiamine Sorbonne"
+//!
+//! [[rows]]
+//! id = 5
+//! name = "5 Niacin Oxford"
+//! kind = "ai_analysis"
+//! analysis = "ai_filter"
+//!
+//! [[rows.keep]]
+//! row = 2
+//! prompt = "4530d7df-19f1-42ad-8d60-7d2e6498c29a"
+//! answers = [
+//!     "yes",
+//!     "maybe",
+//! ]
 //! ```
 //!
-//! A row's `"kind"` is `"data_sources"`, `"ai_classifier"`, `"ai_analysis"` or,
-//! for a new row that offers both, `null`. A data sources row lists the
-//! routes of its sources that are on in `"data_sources"`, an AI Classifier
-//! row the ids of the prompts it includes in `"prompts"`, and an AI analysis
-//! row the analysis it runs in `"analysis"`, `"ai_filter"` or `null`; no
-//! other row has any of them. Each id is its row's own, up to
-//! [`MAX_ROW_ID`]. A row whose id is new is a new row, and a row left out is
-//! removed. A missing `"name"` is empty, a missing list empty, a missing
-//! `"analysis"` none, and a missing `"kind"` none. The lists are sets: the
-//! boxes keep their pages' order, whatever the text's, and a route or id
-//! the app doesn't know, such as a prompt whose file is gone or not there
-//! yet, stays in the layout, after the others, though no box shows it, so
-//! the project file keeps it.
+//! The text is as `toml` writes it: each row a `[[rows]]` table, in order,
+//! its fields first, then its tables; a list of two or more items on a line
+//! each, indented four spaces. A row's `kind` is `"data_sources"`,
+//! `"ai_classifier"` or `"ai_analysis"`, or left out for a new row, which
+//! offers each. A data sources row lists the routes of its sources that
+//! are on in `data_sources`, an AI Classifier row the ids of the prompts it
+//! includes in `prompts`, and an AI analysis row the analysis it runs in
+//! `analysis`, `"ai_filter"`, left out while it runs none; no other row has
+//! any of them. TOML has no null: whatever is none is left out. Each id is
+//! its row's own, up to [`MAX_ROW_ID`]. A row whose id is new is a new row,
+//! and a row left out is removed. A missing `name` is empty, a missing list
+//! empty, a missing `analysis` none, and a missing `kind` none. The lists
+//! are sets: the boxes keep their pages' order, whatever the text's, and a
+//! route or id the app doesn't know, such as a prompt whose file is gone
+//! or not there yet, stays in the layout, after the others, though no box
+//! shows it, so the project file keeps it.
 //!
-//! A row running the AI filter lists in `"keep"` what it keeps of each AI
-//! Classifier it has set (see [`crate::analyses::AnalysisSettingsPage`]):
-//! the AI Classifier's row and prompt by their ids, and the answers picked
-//! in `"answers"`; for answers that are any text, one of the text they
-//! include in `"includes"`, a regex that matches them in `"regex"` or what
-//! an LLM judges them against in `"judge"`; or for whole numbers in a
-//! range, the numbers kept in `"from"` and `"to"`. A missing `"keep"` keeps
-//! every answer, and so does an AI Classifier left out of it. The layout
-//! holds only the AI Classifiers the rows have, those of the rows from the
-//! top, of their answers only those the prompt offers to pick, in its
-//! order, the text ways only for any text, and a range only for a range,
-//! within it and narrower; the text keeps the rest. For a prompt the
-//! library doesn't have, it holds what is set, as it is.
+//! A row running the AI filter lists in `[[rows.keep]]` tables what it
+//! keeps of each AI Classifier it has set (see
+//! [`crate::analyses::AnalysisSettingsPage`]): the AI Classifier's `row`
+//! and `prompt` by their ids, and the answers picked in `answers`; for
+//! answers that are any text, one of the text they include in `includes`,
+//! a regex that matches them in `regex` or what an LLM judges them against
+//! in `judge`; or for whole numbers in a range, the numbers kept in `from`
+//! and `to`. A missing `keep` keeps every answer, and so does an AI
+//! Classifier left out of it. The layout holds only the AI Classifiers the
+//! rows have, those of the rows from the top, of their answers only those
+//! the prompt offers to pick, in its order, the text ways only for any
+//! text, and a range only for a range, within it and narrower; the text
+//! keeps the rest. For a prompt the library doesn't have, it holds what is
+//! set, as it is.
 //!
 //! A set of groups (see [`crate::groups`]) is an item among the rows, in its
-//! place: its `"groups"`, two or more, its tabs, each with its id, name and
-//! `"rows"`, which hold its rows and the sets in them, and aren't empty.
-//! Every way through the tabs, from the top, starts with a data sources row,
-//! has no other, and has a row after it. Each group's id is its own among
-//! the groups, up to [`MAX_GROUP_ID`]; rows have ids of their own, so a row
-//! and a group may share one. A group whose id is new is a new group, and a
-//! group left out is removed. The top level is the default group, "Group 1",
-//! as its `"rows"`. Once it is in a set of tabs, or named otherwise, the top
-//! level is that set instead, its `"groups"`, Group 1 first. A row added
-//! under that set's tabs, outside them, puts the set and the row in a new
-//! group, which is then the top level's only one. JSON without sets of
-//! groups, as it was before there were any, has the default group alone.
+//! place, which has `groups` and nothing else: its tabs, two or more,
+//! `[[rows.groups]]` tables, each with its id, name and `rows`, which hold
+//! its rows and the sets in them, and aren't empty. Every way through the
+//! tabs, from the top, starts with a data sources row, has no other, and
+//! has a row after it. Each group's id is its own among the groups, up to
+//! [`MAX_GROUP_ID`]; rows have ids of their own, so a row and a group may
+//! share one. A group whose id is new is a new group, and a group left out
+//! is removed. The top level is the default group, "Group 1", as its
+//! `rows`. Once it is in a set of tabs, or named otherwise, the top level
+//! is that set instead, its `[[groups]]`, Group 1 first. A row added under
+//! that set's tabs, outside them, puts the set and the row in a new group,
+//! which is then the top level's only one. A layout without sets of groups
+//! has the default group alone.
 //!
 //! The rows, the data sources, the prompts and the analyses are the
 //! layout's source of truth. A change on the 🔬 page, or on a level's or a row's page, writes
 //! the text anew, as one edit of the part that changed, so each view's
 //! cursor stays on the same text. Every 🔬 page of the project that shows
-//! the JSON shows the one text, as a split editor shows one buffer. An edit
+//! the TOML shows the one text, as a split editor shows one buffer. An edit
 //! that leaves a layout in the text applies at once, to every 🔬 page and
-//! level page, and the text stays as typed. One that doesn't, JSON that
+//! level page, and the text stays as typed. One that doesn't, TOML that
 //! doesn't parse or doesn't fit the schema, applies nothing, and the view
-//! says why under the text; until the text is a layout again, there is
-//! nothing to run. Once no 🔬 page in a pane shows the JSON, the text is
-//! written anew from the layout. There is nothing to save: in a project
-//! window, the layout is the project file's, which each change writes
-//! again (see [`crate::file`]).
+//! says why under the text, a mistake in the TOML at its line and column;
+//! until the text is a layout again, there is nothing to run. Once no 🔬
+//! page in a pane shows the TOML, the text is written anew from the layout.
+//! There is nothing to save: in a project window, the layout is the project
+//! file's, which each change writes again (see [`crate::file`]). Project
+//! files from before they were TOML hold the layout as JSON
+//! ([`Layout::parse_json`]), and are converted once.
 
-mod json_view;
+mod toml_view;
 mod tree_layout;
 
 use std::collections::HashSet;
@@ -139,24 +128,25 @@ use crate::{
     ai_classifiers::Prompts,
     analyses::{Analyses, Analysis},
     data_sources::DataSources,
+    file::toml_error,
     groups::{DEFAULT_GROUP_ID, Group, GroupSet, Item, MAX_GROUP_ID, Tree, TreeRow, group_name},
     level::{LevelKind, Levels},
 };
 
-pub use json_view::JsonView;
+pub use toml_view::TomlView;
 pub(crate) use tree_layout::fresh;
 pub use tree_layout::{TreeLayout, TreeLayoutEvent};
 
-/// What screen readers call the JSON's editor.
-pub const JSON_LABEL: &str = "Tree JSON";
-/// The text's indent: two spaces, as `serde_json` writes it.
-pub const JSON_TAB_SIZE: usize = 2;
+/// What screen readers call the TOML's editor.
+pub const TOML_LABEL: &str = "Tree TOML";
+/// The text's indent: four spaces, as `toml` indents a list's items.
+pub const TOML_TAB_SIZE: usize = 4;
 /// The highest row id, so that the rows inserted after it are numbered on
 /// without running out of numbers.
 pub const MAX_ROW_ID: usize = u32::MAX as usize;
 
-/// The tree's layout: its rows, in their groups. Its JSON nests the sets of
-/// groups in the rows (see [`ItemJson`]).
+/// The tree's layout: its rows, in their groups. Its TOML nests the sets of
+/// groups in the rows (see [`ItemToml`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub tree: Tree<LayoutRow>,
@@ -181,90 +171,137 @@ impl TreeRow for LayoutRow {
     }
 }
 
-/// The JSON's top level: the default group's `"rows"`, or once it is in a
-/// set of tabs or named otherwise, that set's `"groups"`.
+/// The TOML's top level: the default group's `rows`, or once it is in a
+/// set of tabs or named otherwise, that set's `groups`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TopJson {
+struct TopToml {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    rows: Option<Vec<ItemJson>>,
+    rows: Option<Vec<ItemToml>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    groups: Option<Vec<GroupJson>>,
+    groups: Option<Vec<GroupToml>>,
 }
 
-/// A set of groups, as an item of the `"rows"` it is in: its `"groups"`.
+/// A set of groups, as an item of the `rows` it is in: its `groups`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SetJson {
-    groups: Vec<GroupJson>,
+struct SetToml {
+    groups: Vec<GroupToml>,
 }
 
-/// A group of a set, a tab: its id and name, then its `"rows"`.
+/// A group of a set, a tab: its id and name, then its `rows`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GroupJson {
+struct GroupToml {
     id: usize,
     #[serde(default)]
     name: String,
-    rows: Vec<ItemJson>,
+    rows: Vec<ItemToml>,
 }
 
-/// An item of a group's `"rows"`: a row, or a set of groups, which has
-/// `"groups"`.
+/// An item of a group's `rows`: a row, or a set of groups, which has
+/// `groups`.
 #[derive(Serialize)]
 #[serde(untagged)]
-enum ItemJson {
+enum ItemToml {
     Row(LayoutRow),
-    Set(SetJson),
+    Set(SetToml),
 }
 
-impl<'de> Deserialize<'de> for ItemJson {
-    /// A set if it has `"groups"`, else a row, so that a mistake in one is
-    /// reported as that one's.
+/// What an item of a group's `rows` may have: a row's fields, or a set's
+/// `groups`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemFields {
+    id: Option<usize>,
+    name: Option<String>,
+    kind: Option<LevelKind>,
+    data_sources: Option<Vec<String>>,
+    prompts: Option<Vec<String>>,
+    analysis: Option<Analysis>,
+    keep: Option<Vec<Kept>>,
+    groups: Option<Vec<GroupToml>>,
+}
+
+impl<'de> Deserialize<'de> for ItemToml {
+    /// A set if it has `groups`, and nothing else, else a row. Read as the
+    /// map it is, so that `toml` tells a mistake at its line and column.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        let item = if value.get("groups").is_some() {
-            serde_json::from_value(value).map(Self::Set)
-        } else {
-            serde_json::from_value(value).map(Self::Row)
-        };
-        item.map_err(de::Error::custom)
+        deserializer.deserialize_map(ItemVisitor)
     }
 }
 
-fn items_json(items: &[Item<LayoutRow>]) -> Vec<ItemJson> {
+struct ItemVisitor;
+
+impl<'de> de::Visitor<'de> for ItemVisitor {
+    type Value = ItemToml;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a row or a set of groups")
+    }
+
+    fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<ItemToml, A::Error> {
+        let fields = ItemFields::deserialize(de::value::MapAccessDeserializer::new(map))?;
+        if let Some(groups) = fields.groups {
+            let row_fields = [
+                ("id", fields.id.is_some()),
+                ("name", fields.name.is_some()),
+                ("kind", fields.kind.is_some()),
+                ("data_sources", fields.data_sources.is_some()),
+                ("prompts", fields.prompts.is_some()),
+                ("analysis", fields.analysis.is_some()),
+                ("keep", fields.keep.is_some()),
+            ];
+            return match row_fields.into_iter().find(|(_, set)| *set) {
+                Some((field, _)) => Err(de::Error::unknown_field(field, &["groups"])),
+                None => Ok(ItemToml::Set(SetToml { groups })),
+            };
+        }
+        Ok(ItemToml::Row(LayoutRow {
+            id: fields.id.ok_or_else(|| de::Error::missing_field("id"))?,
+            name: fields.name.unwrap_or_default(),
+            kind: fields.kind,
+            data_sources: fields.data_sources,
+            prompts: fields.prompts,
+            analysis: fields.analysis,
+            keep: fields.keep,
+        }))
+    }
+}
+
+fn items_toml(items: &[Item<LayoutRow>]) -> Vec<ItemToml> {
     items
         .iter()
         .map(|item| match item {
-            Item::Row(row) => ItemJson::Row(row.clone()),
-            Item::Set(set) => ItemJson::Set(SetJson {
-                groups: groups_json(set),
+            Item::Row(row) => ItemToml::Row(row.clone()),
+            Item::Set(set) => ItemToml::Set(SetToml {
+                groups: groups_toml(set),
             }),
         })
         .collect()
 }
 
-fn groups_json(set: &GroupSet<LayoutRow>) -> Vec<GroupJson> {
+fn groups_toml(set: &GroupSet<LayoutRow>) -> Vec<GroupToml> {
     set.groups
         .iter()
-        .map(|group| GroupJson {
+        .map(|group| GroupToml {
             id: group.id,
             name: group.name.to_string(),
-            rows: items_json(&group.items),
+            rows: items_toml(&group.items),
         })
         .collect()
 }
 
-fn items_of(rows: Vec<ItemJson>) -> Vec<Item<LayoutRow>> {
+fn items_of(rows: Vec<ItemToml>) -> Vec<Item<LayoutRow>> {
     rows.into_iter()
         .map(|item| match item {
-            ItemJson::Row(row) => Item::Row(row),
-            ItemJson::Set(set) => Item::Set(set_of(set.groups)),
+            ItemToml::Row(row) => Item::Row(row),
+            ItemToml::Set(set) => Item::Set(set_of(set.groups)),
         })
         .collect()
 }
 
-fn set_of(groups: Vec<GroupJson>) -> GroupSet<LayoutRow> {
+fn set_of(groups: Vec<GroupToml>) -> GroupSet<LayoutRow> {
     GroupSet {
         groups: groups
             .into_iter()
@@ -286,23 +323,23 @@ impl Serialize for Layout {
             }
             _ => None,
         };
-        let json = match alone {
-            Some(group) => TopJson {
-                rows: Some(items_json(&group.items)),
+        let toml = match alone {
+            Some(group) => TopToml {
+                rows: Some(items_toml(&group.items)),
                 groups: None,
             },
-            None => TopJson {
+            None => TopToml {
                 rows: None,
-                groups: Some(groups_json(top)),
+                groups: Some(groups_toml(top)),
             },
         };
-        json.serialize(serializer)
+        toml.serialize(serializer)
     }
 }
 
 impl<'de> Deserialize<'de> for Layout {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let top = TopJson::deserialize(deserializer)?;
+        let top = TopToml::deserialize(deserializer)?;
         let top = match (top.rows, top.groups) {
             (Some(rows), None) => GroupSet {
                 groups: vec![Group::new(DEFAULT_GROUP_ID, items_of(rows))],
@@ -310,7 +347,7 @@ impl<'de> Deserialize<'de> for Layout {
             (None, Some(groups)) => set_of(groups),
             (Some(_), Some(_)) => {
                 return Err(de::Error::custom(
-                    r#"the top level has "rows" or "groups", not both"#,
+                    "the top level has `rows` or `groups`, not both",
                 ));
             }
             (None, None) => return Err(de::Error::missing_field("rows")),
@@ -319,32 +356,28 @@ impl<'de> Deserialize<'de> for Layout {
     }
 }
 
-/// A row of the layout, and the boxes on it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A row of the layout, and the boxes on it, read as an item of the rows
+/// (see [`ItemFields`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LayoutRow {
     pub id: usize,
-    #[serde(default)]
     pub name: String,
-    #[serde(default)]
+    /// None for a new row, which offers each kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<LevelKind>,
     /// On the data sources' row, the routes of the sources that are on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_sources: Option<Vec<String>>,
     /// On an AI Classifier row, the ids of the prompts it includes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub prompts: Option<Vec<String>>,
-    /// On an AI analysis row, the analysis it runs, if any: `null` for
-    /// none, which a missing `"analysis"` is too.
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub analysis: Option<Option<Analysis>>,
+    /// On an AI analysis row, the analysis it runs; none while it runs
+    /// none, and on every other row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub analysis: Option<Analysis>,
     /// On a row running the AI filter, the answers it keeps of each AI
     /// Classifier it has any picked for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub keep: Option<Vec<Kept>>,
 }
 
@@ -377,14 +410,6 @@ pub struct Kept {
     pub to: Option<i64>,
 }
 
-/// A field that is there, if only as `null`, which serde would otherwise
-/// read as missing.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(deserializer).map(Some)
-}
-
 impl LayoutRow {
     /// Whether the row has boxes.
     fn has_boxes(&self) -> bool {
@@ -392,20 +417,33 @@ impl LayoutRow {
             .iter()
             .chain(&self.prompts)
             .any(|boxes| !boxes.is_empty())
-            || matches!(self.analysis, Some(Some(_)))
+            || self.analysis.is_some()
     }
 
     /// Whether it is an AI analysis row running the AI filter.
     pub fn runs_ai_filter(&self) -> bool {
-        self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Some(Analysis::AiFilter))
+        self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Analysis::AiFilter)
     }
 }
 
 impl Layout {
-    /// The layout in `text`, or why there is none: the JSON doesn't parse,
-    /// or doesn't fit the schema.
+    /// The layout in `text`, or why there is none: the TOML doesn't parse,
+    /// or doesn't fit the schema. A mistake in the TOML is told at its line
+    /// and column.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let layout: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        let layout: Self = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
+        layout.check()?;
+        Ok(layout)
+    }
+
+    /// The layout in the JSON of a project file from before they were
+    /// TOML, in which `null` is none, as a missing field is; or why there
+    /// is none, as [`Self::parse`] says it.
+    pub fn parse_json(text: &str) -> Result<Self, String> {
+        let mut json: serde_json::Value =
+            serde_json::from_str(text).map_err(|error| error.to_string())?;
+        drop_nulls(&mut json);
+        let layout = Self::deserialize(json).map_err(|error| error.to_string())?;
         layout.check()?;
         Ok(layout)
     }
@@ -422,7 +460,7 @@ impl Layout {
                 None => return Err("there are no rows".into()),
                 Some(first) if !first.is_data_sources() => {
                     return Err(
-                        r#"the first row is the data sources' ("kind": "data_sources")"#.into(),
+                        r#"the first row is the data sources' (kind = "data_sources")"#.into(),
                     );
                 }
                 Some(_) if path.len() < 2 => {
@@ -448,29 +486,25 @@ impl Layout {
             }
             if row.data_sources.is_some() && !row.is_data_sources() {
                 return Err(format!(
-                    r#"row {id}: only the data sources' row has "data_sources""#
+                    "row {id}: only the data sources' row has `data_sources`"
                 ));
             }
             if row.prompts.is_some() && row.kind != Some(LevelKind::AiClassifiers) {
-                return Err(format!(
-                    r#"row {id}: only AI Classifier rows have "prompts""#
-                ));
+                return Err(format!("row {id}: only AI Classifier rows have `prompts`"));
             }
             if row.analysis.is_some() && row.kind != Some(LevelKind::AiAnalysis) {
-                return Err(format!(
-                    r#"row {id}: only AI analysis rows have "analysis""#
-                ));
+                return Err(format!("row {id}: only AI analysis rows have `analysis`"));
             }
             if row.keep.is_some() && !row.runs_ai_filter() {
                 return Err(format!(
-                    r#"row {id}: only rows running the AI filter have "keep""#
+                    "row {id}: only rows running the AI filter have `keep`"
                 ));
             }
             for kept in row.keep.iter().flatten() {
                 let ways = [&kept.includes, &kept.regex, &kept.judge];
                 if ways.iter().filter(|way| way.is_some()).count() > 1 {
                     return Err(format!(
-                        r#"row {id}: keeps prompt {} by one of "includes", "regex" and "judge""#,
+                        "row {id}: keeps prompt {} by one of `includes`, `regex` and `judge`",
                         kept.prompt
                     ));
                 }
@@ -526,12 +560,11 @@ impl Layout {
         self.tree.shown(&|_| 0).rows
     }
 
-    /// The layout as the JSON view shows it: pretty-printed, two spaces to an
-    /// indent, ending in a newline.
-    pub fn to_json(&self) -> String {
-        let mut json = serde_json::to_string_pretty(self).expect("a layout serializes");
-        json.push('\n');
-        json
+    /// The layout as the TOML view shows it and a project file holds it,
+    /// as `toml` writes it: a list of two or more items on a line each,
+    /// indented four spaces.
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).expect("a layout serializes")
     }
 
     /// Whether there is something to run: on some way through the tabs, a
@@ -544,6 +577,19 @@ impl Layout {
                 [first, second, ..] if first.has_boxes() && second.has_boxes()
             )
         })
+    }
+}
+
+/// `json` without its objects' `null` fields, which TOML has no way to
+/// write: a field that is none is left out.
+fn drop_nulls(json: &mut serde_json::Value) {
+    match json {
+        serde_json::Value::Object(fields) => {
+            fields.retain(|_, value| !value.is_null());
+            fields.values_mut().for_each(drop_nulls);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(drop_nulls),
+        _ => {}
     }
 }
 

@@ -42,10 +42,10 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert_eq!(runs(&mut h), None);
     h.click(filter, MouseButton::Left);
     assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
-    // The layout has it, and so the JSON.
+    // The layout has it, and so the TOML.
     let layout = h.layout();
-    assert_eq!(layout.rows()[2].analysis, Some(Some(Analysis::AiFilter)));
-    assert!(layout.to_json().contains(r#""analysis": "ai_filter""#));
+    assert_eq!(layout.rows()[2].analysis, Some(Analysis::AiFilter));
+    assert!(layout.to_toml().contains(r#"analysis = "ai_filter""#));
 
     // On the 🔬 page the row shows a box named after it, in the add box's
     // place, with an arrow into it from the AI Classifier's box, and three
@@ -394,13 +394,13 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     }
     assert_eq!(kept(&mut h, row, 0), ["yes", "maybe"]);
     assert_eq!(kept(&mut h, row, 1), ["no"]);
-    // The layout has them, and so the JSON.
+    // The layout has them, and so the TOML.
     let layout = h.layout();
     assert_eq!(
         layout.rows()[2].keep,
         Some(vec![keep(0, &["yes", "maybe"]), keep(1, &["no"])])
     );
-    assert!(layout.to_json().contains(r#""keep": ["#));
+    assert!(layout.to_toml().contains("[[rows.keep]]"));
 
     // A prompt whose answers are any text offers, one to a line, to keep
     // every answer, as it does at first, those that include a text, those
@@ -571,7 +571,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         h.layout().rows()[2].keep,
         Some(vec![numbers(26, 76), keep(1, &["no"])])
     );
-    // Set otherwise, as the JSON does, the slider follows.
+    // Set otherwise, as the TOML does, the slider follows.
     h.cx.update(|_, cx| {
         setup.analyses.update(cx, |analyses, cx| {
             analyses.set_range(row, &classifiers[0], (10, 20), cx)
@@ -600,15 +600,15 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     });
     assert_eq!(kept(&mut h, 99, 1), ["no"]);
 
-    // JSON that keeps other answers applies at once, the answers the prompt
+    // TOML that keeps other answers applies at once, the answers the prompt
     // doesn't allow left out, and a judge's criteria show on the page.
     answer_type(&mut h, "string");
     let mut edited = h.layout();
     edit_rows(&mut edited, |rows| {
         rows[2].keep = Some(vec![judge(0, "adults"), keep(1, &["maybe", "nope", "yes"])])
     });
-    h.json_beside_tree();
-    h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
+    h.toml_beside_tree();
+    h.replace_toml(&edited.to_toml());
     assert_eq!(text_keep(&mut h), (TextKeep::Judge, "adults".into()));
     assert_eq!(kept(&mut h, row, 1), ["yes", "maybe"]);
     assert_eq!(
@@ -631,14 +631,14 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         Some(vec![keep(1, &["yes", "maybe"])])
     );
 
-    // JSON that keeps numbers of a range moves its slider's ends, the
+    // TOML that keeps numbers of a range moves its slider's ends, the
     // numbers kept within the range.
     answer_type(&mut h, "1 <= number.integer <= 10");
     let mut edited = h.layout();
     edit_rows(&mut edited, |rows| {
         rows[2].keep = Some(vec![numbers(4, 30)]);
     });
-    h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
+    h.replace_toml(&edited.to_toml());
     assert_eq!(range(&mut h), Some((4, 10)));
     assert_eq!(slider_value(&mut h), SliderValue::Range(4., 10.));
     assert_eq!(h.layout().rows()[2].keep, Some(vec![numbers(4, 10)]));

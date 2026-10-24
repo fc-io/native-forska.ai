@@ -10,7 +10,10 @@ use super::{
 };
 use crate::{
     ai_classifiers::Prompts,
-    file::WRITE_INTERVAL,
+    file::{
+        WRITE_INTERVAL,
+        convert::{Trash, tests::move_into},
+    },
     layout::{Layout, LayoutRow},
     tree::TreeItem,
 };
@@ -21,9 +24,14 @@ const FIRST: &str = "4530d7df-19f1-42ad-8d60-7d2e6498c29a";
 const ALPHA: &str = "0199f6d2-5d4e-7a3b-9c1d-2e3f4a5b6c7d";
 
 /// The library kept in `dir`, opened as on launch, its first writes done.
-/// Its folder watcher's thread may wake the test.
+/// Its folder watcher's thread may wake the test. JSON files converted go
+/// to a `.trash` folder beside `dir`, unless the test set a trash.
 fn open(cx: &mut TestAppContext, dir: &Path) -> Entity<PromptLibrary> {
     cx.executor().allow_parking();
+    if !cx.update(|cx| cx.has_global::<Trash>()) {
+        let trash = dir.with_extension("trash");
+        cx.update(|cx| Trash::new(move |path| move_into(&trash, path)).set_global(cx));
+    }
     let library = cx.new(|cx| PromptLibrary::open(dir.to_path_buf(), cx));
     cx.run_until_parked();
     library
@@ -60,7 +68,7 @@ fn prompt_text(id: Option<&str>, heading: &str, created: &str, text: &str) -> St
         answers: Answers::YesNo,
         text: text.into(),
     }
-    .to_json()
+    .to_toml()
 }
 
 /// A project's text: a data sources row and an AI Classifier row
@@ -68,10 +76,17 @@ fn prompt_text(id: Option<&str>, heading: &str, created: &str, text: &str) -> St
 fn project_text(prompts: &[&str]) -> String {
     let prompts: Vec<String> = prompts.iter().map(|id| format!("\"{id}\"")).collect();
     format!(
-        r#"{{"rows": [
-            {{"id": 1, "name": "Sources", "kind": "data_sources"}},
-            {{"id": 2, "name": "Screen", "kind": "ai_classifier", "prompts": [{}]}}
-        ]}}"#,
+        r#"[[rows]]
+id = 1
+name = "Sources"
+kind = "data_sources"
+
+[[rows]]
+id = 2
+name = "Screen"
+kind = "ai_classifier"
+prompts = [{}]
+"#,
         prompts.join(", ")
     )
 }
@@ -129,16 +144,16 @@ fn the_first_launch_fills_the_folder_with_the_sample_and_the_outboxs_prompts(
     let files = names(&folder);
     assert_eq!(files.len(), sample + 1);
     for name in [
-        "trials.json",
-        "other-criteria.json",
-        "other-criteria-2.json",
+        "trials.toml",
+        "other-criteria.toml",
+        "other-criteria-2.toml",
     ] {
         assert!(files.iter().any(|file| file == name), "{name}");
     }
     assert_eq!(names(&user), ["classification_prompts"]);
     let path = library.read_with(cx, |library, _| library.path(FIRST).unwrap().to_path_buf());
     // Named by the heading it had when its file was made, the outbox's.
-    assert_eq!(path, folder.join("design.json"));
+    assert_eq!(path, folder.join("design.toml"));
     let file = PromptFile::parse(&read(&path)).unwrap();
     assert_eq!(file.id(), Some(FIRST));
     assert_eq!(
@@ -161,6 +176,39 @@ fn the_first_launch_fills_the_folder_with_the_sample_and_the_outboxs_prompts(
 }
 
 #[gpui_kit::test]
+fn the_json_prompts_of_a_folder_are_converted_to_toml_as_it_loads(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("classification_prompts");
+    std::fs::create_dir(&folder).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write(
+        "alpha.json",
+        &format!(
+            r#"{{"version": 1, "id": "{ALPHA}", "heading": "Alpha", "created": "2026-10-01",
+                "answers": {{"kind": "yes_no"}}, "text": "A?\r\nReally?"}}"#
+        ),
+    );
+    // A JSON file with a TOML one of its name stays, and the TOML is the
+    // prompt.
+    write("beta.json", r#"{"text": "Old"}"#);
+    write(
+        "beta.toml",
+        "heading = \"Beta\"\ncreated = \"2026-10-02\"\ntext = \"B?\"\n",
+    );
+
+    let library = open(cx, &folder);
+    assert_eq!(headings(&library, cx), ["Beta", "Alpha"]);
+    let alpha = library.read_with(cx, |library, _| library.prompt(ALPHA).cloned().unwrap());
+    assert_eq!(alpha.text.as_ref(), "A?\nReally?");
+    assert_eq!(alpha.answer_type.as_deref(), Some("'yes' | 'no'"));
+    assert_eq!(names(&folder), ["alpha.toml", "beta.json", "beta.toml"]);
+    assert_eq!(names(&folder.with_extension("trash")), ["alpha.json"]);
+    let path = library.read_with(cx, |library, _| library.path(ALPHA).unwrap().to_path_buf());
+    assert_eq!(path, folder.join("alpha.toml"));
+    assert!(read(&path).contains("text = '''\nA?\nReally?'''\n"));
+}
+
+#[gpui_kit::test]
 fn a_folder_that_is_there_is_never_filled_again(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let library = open(cx, dir.path());
@@ -177,27 +225,27 @@ fn a_folder_loads_its_prompts_skips_what_isnt_one_and_gives_ids_to_files_without
     let path = |name: &str| dir.path().join(name);
     let write = |name: &str, text: &str| std::fs::write(path(name), text).unwrap();
     write(
-        "alpha.json",
+        "alpha.toml",
         &prompt_text(Some(ALPHA), "Alpha", "2026-10-01", "A?"),
     );
-    write("broken.json", "{ \"heading\": ");
+    write("broken.toml", "heading = ");
     write(
-        "gamma.json",
-        r#"{"heading": "Gamma", "created": "2026-10-03", "text": "C?"}"#,
+        "gamma.toml",
+        "heading = \"Gamma\"\ncreated = \"2026-10-03\"\ntext = \"C?\"\n",
     );
-    // A copy of alpha.json, as the Finder makes one: its id is alpha's.
+    // A copy of alpha.toml, as the Finder makes one: its id is alpha's.
     write(
-        "delta.json",
+        "delta.toml",
         &prompt_text(Some(ALPHA), "Delta", "2026-10-02", "D?"),
     );
-    write("later.json", r#"{"version": 2, "text": "E?"}"#);
+    write("later.toml", "version = 2\ntext = \"E?\"\n");
     write("notes.txt", "not a prompt");
     write(
-        ".hidden.json",
+        ".hidden.toml",
         &prompt_text(None, "Hidden", "2026-10-04", "H?"),
     );
-    let broken = read(&path("broken.json"));
-    let later = read(&path("later.json"));
+    let broken = read(&path("broken.toml"));
+    let later = read(&path("later.toml"));
 
     // Newest first; the files that aren't prompts skipped.
     let library = open(cx, dir.path());
@@ -209,36 +257,36 @@ fn a_folder_loads_its_prompts_skips_what_isnt_one_and_gives_ids_to_files_without
             .map(|prompt| prompt.id.to_string())
             .collect::<Vec<_>>()
     });
-    // alpha.json keeps its id, the first file by name to have it; the
+    // alpha.toml keeps its id, the first file by name to have it; the
     // others get new ones, written back.
     assert_eq!(ids[2], ALPHA);
     assert!(ids[0] != ALPHA && ids[1] != ALPHA && ids[0] != ids[1]);
     land(cx);
-    for (name, id) in [("gamma.json", &ids[0]), ("delta.json", &ids[1])] {
+    for (name, id) in [("gamma.toml", &ids[0]), ("delta.toml", &ids[1])] {
         let file = PromptFile::parse(&read(&path(name))).unwrap();
         assert_eq!(file.id(), Some(id.as_str()), "{name}");
     }
     assert_eq!(
-        PromptFile::parse(&read(&path("gamma.json")))
+        PromptFile::parse(&read(&path("gamma.toml")))
             .unwrap()
             .heading,
         "Gamma"
     );
     // What isn't a prompt is never written to.
-    assert_eq!(read(&path("broken.json")), broken);
-    assert_eq!(read(&path("later.json")), later);
+    assert_eq!(read(&path("broken.toml")), broken);
+    assert_eq!(read(&path("later.toml")), later);
     assert!(library.read_with(cx, |library, cx| library.is_written(cx)));
 
     // A file whose id is taken out keeps the one it had.
     write(
-        "gamma.json",
-        r#"{"heading": "Gamma", "created": "2026-10-03", "text": "C!"}"#,
+        "gamma.toml",
+        "heading = \"Gamma\"\ncreated = \"2026-10-03\"\ntext = \"C!\"\n",
     );
     library
         .update(cx, |library, cx| library.reread(cx))
         .detach();
     land(cx);
-    let file = PromptFile::parse(&read(&path("gamma.json"))).unwrap();
+    let file = PromptFile::parse(&read(&path("gamma.toml"))).unwrap();
     assert_eq!(
         (file.id(), file.text.as_str()),
         (Some(ids[0].as_str()), "C!")
@@ -249,7 +297,7 @@ fn a_folder_loads_its_prompts_skips_what_isnt_one_and_gives_ids_to_files_without
 #[gpui_kit::test]
 fn edits_and_new_prompts_write_their_files(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let alpha = dir.path().join("alpha.json");
+    let alpha = dir.path().join("alpha.toml");
     std::fs::write(
         &alpha,
         prompt_text(Some(ALPHA), "Alpha", "2026-10-01", "A?"),
@@ -278,7 +326,7 @@ fn edits_and_new_prompts_write_their_files(cx: &mut TestAppContext) {
         ("Renamed", &Answers::YesNoUnsure, "Newest?")
     );
     assert_eq!(file.created.as_deref(), Some("2026-10-01"));
-    assert_eq!(names(dir.path()), ["alpha.json"]);
+    assert_eq!(names(dir.path()), ["alpha.toml"]);
 
     // New prompts come first, each in a file named by its heading.
     let add = |id: &str, cx: &mut TestAppContext| {
@@ -302,12 +350,12 @@ fn edits_and_new_prompts_write_their_files(cx: &mut TestAppContext) {
     assert_eq!(
         names(dir.path()),
         [
-            "alpha.json",
-            "comparator-criteria-2.json",
-            "comparator-criteria.json"
+            "alpha.toml",
+            "comparator-criteria-2.toml",
+            "comparator-criteria.toml"
         ]
     );
-    let file = PromptFile::parse(&read(&dir.path().join("comparator-criteria.json"))).unwrap();
+    let file = PromptFile::parse(&read(&dir.path().join("comparator-criteria.toml"))).unwrap();
     assert_eq!(file.id(), Some("new-1"));
     assert_eq!(
         file.answers,
@@ -324,7 +372,7 @@ fn every_project_shows_the_one_library_and_includes_its_own_prompts(cx: &mut Tes
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("classification_prompts");
     std::fs::create_dir(&folder).unwrap();
-    let alpha = folder.join("alpha.json");
+    let alpha = folder.join("alpha.toml");
     std::fs::write(
         &alpha,
         prompt_text(Some(ALPHA), "Alpha", "2026-10-01", "A?"),
@@ -337,13 +385,13 @@ fn every_project_shows_the_one_library_and_includes_its_own_prompts(cx: &mut Tes
     let project = |name: &str, prompts: &[&str], cx: &mut TestAppContext| {
         let layout = Layout::parse(&project_text(prompts)).unwrap();
         let path = dir.path().join(name);
-        std::fs::write(&path, layout.to_json()).unwrap();
+        std::fs::write(&path, layout.to_toml()).unwrap();
         let item = cx.new(|cx| TreeItem::for_project(path, layout, cx));
         cx.run_until_parked();
         item.read_with(cx, |item, _| item.ai_classifiers().clone())
     };
     let (a, b): (Entity<Prompts>, Entity<Prompts>) =
-        (project("a.json", &[ALPHA], cx), project("b.json", &[], cx));
+        (project("a.toml", &[ALPHA], cx), project("b.toml", &[], cx));
     assert!(a.read_with(cx, |a, _| a.is_included(2, ALPHA)));
     assert!(!b.read_with(cx, |b, _| b.is_included(2, ALPHA)));
 
@@ -398,7 +446,7 @@ fn a_project_keeps_the_prompts_and_sources_it_doesnt_know(cx: &mut TestAppContex
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("classification_prompts");
     std::fs::create_dir(&folder).unwrap();
-    let alpha = folder.join("alpha.json");
+    let alpha = folder.join("alpha.toml");
     let alpha_text = prompt_text(Some(ALPHA), "Alpha", "2026-10-01", "A?");
     std::fs::write(&alpha, &alpha_text).unwrap();
     let library = open(cx, &folder);
@@ -409,17 +457,33 @@ fn a_project_keeps_the_prompts_and_sources_it_doesnt_know(cx: &mut TestAppContex
     // doesn't have.
     let route = crate::data_sources::SAMPLE_IMPORT_ROUTES[0].1;
     let text = format!(
-        r#"{{"rows": [
-            {{"id": 1, "name": "Sources", "kind": "data_sources",
-              "data_sources": ["{route}", "covidence:not-a-source"]}},
-            {{"id": 2, "name": "Screen", "kind": "ai_classifier", "prompts": ["{ALPHA}", "gone"]}},
-            {{"id": 3, "name": "Filter", "kind": "ai_analysis", "analysis": "ai_filter",
-              "keep": [{{"row": 2, "prompt": "gone", "answers": ["yes"]}}]}}
-        ]}}"#
+        r#"[[rows]]
+id = 1
+name = "Sources"
+kind = "data_sources"
+data_sources = ["{route}", "covidence:not-a-source"]
+
+[[rows]]
+id = 2
+name = "Screen"
+kind = "ai_classifier"
+prompts = ["{ALPHA}", "gone"]
+
+[[rows]]
+id = 3
+name = "Filter"
+kind = "ai_analysis"
+analysis = "ai_filter"
+
+[[rows.keep]]
+row = 2
+prompt = "gone"
+answers = ["yes"]
+"#
     );
     let layout = Layout::parse(&text).unwrap();
-    let path: PathBuf = dir.path().join("project.json");
-    std::fs::write(&path, layout.to_json()).unwrap();
+    let path: PathBuf = dir.path().join("project.toml");
+    std::fs::write(&path, layout.to_toml()).unwrap();
     let item = cx.new(|cx| TreeItem::for_project(path.clone(), layout.clone(), cx));
     cx.run_until_parked();
 
@@ -489,7 +553,7 @@ fn a_project_keeps_the_prompts_and_sources_it_doesnt_know(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn files_changed_outside_the_app_show_up(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let alpha = dir.path().join("alpha.json");
+    let alpha = dir.path().join("alpha.toml");
     std::fs::write(
         &alpha,
         prompt_text(Some(ALPHA), "Alpha", "2026-10-01", "A?"),
@@ -524,10 +588,10 @@ fn files_changed_outside_the_app_show_up(cx: &mut TestAppContext) {
     });
 
     // A file added shows up, and gets an id.
-    let beta = dir.path().join("beta.json");
+    let beta = dir.path().join("beta.toml");
     std::fs::write(
         &beta,
-        r#"{"heading": "Beta", "created": "2026-10-02", "text": "B?"}"#,
+        "heading = \"Beta\"\ncreated = \"2026-10-02\"\ntext = \"B?\"\n",
     )
     .unwrap();
     wait_for(cx, &|prompts| prompts.prompts().len() == 2);

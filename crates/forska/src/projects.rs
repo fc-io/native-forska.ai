@@ -2,29 +2,34 @@
 //! with or without a window open.
 //!
 //! Create New Project… asks where in the save dialog, suggesting
-//! "Untitled Project.json" (or "Untitled Project 2.json" while that is
+//! "Untitled Project.toml" (or "Untitled Project 2.toml" while that is
 //! taken) in the user folder's `projects/` (see [`project::user_folder`]),
 //! or without a user folder in Documents, writes a new project's layout
-//! there, the one a fresh 🔬 tab starts with, and opens it in a window of
-//! its own (see [`crate::window`]). Open Project… asks for one file in the
-//! open dialog, which starts in `projects/` too (on macOS: GPUI's open
-//! dialog takes no directory, so the app shows its own there, see
-//! [`crate::open_panel`]), and opens it so, unless its text isn't a layout,
-//! when an alert says why and nothing opens. A project already open in a window isn't opened
-//! again, or replaced by a new one: its window comes to the front, as
-//! Zed's does for a folder.
+//! there, the one a fresh 🔬 tab starts with, with `.toml` added to a name
+//! typed without it (unless a file has that name, when an alert says so),
+//! and opens it in a window of its own (see
+//! [`crate::window`]). Open Project… asks for one file in the open dialog,
+//! which starts in `projects/` too (on macOS: GPUI's open dialog takes no
+//! directory, so the app shows its own there, offering TOML and JSON
+//! files, see [`crate::open_panel`]), and opens it so, unless its text
+//! isn't a layout, when an alert says why and nothing opens. A JSON project
+//! file, from before they were TOML, opens as the `.toml` beside it,
+//! converted from it while there is none ([`project::file::project_path`]).
+//! A project already open in a window isn't opened again, or replaced by a
+//! new one: its window comes to the front, as Zed's does for a folder.
 //!
 //! The project windows open are kept in the database as they open and
 //! close, and the next launch opens them again: those open at quit, as
 //! quitting closes none of them. A file gone or no longer a layout by then
-//! is left out.
+//! is left out. One that was a JSON file opens as its `.toml`, which the
+//! launch converted it to, with the tabs its window had.
 
 use std::path::{Path, PathBuf};
 
 use db::Db;
 use gpui_kit::*;
 use project::{
-    file::{create_project_file, read_project_file, untitled_project_name},
+    file::{create_project_file, project_path, read_project_file, untitled_project_name},
     layout::Layout,
     user_folder::UserFolder,
 };
@@ -34,7 +39,7 @@ use workspace::{
     workspace_actions::{NewProject, OpenProject},
 };
 
-use crate::window::{file_name, open_project_window};
+use crate::window::{file_name, open_project_window, project_session_key};
 
 /// The key the project windows open are kept under, beside the windows'
 /// sessions.
@@ -74,13 +79,31 @@ pub(crate) fn init(cx: &mut App) {
 /// Opens again the project windows open when the app last quit, each as
 /// its session left it.
 pub fn reopen_project_windows(cx: &mut App) {
-    for path in saved_projects(cx).open {
-        match read_project_file(&path) {
-            Ok(layout) => open(path, layout, false, cx),
-            Err(err) => eprintln!("forska: couldn't open {} again: {err}", path.display()),
+    for saved in saved_projects(cx).open {
+        let read = project_path(&saved).and_then(|path| Ok((read_project_file(&path)?, path)));
+        match read {
+            Ok((layout, path)) => {
+                carry_session(&saved, &path, cx);
+                open(path, layout, false, cx);
+            }
+            Err(err) => eprintln!("forska: couldn't open {} again: {err}", saved.display()),
         }
     }
     save(cx);
+}
+
+/// Gives the project window on `path` the session of the one on `from`,
+/// the JSON file it was converted from, unless it has one of its own.
+fn carry_session(from: &Path, path: &Path, cx: &App) {
+    let Some(db) = Db::global(cx).filter(|_| from != path) else {
+        return;
+    };
+    let key = project_session_key(path);
+    if db.session(&key).is_none()
+        && let Some(session) = db.session(&project_session_key(from))
+    {
+        db.put_session(&key, session);
+    }
 }
 
 /// The project windows open, by the file each shows.
@@ -140,9 +163,16 @@ fn new_project(cx: &mut App) {
         let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
             return;
         };
-        let path = normalize_path(&path);
+        let typed = normalize_path(&path);
+        let path = with_toml_extension(typed.clone());
         // A project open in a window keeps its file: that window shows.
         if cx.update(|cx| activate(&path, cx)) {
+            return;
+        }
+        // The dialog asked to replace the name typed, not this one.
+        if path != typed && path.exists() {
+            let message = format!("“{}” already exists", file_name(&path));
+            cx.update(|cx| alert(&message, "Choose another name for the project.", cx));
             return;
         }
         let created = cx
@@ -171,31 +201,48 @@ fn open_project(cx: &mut App) {
         let Some(path) = picked.await else {
             return;
         };
-        let path = normalize_path(&path);
-        if cx.update(|cx| activate(&path, cx)) {
+        let picked = normalize_path(&path);
+        if cx.update(|cx| activate(&picked, cx)) {
             return;
         }
         let read = cx
             .background_executor()
             .spawn({
-                let path = path.clone();
-                async move { read_project_file(&path) }
+                let picked = picked.clone();
+                async move {
+                    let path = project_path(&picked)?;
+                    Ok::<_, String>((read_project_file(&path)?, path))
+                }
             })
             .await;
         cx.update(|cx| match read {
-            Ok(layout) => {
+            Ok((layout, path)) => {
                 if !activate(&path, cx) {
                     open(path, layout, true, cx);
                 }
             }
             Err(err) => alert(
-                &format!("Couldn't open “{}” as a project", file_name(&path)),
+                &format!("Couldn't open “{}” as a project", file_name(&picked)),
                 &err,
                 cx,
             ),
         });
     })
     .detach();
+}
+
+/// `path`, with `.toml` added unless it ends in it, as a project file's
+/// name does.
+fn with_toml_extension(path: PathBuf) -> PathBuf {
+    let is_toml = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("toml"));
+    if is_toml {
+        return path;
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".toml");
+    path.with_file_name(name)
 }
 
 /// Brings the window the project at `path` is open in to the front, if it

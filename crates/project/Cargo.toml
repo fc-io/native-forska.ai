@@ -26,7 +26,15 @@ notify.workspace = true
 # Checks the regex an AI filter keeps answers that are any text by.
 regex.workspace = true
 serde.workspace = true
+# The sample prompts, and the JSON prompt and project files from before
+# they were TOML, which are converted.
 serde_json.workspace = true
+# The project and prompt files, and the 🔬 tab's view of its layout.
+toml.workspace = true
+# Writes a prompt's text as a multi-line string, as `toml` writes strings.
+toml_writer = "1.1"
+# Where the JSON files go once converted: the system's Trash.
+trash = "5.2"
 ui.workspace = true
 # The ids of the prompts "Add Prompt" adds, and of prompt files that have
 # none.

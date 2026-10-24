@@ -11,8 +11,8 @@ use crate::{
 /// What screen readers call an inserted row.
 pub const INSERTED_ROW_LABEL: &str = "New row";
 
-/// What a level's boxes stand for, and in the JSON layout, the row's
-/// `"kind"`.
+/// What a level's boxes stand for, and in the TOML layout, the row's
+/// `kind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LevelKind {
     /// The data sources the tree grows from.
@@ -374,7 +374,7 @@ impl Levels {
         }
     }
 
-    /// Makes the rows those of `tree`, by id, name and kind, as the JSON
+    /// Makes the rows those of `tree`, by id, name and kind, as the TOML
     /// page does: a row whose id is kept stays the row it was, and one whose
     /// id is new is inserted. Rows and groups made later are numbered on
     /// from the highest ids.

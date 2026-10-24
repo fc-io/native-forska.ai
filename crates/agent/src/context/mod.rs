@@ -36,10 +36,10 @@ pub const DOCUMENT_MAX_CHARS: usize = 30_000;
 /// The app's state as the model is told it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AppSnapshot {
-    /// The 🔬 tab's layout, as its `{}` view shows it as JSON. None without
+    /// The 🔬 tab's layout, as its `{}` view shows it as TOML. None without
     /// a 🔬 tab.
     pub layout: Option<Layout>,
-    /// Why the text in the 🔬 tab's JSON view doesn't apply, while it
+    /// Why the text in the 🔬 tab's TOML view doesn't apply, while it
     /// doesn't.
     pub layout_error: Option<String>,
     /// Whether the tree runs.
@@ -348,9 +348,9 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
             .chain(&row.prompts)
             .flatten()
             .count()
-            + usize::from(matches!(row.analysis, Some(Some(_))))
+            + usize::from(row.analysis.is_some())
     };
-    // With sets of groups, the rows of each set's first tab: the JSON
+    // With sets of groups, the rows of each set's first tab: the TOML
     // below has every tab.
     let rows = layout.first_tabs();
     let counts = record_counts(
@@ -411,7 +411,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     out.push_str(&format!("   - Prompt \"{name}\" (id {id})\n"));
                 }
             }
-            Some(LevelKind::AiAnalysis) => match row.analysis.flatten() {
+            Some(LevelKind::AiAnalysis) => match row.analysis {
                 Some(analysis) => {
                     out.push_str(&format!(
                         "   - Analysis \"{}\": {}\n",
@@ -462,11 +462,11 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     }
     if let Some(error) = &snapshot.layout_error {
         out.push_str(&format!(
-            "The 🔬 page's JSON view holds text that doesn't apply: {error}\n"
+            "The 🔬 page's TOML view holds text that doesn't apply: {error}\n"
         ));
     }
-    out.push_str("\nThe layout as the 🔬 page's `{}` view shows it as JSON:\n\n");
-    out.push_str(&fenced("json", &layout.to_json()));
+    out.push_str("\nThe layout as the 🔬 page's `{}` view shows it as TOML:\n\n");
+    out.push_str(&fenced("toml", &layout.to_toml()));
     out.push('\n');
 }
 
@@ -653,7 +653,7 @@ fn render_analyses(snapshot: &AppSnapshot, out: &mut String) {
             .layout
             .iter()
             .flat_map(Layout::rows)
-            .filter(|row| row.analysis.flatten() == Some(analysis))
+            .filter(|row| row.analysis == Some(analysis))
             .map(|row| format!("\"{}\"", row.name))
             .collect();
         let runs = if rows.is_empty() {

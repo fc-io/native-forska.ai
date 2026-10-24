@@ -63,7 +63,7 @@ fn snapshot() -> AppSnapshot {
                     kind: Some(LevelKind::AiAnalysis),
                     data_sources: None,
                     prompts: None,
-                    analysis: Some(Some(Analysis::AiFilter)),
+                    analysis: Some(Analysis::AiFilter),
                     keep: Some(vec![
                         Kept {
                             row: 2,
@@ -186,7 +186,7 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
         .as_mut()
         .and_then(|layout| layout.tree.top.groups[0].items.get_mut(2))
     {
-        row.analysis = Some(None);
+        row.analysis = None;
         row.keep = None;
     }
     let context = render_context(&snapshot);
@@ -206,10 +206,10 @@ fn the_analyses_say_which_rows_run_them() {
 }
 
 #[test]
-fn the_tree_includes_the_layout_json() {
+fn the_tree_includes_the_layout_toml() {
     let snapshot = snapshot();
-    let json = snapshot.layout.as_ref().unwrap().to_json();
-    assert!(render_context(&snapshot).contains(&format!("```json\n{json}```\n")));
+    let toml = snapshot.layout.as_ref().unwrap().to_toml();
+    assert!(render_context(&snapshot).contains(&format!("```toml\n{toml}```\n")));
 }
 
 #[test]

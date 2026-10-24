@@ -174,11 +174,11 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     let mut h = Harness::with_tree(cx, &["A"]);
     let (create, _) = project_items(&mut h);
     let (_dir, dir) = temp_dir();
-    let path = dir.join("Trial.json");
+    let path = dir.join("Trial.toml");
     let projects = dir.join("forska.ai").join("projects");
     h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
 
-    // The save dialog, suggesting "Untitled Project.json", in the user
+    // The save dialog, suggesting "Untitled Project.toml", in the user
     // folder's projects/, made for it.
     choose(&mut h, &*create);
     assert!(h.cx.did_prompt_for_new_path());
@@ -188,7 +188,7 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
         Some(path.clone())
     });
     h.draw();
-    assert_eq!(UNTITLED_PROJECT_NAME, "Untitled Project.json");
+    assert_eq!(UNTITLED_PROJECT_NAME, "Untitled Project.toml");
 
     // The file holds a fresh 🔬 tab's layout: its three rows, nothing on
     // them.
@@ -224,7 +224,7 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
         (dock.is_open(), workspace.title().cloned())
     });
     assert!(dock_open);
-    assert_eq!(title.as_deref(), Some("Trial.json"));
+    assert_eq!(title.as_deref(), Some("Trial.toml"));
     assert!(project.cx.debug_bounds("title-bar-title").is_some());
     let panel = project.cx.debug_bounds("left-dock").expect("the dock");
     assert!(panel.size.width > px(0.));
@@ -244,7 +244,7 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     project.draw();
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(Layout::parse(&text), Ok(project.layout()));
-    assert!(text.contains("\"Sources\""));
+    assert!(text.contains("name = \"Sources\""));
 
     // A second project is suggested in projects/ too, wherever the first
     // went.
@@ -272,13 +272,14 @@ fn open_project_opens_a_file_in_a_window_once_and_refuses_what_isnt_a_layout(
     let route = project::data_sources::SAMPLE_IMPORT_ROUTES[0].1;
     let prompt = "4530d7df-19f1-42ad-8d60-7d2e6498c29a";
     let text = format!(
-        r#"{{"rows": [
-            {{"id": 1, "name": "Sources", "kind": "data_sources", "data_sources": ["{route}"]}},
-            {{"id": 2, "name": "Screen", "kind": "ai_classifier", "prompts": ["{prompt}"]}},
-            {{"id": 5, "name": "Filter", "kind": "ai_analysis", "analysis": "ai_filter"}}
-        ]}}"#
+        r#"rows = [
+    {{ id = 1, name = "Sources", kind = "data_sources", data_sources = ["{route}"] }},
+    {{ id = 2, name = "Screen", kind = "ai_classifier", prompts = ["{prompt}"] }},
+    {{ id = 5, name = "Filter", kind = "ai_analysis", analysis = "ai_filter" }},
+]
+"#
     );
-    let path = dir.join("Review.json");
+    let path = dir.join("Review.toml");
     std::fs::write(&path, &text).unwrap();
     let layout = Layout::parse(&text).unwrap();
     h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
@@ -322,10 +323,10 @@ fn open_project_opens_a_file_in_a_window_once_and_refuses_what_isnt_a_layout(
     assert_eq!(active_window(&mut h), Some(project.handle));
 
     // A file that isn't a layout opens nothing, and an alert says why.
-    let broken = dir.join("Broken.json");
+    let broken = dir.join("Broken.toml");
     std::fs::write(
         &broken,
-        r#"{"rows": [{"id": 1, "kind": "ai_classifier"}, {"id": 2}]}"#,
+        r#"rows = [{ id = 1, kind = "ai_classifier" }, { id = 2 }]"#,
     )
     .unwrap();
     activate(&mut h.cx);
@@ -353,9 +354,58 @@ fn open_project_opens_a_file_in_a_window_once_and_refuses_what_isnt_a_layout(
         .update(|_, cx| levels.update(cx, |levels, cx| levels.rename(5, "Kept".into(), cx)));
     project.dispatch(Box::new(CloseWindow));
     h.draw();
-    assert!(std::fs::read_to_string(&path).unwrap().contains("\"Kept\""));
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("name = \"Kept\"")
+    );
     assert_eq!(window_count(&mut h), 1);
     assert!(h.cx.read(forska::project_windows).is_empty());
+}
+
+#[gpui_kit::test]
+fn open_project_opens_a_json_project_as_the_toml_beside_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (_, open) = project_items(&mut h);
+    let (_dir, dir) = temp_dir();
+    // A project file from before they were TOML.
+    let json = dir.join("Old.json");
+    let text = r#"{"rows": [
+        {"id": 1, "name": "Sources", "kind": "data_sources", "data_sources": []},
+        {"id": 2, "name": "New", "kind": null},
+        {"id": 3, "name": "Analysis", "kind": "ai_analysis", "analysis": null}
+    ]}"#;
+    std::fs::write(&json, text).unwrap();
+    let toml = dir.join("Old.toml");
+
+    // It is converted to the .toml beside it, which opens; the JSON file
+    // stays as it was.
+    let open_json = |h: &mut Harness| {
+        activate(&mut h.cx);
+        choose(h, &*open);
+        h.cx.simulate_path_prompt_response(|_| Some(vec![json.clone()]));
+        h.draw();
+    };
+    open_json(&mut h);
+    assert_eq!(window_count(&mut h), 2);
+    let mut project = ProjectWindow::of(&mut h, &toml);
+    assert_eq!(project.layout(), Layout::parse_json(text).unwrap());
+    assert_eq!(
+        Layout::parse(&std::fs::read_to_string(&toml).unwrap()),
+        Ok(project.layout())
+    );
+    assert_eq!(std::fs::read_to_string(&json).unwrap(), text);
+    let title = project
+        .workspace
+        .read_with(&project.cx, |workspace, _| workspace.title().cloned());
+    assert_eq!(title.as_deref(), Some("Old.toml"));
+
+    // Opened again, its window comes to the front, and the TOML is
+    // kept as it is.
+    open_json(&mut h);
+    assert_eq!(window_count(&mut h), 2);
+    assert_eq!(active_window(&mut h), Some(project.handle));
+    assert_eq!(h.cx.read(forska::project_windows).len(), 1);
 }
 
 #[gpui_kit::test]
@@ -372,7 +422,7 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
         .detach();
     h.draw();
     let (_, open) = project_items(&mut h);
-    let path = dir.join("Session.json");
+    let path = dir.join("Session.toml");
     project::file::create_project_file(&path).unwrap();
     let key = forska::window::project_session_key(&path);
 
@@ -433,5 +483,23 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
     assert_eq!(
         saved_open(&db)["open"],
         serde_json::json!([path.to_string_lossy()])
+    );
+
+    // One open on a JSON project file, from before they were TOML, opens
+    // on the .toml the launch converted it to, with the tabs it had.
+    project.dispatch(Box::new(CloseWindow));
+    h.draw();
+    let (old, converted) = (dir.join("Old.json"), dir.join("Old.toml"));
+    project::file::create_project_file(&converted).unwrap();
+    let old_key = forska::window::project_session_key(&old);
+    db.put_session(&old_key, db.session(&key).unwrap());
+    db.put_session("projects", serde_json::json!({ "open": [old] }).to_string());
+    h.cx.update(|_, cx| forska::reopen_project_windows(cx));
+    h.draw();
+    let mut project = ProjectWindow::of(&mut h, &converted);
+    assert_eq!(project.tabs(), [[TREE_TITLE, "untitled"]]);
+    assert_eq!(
+        saved_open(&db)["open"],
+        serde_json::json!([converted.to_string_lossy()])
     );
 }

@@ -49,8 +49,8 @@ pub const ANALYSES_LABEL: &str = "Analyses";
 /// the row.
 pub const REMOVE_ANALYSIS_LABEL: &str = "Remove Analysis";
 
-/// An analysis an AI analysis row can run, and in the JSON layout, the
-/// row's `"analysis"`.
+/// An analysis an AI analysis row can run, and in the TOML layout, the
+/// row's `analysis`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Analysis {
     /// Keeps the records that meet the criteria and filters out the rest.

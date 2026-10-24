@@ -40,10 +40,10 @@ mod tests {
     #[test]
     fn the_welcome_example_is_a_layout_of_the_projects_boxes_that_runs() {
         let welcome = include_str!("../assets/demo/Welcome.md");
-        let start = welcome.find("```json\n").expect("an example") + "```json\n".len();
+        let start = welcome.find("```toml\n").expect("an example") + "```toml\n".len();
         let example = &welcome[start..start + welcome[start..].find("```\n").expect("its end")];
         let layout = Layout::parse(example).expect("a layout");
-        assert_eq!(layout.to_json(), example);
+        assert_eq!(layout.to_toml(), example);
         assert!(layout.can_run());
         // Its boxes are the sample project's, which the rows keep.
         for row in layout.rows() {

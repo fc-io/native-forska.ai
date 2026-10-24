@@ -1,10 +1,10 @@
 //! The open dialog Open Project… asks in, which starts in the user
 //! folder's `projects/`. GPUI's `prompt_for_paths` takes no directory, and
 //! macOS's open panel would start where it was last left, so on macOS the
-//! app shows the panel itself, as GPUI does, with its directory set, once
-//! `main` has called [`use_native_open_panel`]. Elsewhere, and in tests,
-//! which answer GPUI's dialogs, it is GPUI's, which starts where the
-//! system's does.
+//! app shows the panel itself, as GPUI does, with its directory set and
+//! only `.toml` and `.json` files to pick, once `main` has called
+//! [`use_native_open_panel`]. Elsewhere, and in tests, which answer GPUI's
+//! dialogs, it is GPUI's, which starts where the system's does.
 
 use std::path::PathBuf;
 
@@ -60,7 +60,7 @@ mod macos {
     use futures::channel::oneshot;
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSOpenPanel};
-    use objc2_foundation::NSURL;
+    use objc2_foundation::{NSArray, NSString, NSURL};
 
     /// Shows an open panel for one file, in `directory`, and sends what
     /// it picks to `done`.
@@ -74,6 +74,12 @@ mod macos {
         panel.setAllowsMultipleSelection(false);
         panel.setCanCreateDirectories(true);
         panel.setResolvesAliases(false);
+        // Project files, and JSON ones from before they were TOML. The
+        // extensions, as `allowedContentTypes` would need the
+        // UniformTypeIdentifiers framework.
+        let types = [NSString::from_str("toml"), NSString::from_str("json")];
+        #[allow(deprecated)]
+        panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&types)));
         let url = NSURL::from_directory_path(directory);
         panel.setDirectoryURL(url.as_deref());
         let done = Cell::new(Some(done));

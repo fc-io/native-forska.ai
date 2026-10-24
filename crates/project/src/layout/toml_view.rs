@@ -1,10 +1,10 @@
-//! A 🔬 page's JSON view: the code editor and the error under it.
+//! A 🔬 page's TOML view: the code editor and the error under it.
 
 use super::*;
 
-/// A 🔬 page's layout as JSON, in a code editor, which the page shows in
+/// A 🔬 page's layout as TOML, in a code editor, which the page shows in
 /// its levels' place while its `{}` button is pressed.
-pub struct JsonView {
+pub struct TomlView {
     layout: Entity<TreeLayout>,
     state: Entity<EditorState>,
     /// The 🔬 page showing the view, which is open while the page is in a
@@ -17,7 +17,7 @@ pub struct JsonView {
     _subscriptions: [Subscription; 3],
 }
 
-impl JsonView {
+impl TomlView {
     /// A view on `layout`'s text for the 🔬 page `page`, with its cursor at
     /// the start. The page is in one of `workspace`'s panes, if it is
     /// given; otherwise, the view is open once the page is added to one
@@ -33,9 +33,9 @@ impl JsonView {
         let value = text.read(cx).text().to_string();
         let state = cx.new(|cx| {
             EditorState::new(window, cx)
-                .language("json")
+                .language("toml")
                 .tab_size(TabSize {
-                    tab_size: JSON_TAB_SIZE,
+                    tab_size: TOML_TAB_SIZE,
                     hard_tabs: false,
                 })
                 .soft_wrap(false)
@@ -164,25 +164,25 @@ impl JsonView {
     }
 }
 
-impl Focusable for JsonView {
+impl Focusable for TomlView {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.state.read(cx).focus_handle(cx)
     }
 }
 
-impl Render for JsonView {
+impl Render for TomlView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let error = self.layout.read(cx).error().cloned();
         div()
-            .id("tree-json")
-            .debug_selector(|| "tree-json".into())
+            .id("tree-toml")
+            .debug_selector(|| "tree-toml".into())
             .size_full()
             .flex()
             .flex_col()
             .bg(colors.editor_background)
             .child(
-                editor::render_code_editor(&self.state, JSON_LABEL.into(), cx)
+                editor::render_code_editor(&self.state, TOML_LABEL.into(), cx)
                     .flex_1()
                     .min_h_0(),
             )
@@ -190,8 +190,8 @@ impl Render for JsonView {
                 let message = SharedString::from(format!("Not applied: {error}"));
                 view.child(
                     div()
-                        .id("tree-json-error")
-                        .debug_selector(|| "tree-json-error".into())
+                        .id("tree-toml-error")
+                        .debug_selector(|| "tree-toml-error".into())
                         .role(Role::Status)
                         .aria_label(message.clone())
                         .flex_none()

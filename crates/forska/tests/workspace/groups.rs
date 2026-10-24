@@ -861,9 +861,9 @@ fn a_row_below_the_top_tabs_goes_under_every_tab(cx: &mut TestAppContext) {
     assert!(border.bottom() > rows[2].bottom() && border.bottom() < rows[3].top());
     click_group_tab(&mut h, 1);
     assert_eq!(row_ids(&mut h), [1, 2, 3, 7]);
-    // The JSON keeps the group around the set, and reads back as it was.
+    // The TOML keeps the group around the set, and reads back as it was.
     let layout = h.layout();
-    assert_eq!(Layout::parse(&layout.to_json()), Ok(layout));
+    assert_eq!(Layout::parse(&layout.to_toml()), Ok(layout));
 }
 
 #[gpui_kit::test]
