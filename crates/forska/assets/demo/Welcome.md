@@ -26,37 +26,28 @@ the records the row above it gives.
 3. On the AI analysis row, click *Add AI analysis* and pick the *AI filter*,
    which keeps the records that meet your criteria.
 4. Press play in the page's top left corner to run the rows.
-5. Press `{}` in the top right corner to see the rows as JSON. Editing the
-   JSON edits the rows.
+5. Press `{}` in the top right corner to see the rows as TOML. Editing the
+   TOML edits the rows.
 6. Ask the agent in the left panel about what your project holds.
 
-With PubMed, a study design classifier and the AI filter, the JSON reads:
+With PubMed, a study design classifier and the AI filter, the TOML reads:
 
-```json
-{
-  "rows": [
-    {
-      "id": 1,
-      "name": "1 Ascorbic Karolinska",
-      "kind": "data_sources",
-      "data_sources": [
-        "/api/datasources/import/pubmed"
-      ]
-    },
-    {
-      "id": 2,
-      "name": "2 Retinol Uppsala",
-      "kind": "ai_classifier",
-      "prompts": [
-        "4530d7df-19f1-42ad-8d60-7d2e6498c29a"
-      ]
-    },
-    {
-      "id": 3,
-      "name": "3 Niacin Oxford",
-      "kind": "ai_analysis",
-      "analysis": "ai_filter"
-    }
-  ]
-}
+```toml
+[[rows]]
+id = 1
+name = "1 Ascorbic Karolinska"
+kind = "data_sources"
+data_sources = ["/api/datasources/import/pubmed"]
+
+[[rows]]
+id = 2
+name = "2 Retinol Uppsala"
+kind = "ai_classifier"
+prompts = ["4530d7df-19f1-42ad-8d60-7d2e6498c29a"]
+
+[[rows]]
+id = 3
+name = "3 Niacin Oxford"
+kind = "ai_analysis"
+analysis = "ai_filter"
 ```

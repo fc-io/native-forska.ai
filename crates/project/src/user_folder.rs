@@ -8,8 +8,12 @@
 //!
 //! - `projects/`: the project files ([`crate::file`]), where File > Create
 //!   New Project… suggests a new one and Open Project… starts.
-//! - `classification_prompts/`: the AI Classifier prompts, a JSON file each
+//! - `classification_prompts/`: the AI Classifier prompts, a TOML file each
 //!   ([`crate::ai_classifiers::library`]).
+//!
+//! The files in both were JSON before they were TOML: at launch, each JSON
+//! file without a `.toml` of its name is converted to one, and goes to the
+//! Trash (see [`crate::file::convert`]).
 //!
 //! The app resolves it once, at launch ([`UserFolder::open_global`]), and
 //! keeps it as a GPUI Global. Without one, as in tests that set none, Create
@@ -23,6 +27,8 @@ use std::{
 };
 
 use gpui_kit::{App, Global};
+
+use crate::file::convert::{self, Trash};
 
 /// The environment variable that names the user folder in place of
 /// `~/Documents/forska.ai`.
@@ -72,19 +78,24 @@ impl UserFolder {
     }
 
     /// Resolves the user folder ([`user_dir`]) and makes it the app's, with
-    /// its `projects/`, and the prompt library the one in it, as the app
-    /// launches. Without a folder the prompts are the sample's, in memory.
+    /// its `projects/`, its JSON project files converted, and the prompt
+    /// library the one in it, as the app launches. Without a folder the
+    /// prompts are the sample's, in memory.
     pub fn open_global(cx: &mut App) {
         let Some(root) = user_dir() else {
             eprintln!("forska: no Documents or home directory, so no user folder");
             return;
         };
         let folder = Self::new(root);
-        if let Err(err) = folder.ensure_projects() {
-            eprintln!(
+        match folder.ensure_projects() {
+            Ok(projects) => {
+                let trash = Trash::global(cx);
+                convert::convert_folder(&projects, crate::file::convert_project, &trash);
+            }
+            Err(err) => eprintln!(
                 "forska: couldn't make {}: {err}",
                 folder.projects().display()
-            );
+            ),
         }
         folder.clone().set_global(cx);
         crate::ai_classifiers::PromptLibrary::open_global(folder.classification_prompts(), cx);

@@ -383,7 +383,7 @@ fn the_model_is_told_about_the_app_as_it_is_on_each_send(cx: &mut TestAppContext
     assert!(system.contains("1 of 16 data sources are on."));
     assert!(system.contains("   - Data source \"Europe PMC PubMed Mirror\": 100 000 records"));
     assert!(system.contains("   - Total records: 100 000"));
-    assert!(system.contains("\"data_sources\": [\n        \"/api/datasources/import/pubmed\""));
+    assert!(system.contains("data_sources = [\"/api/datasources/import/pubmed\"]"));
     assert!(
         system.contains("Hello from Forska."),
         "the open document's text"

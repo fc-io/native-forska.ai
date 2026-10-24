@@ -17,7 +17,7 @@ fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
         prompts: (kind == Some(LevelKind::AiClassifiers))
             .then_some(boxes)
             .flatten(),
-        analysis: (kind == Some(LevelKind::AiAnalysis)).then_some(None),
+        analysis: None,
         keep: None,
     }
 }
@@ -83,48 +83,61 @@ fn grouped() -> Layout {
     }
 }
 
-/// The items of a JSON `"rows"` by their ids, a set's as its groups,
+/// The items of a TOML `rows` by their ids, a set's as its groups,
 /// "G<id>[…]", in braces: "1 {G2[2 4] G3[5 6]} 3".
-fn outline(items: &serde_json::Value) -> String {
+fn outline(items: &toml::Value) -> String {
     let items = items.as_array().expect("a list of rows");
     let outlined: Vec<String> = items
         .iter()
         .map(|item| match item.get("groups") {
             Some(groups) => format!("{{{}}}", tabs(groups)),
-            None => item["id"].to_string(),
+            None => item["id"].as_integer().unwrap().to_string(),
         })
         .collect();
     outlined.join(" ")
 }
 
-fn tabs(groups: &serde_json::Value) -> String {
+fn tabs(groups: &toml::Value) -> String {
     let groups = groups.as_array().expect("a list of groups");
     let outlined: Vec<String> = groups
         .iter()
-        .map(|group| format!("G{}[{}]", group["id"], outline(&group["rows"])))
+        .map(|group| {
+            let id = group["id"].as_integer().unwrap();
+            format!("G{id}[{}]", outline(&group["rows"]))
+        })
         .collect();
     outlined.join(" ")
+}
+
+/// Asserts that `layout` reads back from its TOML as it is, and that the
+/// TOML written from what is read is the same.
+#[track_caller]
+fn assert_round_trips(layout: &Layout) {
+    let toml = layout.to_toml();
+    let read = Layout::parse(&toml);
+    assert_eq!(read.as_ref(), Ok(layout), "{toml}");
+    assert_eq!(read.unwrap().to_toml(), toml);
 }
 
 #[test]
 fn a_set_of_groups_is_an_item_among_the_rows() {
     let layout = grouped();
-    let json = layout.to_json();
-    assert_eq!(Layout::parse(&json), Ok(layout.clone()));
-    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_round_trips(&layout);
+    let toml = layout.to_toml();
+    let value: toml::Value = toml::from_str(&toml).unwrap();
     assert_eq!(outline(&value["rows"]), "1 {G2[2 4] G3[5 6]} 3");
-    let keys = |value: &serde_json::Value| -> Vec<String> {
-        value.as_object().unwrap().keys().cloned().collect()
+    let keys = |value: &toml::Value| -> Vec<String> {
+        value.as_table().unwrap().keys().cloned().collect()
     };
     assert_eq!(keys(&value), ["rows"]);
     assert_eq!(keys(&value["rows"][1]), ["groups"]);
     assert_eq!(keys(&value["rows"][1]["groups"][0]), ["id", "name", "rows"]);
     assert!(
-        json.contains(
-            "    {\n      \"groups\": [\n        {\n          \"id\": 2,\n          \
-             \"name\": \"Group 2\",\n          \"rows\": [\n"
+        toml.contains(
+            "\n\n[[rows]]\n\n[[rows.groups]]\nid = 2\nname = \"Group 2\"\n\n\
+             [[rows.groups.rows]]\nid = 2\n"
         ),
-        "{json}"
+        "{toml}"
     );
     // Every tab's rows, and the rows of the first tabs.
     let ids: Vec<usize> = rows_of(&layout).iter().map(|row| row.id).collect();
@@ -136,10 +149,10 @@ fn a_set_of_groups_is_an_item_among_the_rows() {
 #[test]
 fn the_top_level_is_the_default_group_or_its_set() {
     // As it starts, its rows, as before there were groups.
-    let json = sample().to_json();
-    assert!(!json.contains("groups"), "{json}");
+    let toml = sample().to_toml();
+    assert!(!toml.contains("groups"), "{toml}");
     let layout =
-        Layout::parse(r#"{ "rows": [{ "id": 1, "kind": "data_sources" }, { "id": 2 }] }"#).unwrap();
+        Layout::parse("[[rows]]\nid = 1\nkind = \"data_sources\"\n\n[[rows]]\nid = 2\n").unwrap();
     assert_eq!(layout.tree.top.groups.len(), 1);
     assert_eq!(layout.tree.top.groups[0].id, 1);
     assert_eq!(layout.tree.top.groups[0].name.as_ref(), "Group 1");
@@ -147,36 +160,36 @@ fn the_top_level_is_the_default_group_or_its_set() {
     let mut layout = sample();
     let copy = Group::new(2, rows().into_iter().map(Item::Row).collect());
     layout.tree.top.groups.push(copy);
-    let json = layout.to_json();
+    let toml = layout.to_toml();
     assert!(
-        json.starts_with(
-            "{\n  \"groups\": [\n    {\n      \"id\": 1,\n      \"name\": \"Group 1\",\n      \
-             \"rows\": ["
-        ),
-        "{json}"
+        toml.starts_with("[[groups]]\nid = 1\nname = \"Group 1\"\n\n[[groups.rows]]\nid = 1\n"),
+        "{toml}"
     );
-    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let value: toml::Value = toml::from_str(&toml).unwrap();
     assert_eq!(tabs(&value["groups"]), "G1[1 2 4 3] G2[1 2 4 3]");
-    assert!(Layout::parse(&json).is_err_and(|error| error.contains("two rows have the id 1")));
+    assert!(Layout::parse(&toml).is_err_and(|error| error.contains("two rows have the id 1")));
     // Renamed, alone, likewise.
     let mut layout = sample();
     layout.tree.top.groups[0].name = "Everything".into();
-    let json = layout.to_json();
-    assert!(json.starts_with("{\n  \"groups\": ["), "{json}");
-    assert_eq!(Layout::parse(&json), Ok(layout));
+    let toml = layout.to_toml();
+    assert!(
+        toml.starts_with("[[groups]]\nid = 1\nname = \"Everything\"\n\n"),
+        "{toml}"
+    );
+    assert_round_trips(&layout);
 }
 
 #[test]
 fn the_module_docs_example_is_a_layout_written_as_it_is() {
     let source = include_str!("mod.rs");
-    let start = source.find("//! ```json\n").expect("an example") + "//! ```json\n".len();
+    let start = source.find("//! ```toml\n").expect("an example") + "//! ```toml\n".len();
     let end = start + source[start..].find("//! ```\n").expect("its end");
     let example: String = source[start..end]
         .lines()
         .map(|line| line.strip_prefix("//! ").unwrap_or("").to_string() + "\n")
         .collect();
     let layout = Layout::parse(&example).expect("a layout");
-    assert_eq!(layout.to_json(), example);
+    assert_eq!(layout.to_toml(), example);
     let names: Vec<_> = layout
         .tree
         .groups()
@@ -188,43 +201,147 @@ fn the_module_docs_example_is_a_layout_written_as_it_is() {
 }
 
 #[test]
+fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
+    let kept = |prompt: &str| Kept {
+        row: 2,
+        prompt: prompt.into(),
+        ..Kept::default()
+    };
+    let mut rows = rows();
+    // The sources' row with none on, the AI Classifier row with one
+    // prompt, a new row, and an AI analysis row with none, as before.
+    rows[0].data_sources = Some(Vec::new());
+    rows[1].prompts = Some(vec!["a".into()]);
+    let filter = LayoutRow {
+        id: 7,
+        name: String::new(),
+        analysis: Some(Analysis::AiFilter),
+        keep: Some(vec![
+            Kept {
+                answers: vec!["yes".into()],
+                ..kept("a")
+            },
+            Kept {
+                answers: vec!["include".into(), "exclude".into()],
+                ..kept("b")
+            },
+            Kept {
+                includes: Some("adults".into()),
+                ..kept("c")
+            },
+            Kept {
+                regex: Some(r"^\d+ (years|yrs)$".into()),
+                ..kept("d")
+            },
+            Kept {
+                judge: Some("Says \"adults\",\nor 'grown-ups'".into()),
+                ..kept("e")
+            },
+            Kept {
+                from: Some(-3),
+                to: Some(8),
+                ..kept("f")
+            },
+            Kept {
+                from: Some(2),
+                ..kept("g")
+            },
+            Kept {
+                to: Some(5),
+                ..kept("h")
+            },
+        ]),
+        ..row(7, Some(LevelKind::AiAnalysis), &[])
+    };
+    let mut layout = Layout {
+        tree: Tree::new([rows, vec![filter]].concat()),
+    };
+    assert_round_trips(&layout);
+    let toml = layout.to_toml();
+    for written in [
+        "kind = \"data_sources\"\ndata_sources = []\n",
+        "kind = \"ai_classifier\"\nprompts = [\"a\"]\n",
+        "[[rows]]\nid = 4\nname = \"4 Retinol Uppsala\"\n\n",
+        "[[rows]]\nid = 3\nname = \"3 Retinol Uppsala\"\nkind = \"ai_analysis\"\n\n",
+        "[[rows]]\nid = 7\nname = \"\"\nkind = \"ai_analysis\"\nanalysis = \"ai_filter\"\n\n",
+        "prompt = \"a\"\nanswers = [\"yes\"]\n",
+        "prompt = \"b\"\nanswers = [\n    \"include\",\n    \"exclude\",\n]\n",
+        "prompt = \"c\"\nincludes = \"adults\"\n",
+        "prompt = \"d\"\nregex = '^\\d+ (years|yrs)$'\n",
+        "prompt = \"e\"\njudge = \"\"\"\nSays \"adults\",\nor 'grown-ups'\"\"\"\n",
+        "prompt = \"f\"\nfrom = -3\nto = 8\n",
+        "prompt = \"g\"\nfrom = 2\n\n",
+    ] {
+        assert!(toml.contains(written), "{written:?} in {toml}");
+    }
+    assert!(toml.ends_with("prompt = \"h\"\nto = 5\n"), "{toml}");
+    // What is none is left out: TOML has no null.
+    assert!(!toml.contains("null"), "{toml}");
+
+    // Absent lists stay absent, empty ones empty.
+    for item in &mut layout.tree.top.groups[0].items {
+        if let Item::Row(row) = item {
+            (row.data_sources, row.prompts) = (None, None);
+        }
+    }
+    assert_round_trips(&layout);
+    assert!(!layout.to_toml().contains("data_sources ="));
+
+    // So does every set of groups, nested, and named groups.
+    let mut layout = grouped();
+    if let Item::Set(set) = &mut layout.tree.top.groups[0].items[1] {
+        set.groups[0].name = "Screening".into();
+        let inner = GroupSet {
+            groups: vec![
+                Group::new(4, vec![Item::Row(row(8, None, &[]))]),
+                Group::new(5, vec![Item::Row(row(9, None, &[]))]),
+            ],
+        };
+        set.groups[1].items.push(Item::Set(inner));
+    }
+    assert_round_trips(&layout);
+    let toml = layout.to_toml();
+    assert!(
+        toml.contains("[[rows.groups.rows]]\n\n[[rows.groups.rows.groups]]\nid = 4\n"),
+        "{toml}"
+    );
+}
+
+#[test]
 fn sets_of_groups_that_dont_fit_the_schema_are_no_layout() {
-    let first = r#"{ "id": 1, "kind": "data_sources" }"#;
-    let tab = |id: usize, rows: &str| format!(r#"{{ "id": {id}, "rows": [{rows}] }}"#);
-    let set = |tabs: &[String]| format!(r#"{{ "groups": [{}] }}"#, tabs.join(", "));
+    let first = r#"{ id = 1, kind = "data_sources" }"#;
+    let tab = |id: usize, rows: &str| format!("{{ id = {id}, rows = [{rows}] }}");
+    let set = |tabs: &[String]| format!("{{ groups = [{}] }}", tabs.join(", "));
     let cases = [
         (
-            format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
-                set(&[tab(2, r#"{ "id": 2 }"#)])
-            ),
+            format!("rows = [{first}, {}]", set(&[tab(2, "{ id = 2 }")])),
             "group 2: a set of groups has two or more",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
-                set(&[tab(2, r#"{ "id": 2 }"#), tab(3, "")])
+                "rows = [{first}, {}]",
+                set(&[tab(2, "{ id = 2 }"), tab(3, "")])
             ),
             "group 3: holds no rows",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
-                set(&[tab(2, r#"{ "id": 2 }"#), tab(2, r#"{ "id": 3 }"#)])
+                "rows = [{first}, {}]",
+                set(&[tab(2, "{ id = 2 }"), tab(2, "{ id = 3 }")])
             ),
             "two groups have the id 2",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
-                set(&[tab(1, r#"{ "id": 2 }"#), tab(3, r#"{ "id": 3 }"#)])
+                "rows = [{first}, {}]",
+                set(&[tab(1, "{ id = 2 }"), tab(3, "{ id = 3 }")])
             ),
             "two groups have the id 1",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
-                set(&[tab(4294967296, r#"{ "id": 2 }"#), tab(3, r#"{ "id": 3 }"#)])
+                "rows = [{first}, {}]",
+                set(&[tab(4294967296, "{ id = 2 }"), tab(3, "{ id = 3 }")])
             ),
             "group 4294967296: an id is at most 4294967295",
         ),
@@ -232,143 +349,146 @@ fn sets_of_groups_that_dont_fit_the_schema_are_no_layout() {
         // alone, and a row after it.
         (
             format!(
-                r#"{{ "rows": [{}, {{ "id": 9 }}] }}"#,
-                set(&[tab(2, first), tab(3, r#"{ "id": 3 }"#)])
+                "rows = [{}, {{ id = 9 }}]",
+                set(&[tab(2, first), tab(3, "{ id = 3 }")])
             ),
             "the first row is the data sources'",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
+                "rows = [{first}, {}]",
                 set(&[
-                    tab(2, r#"{ "id": 2 }"#),
-                    tab(3, r#"{ "id": 3, "kind": "data_sources" }"#)
+                    tab(2, "{ id = 2 }"),
+                    tab(3, r#"{ id = 3, kind = "data_sources" }"#)
                 ])
             ),
             "row 3: only the first row holds data sources",
         ),
         (
             format!(
-                r#"{{ "rows": [{}] }}"#,
+                "rows = [{}]",
                 set(&[
-                    tab(2, &format!(r#"{first}, {{ "id": 2 }}"#)),
-                    tab(3, r#"{ "id": 3, "kind": "data_sources" }"#)
+                    tab(2, &format!("{first}, {{ id = 2 }}")),
+                    tab(3, r#"{ id = 3, kind = "data_sources" }"#)
                 ])
             ),
             "a row must follow the data sources'",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {}] }}"#,
-                set(&[tab(2, r#"{ "id": 2 }"#), tab(3, r#"{ "id": 2 }"#)])
+                "rows = [{first}, {}]",
+                set(&[tab(2, "{ id = 2 }"), tab(3, "{ id = 2 }")])
             ),
             "two rows have the id 2",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "groups": [{{ "id": 2 }}] }}] }}"#),
-            "missing field `rows`",
+            format!("rows = [{first}, {{ groups = [{{ id = 2 }}] }}]"),
+            "missing field `rows` at line 1 column",
         ),
         (
-            format!(
-                r#"{{ "rows": [{first}, {{ "groups": [{{ "id": 2, "rows": [], "colour": 1 }}] }}] }}"#
-            ),
+            format!("rows = [{first}, {{ groups = [{{ id = 2, rows = [], colour = 1 }}] }}]"),
             "unknown field `colour`",
         ),
+        // A set has its groups alone.
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 2 }}], "groups": [] }}"#),
-            r#"the top level has "rows" or "groups", not both"#,
+            format!(
+                "rows = [{first}, {{ id = 5, groups = [{}, {}] }}]",
+                tab(2, "{ id = 2 }"),
+                tab(3, "{ id = 3 }")
+            ),
+            "unknown field `id`, expected `groups`",
         ),
-        (r#"{ "groups": [] }"#.into(), "there are no groups"),
         (
-            format!(r#"{{ "groups": [{}, {}] }}"#, tab(1, first), tab(2, "")),
+            format!("rows = [{first}, {{ id = 2 }}]\ngroups = []"),
+            "the top level has `rows` or `groups`, not both",
+        ),
+        ("groups = []".into(), "there are no groups"),
+        (
+            format!("groups = [{}, {}]", tab(1, first), tab(2, "")),
             "group 2: holds no rows",
         ),
     ];
-    for (json, error) in cases {
-        let parsed = Layout::parse(&json);
+    for (toml, error) in cases {
+        let parsed = Layout::parse(&toml);
         assert!(
             parsed.as_ref().is_err_and(|got| got.contains(error)),
-            "{json}: {parsed:?}, expected {error:?}"
+            "{toml}: {parsed:?}, expected {error:?}"
         );
     }
     // A set whose tabs each start with a data sources row, at the top
     // or not, and a group and a row with the same id, are a layout.
-    for json in [
+    for toml in [
         format!(
-            r#"{{ "rows": [{}, {{ "id": 9 }}] }}"#,
+            "rows = [{}, {{ id = 9 }}]",
             set(&[
                 tab(2, first),
-                tab(3, r#"{ "id": 3, "kind": "data_sources" }"#)
+                tab(3, r#"{ id = 3, kind = "data_sources" }"#)
             ])
         ),
         format!(
-            r#"{{ "groups": [{}, {}] }}"#,
-            tab(1, &format!(r#"{first}, {{ "id": 2 }}"#)),
-            tab(7, r#"{ "id": 3, "kind": "data_sources" }, { "id": 4 }"#)
+            "groups = [{}, {}]",
+            tab(1, &format!("{first}, {{ id = 2 }}")),
+            tab(7, r#"{ id = 3, kind = "data_sources" }, { id = 4 }"#)
         ),
     ] {
-        assert!(Layout::parse(&json).is_ok(), "{json}");
+        assert!(Layout::parse(&toml).is_ok(), "{toml}");
     }
 }
 
 #[test]
-fn a_layout_round_trips_through_its_json() {
+fn a_layout_round_trips_through_its_toml() {
     let layout = sample();
-    let json = layout.to_json();
-    assert_eq!(Layout::parse(&json), Ok(layout));
+    assert_round_trips(&layout);
+    let toml = layout.to_toml();
     assert!(
-        json.starts_with("{\n  \"rows\": [\n    {\n      \"id\": 1,\n      \"name\": "),
-        "{json}"
+        toml.starts_with("[[rows]]\nid = 1\nname = \"1 Retinol Uppsala\"\n"),
+        "{toml}"
     );
-    assert!(json.ends_with("]\n}\n"), "{json}");
     for kind in [
-        r#""kind": "data_sources""#,
-        r#""kind": "ai_classifier""#,
-        r#""kind": "ai_analysis""#,
-        r#""kind": null"#,
+        r#"kind = "data_sources""#,
+        r#"kind = "ai_classifier""#,
+        r#"kind = "ai_analysis""#,
     ] {
-        assert!(json.contains(kind), "{kind} in {json}");
+        assert!(toml.contains(kind), "{kind} in {toml}");
     }
-    // A new row has no list, and an AI analysis row with no analysis a
-    // null one.
-    let new_row = &json[json.find(r#""id": 4"#).unwrap()..json.find(r#""id": 3"#).unwrap()];
-    assert!(!new_row.contains("prompts"), "{new_row}");
-    assert!(!new_row.contains("analysis\""), "{new_row}");
+    // A new row has no kind and no list, and an AI analysis row with no
+    // analysis no `analysis`.
+    let new_row = &toml[toml.find("id = 4").unwrap()..toml.find("id = 3").unwrap()];
+    assert_eq!(
+        new_row,
+        "id = 4\nname = \"4 Retinol Uppsala\"\n\n[[rows]]\n"
+    );
     assert!(
-        json.ends_with("\"analysis\": null\n    }\n  ]\n}\n"),
-        "{json}"
+        toml.ends_with("id = 3\nname = \"3 Retinol Uppsala\"\nkind = \"ai_analysis\"\n"),
+        "{toml}"
     );
 }
 
 #[test]
 fn an_ai_analysis_row_runs_its_analysis_or_none() {
-    let first = r#"{ "id": 1, "kind": "data_sources", "data_sources": ["a"] }"#;
+    let first = r#"{ id = 1, kind = "data_sources", data_sources = ["a"] }"#;
     let analysis = |row: &str| {
-        let layout = Layout::parse(&format!(r#"{{ "rows": [{first}, {row}] }}"#)).unwrap();
+        let layout = Layout::parse(&format!("rows = [{first}, {row}]")).unwrap();
         (layout.rows()[1].analysis, layout.can_run())
     };
     // Its analysis is a box, under the sources' boxes.
     assert_eq!(
-        analysis(r#"{ "id": 2, "kind": "ai_analysis", "analysis": "ai_filter" }"#),
-        (Some(Some(Analysis::AiFilter)), true)
+        analysis(r#"{ id = 2, kind = "ai_analysis", analysis = "ai_filter" }"#),
+        (Some(Analysis::AiFilter), true)
     );
-    // `null` is none, as a missing "analysis" is, and leaves no box.
+    // A missing `analysis` is none, and leaves no box.
     assert_eq!(
-        analysis(r#"{ "id": 2, "kind": "ai_analysis", "analysis": null }"#),
-        (Some(None), false)
-    );
-    assert_eq!(
-        analysis(r#"{ "id": 2, "kind": "ai_analysis" }"#),
+        analysis(r#"{ id = 2, kind = "ai_analysis" }"#),
         (None, false)
     );
     let mut layout = sample();
     if let Item::Row(row) = &mut layout.tree.top.groups[0].items[3] {
-        row.analysis = Some(Some(Analysis::AiFilter));
+        row.analysis = Some(Analysis::AiFilter);
     }
-    let json = layout.to_json();
-    assert!(json.contains(r#""analysis": "ai_filter""#), "{json}");
-    assert!(!json.contains("keep"), "{json}");
-    assert_eq!(Layout::parse(&json), Ok(layout.clone()));
+    let toml = layout.to_toml();
+    assert!(toml.ends_with("analysis = \"ai_filter\"\n"), "{toml}");
+    assert!(!toml.contains("keep"), "{toml}");
+    assert_round_trips(&layout);
 
     // Running the AI filter, it lists the answers it keeps.
     if let Item::Row(row) = &mut layout.tree.top.groups[0].items[3] {
@@ -377,51 +497,38 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
                 row: 2,
                 prompt: "a".into(),
                 answers: vec!["yes".into(), "maybe".into()],
-                includes: None,
-                regex: None,
-                judge: None,
-                from: None,
-                to: None,
+                ..Kept::default()
             },
             Kept {
                 row: 2,
                 prompt: "b".into(),
-                answers: Vec::new(),
-                includes: None,
-                regex: None,
                 judge: Some("adults".into()),
-                from: None,
-                to: None,
+                ..Kept::default()
             },
             Kept {
                 row: 2,
                 prompt: "c".into(),
-                answers: Vec::new(),
-                includes: None,
-                regex: None,
-                judge: None,
                 from: Some(3),
                 to: Some(8),
+                ..Kept::default()
             },
         ]);
     }
-    let json = layout.to_json();
+    let toml = layout.to_toml();
     assert!(
-        json.contains(
-            "\"keep\": [\n        {\n          \"row\": 2,\n          \"prompt\": \"a\",\n          \
-             \"answers\": [\n            \"yes\",\n            \"maybe\"\n          ]\n        },\n        \
-             {\n          \"row\": 2,\n          \"prompt\": \"b\",\n          \"judge\": \"adults\"\n        },\n        \
-             {\n          \"row\": 2,\n          \"prompt\": \"c\",\n          \"from\": 3,\n          \"to\": 8\n        }\n      ]"
+        toml.ends_with(
+            "analysis = \"ai_filter\"\n\n[[rows.keep]]\nrow = 2\nprompt = \"a\"\nanswers = [\n    \
+             \"yes\",\n    \"maybe\",\n]\n\n[[rows.keep]]\nrow = 2\nprompt = \"b\"\n\
+             judge = \"adults\"\n\n[[rows.keep]]\nrow = 2\nprompt = \"c\"\nfrom = 3\nto = 8\n"
         ),
-        "{json}"
+        "{toml}"
     );
-    assert_eq!(Layout::parse(&json), Ok(layout));
+    assert_round_trips(&layout);
 }
 
 #[test]
 fn a_missing_name_list_or_kind_is_empty() {
-    let layout =
-        Layout::parse(r#"{ "rows": [{ "id": 1, "kind": "data_sources" }, { "id": 2 }] }"#).unwrap();
+    let layout = Layout::parse("rows = [{ id = 1, kind = \"data_sources\" }, { id = 2 }]").unwrap();
     let rows = rows_of(&layout);
     assert_eq!(rows[0].name, "");
     assert_eq!(rows[0].data_sources, None);
@@ -429,101 +536,156 @@ fn a_missing_name_list_or_kind_is_empty() {
 }
 
 #[test]
-fn json_that_doesnt_fit_the_schema_is_no_layout() {
-    let first = r#"{ "id": 1, "kind": "data_sources" }"#;
+fn toml_that_doesnt_fit_the_schema_is_no_layout() {
+    let first = r#"{ id = 1, kind = "data_sources" }"#;
     let cases = [
-        (String::new(), "EOF while parsing"),
-        (r#"{ "rows": [ "#.into(), "EOF while parsing"),
-        (r#"{ "rows": [] }"#.into(), "there are no rows"),
+        (String::new(), "missing field `rows`"),
         (
-            r#"{ "rows": [{ "id": 1, "kind": "ai_classifier" }, { "id": 2 }] }"#.into(),
+            "rows = [ ".into(),
+            "unclosed array, expected `]` at line 1 column 9",
+        ),
+        ("rows = []".into(), "there are no rows"),
+        (
+            r#"rows = [{ id = 1, kind = "ai_classifier" }, { id = 2 }]"#.into(),
             "the first row is the data sources'",
         ),
         (
-            format!(r#"{{ "rows": [{first}] }}"#),
+            format!("rows = [{first}]"),
             "a row must follow the data sources'",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 1 }}] }}"#),
+            format!("rows = [{first}, {{ id = 1 }}]"),
             "two rows have the id 1",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 2, "kind": "data_sources" }}] }}"#),
+            format!(r#"rows = [{first}, {{ id = 2, kind = "data_sources" }}]"#),
             "row 2: only the first row holds data sources",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 2, "data_sources": [] }}] }}"#),
-            r#"row 2: only the data sources' row has "data_sources""#,
+            format!("rows = [{first}, {{ id = 2, data_sources = [] }}]"),
+            "row 2: only the data sources' row has `data_sources`",
         ),
         (
-            r#"{ "rows": [{ "id": 1, "kind": "data_sources", "prompts": [] }, { "id": 2 }] }"#
-                .into(),
-            r#"row 1: only AI Classifier rows have "prompts""#,
+            r#"rows = [{ id = 1, kind = "data_sources", prompts = [] }, { id = 2 }]"#.into(),
+            "row 1: only AI Classifier rows have `prompts`",
+        ),
+        (
+            format!(r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", prompts = [] }}]"#),
+            "row 2: only AI Classifier rows have `prompts`",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "prompts": [] }}] }}"#
+                r#"rows = [{first}, {{ id = 2, kind = "ai_classifier", analysis = "ai_filter" }}]"#
             ),
-            r#"row 2: only AI Classifier rows have "prompts""#,
+            "row 2: only AI analysis rows have `analysis`",
+        ),
+        (
+            format!(r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", keep = [] }}]"#),
+            "row 2: only rows running the AI filter have `keep`",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_classifier", "analysis": null }}] }}"#
+                r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", analysis = "ai_filter", keep = [{{ row = 3, prompt = "a", includes = "x", regex = "x" }}] }}]"#
             ),
-            r#"row 2: only AI analysis rows have "analysis""#,
+            "row 2: keeps prompt a by one of `includes`, `regex` and `judge`",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": null, "keep": [] }}] }}"#
-            ),
-            r#"row 2: only rows running the AI filter have "keep""#,
-        ),
-        (
-            format!(
-                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": "ai_filter", "keep": [{{ "row": 3, "prompt": "a", "includes": "x", "regex": "x" }}] }}] }}"#
-            ),
-            r#"row 2: keeps prompt a by one of "includes", "regex" and "judge""#,
-        ),
-        (
-            format!(
-                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": "ai_filter", "keep": [{{ "row": 3, "answers": [] }}] }}] }}"#
+                r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", analysis = "ai_filter", keep = [{{ row = 3, answers = [] }}] }}]"#
             ),
             "missing field `prompt`",
         ),
         (
             format!(
-                r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_analysis", "analysis": "summary" }}] }}"#
+                r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", analysis = "summary" }}]"#
             ),
             "unknown variant `summary`",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 2, "kind": "ai_classifiers" }}] }}"#),
+            format!(r#"rows = [{first}, {{ id = 2, kind = "ai_classifiers" }}]"#),
             "unknown variant `ai_classifiers`",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 2, "colour": "red" }}] }}"#),
+            format!(r#"rows = [{first}, {{ id = 2, colour = "red" }}]"#),
             "unknown field `colour`",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": -2 }}] }}"#),
-            "invalid value",
+            format!("rows = [{first}, {{ name = \"No id\" }}]"),
+            "missing field `id`",
         ),
+        (format!("rows = [{first}, {{ id = -2 }}]"), "invalid value"),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 4294967296 }}] }}"#),
+            format!("rows = [{first}, {{ id = 4294967296 }}]"),
             "row 4294967296: an id is at most 4294967295",
         ),
         (
-            format!(r#"{{ "rows": [{first}, {{ "id": 2 }}], "edges": [] }}"#),
+            format!("rows = [{first}, {{ id = 2 }}]\nedges = []"),
             "unknown field `edges`",
         ),
     ];
-    for (json, error) in cases {
-        let parsed = Layout::parse(&json);
+    for (toml, error) in cases {
+        let parsed = Layout::parse(&toml);
         assert!(
             parsed.as_ref().is_err_and(|got| got.contains(error)),
-            "{json}: {parsed:?}, expected {error:?}"
+            "{toml}: {parsed:?}, expected {error:?}"
         );
     }
+}
+
+#[test]
+fn a_mistake_in_the_toml_is_told_at_its_line_and_column() {
+    let sources = "[[rows]]\nid = 1\nkind = \"data_sources\"\n\n[[rows]]\n";
+    let cases = [
+        (
+            format!("{sources}id = 2\nname = 5\n"),
+            "invalid type: integer `5`, expected a string at line 7 column 8",
+        ),
+        (
+            format!("{sources}id = 2\nkind = ai_classifier\n"),
+            "at line 7 column 8",
+        ),
+        (
+            format!("{sources}id = 2\ncolour = \"red\"\n"),
+            "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, \
+             `prompts`, `analysis`, `keep`, `groups` at line 7 column 1",
+        ),
+        (
+            format!("{sources}id = 2\n\n[[rows.keep]]\nrow = 1\n"),
+            "missing field `prompt` at line 8 column 1",
+        ),
+        (
+            format!("{sources}id = 2\nname = \"Open\n"),
+            "at line 7 column 13",
+        ),
+    ];
+    for (toml, error) in cases {
+        let parsed = Layout::parse(&toml);
+        assert!(
+            parsed.as_ref().is_err_and(|got| got.ends_with(error)),
+            "{toml}: {parsed:?}, expected {error:?}"
+        );
+    }
+}
+
+#[test]
+fn a_json_layout_from_before_toml_reads_as_it_did() {
+    let json = r#"{ "rows": [
+        { "id": 1, "name": "Sources", "kind": "data_sources", "data_sources": ["a"] },
+        { "groups": [
+            { "id": 2, "name": "Screening", "rows": [{ "id": 2, "kind": null }] },
+            { "id": 3, "rows": [{ "id": 3, "kind": "ai_analysis", "analysis": null }] }
+        ] }
+    ] }"#;
+    let layout = Layout::parse_json(json).unwrap();
+    let rows = rows_of(&layout);
+    assert_eq!((rows[1].kind, rows[2].analysis), (None, None));
+    assert_eq!(rows[0].data_sources, Some(vec!["a".to_string()]));
+    assert_round_trips(&layout);
+    assert!(
+        Layout::parse_json(r#"{ "rows": [{ "id": 1, "kind": "ai_classifier" }, { "id": 2 }] }"#)
+            .is_err_and(|error| error.contains("the first row is the data sources'"))
+    );
+    assert!(Layout::parse_json("{").is_err_and(|error| error.contains("EOF")));
 }
 
 #[test]
@@ -549,7 +711,7 @@ fn a_layout_runs_with_boxes_on_its_first_two_rows_on_some_way() {
     group.items[1] = Item::Set(GroupSet {
         groups: vec![lone, tab],
     });
-    assert!(layout.can_run(), "{}", layout.to_json());
+    assert!(layout.can_run(), "{}", layout.to_toml());
     let mut layout = sample();
     if let Item::Row(sources) = &mut layout.tree.top.groups[0].items[0] {
         sources.data_sources = Some(Vec::new());

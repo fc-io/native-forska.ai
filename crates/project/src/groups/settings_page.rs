@@ -68,7 +68,7 @@ impl GroupSettingsPage {
                 }
             }),
             // A change elsewhere, as on a split's clone of the page or in the
-            // JSON, shows here too.
+            // TOML, shows here too.
             cx.observe_in(&levels, window, move |this, levels, window, cx| {
                 if let Some(value) = name_of(&levels, cx)
                     && value != this.name.read(cx).value()

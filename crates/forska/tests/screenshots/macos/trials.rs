@@ -415,10 +415,10 @@ pub fn trials() -> Vec<Trial> {
         // The sources and classifiers of "26-tree-arrows", the 🔬 tab
         // split right, and the `{}` button of the page on the right
         // clicked, which spans about 1211 to 1233 across: that page shows
-        // the layout as JSON in its rows' place, the data sources' routes
+        // the layout as TOML in its rows' place, the data sources' routes
         // and the prompts' ids in the rows, under its buttons, the `{}`
         // pressed, beside the rows of the 🔬 page on the left.
-        tree_snapshot("45-tree-json", false, |shot| {
+        tree_snapshot("45-tree-toml", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.click(point(px(700.), px(170.)));
             shot.click(point(px(700.), px(382.)));
@@ -432,11 +432,11 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(1222.), px(90.)));
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // The JSON of "45-tree-json" with its last brace deleted: it
+        // The TOML of "45-tree-toml" with its last quote deleted: it
         // says why it doesn't apply under the text, and with nothing to
         // run, both 🔬 pages' play buttons are stop signs. The
         // scrollbars that going to the end showed have faded.
-        tree_snapshot("46-tree-json-error", false, |shot| {
+        tree_snapshot("46-tree-toml-error", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.click(point(px(700.), px(170.)));
             shot.click(point(px(700.), px(382.)));
@@ -580,10 +580,11 @@ pub fn trials() -> Vec<Trial> {
             shot.settle();
         }),
         // The groups of "54-tree-group-nested" on the 🔬 page split
-        // right, and the page on the right showing the JSON, its cursor
-        // gone down to the first set: Group 1's set is the top level,
-        // and each set an item of the rows, its "groups".
-        tree_snapshot("59-tree-groups-json", false, |shot| {
+        // right, and the page on the right showing the TOML, its cursor
+        // gone down to the first set in a tab: Group 1's set is the top
+        // level, its `[[groups]]`, and each set an item of a tab's rows,
+        // its `[[groups.rows.groups]]`.
+        tree_snapshot("59-tree-groups-toml", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
@@ -591,7 +592,7 @@ pub fn trials() -> Vec<Trial> {
             shot.key("cmd-k");
             shot.key("right");
             shot.click(point(px(1222.), px(90.)));
-            for _ in 0..40 {
+            for _ in 0..33 {
                 shot.key("down");
             }
             shot.move_to(point(px(100.), px(780.)), None);

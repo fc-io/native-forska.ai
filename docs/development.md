@@ -64,7 +64,7 @@ description in the 1280×800 demo window, and resizes down to Zed's 300px.
 On each send the model gets a fresh snapshot of the app as its system
 prompt (`crates/agent/src/context.rs`): the open tabs; the 🔬 tab's rows, their
 names, kinds, boxes and the records they receive and forward, whether it
-runs and its revision, and its layout as the `{}` view's JSON; the Data
+runs and its revision, and its layout as the `{}` view's TOML; the Data
 Source page's sources, grouped, on or off; the AI Classifier prompts (whole
 when a row includes them, else their first 400 characters), and the new
 prompt being written; the AI analysis page's analyses and the rows that run them;
@@ -217,8 +217,8 @@ first, pick the numbers kept, which "Keep answers from 4 to 8" over it
 says. Numbers with no lower or upper bound, or a type the select doesn't
 offer, say every answer is kept. What is set is the row's, kept while the
 AI Classifier or the analysis is gone, copied with the row, and in the
-JSON as the row's `"keep"` (`"answers"`; one of `"includes"`, `"regex"`
-and `"judge"`; or `"from"` and `"to"`). Once the row no longer runs the analysis, the AI
+TOML as the row's `[[rows.keep]]` tables (`answers`; one of `includes`,
+`regex` and `judge`; or `from` and `to`). Once the row no longer runs the analysis, the AI
 filter analysis and AI filter settings pages say it was removed. Until a
 data source feeds the row through an AI Classifier, the AI filter analysis
 page says what is missing instead, a line each: a data source to
@@ -286,7 +286,7 @@ with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button
 pauses it. While it runs, the arrows are dashed and the dashes flow towards the
 arrowheads, as React Flow's animated edges do (still, with reduced motion). Any change to the layout pauses it, wherever it is made, and only
-the play button starts it again; with nothing to run, or while a JSON page
+the play button starts it again; with nothing to run, or while a TOML page
 holds text that doesn't apply, it is a disabled stop sign. Once the play
 button has first been clicked, the page shows the project's revision right of
 it, or of its place, and never hides it again: "Revision: 3 1f0c7a2", its
@@ -346,7 +346,7 @@ removes the tab, and a set left with one tab gives way to that tab's rows.
 The 🔬 page shows one tab of each set at a time, its first until another is
 picked, then the one picked last, and its rows are those of the tabs shown;
 arrows run between them, across the sets' edges. Which tabs show is the
-page's own, as whether it shows the JSON is, and a split's clone starts with
+page's own, as whether it shows the TOML is, and a split's clone starts with
 them. Each set has a
 rounded border around its shown tab's rows, in that group's colour (One
 Dark's accents by the group's number, then hues a golden angle apart), inset
@@ -378,45 +378,51 @@ right, after which the page says "Group Settings: removed". The groups
 belong to the layout: a split's clone shows the same ones, and a change to
 them pauses the run.
 
-Left of the button that edits the rows, a `{}` button ("Show JSON") switches
-the 🔬 page from the rows to the tree's layout as JSON (`crates/project/src/layout/`),
+Left of the button that edits the rows, a `{}` button ("Show TOML") switches
+the 🔬 page from the rows to the tree's layout as TOML (`crates/project/src/layout/`),
 in a code editor under the page's buttons, and back again when pressed again;
 the button that edits the rows also shows them again. No tab opens: each 🔬
-page shows the rows or the JSON on its own, and a split's clone shows what its
-page did. The JSON lists the rows from the top, each with its id, name and
-kind (`data_sources`, `ai_classifier`, `ai_analysis`, or `null` for a new row),
-with the routes of the data sources that are on, the ids of the prompts
-each AI Classifier row includes and the analysis each AI analysis row runs
-(`"analysis": "ai_filter"`, or `null`). A set of groups is an item among the rows, in its
-place, `{"groups": [{"id": 2, "name": "Group 2", "rows": [...]}, ...]}`,
-each group with its own `"rows"`. The top level is Group 1's `"rows"`, or
-once Group 1 is in a set of tabs, or named otherwise, that set's
-`"groups"`, Group 1 first; so JSON without sets is as it was before there
-were groups. A set needs two or more groups, a group rows, the ids their
-own, and every way through the tabs its data sources row first and alone,
-or the JSON doesn't fit the schema. A change to the rows writes it anew on every page that
-shows it, keeping each cursor on its text. Editing the JSON edits the rows:
-each edit that leaves a layout applies at once, and the text stays as typed;
-one that doesn't, JSON that doesn't parse or doesn't fit the schema, changes
-nothing, and the editor says why under the text, until no page shows the JSON
-any more, when it is written anew from the rows. Routes and ids the app
-doesn't know, such as a prompt whose file is gone, stay in the layout,
-after the others, and an AI filter's settings for such a prompt as they
-are, though no box shows them. There is nothing to save.
+page shows the rows or the TOML on its own, and a split's clone shows what its
+page did. The TOML lists the rows from the top, a `[[rows]]` table each, with
+its id, name and kind (`data_sources`, `ai_classifier`, `ai_analysis`, or no
+`kind` for a new row), the routes of the data sources that are on, the ids of
+the prompts each AI Classifier row includes and the analysis each AI analysis
+row runs (`analysis = "ai_filter"`, or none). TOML has no null: what is none
+is left out. A set of groups is an item among the rows, in its place, a
+`[[rows]]` table with `[[rows.groups]]` tables and nothing else, each group
+with its id, name and its own `[[rows.groups.rows]]`. The top level is Group
+1's `rows`, or once Group 1 is in a set of tabs, or named otherwise, that
+set's `[[groups]]`, Group 1 first; so TOML without sets reads as it did
+before there were groups. A set needs two or more groups, a group rows, the
+ids their own, and every way through the tabs its data sources row first and
+alone, or the TOML doesn't fit the schema. A change to the rows writes it
+anew on every page that shows it, as `toml` writes it, keeping each cursor on
+its text. Editing the TOML edits the rows: each edit that leaves a layout
+applies at once, and the text stays as typed; one that doesn't, TOML that
+doesn't parse or doesn't fit the schema, changes nothing, and the editor says
+why under the text, a mistake in the TOML at its line and column, until no
+page shows the TOML any more, when it is written anew from the rows. Routes
+and ids the app doesn't know, such as a prompt whose file is gone, stay in the
+layout, after the others, and an AI filter's settings for such a prompt as
+they are, though no box shows them. There is nothing to save.
 
 ### Projects
 
-A project is the 🔬 tab's layout kept in a JSON file: the text the `{}`
+A project is the 🔬 tab's layout kept in a TOML file: the text the `{}`
 view shows (`crates/project/src/file/`). File > Create New Project… asks
-where in the save dialog, suggesting "Untitled Project.json", or "Untitled
-Project 2.json" and so on while that is taken, in the user folder's
-`projects/`, writes the layout a fresh 🔬 tab starts with there, and opens
-it. File > Open Project… asks for one file, in the open dialog, which
-starts in `projects/` too (on macOS; GPUI's open dialog takes no
-directory, so there the app shows its own, `crates/forska/src/open_panel.rs`),
+where in the save dialog, suggesting "Untitled Project.toml", or "Untitled
+Project 2.toml" and so on while that is taken, in the user folder's
+`projects/`, writes the layout a fresh 🔬 tab starts with there, `.toml`
+added to a name typed without it, and opens it. File > Open Project… asks
+for one file, in the open dialog, which starts in `projects/` too (on macOS;
+GPUI's open dialog takes no directory, so there the app shows its own,
+`crates/forska/src/open_panel.rs`, which offers `.toml` and `.json` files),
 and opens it, unless its text isn't a layout: then an alert says why, the
-JSON's syntax error or the part of the schema it breaks, and nothing opens.
-Both work with no window open, and neither has a key.
+TOML's syntax error at its line and column or the part of the schema it
+breaks, and nothing opens. A JSON project file, from before projects were
+TOML, opens as the `.toml` beside it, converted from it first while there
+is none; the JSON file stays. Both work with no window open, and neither
+has a key.
 
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
@@ -426,20 +432,21 @@ file's. The title bar shows the file's name. A project already open isn't
 opened again: its window comes to the front, as Zed's does for a folder.
 
 Nothing is saved by hand: each change to the layout, on the 🔬 page, a
-level's or a row's page or in the JSON, writes the file again by itself, on
+level's or a row's page or in the TOML, writes the file again by itself, on
 a background thread, at most every half second while changes keep coming,
-so that typing in the JSON doesn't write at each keystroke. Nothing is
-written while the JSON holds text that doesn't parse; as the window closes
+so that typing in the TOML doesn't write at each keystroke. Nothing is
+written while the TOML holds text that doesn't parse; as the window closes
 or the app quits, the file gets the layout the rows hold. A write goes to a
 temporary file renamed over the project file, and one that fails is tried
 again after 1, 2, 4… seconds, up to a minute apart. Routes and prompt ids
-the app doesn't know stay in the file, as they stay in the JSON.
+the app doesn't know stay in the file, as they stay in the TOML.
 
 A project window keeps its panes and tabs in a session of its own, named
 for its file, beside the launch window's: opened again, the project comes
 back with them. The project windows open at quit open again on the next
 launch, each as it was; one whose file is gone, or no longer a layout,
-stays closed.
+stays closed, and one whose file was a JSON one opens on the `.toml` it was
+converted to, with its tabs.
 
 ### The user folder
 
@@ -450,7 +457,16 @@ there is none), or the directory `FORSKA_USER_DIR` names, as the
 end-to-end tests' app does. The database stays in the hidden app data
 directory (see "Saving"). It holds two folders, both made at launch:
 `projects/`, the project files (see "Projects"), and
-`classification_prompts/`, the AI Classifier prompts, a JSON file each.
+`classification_prompts/`, the AI Classifier prompts, a TOML file each.
+
+Both held JSON files before they were TOML. At launch, each `.json` file
+in them without a `.toml` of its name is converted to one, once
+(`crates/project/src/file/convert.rs`): the `.toml` holds what the JSON
+did, a text's `\r\n` line breaks `\n`, and the JSON file goes to the system
+Trash (through the file manager on macOS, which asks no permission), or if
+it can't, stays, the reason logged. A `.toml` that is there is never
+written over, and a JSON file that isn't a project or a prompt stays as it
+is.
 
 The prompts are one library for the whole app
 (`crates/project/src/ai_classifiers/library/`), a GPUI Global: every window
@@ -460,18 +476,21 @@ layout. The folder is the prompts' source of truth: they load from it at
 launch, and every change is written to it.
 
 - A prompt's file (`crates/project/src/ai_classifiers/prompt_file.rs`)
-  is pretty JSON with a two-space indent: its format's `"version"` (1), its
-  `"id"`, which projects list it by, its `"heading"`, its `"group"`
-  (`"prompts"` or `"systematic_reviews"`), when it was `"created"`, a day
-  or an RFC 3339 moment, its `"answers"` and its `"text"`, one JSON
-  string however many lines it has. The answers are structured, by
-  `"kind"`: `"yes_no"`, `"yes_no_maybe"`, `"yes_no_unsure"`, `"custom"`
-  with its `"options"`, `"any_text"`, `"range"` with `"from"` and `"to"`,
-  or `"arktype"` with a `"type"` the "Allowed Answers" select doesn't
-  offer, kept as it is. Only `"text"` is needed; a file written by hand
-  without an `"id"`, or with another file's, gets one, written back.
+  is TOML: its format's `version` (1), its `id`, which projects list it
+  by, its `heading`, its `group` (`"prompts"` or `"systematic_reviews"`),
+  when it was `created`, a day or an RFC 3339 moment, its `text`, and last
+  its `[answers]` table. A text with more than one line is a multi-line
+  string on lines of its own, as typed: a literal `'''` one, or for a text
+  with `'''` or control characters in it, a basic `"""` one with those
+  escaped; its line breaks are `\n`, and a `\r\n` read is one. The answers
+  are structured, by `kind`: `"yes_no"`, `"yes_no_maybe"`,
+  `"yes_no_unsure"`, `"custom"` with its `options`, `"any_text"`,
+  `"range"` with `from` and `to`, or `"arktype"` with a `type` the
+  "Allowed Answers" select doesn't offer, kept as it is. Only `text` is
+  needed; a file written by hand without an `id`, or with another file's,
+  gets one, written back.
 - A new prompt's file is named by a slug of its heading
-  (`study-design-criteria.json`, then `study-design-criteria-2.json`), and
+  (`study-design-criteria.toml`, then `study-design-criteria-2.toml`), and
   keeps that name when the heading changes.
 - On the first launch, while there is no `classification_prompts/`, it is
   made and filled with the sample prompts, with the prompts added and the
@@ -486,10 +505,10 @@ launch, and every change is written to it.
 - The folder is watched (the `notify` crate): files added, changed or
   removed by other programs show up at once, in every window, and a file
   changed under edits still to be written wins. A file that isn't a prompt,
-  JSON that doesn't parse or doesn't fit the format, or a later version, is
+  TOML that doesn't parse or doesn't fit the format, or a later version, is
   skipped, with the reason logged, and never written to; its prompt is gone
   until it is one again.
-- The prompts are listed newest first, as `"created"` has them, those made
+- The prompts are listed newest first, as `created` has them, those made
   at the same time by their files' names.
 - A project keeps the ids of prompts whose files are gone or not there
   yet, and the routes of data sources the app doesn't have: their boxes
@@ -713,8 +732,8 @@ The shell is tested in three tiers:
    their "…" buttons are hovered, and the Row Settings page that renames them
    and picks their type, the revision, shown once the tree has first run,
    that moves on only when a new layout is played, the pause each change to
-   the layout makes, the JSON that the `{}` button shows in the rows' place,
-   which follows the rows across a split and whose edits apply, or with JSON
+   the layout makes, the TOML that the `{}` button shows in the rows' place,
+   which follows the rows across a split and whose edits apply, or with TOML
    that isn't a layout, change nothing and leave nothing to run, each AI Classifier row's own
    prompts, the sets of tabs the rows' menus make, around one row, from a
    row down or adding a tab, their copies, which keep what was set and are
@@ -722,7 +741,7 @@ The shell is tested in three tiers:
    rows shown, their borders and stacked tabs, the rows' bands across them,
    adding, dragging and removing rows in their sequences, the tabs and sets
    that go with their last rows, their Group Settings pages that rename and
-   remove them, and the JSON that mirrors the tree, and
+   remove them, and the TOML that mirrors the tree, and
    the AI Classifier page's prompts, and the AI analysis page's analyses,
    one to a row, whose box's eye, cog wheel and "…" menu show the Filter
    analysis and AI analysis pages or take the analysis out, and the Filter
@@ -770,7 +789,7 @@ The shell is tested in three tiers:
    opens (`crates/ui/tests/`), the mock reviews and their filters, what an
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
-   second and never while the JSON doesn't parse, files that aren't
+   second and never while the TOML doesn't parse, files that aren't
    layouts refused, and a project keeping the prompt ids and routes the app
    doesn't know), the user folder (`FORSKA_USER_DIR`, Documents, `projects/`
    made as needed), the prompt files (each kind of answers round-tripping
@@ -779,7 +798,9 @@ The shell is tested in three tiers:
    and id-less files, edits and new prompts writing their files, one
    library shared by two projects that include their own prompts, and
    files changed, added, broken and removed outside the app showing up,
-   through the real watcher), and the File menu's items and the shortcuts
+   through the real watcher, and the TOML they are written as), the JSON
+   prompt and project files converted to TOML once, never over a TOML
+   file, and the File menu's items and the shortcuts
    the macOS menu bar shows beside View's items.
    They run on every platform. The workspace harness draws every view
    again after each event; what shows as a page opens is checked with
@@ -802,15 +823,15 @@ The shell is tested in three tiers:
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; arrows down three
    rows; the play button as a stop sign, with nothing to run; the Data
-   Source page's "Add Data Source" menu; a 🔬 page showing the JSON
-   beside one showing the rows, as it opens and with JSON that doesn't apply;
+   Source page's "Add Data Source" menu; a 🔬 page showing the TOML
+   beside one showing the rows, as it opens and with TOML that doesn't apply;
    the agent panel's empty thread, and a conversation with Markdown answers;
    and "Group Row" and "Group From Here Down" on the first row and on the
    second, a third tab, sets nested in a tab with their tabs stacked, tabs
    switched after a copy was edited, the last row's "…" menu with "Add Row
    Below Outside the Group" and "Group From
    Here Down" disabled, editing rows with a
-   row inserted, a group's Group Settings page, the JSON beside them,
+   row inserted, a group's Group Settings page, the TOML beside them,
    "Group From Here Down" on a data sources row alone in its tab, copying
    the whole tree; the agent panel's empty thread at its narrowest, its
    placeholder wrapped; a group's tab under the pointer with its close
@@ -862,7 +883,7 @@ db, ui ← workspace ← editor ┐
                    ← settings ┘ ← project ← agent ← forska
 ```
 
-(`project` needs `editor`, whose code editor shows the 🔬 page's JSON, but
+(`project` needs `editor`, whose code editor shows the 🔬 page's TOML, but
 not `settings`.)
 
 - `db`: the app's SQLite database and its single background writer: the
@@ -888,10 +909,11 @@ not `settings`.)
   The model the pages share is at the top: the rows and their kinds
   (`level.rs`), the setup with its run and revision (`setup.rs`) and the
   record counts (`records.rs`). Each folder holds its model in `mod.rs`
-  and its pages beside it: `tree/` (the 🔬 page), `layout/` (its JSON and
-  the JSON view), `file/` (the project files that JSON is kept in, the 🔬
-  tab built from one, and the `FileWriter` that writes them and the prompt
-  files), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
+  and its pages beside it: `tree/` (the 🔬 page), `layout/` (its TOML and
+  the TOML view), `file/` (the project files that TOML is kept in, the 🔬
+  tab built from one, the `FileWriter` that writes them and the prompt
+  files, and `convert.rs`, which converts the JSON files from before they
+  were TOML), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
   prompt library, `library/`, and its files' format, `prompt_file.rs`),
   `analyses/` and `reviews/`. `user_folder.rs` says where the user folder
   is.

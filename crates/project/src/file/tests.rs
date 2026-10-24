@@ -21,22 +21,30 @@ fn full_layout() -> Layout {
     let route = |ix: usize| SAMPLE_IMPORT_ROUTES[ix].1;
     assert!(SAMPLE_PROMPTS.contains(PROMPT));
     let text = format!(
-        r#"{{
-  "rows": [
-    {{ "id": 1, "name": "Sources", "kind": "data_sources",
-       "data_sources": ["{}", "{}"] }},
-    {{ "groups": [
-      {{ "id": 2, "name": "Screening", "rows": [
-        {{ "id": 2, "name": "Screen", "kind": "ai_classifier", "prompts": ["{PROMPT}"] }}
-      ] }},
-      {{ "id": 3, "name": "Group 3", "rows": [
-        {{ "id": 7, "name": "Undecided", "kind": null }}
-      ] }}
-    ] }},
-    {{ "id": 9, "name": "Filter", "kind": "ai_analysis", "analysis": "ai_filter",
-       "keep": [{{ "row": 2, "prompt": "{PROMPT}", "answers": ["yes", "maybe"] }}] }}
-  ]
-}}"#,
+        r#"[[rows]]
+id = 1
+name = "Sources"
+kind = "data_sources"
+data_sources = ["{}", "{}"]
+
+[[rows]]
+[[rows.groups]]
+id = 2
+name = "Screening"
+rows = [{{ id = 2, name = "Screen", kind = "ai_classifier", prompts = ["{PROMPT}"] }}]
+
+[[rows.groups]]
+id = 3
+name = "Group 3"
+rows = [{{ id = 7, name = "Undecided" }}]
+
+[[rows]]
+id = 9
+name = "Filter"
+kind = "ai_analysis"
+analysis = "ai_filter"
+keep = [{{ row = 2, prompt = "{PROMPT}", answers = ["yes", "maybe"] }}]
+"#,
         route(0),
         route(2),
     );
@@ -52,7 +60,7 @@ fn a_new_project_file_holds_a_fresh_trees_layout_and_reads_back() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(UNTITLED_PROJECT_NAME);
     let layout = create_project_file(&path).unwrap();
-    assert_eq!(file_text(&path), layout.to_json());
+    assert_eq!(file_text(&path), layout.to_toml());
     assert_eq!(read_project_file(&path), Ok(layout.clone()));
 
     // A fresh 🔬 tab's three rows, numbered from 1, with nothing on them,
@@ -78,7 +86,7 @@ fn a_new_project_file_holds_a_fresh_trees_layout_and_reads_back() {
                 .chain(&row.prompts)
                 .all(Vec::is_empty)
         );
-        assert!(row.keep.is_none() && row.analysis.flatten().is_none());
+        assert!(row.keep.is_none() && row.analysis.is_none());
     }
     assert!(!layout.can_run());
 
@@ -91,26 +99,29 @@ fn a_new_project_file_holds_a_fresh_trees_layout_and_reads_back() {
 #[test]
 fn a_file_that_isnt_a_layout_opens_nothing_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("project.json");
+    let path = dir.path().join("project.toml");
     let missing = read_project_file(&path).unwrap_err();
     assert!(!missing.is_empty());
 
-    std::fs::write(&path, "{").unwrap();
+    std::fs::write(&path, "[[rows]]\nid = 1\nname = \"Sources").unwrap();
     let broken = read_project_file(&path).unwrap_err();
-    assert!(broken.contains("EOF"), "{broken}");
+    assert_eq!(
+        broken,
+        "invalid basic string, expected `\"` at line 3 column 16"
+    );
 
-    std::fs::write(&path, r#"{"rows": []}"#).unwrap();
+    std::fs::write(&path, "rows = []").unwrap();
     assert_eq!(
         read_project_file(&path),
         Err("there are no rows".to_string())
     );
-    std::fs::write(&path, r#"{"panes": []}"#).unwrap();
+    std::fs::write(&path, "panes = []").unwrap();
     assert!(read_project_file(&path).unwrap_err().contains("panes"));
 }
 
 /// A 🔬 tab on the project in a file at `path` holding `layout`.
 fn open(cx: &mut TestAppContext, path: &Path, layout: Layout) -> Entity<TreeItem> {
-    std::fs::write(path, layout.to_json()).unwrap();
+    std::fs::write(path, layout.to_toml()).unwrap();
     let path = path.to_path_buf();
     let item = cx.new(|cx| TreeItem::for_project(path, layout, cx));
     cx.run_until_parked();
@@ -120,7 +131,7 @@ fn open(cx: &mut TestAppContext, path: &Path, layout: Layout) -> Entity<TreeItem
 #[gpui_kit::test]
 fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("full.json");
+    let path = dir.path().join("full.toml");
     let layout = full_layout();
     let item = open(cx, &path, layout.clone());
 
@@ -131,7 +142,7 @@ fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
         assert_eq!(item.layout().read(cx).layout(), &layout);
         assert_eq!(
             item.layout().read(cx).text().read(cx).text().to_string(),
-            layout.to_json()
+            layout.to_toml()
         );
         assert!(item.layout().read(cx).can_run());
         // The rows are the ones the project starts with, not new ones.
@@ -172,7 +183,7 @@ fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn changes_write_the_file_back_at_most_every_interval(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("edits.json");
+    let path = dir.path().join("edits.toml");
     let item = open(cx, &path, full_layout());
     let (levels, tree_layout) = item.read_with(cx, |item, _| {
         (item.setup().levels.clone(), item.layout().clone())
@@ -192,11 +203,11 @@ fn changes_write_the_file_back_at_most_every_interval(cx: &mut TestAppContext) {
     assert_eq!(file_text(&path), before);
     cx.executor().advance_clock(WRITE_INTERVAL / 2);
     cx.run_until_parked();
-    assert_eq!(file_text(&path), layout(cx).to_json());
+    assert_eq!(file_text(&path), layout(cx).to_toml());
     assert!(file_text(&path).contains("Second"));
     assert_eq!(Layout::parse(&file_text(&path)), Ok(layout(cx)));
 
-    // While the JSON view's text doesn't parse, nothing is written.
+    // While the TOML view's text doesn't parse, nothing is written.
     let text = tree_layout.read_with(cx, |l, _| l.text().clone());
     let origin = item.entity_id();
     let edit = |json: String, cx: &mut TestAppContext| {
@@ -217,7 +228,7 @@ fn changes_write_the_file_back_at_most_every_interval(cx: &mut TestAppContext) {
     cx.executor().advance_clock(WRITE_INTERVAL);
     cx.run_until_parked();
     assert!(file_text(&path).contains("\"Fourth\""));
-    assert_eq!(file_text(&path), layout(cx).to_json());
+    assert_eq!(file_text(&path), layout(cx).to_toml());
 
     // A flush, as the window closes, writes at once.
     rename("Fifth", cx);

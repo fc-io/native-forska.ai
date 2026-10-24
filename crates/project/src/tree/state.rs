@@ -1,4 +1,4 @@
-//! The page's state, and what changes it: groups, row editing, the JSON view and the rows.
+//! The page's state, and what changes it: groups, row editing, the TOML view and the rows.
 
 use super::*;
 
@@ -41,7 +41,7 @@ impl TreeItem {
     /// it was cloned from.
     pub(super) fn on_setup(setup: ProjectSetup, permanent: bool, cx: &mut Context<Self>) -> Self {
         // The levels show what is chosen on their pages, and the play
-        // button whether the JSON applies.
+        // button whether the TOML applies.
         let observe_setup = [
             cx.observe(&setup.levels, |_, _, cx| cx.notify()),
             cx.observe(&setup.layout, |_, _, cx| cx.notify()),
@@ -60,7 +60,7 @@ impl TreeItem {
             workspace: None,
             setup,
             editing_rows: false,
-            json: None,
+            toml: None,
             dragged: None,
             scroll: ScrollHandle::new(),
             edges: Rc::default(),
@@ -115,7 +115,7 @@ impl TreeItem {
 
     /// The borders the page last drew, by group id, in window coordinates:
     /// the group shown's first, then those of the groups inside it. None
-    /// with only the default group, or while the JSON shows.
+    /// with only the default group, or while the TOML shows.
     pub fn group_borders(&self) -> Vec<(usize, Bounds<Pixels>)> {
         self.group_borders.borrow().clone()
     }
@@ -199,16 +199,16 @@ impl TreeItem {
         self.editing_rows
     }
 
-    /// The layout as JSON, while the page shows it in the rows' place.
-    pub fn json_view(&self) -> Option<&Entity<JsonView>> {
-        self.json.as_ref()
+    /// The layout as TOML, while the page shows it in the rows' place.
+    pub fn toml_view(&self) -> Option<&Entity<TomlView>> {
+        self.toml.as_ref()
     }
 
-    /// Shows the layout as JSON in the rows' place, focused, as the `{}`
+    /// Shows the layout as TOML in the rows' place, focused, as the `{}`
     /// button does, ending row editing; or, while it shows, the rows
     /// again.
-    pub fn toggle_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(view) = self.json.take() {
+    pub fn toggle_toml(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.toml.take() {
             // Closed now rather than once the view is released, so that
             // text that doesn't apply goes as the rows show.
             let id = view.entity_id();
@@ -226,9 +226,9 @@ impl TreeItem {
                 cx.entity_id(),
                 self.workspace.clone(),
             );
-            let view = cx.new(|cx| JsonView::new(layout, page, workspace, window, cx));
+            let view = cx.new(|cx| TomlView::new(layout, page, workspace, window, cx));
             window.focus(&view.read(cx).focus_handle(cx), cx);
-            self.json = Some(view);
+            self.toml = Some(view);
         }
         cx.notify();
     }
@@ -302,7 +302,7 @@ impl TreeItem {
         &self.setup.revision
     }
 
-    /// The project's layout, which the JSON shows.
+    /// The project's layout, which the TOML shows.
     pub fn layout(&self) -> &Entity<TreeLayout> {
         &self.setup.layout
     }

@@ -4,10 +4,14 @@
 //! each AI Classifier row includes is the project's (see [`super::Prompts`]).
 //!
 //! The library is the user folder's `classification_prompts/` (see
-//! [`crate::user_folder`]), a JSON file per prompt (see
+//! [`crate::user_folder`]), a TOML file per prompt (see
 //! [`super::prompt_file`]): the prompts load from it, and every change is
 //! written to it.
 //!
+//! - As the library loads, each JSON prompt file in the folder, from before
+//!   they were TOML, without a `.toml` of its name, is converted to one,
+//!   and the JSON file goes to the Trash (see [`crate::file::convert`]).
+//!   The library reads `.toml` files only.
 //! - On the first launch, while there is no `classification_prompts/`, it
 //!   is made and filled with the sample prompts, a copy of the server's
 //!   `/api/prompts` ([`super::SAMPLE_PROMPTS`]), with the prompts added and
@@ -54,7 +58,10 @@ use super::{
     PROMPT_CREATE, PROMPT_EDIT, Prompt, SAMPLE_PROMPTS,
     prompt_file::{Answers, PromptFile, PromptFileGroup, slug},
 };
-use crate::file::FileWriter;
+use crate::file::{
+    FileWriter,
+    convert::{self, Trash},
+};
 
 /// How long a burst of changes to the folder settles before it is read
 /// again.
@@ -130,7 +137,7 @@ impl PromptFile {
             },
             created: prompt.created_at,
             answers: Answers::of_answer_type(answer_type.as_deref()),
-            text: prompt.original_text,
+            text: prompt.original_text.replace("\r\n", "\n"),
         }
     }
 }
@@ -178,16 +185,18 @@ fn first_files(db: Option<&db::Db>) -> Vec<PromptFile> {
             .to_string();
         let answer_type = field("type").filter(|t| !t.trim().is_empty());
         file.answers = Answers::of_answer_type(answer_type);
-        file.text = field("original_text").unwrap_or_default().to_string();
+        file.text = field("original_text")
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
     }
     files
 }
 
-/// Whether `path` is a prompt file's: a `.json` file that isn't hidden, as
+/// Whether `path` is a prompt file's: a `.toml` file that isn't hidden, as
 /// the temporary files writes go through are.
 fn is_prompt_file(path: &Path) -> bool {
     let name = path.file_name().and_then(|name| name.to_str());
-    name.is_some_and(|name| !name.starts_with('.') && name.ends_with(".json"))
+    name.is_some_and(|name| !name.starts_with('.') && name.ends_with(".toml"))
 }
 
 /// The prompt files in `dir`, by name, with their text.
@@ -245,9 +254,9 @@ impl PromptLibrary {
         }
     }
 
-    /// The library kept in `dir`: its prompt files, or on the first launch,
-    /// while there is no `dir`, the sample prompts and the outbox's, which
-    /// fill it. It is watched from then on.
+    /// The library kept in `dir`: its prompt files, its JSON ones converted
+    /// first, or on the first launch, while there is no `dir`, the sample
+    /// prompts and the outbox's, which fill it. It is watched from then on.
     pub fn open(dir: PathBuf, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             prompts: Arc::default(),
@@ -260,6 +269,7 @@ impl PromptLibrary {
             }),
         };
         if dir.exists() {
+            convert::convert_folder(&dir, PromptFile::convert_json, &Trash::global(cx));
             match read_folder(&dir) {
                 Ok(found) => this.take_found(found, cx),
                 Err(err) => eprintln!("forska: couldn't read {}: {err}", dir.display()),
@@ -366,9 +376,9 @@ impl PromptLibrary {
             return;
         }
         if let Some(entry) = entry {
-            let json = file.to_json();
+            let toml = file.to_toml();
             entry.file = file;
-            entry.writer.update(cx, |writer, cx| writer.set(json, cx));
+            entry.writer.update(cx, |writer, cx| writer.set(toml, cx));
         }
         Arc::make_mut(&mut self.prompts)[ix] = prompt;
         cx.notify();
@@ -381,10 +391,10 @@ impl PromptLibrary {
         let prompt = file.prompt(prompt.id);
         if let Some(folder) = &mut self.folder {
             let path = folder.new_path(&slug(&prompt));
-            let json = file.to_json();
+            let toml = file.to_toml();
             let writer = cx.new(|cx| {
                 let mut writer = FileWriter::new(path.clone(), None, cx);
-                writer.set(json, cx);
+                writer.set(toml, cx);
                 writer
             });
             let entry = Entry { path, file, writer };
@@ -430,9 +440,9 @@ impl PromptLibrary {
             };
             let path = folder.new_path(&slug(&file.prompt(id.clone())));
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let json = file.to_json();
-            written.push((name.to_string(), json.clone()));
-            let writer = cx.new(|cx| FileWriter::new(path.clone(), Some(json), cx));
+            let toml = file.to_toml();
+            written.push((name.to_string(), toml.clone()));
+            let writer = cx.new(|cx| FileWriter::new(path.clone(), Some(toml), cx));
             folder.files.insert(id, Entry { path, file, writer });
         }
         let dir = folder.dir.clone();
@@ -571,8 +581,8 @@ impl PromptLibrary {
                 }
             };
             if write_id {
-                let json = entry.file.to_json();
-                entry.writer.update(cx, |writer, cx| writer.set(json, cx));
+                let toml = entry.file.to_toml();
+                entry.writer.update(cx, |writer, cx| writer.set(toml, cx));
             }
         }
         // The prompts whose files are gone, unless they are still to be
@@ -613,8 +623,8 @@ impl Folder {
     fn new_path(&self, slug: &str) -> PathBuf {
         (1..)
             .map(|n| match n {
-                1 => self.dir.join(format!("{slug}.json")),
-                n => self.dir.join(format!("{slug}-{n}.json")),
+                1 => self.dir.join(format!("{slug}.toml")),
+                n => self.dir.join(format!("{slug}-{n}.toml")),
             })
             .find(|path| {
                 !path.exists()

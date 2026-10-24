@@ -1,9 +1,9 @@
-//! The JSON view of the rows, and edits to it.
+//! The TOML view of the rows, and edits to it.
 
 use super::*;
 
 #[gpui_kit::test]
-fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place(
+fn the_toml_button_left_of_the_edit_rows_button_shows_the_toml_in_the_rows_place(
     cx: &mut TestAppContext,
 ) {
     let mut h = Harness::with_tree(cx, &["A"]);
@@ -15,33 +15,33 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
 
     // The size of the button that edits the rows, level with it, just left
     // of it, as the buttons at a tab bar's end are.
-    let json = h.bounds("tree-show-json".into());
+    let toml = h.bounds("tree-show-toml".into());
     let edit = h.bounds("tree-edit-rows".into());
     assert_eq!(
-        json.size,
+        toml.size,
         size(
             unzoomed(EDIT_ROWS_BUTTON_SIZE),
             unzoomed(EDIT_ROWS_BUTTON_SIZE)
         )
     );
-    assert_eq!(json.top(), edit.top());
-    assert_eq!(json.right() + unzoomed(TOP_BAR_BUTTON_GAP), edit.left());
+    assert_eq!(toml.top(), edit.top());
+    assert_eq!(toml.right() + unzoomed(TOP_BAR_BUTTON_GAP), edit.left());
 
-    // A click opens no tab: the page shows the layout as JSON in the rows'
+    // A click opens no tab: the page shows the layout as TOML in the rows'
     // place, under the strip of buttons, which stay where they were. It
     // is focused, and shows the rows the tree starts with, by id, name and
     // kind, the data sources' with no source on and the AI rows with no
     // prompts.
-    h.toggle_json();
+    h.toggle_toml();
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "A"]));
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert!(!h.drawn("tree-levels".into()));
-    assert_eq!(h.bounds("tree-show-json".into()), json);
+    assert_eq!(h.bounds("tree-show-toml".into()), toml);
     assert_eq!(h.bounds("tree-edit-rows".into()), edit);
     let top_bar = h.bounds("tree-top-bar".into());
     assert_eq!(top_bar.size.height, unzoomed(TOP_BAR_HEIGHT));
-    assert_eq!(h.bounds("tree-json".into()).top(), top_bar.bottom());
-    let views = h.json_views();
+    assert_eq!(h.bounds("tree-toml".into()).top(), top_bar.bottom());
+    let views = h.toml_views();
     assert_eq!(views.len(), 1);
     let view = views[0].clone();
     let focused = |h: &mut Harness| {
@@ -49,8 +49,8 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     };
     assert!(focused(&mut h));
     let layout = h.layout();
-    assert_eq!(h.json_text(&view), layout.to_json());
-    assert_eq!(Layout::parse(&h.json_text(&view)), Ok(layout.clone()));
+    assert_eq!(h.toml_text(&view), layout.to_toml());
+    assert_eq!(Layout::parse(&h.toml_text(&view)), Ok(layout.clone()));
     let levels = h.cx.read(|cx| tree.read(cx).levels(cx).to_vec());
     assert_eq!(
         layout
@@ -66,23 +66,20 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     let rows = layout.rows();
     assert_eq!(rows[0].data_sources, Some(Vec::new()));
     assert_eq!(rows[1].prompts, Some(Vec::new()));
-    assert_eq!(
-        (rows[2].prompts.as_ref(), rows[2].analysis),
-        (None, Some(None))
-    );
+    assert_eq!((rows[2].prompts.as_ref(), rows[2].analysis), (None, None));
 
     // From another tab and back, it still shows, focused.
     let other = h.tab("A").center();
     h.click(other, MouseButton::Left);
     h.click(tab, MouseButton::Left);
-    assert_eq!(h.json_views(), std::slice::from_ref(&view));
+    assert_eq!(h.toml_views(), std::slice::from_ref(&view));
     assert!(focused(&mut h));
 
     // Clicked again, the page shows the rows again, and has the focus.
-    h.toggle_json();
+    h.toggle_toml();
     assert!(h.drawn("tree-levels".into()));
-    assert!(!h.drawn("tree-json".into()));
-    assert!(h.json_views().is_empty());
+    assert!(!h.drawn("tree-toml".into()));
+    assert!(h.toml_views().is_empty());
     assert!(h.cx.update(|window, cx| tree.focus_handle(cx).is_focused(window)));
 
     // Shown while the rows are being edited, it ends row editing; while it
@@ -90,19 +87,19 @@ fn the_json_button_left_of_the_edit_rows_button_shows_the_json_in_the_rows_place
     // edited.
     h.click(edit.center(), MouseButton::Left);
     assert!(editing(&mut h));
-    h.toggle_json();
+    h.toggle_toml();
     assert!(!editing(&mut h));
-    assert!(h.drawn("tree-json".into()));
+    assert!(h.drawn("tree-toml".into()));
     h.click(edit.center(), MouseButton::Left);
     assert!(editing(&mut h));
-    assert!(h.json_views().is_empty());
+    assert!(h.toml_views().is_empty());
     assert!(h.drawn("tree-levels".into()));
 }
 
 #[gpui_kit::test]
-fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
+fn the_toml_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
-    let right = h.json_beside_tree();
+    let right = h.toml_beside_tree();
     let panes = h.panes();
     assert_eq!(h.labels(&panes[1]), strings(&[TREE_TITLE]));
     assert_eq!(h.active_label(&panes[0]).as_deref(), Some(TREE_TITLE));
@@ -110,17 +107,17 @@ fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
     let existing = h.existing_prompts();
 
     // The cursor on the last row's name, on the right. Split again, the
-    // page's clone shows the JSON too, its cursor on the same name.
-    let text = h.json_text(&right);
-    let at = text.rfind(r#""name""#).unwrap();
+    // page's clone shows the TOML too, its cursor on the same name.
+    let text = h.toml_text(&right);
+    let at = text.rfind("name = ").unwrap();
     let state = h.cx.read(|cx| right.read(cx).state().clone());
     h.cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected_range(at..at, cx)));
     h.keys("cmd-k right");
     assert_eq!(h.panes().len(), 3);
-    let views = h.json_views();
+    let views = h.toml_views();
     assert_eq!(views.len(), 2);
     let clone = views.into_iter().find(|view| *view != right).unwrap();
-    assert_eq!(h.json_text(&clone), text);
+    assert_eq!(h.toml_text(&clone), text);
     let clone_state = h.cx.read(|cx| clone.read(cx).state().clone());
     assert_eq!(
         h.cx.read(|cx| clone_state.read(cx).selected_range()),
@@ -128,7 +125,7 @@ fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
     );
 
     // A source switched on and a prompt included show in both at once, in
-    // the layout's JSON, the cursor still on the same name.
+    // the layout's TOML, the cursor still on the same name.
     h.switch_on(&[0]);
     h.include_prompts(&existing[..1]);
     let (sources, classifiers) = (h.data_sources(), h.ai_classifiers());
@@ -138,23 +135,23 @@ fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
             classifiers.read(cx).prompts()[existing[0]].id.to_string(),
         )
     });
-    let json = h.layout().to_json();
-    assert_eq!(h.json_text(&right), json);
-    assert_eq!(h.json_text(&clone), json);
-    assert!(json.contains(&format!("\"{route}\"")), "{json}");
-    assert!(json.contains(&format!("\"{prompt}\"")), "{json}");
+    let toml = h.layout().to_toml();
+    assert_eq!(h.toml_text(&right), toml);
+    assert_eq!(h.toml_text(&clone), toml);
+    assert!(toml.contains(&format!("\"{route}\"")), "{toml}");
+    assert!(toml.contains(&format!("\"{prompt}\"")), "{toml}");
     let cursor = h.cx.read(|cx| state.read(cx).selected_range());
     assert_eq!(cursor, {
-        let at = json.rfind(r#""name""#).unwrap();
+        let at = toml.rfind("name = ").unwrap();
         at..at
     });
 
     // An edit in one shows in the other as typed.
     h.cx.update(|window, cx| window.focus(&clone.focus_handle(cx), cx));
     h.draw();
-    let spaced = json.replace("\n", "\n ");
-    h.replace_json(&spaced);
-    assert_eq!(h.json_text(&right), spaced);
+    let spaced = toml.replace("\n", "\n ");
+    h.replace_toml(&spaced);
+    assert_eq!(h.toml_text(&right), spaced);
 
     // A row added from a "…" menu on the 🔬 page left of them shows in
     // both too.
@@ -164,14 +161,14 @@ fn the_json_follows_the_rows_across_a_split(cx: &mut TestAppContext) {
     let layout = h.layout();
     assert_eq!(layout.rows().len(), 4);
     assert_eq!(layout.rows()[3].kind, None);
-    assert_eq!(h.json_text(&right), layout.to_json());
-    assert_eq!(h.json_text(&clone), layout.to_json());
+    assert_eq!(h.toml_text(&right), layout.to_toml());
+    assert_eq!(h.toml_text(&clone), layout.to_toml());
 }
 
 #[gpui_kit::test]
-fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext) {
+fn an_edit_to_the_toml_that_is_a_layout_applies_at_once(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
-    let right = h.json_beside_tree();
+    let right = h.toml_beside_tree();
     let tree = h.tree();
     let existing = h.existing_prompts();
     let (sources, classifiers) = (h.data_sources(), h.ai_classifiers());
@@ -188,9 +185,9 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
         )
     });
 
-    // Typed on one line: sources out of their page's order with one that
-    // isn't the project's, the AI Classifiers row renamed with a prompt, and a
-    // new AI analysis row under it.
+    // Typed without blank lines: sources out of their page's order with one
+    // that isn't the project's, the AI Classifiers row renamed with a
+    // prompt, and a new AI analysis row under it.
     let mut edited = h.layout();
     edit_rows(&mut edited, |rows| {
         rows[0].data_sources = Some(vec![
@@ -208,13 +205,13 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
                 kind: Some(LevelKind::AiAnalysis),
                 data_sources: None,
                 prompts: None,
-                analysis: Some(None),
+                analysis: None,
                 keep: None,
             },
         );
     });
-    let typed = serde_json::to_string(&edited).unwrap();
-    h.replace_json(&typed);
+    let typed = edited.to_toml().replace("\n\n", "\n");
+    h.replace_toml(&typed);
 
     // The rows take it at once, and the 🔬 page beside shows it.
     let levels = h.cx.read(|cx| {
@@ -250,8 +247,8 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
 
     // The text stays as typed, and applies: the layout keeps the pages'
     // order, then what isn't the project's, which no box shows.
-    assert_eq!(h.json_text(&right), typed);
-    assert!(!h.drawn("tree-json-error".into()));
+    assert_eq!(h.toml_text(&right), typed);
+    assert!(!h.drawn("tree-toml-error".into()));
     assert!(!h.drawn("tree-level-0-node-2".into()));
     let layout = h.layout();
     assert_eq!(
@@ -276,7 +273,7 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
         "Screenings"
     );
     assert_eq!(
-        h.json_text(&right),
+        h.toml_text(&right),
         typed.replace("Screening", "Screenings")
     );
     edit_rows(&mut edited, |rows| rows[1].name = "Screenings".into());
@@ -286,7 +283,7 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     edit_rows(&mut edited, |rows| {
         rows.remove(2);
     });
-    h.replace_json(&serde_json::to_string_pretty(&edited).unwrap());
+    h.replace_toml(&edited.to_toml());
     assert_eq!(h.cx.read(|cx| tree.read(cx).levels(cx).len()), 3);
     tree.update_in(&mut h.cx, |tree, _, cx| tree.insert_level_below(0, cx));
     h.draw();
@@ -295,14 +292,14 @@ fn an_edit_to_the_json_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     assert!(inserted.name.starts_with("10 "), "{}", inserted.name);
     // That change on the 🔬 page writes the text anew, which keeps the
     // source that isn't the project's.
-    let json = h.layout().to_json();
-    assert_eq!(h.json_text(&right), json);
-    assert!(json.contains("not-a-source"));
-    assert!(json.contains(r#""id": 10"#));
+    let toml = h.layout().to_toml();
+    assert_eq!(h.toml_text(&right), toml);
+    assert!(toml.contains("not-a-source"));
+    assert!(toml.contains("id = 10\n"));
 }
 
 #[gpui_kit::test]
-fn json_that_isnt_a_layout_applies_nothing_and_leaves_nothing_to_run(cx: &mut TestAppContext) {
+fn toml_that_isnt_a_layout_applies_nothing_and_leaves_nothing_to_run(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -311,36 +308,38 @@ fn json_that_isnt_a_layout_applies_nothing_and_leaves_nothing_to_run(cx: &mut Te
     h.include_prompts(&existing[..1]);
     h.play();
     assert!(h.running());
-    let right = h.json_beside_tree();
+    let right = h.toml_beside_tree();
     let layout = h.tree_layout();
     let error = |h: &mut Harness| {
         h.cx.read(|cx| layout.read(cx).error().map(|error| error.to_string()))
     };
     let before = h.layout();
-    let text = h.json_text(&right);
+    let text = h.toml_text(&right);
 
-    // A brace short, the JSON doesn't parse: nothing changes but the text,
-    // as typed, and the JSON says why under it.
-    let broken = text.trim_end().strip_suffix('}').unwrap().to_string();
-    h.replace_json(&broken);
+    // A quote short, the TOML doesn't parse: nothing changes but the text,
+    // as typed, and the TOML says why under it, at its line and column.
+    let broken = text.trim_end().strip_suffix('"').unwrap().to_string();
+    h.replace_toml(&broken);
     assert_eq!(h.layout(), before);
-    assert_eq!(h.json_text(&right), broken);
+    assert_eq!(h.toml_text(&right), broken);
     assert!(
-        error(&mut h).is_some_and(|error| error.contains("EOF while parsing")),
+        error(&mut h).is_some_and(
+            |error| error.starts_with("invalid basic string") && error.contains(" at line ")
+        ),
         "{:?}",
         error(&mut h)
     );
-    assert!(h.drawn("tree-json-error".into()));
+    assert!(h.drawn("tree-toml-error".into()));
     // Until it applies, there is nothing to run: the run stops, and the
     // play button is a stop sign.
     assert!(!h.running());
     assert!(h.drawn("tree-run-stopped".into()));
     assert!(!h.drawn("tree-run".into()));
 
-    // So with JSON that parses but isn't a layout: the first row an AI
+    // So with TOML that parses but isn't a layout: the first row an AI
     // Classifier's.
-    let wrong = text.replacen(r#""kind": "data_sources""#, r#""kind": "ai_classifier""#, 1);
-    h.replace_json(&wrong);
+    let wrong = text.replacen(r#"kind = "data_sources""#, r#"kind = "ai_classifier""#, 1);
+    h.replace_toml(&wrong);
     assert_eq!(h.layout(), before);
     assert!(
         error(&mut h).is_some_and(|error| error.contains("the first row is the data sources'")),
@@ -351,69 +350,75 @@ fn json_that_isnt_a_layout_applies_nothing_and_leaves_nothing_to_run(cx: &mut Te
 
     // The layout again: the play button is back, but the run doesn't
     // resume.
-    h.replace_json(&text);
+    h.replace_toml(&text);
     assert_eq!(error(&mut h), None);
-    assert!(!h.drawn("tree-json-error".into()));
+    assert!(!h.drawn("tree-toml-error".into()));
     assert!(h.drawn("tree-run".into()));
     assert!(!h.running());
 
     // While it doesn't apply, a change on the 🔬 page writes the text
     // anew.
-    h.replace_json(&broken);
+    h.replace_toml(&broken);
     h.switch_on(&[1]);
     assert_eq!(error(&mut h), None);
-    assert_eq!(h.json_text(&right), h.layout().to_json());
+    assert_eq!(h.toml_text(&right), h.layout().to_toml());
     assert!(h.drawn("tree-run".into()));
 
-    // Once no 🔬 page in a pane shows the JSON, the text is written anew
+    // Once no 🔬 page in a pane shows the TOML, the text is written anew
     // from the layout, and there is something to run again: the page on
     // the right, unpinned, closed...
     let written = |h: &mut Harness| {
         h.cx.read(|cx| layout.read(cx).text().read(cx).text().to_string())
     };
-    h.replace_json(&broken);
+    h.replace_toml(&broken);
     assert!(h.drawn("tree-run-stopped".into()));
     h.keys("cmd-k shift-enter");
     assert!(error(&mut h).is_some(), "the page is still in its pane");
     assert_eq!(written(&mut h), broken);
     h.keys("cmd-w");
     assert_eq!(h.panes().len(), 1);
-    assert!(h.json_views().is_empty());
+    assert!(h.toml_views().is_empty());
     assert_eq!(error(&mut h), None);
-    assert_eq!(written(&mut h), h.layout().to_json());
+    assert_eq!(written(&mut h), h.layout().to_toml());
     assert!(h.drawn("tree-run".into()));
 
     // ...or showing the rows again.
-    h.toggle_json();
-    h.replace_json(&broken);
+    h.toggle_toml();
+    h.replace_toml(&broken);
     assert!(h.drawn("tree-run-stopped".into()));
-    h.toggle_json();
-    assert!(h.json_views().is_empty());
+    h.toggle_toml();
+    assert!(h.toml_views().is_empty());
     assert_eq!(error(&mut h), None);
-    assert_eq!(written(&mut h), h.layout().to_json());
+    assert_eq!(written(&mut h), h.layout().to_toml());
     assert!(h.drawn("tree-run".into()));
 }
 
 #[gpui_kit::test]
-fn the_json_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
+fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tree = h.tree();
-    let right = h.json_beside_tree();
+    let right = h.toml_beside_tree();
     let error = |h: &mut Harness| {
         let layout = h.tree_layout();
         h.cx.read(|cx| layout.read(cx).error().map(|error| error.to_string()))
     };
     // With the default group alone, as before there were groups.
-    assert!(!h.json_text(&right).contains("groups"));
+    assert!(!h.toml_text(&right).contains("groups"));
     // A set made on the 🔬 page shows as an item of the rows.
     let classifiers = row_ids(&mut h)[1];
     tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(classifiers, cx));
     h.draw();
-    let text = h.json_text(&right);
-    assert_eq!(text, h.layout().to_json());
-    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(value["rows"][1]["groups"][0]["id"], 2);
-    assert_eq!(value["rows"][1]["groups"][1]["rows"][0]["id"], 4);
+    let text = h.toml_text(&right);
+    assert_eq!(text, h.layout().to_toml());
+    assert!(
+        text.contains("\n\n[[rows]]\n\n[[rows.groups]]\nid = 2\n"),
+        "{text}"
+    );
+    let Item::Set(set) = &h.layout().tree.top.groups[0].items[1] else {
+        panic!("a set of groups second: {text}");
+    };
+    assert_eq!(set.groups[0].id, 2);
+    assert!(matches!(&set.groups[1].items[0], Item::Row(row) if row.id == 4));
 
     // An edit applies at once: Group 3 renamed and a third tab typed in.
     let mut edited = h.layout();
@@ -427,10 +432,10 @@ fn the_json_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
         }
         set.groups.push(third);
     }
-    let typed = edited.to_json();
-    h.replace_json(&typed);
+    let typed = edited.to_toml();
+    h.replace_toml(&typed);
     assert_eq!(error(&mut h), None);
-    assert_eq!(h.json_text(&right), typed);
+    assert_eq!(h.toml_text(&right), typed);
     let tabs: Vec<_> = h.cx.read(|cx| {
         let tree = tree.read(cx).tree(cx);
         tree.groups()
@@ -452,13 +457,13 @@ fn the_json_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     if let Item::Set(set) = &mut lone.tree.top.groups[0].items[1] {
         set.groups.truncate(1);
     }
-    h.replace_json(&lone.to_json());
+    h.replace_toml(&lone.to_toml());
     assert!(
         error(&mut h).is_some_and(|why| why.contains("two or more")),
         "{:?}",
         error(&mut h)
     );
-    assert!(h.drawn("tree-json-error".into()));
+    assert!(h.drawn("tree-toml-error".into()));
     // Without sets, as before there were groups, the tree is as it was.
     let mut old = h.layout();
     old.tree = project::groups::Tree::new(
@@ -467,9 +472,9 @@ fn the_json_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
             .filter(|row| row.id != 4 && row.id != 20)
             .collect(),
     );
-    let text = old.to_json();
+    let text = old.to_toml();
     assert!(!text.contains("groups"), "{text}");
-    h.replace_json(&text);
+    h.replace_toml(&text);
     assert_eq!(error(&mut h), None);
     assert!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)).is_empty());
 }

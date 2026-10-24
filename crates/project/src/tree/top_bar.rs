@@ -1,16 +1,16 @@
-//! The page's top bar: its buttons, the JSON view and the run bar.
+//! The page's top bar: its buttons, the TOML view and the run bar.
 
 use super::*;
 
 impl TreeItem {
     /// The page's top right corner: the button that shows the layout as
-    /// JSON, then the one that turns row editing on and off, centred over
+    /// TOML, then the one that turns row editing on and off, centred over
     /// the column of remove buttons, each shown pressed while it is on.
     pub(super) fn render_top_right_buttons(
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let (json, editing) = (self.json.is_some(), self.editing_rows);
+        let (toml, editing) = (self.toml.is_some(), self.editing_rows);
         let toggled = |on: bool| if on { Toggled::True } else { Toggled::False };
         div()
             .absolute()
@@ -19,21 +19,21 @@ impl TreeItem {
             .flex()
             .gap(TOP_BAR_BUTTON_GAP)
             .child(
-                TabBarButton::new("tree-show-json", icons::BRACES)
-                    .debug_selector(|| "tree-show-json".into())
+                TabBarButton::new("tree-show-toml", icons::BRACES)
+                    .debug_selector(|| "tree-show-toml".into())
                     .role(Role::Button)
-                    .aria_label("Show JSON")
-                    .aria_toggled(toggled(json))
-                    .selected(json)
+                    .aria_label("Show TOML")
+                    .aria_toggled(toggled(toml))
+                    .selected(toml)
                     .on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.toggle_json(window, cx)
+                            this.toggle_toml(window, cx)
                         }),
                     ),
             )
             .child(
                 // Shown pressed while the rows are being edited; while the
-                // JSON shows, it shows the rows again, being edited.
+                // TOML shows, it shows the rows again, being edited.
                 TabBarButton::new("tree-edit-rows", icons::TABLE_INSERT_ROW)
                     .debug_selector(|| "tree-edit-rows".into())
                     .role(Role::Button)
@@ -41,8 +41,8 @@ impl TreeItem {
                     .aria_toggled(toggled(editing))
                     .selected(editing)
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        if this.json.is_some() {
-                            this.toggle_json(window, cx);
+                        if this.toml.is_some() {
+                            this.toggle_toml(window, cx);
                         }
                         this.toggle_editing_rows(cx)
                     })),
@@ -51,10 +51,10 @@ impl TreeItem {
 
     /// The page while the `{}` button is pressed: the strip of buttons
     /// along its top, where they are over the rows, then the layout as
-    /// JSON under it, with no rows, arrows or band drawn.
-    pub(super) fn render_json(
+    /// TOML under it, with no rows, arrows or band drawn.
+    pub(super) fn render_toml(
         &self,
-        json: Entity<JsonView>,
+        toml: Entity<TomlView>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         self.edges.borrow_mut().clear();
@@ -82,7 +82,7 @@ impl TreeItem {
                     .child(self.render_run_bar(cx))
                     .child(self.render_top_right_buttons(cx)),
             )
-            .child(div().flex_1().min_h_0().child(json))
+            .child(div().flex_1().min_h_0().child(toml))
     }
 
     /// The page's top left corner: the play button, the size of the one

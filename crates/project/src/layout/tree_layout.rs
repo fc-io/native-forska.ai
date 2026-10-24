@@ -1,19 +1,19 @@
-//! The layout and the JSON views' text, kept by the 🔬 tab, and reading the text back into a layout.
+//! The layout and the TOML views' text, kept by the 🔬 tab, and reading the text back into a layout.
 
 use super::*;
 use crate::analyses::{ClassifierId, Keep, KeepOptions, TextKeep};
 
-/// The project's layout and the JSON views' text, which the 🔬 tab owns
+/// The project's layout and the TOML views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
 /// however it was made.
 pub struct TreeLayout {
     /// What the rows hold now.
     layout: Layout,
-    /// The text every JSON view of the project shows.
+    /// The text every TOML view of the project shows.
     text: Entity<Buffer>,
     /// Why the text is not applied, while it isn't a layout.
     error: Option<SharedString>,
-    /// The JSON views whose 🔬 pages are in a pane, by entity.
+    /// The TOML views whose 🔬 pages are in a pane, by entity.
     open_views: HashSet<EntityId>,
     levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
@@ -45,7 +45,7 @@ impl TreeLayout {
             ai_classifiers.read(cx),
             analyses.read(cx),
         );
-        let text = cx.new(|cx| Buffer::new(&layout.to_json(), None, cx));
+        let text = cx.new(|cx| Buffer::new(&layout.to_toml(), None, cx));
         let subscriptions = [
             cx.observe(&levels, |this, _, cx| this.refresh(cx)),
             cx.observe(&data_sources, |this, _, cx| this.refresh(cx)),
@@ -79,7 +79,7 @@ impl TreeLayout {
         &self.layout
     }
 
-    /// The text the JSON views show.
+    /// The text the TOML views show.
     pub fn text(&self) -> &Entity<Buffer> {
         &self.text
     }
@@ -90,12 +90,12 @@ impl TreeLayout {
     }
 
     /// Whether there is something to run: the layout can run, and the
-    /// text is that layout, not JSON that doesn't apply.
+    /// text is that layout, not TOML that doesn't apply.
     pub fn can_run(&self) -> bool {
         self.error.is_none() && self.layout.can_run()
     }
 
-    /// Makes `layout` the project's, as an edit to the JSON that leaves it
+    /// Makes `layout` the project's, as an edit to the TOML that leaves it
     /// does: the rows and their groups, the data sources, the prompts, the
     /// analyses and what the AI filters keep, of what the project has (see
     /// [`Self::resolve`]). Writes the text anew, as a project file opens.
@@ -131,8 +131,8 @@ impl TreeLayout {
 
     /// Writes the layout into the text, which applies.
     fn write_text(&mut self, cx: &mut Context<Self>) {
-        let json = self.layout.to_json();
-        self.text.update(cx, |text, cx| text.set_text(&json, cx));
+        let toml = self.layout.to_toml();
+        self.text.update(cx, |text, cx| text.set_text(&toml, cx));
         self.error = None;
     }
 
@@ -191,7 +191,7 @@ impl TreeLayout {
                     classifiers,
                     |_, key| listed.iter().any(|listed| listed.as_str() == key),
                     missing,
-                    row.analysis.flatten(),
+                    row.analysis,
                 );
                 resolved.keep = row.keep.clone();
                 resolved
@@ -246,7 +246,7 @@ impl TreeLayout {
                     .ai_classifiers
                     .update(cx, |prompts, cx| prompts.set_included(row.id, keys(), cx)),
                 Some(LevelKind::AiAnalysis) => self.analyses.update(cx, |analyses, cx| {
-                    analyses.set(row.id, row.analysis.flatten(), cx);
+                    analyses.set(row.id, row.analysis, cx);
                     if row.runs_ai_filter() {
                         let kept = row
                             .keep
@@ -268,7 +268,7 @@ impl TreeLayout {
         }
     }
 
-    /// Takes in whether the JSON view `view` is on a 🔬 page in a pane.
+    /// Takes in whether the TOML view `view` is on a 🔬 page in a pane.
     /// Once none is, the text is written anew from the layout.
     pub(crate) fn set_view_open(&mut self, view: EntityId, open: bool, cx: &mut Context<Self>) {
         let changed = if open {
@@ -278,7 +278,7 @@ impl TreeLayout {
         };
         if changed
             && self.open_views.is_empty()
-            && *self.text.read(cx).text() != self.layout.to_json()
+            && *self.text.read(cx).text() != self.layout.to_toml()
         {
             self.write_text(cx);
             cx.notify();
@@ -348,7 +348,7 @@ fn filter_classifiers(
         .collect()
 }
 
-/// What a `"keep"` entry says to keep: its answers, its text way and its
+/// What a `keep` entry says to keep: its answers, its text way and its
 /// range, a missing end of which is open.
 fn keep_of(kept: &Kept) -> Keep {
     let range = (kept.from.is_some() || kept.to.is_some())
@@ -376,7 +376,7 @@ fn keep_of(kept: &Kept) -> Keep {
 /// in their order: the answers picked of those that offer some, the text
 /// way of those whose answers are any text, and the numbers of a range,
 /// while narrower than it; and for a prompt the library doesn't have, what
-/// is set, as it is. It has no `"keep"` while it keeps every answer.
+/// is set, as it is. It has no `keep` while it keeps every answer.
 fn with_kept(
     layout: Layout,
     prompts: &Prompts,
@@ -465,7 +465,7 @@ pub(crate) fn fresh(levels: &Levels) -> Layout {
             kind: level.kind,
             data_sources: (level.kind == Some(LevelKind::DataSources)).then(Vec::new),
             prompts: (level.kind == Some(LevelKind::AiClassifiers)).then(Vec::new),
-            analysis: (level.kind == Some(LevelKind::AiAnalysis)).then_some(None),
+            analysis: None,
             keep: None,
         }),
     }
@@ -517,7 +517,7 @@ fn layout_row(
                     .collect(),
             )
         }
-        Some(LevelKind::AiAnalysis) => row.analysis = Some(analysis),
+        Some(LevelKind::AiAnalysis) => row.analysis = analysis,
         None => {}
     }
     row

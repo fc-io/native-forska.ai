@@ -1,4 +1,4 @@
-//! Project files: a 🔬 project kept as its layout's JSON, the text the `{}`
+//! Project files: a 🔬 project kept as its layout's TOML, the text the `{}`
 //! view shows (see [`crate::layout`]). File > Create New Project… writes a
 //! new project's ([`create_project_file`]), the layout a fresh 🔬 tab starts
 //! with, and Open Project… reads one ([`read_project_file`]); each opens in
@@ -9,14 +9,16 @@
 //!
 //! New projects go in the user folder's `projects/` (see
 //! [`crate::user_folder`]), where the save dialog suggests "Untitled
-//! Project.json", or "Untitled Project 2.json" while that is taken
-//! ([`untitled_project_name`]).
+//! Project.toml", or "Untitled Project 2.toml" while that is taken
+//! ([`untitled_project_name`]). A project file from before they were TOML,
+//! a `.json` one, opens as the `.toml` beside it, converted from it first
+//! while there is none ([`project_path`], [`convert`]).
 //!
 //! There is no Save: each change to the project's layout writes the file
 //! again by itself ([`ProjectFile`]), through a [`FileWriter`]: on the
 //! background executor, at most once every [`WRITE_INTERVAL`] while changes
-//! keep coming, so that typing in the JSON view doesn't write at each
-//! keystroke. Nothing is written while the JSON view holds text that doesn't
+//! keep coming, so that typing in the TOML view doesn't write at each
+//! keystroke. Nothing is written while the TOML view holds text that doesn't
 //! parse, when the layout stays as it was; as the window closes or the app
 //! quits, the file gets the layout the rows hold, as that text then goes. A
 //! write goes to a temporary file renamed over the project file, as an
@@ -25,6 +27,7 @@
 //! know, such as a prompt whose file is gone or not there yet, stay in the
 //! layout, so the file keeps them: the boxes just don't show them.
 
+pub mod convert;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -47,17 +50,17 @@ use crate::{
 
 /// The name the save dialog suggests for a new project file, while no file
 /// in its directory has it.
-pub const UNTITLED_PROJECT_NAME: &str = "Untitled Project.json";
+pub const UNTITLED_PROJECT_NAME: &str = "Untitled Project.toml";
 
 /// The name the save dialog suggests for a new project file in `dir`:
 /// [`UNTITLED_PROJECT_NAME`], or while a file there has that name,
-/// "Untitled Project 2.json", "Untitled Project 3.json" and so on.
+/// "Untitled Project 2.toml", "Untitled Project 3.toml" and so on.
 pub fn untitled_project_name(dir: &Path) -> String {
-    let stem = UNTITLED_PROJECT_NAME.trim_end_matches(".json");
+    let stem = UNTITLED_PROJECT_NAME.trim_end_matches(".toml");
     (1..)
         .map(|n| match n {
             1 => UNTITLED_PROJECT_NAME.to_string(),
-            n => format!("{stem} {n}.json"),
+            n => format!("{stem} {n}.toml"),
         })
         .find(|name| !dir.join(name).exists())
         .expect("a free name")
@@ -73,7 +76,7 @@ pub fn new_project_layout() -> Layout {
 /// replacing what was there, and returns it.
 pub fn create_project_file(path: &Path) -> io::Result<Layout> {
     let layout = new_project_layout();
-    atomic_write(path, layout.to_json().as_bytes())?;
+    atomic_write(path, layout.to_toml().as_bytes())?;
     Ok(layout)
 }
 
@@ -82,6 +85,46 @@ pub fn create_project_file(path: &Path) -> io::Result<Layout> {
 pub fn read_project_file(path: &Path) -> Result<Layout, String> {
     let text = std::fs::read_to_string(path).map_err(|err| err.to_string())?;
     Layout::parse(&text)
+}
+
+/// The project file to open for `path`: `path`, or for a JSON project file
+/// from before they were TOML, the `.toml` beside it, converted from it
+/// first while there is none; the JSON file stays. Fails, saying why, when
+/// it can't be converted.
+pub fn project_path(path: &Path) -> Result<PathBuf, String> {
+    if !convert::is_json(path) {
+        return Ok(path.to_path_buf());
+    }
+    let toml = path.with_extension("toml");
+    if toml.exists() {
+        return Ok(toml);
+    }
+    convert::convert_file(path, convert_project)
+}
+
+/// A JSON project file's text as TOML, the layout it holds, or why it
+/// holds none.
+pub fn convert_project(json: &str) -> Result<String, String> {
+    Layout::parse_json(json).map(|layout| layout.to_toml())
+}
+
+/// Why `text` isn't the TOML it should be: `error`'s message, at the line
+/// and column it starts at, counted from 1.
+pub fn toml_error(text: &str, error: &toml::de::Error) -> String {
+    let message = error.message().trim_end();
+    let Some(start) = error.span().map(|span| span.start.min(text.len())) else {
+        return message.to_string();
+    };
+    let before = &text[..text.floor_char_boundary(start)];
+    let line = before.matches('\n').count() + 1;
+    let column = before
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .count()
+        + 1;
+    format!("{message} at line {line} column {column}")
 }
 
 impl TreeItem {
@@ -113,12 +156,12 @@ pub struct ProjectFile {
 impl ProjectFile {
     /// Keeps `layout` in the file at `path`, which holds it now.
     pub fn new(path: PathBuf, layout: Entity<TreeLayout>, cx: &mut Context<Self>) -> Self {
-        let written = layout.read(cx).layout().to_json();
+        let written = layout.read(cx).layout().to_toml();
         let file = cx.new(|cx| FileWriter::new(path.clone(), Some(written), cx));
         let subscriptions = [
             cx.observe(&layout, |this, _, cx| this.changed(cx)),
             // As the app quits, the file gets the layout the rows hold, as
-            // the JSON view's text then goes.
+            // the TOML view's text then goes.
             cx.on_app_quit(|this, cx| {
                 this.write_on_quit(cx);
                 async {}
@@ -139,41 +182,41 @@ impl ProjectFile {
 
     /// Whether the file holds the project's layout.
     pub fn is_written(&self, cx: &App) -> bool {
-        self.file.read(cx).written() == Some(self.json(cx).as_str())
+        self.file.read(cx).written() == Some(self.toml(cx).as_str())
     }
 
-    fn json(&self, cx: &App) -> String {
-        self.layout.read(cx).layout().to_json()
+    fn toml(&self, cx: &App) -> String {
+        self.layout.read(cx).layout().to_toml()
     }
 
-    /// Takes in a change to the layout or the JSON view's text: the layout
-    /// is written, unless the JSON view holds text that doesn't parse, when
+    /// Takes in a change to the layout or the TOML view's text: the layout
+    /// is written, unless the TOML view holds text that doesn't parse, when
     /// nothing is.
     fn changed(&mut self, cx: &mut Context<Self>) {
         if self.layout.read(cx).error().is_some() {
             self.file.update(cx, |file, _| file.cancel());
             return;
         }
-        let json = self.json(cx);
-        self.file.update(cx, |file, cx| file.set(json, cx));
+        let toml = self.toml(cx);
+        self.file.update(cx, |file, cx| file.set(toml, cx));
     }
 
     /// Writes the layout now, if the file doesn't hold it, as the window
-    /// closes or the app quits: whatever the JSON view holds, which goes
+    /// closes or the app quits: whatever the TOML view holds, which goes
     /// then. Resolves once it has landed, or failed.
     pub fn flush(&mut self, cx: &mut Context<Self>) -> Task<()> {
-        let json = self.json(cx);
+        let toml = self.toml(cx);
         self.file.update(cx, |file, cx| {
-            file.set(json, cx);
+            file.set(toml, cx);
             file.flush(cx)
         })
     }
 
     /// [`Self::flush`] at once, on this thread, as the app quits.
     fn write_on_quit(&mut self, cx: &mut Context<Self>) {
-        let json = self.json(cx);
+        let toml = self.toml(cx);
         self.file.update(cx, |file, cx| {
-            file.set(json, cx);
+            file.set(toml, cx);
             file.write_now();
         });
     }

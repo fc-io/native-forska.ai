@@ -5,11 +5,11 @@ use super::*;
 impl EventEmitter<TreeEvent> for TreeItem {}
 
 impl Focusable for TreeItem {
-    /// The JSON's editor while it shows, so that activating the tab
+    /// The TOML's editor while it shows, so that activating the tab
     /// focuses it.
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match &self.json {
-            Some(json) => json.read(cx).focus_handle(cx),
+        match &self.toml {
+            Some(toml) => toml.read(cx).focus_handle(cx),
             None => self.focus_handle.clone(),
         }
     }
@@ -33,16 +33,16 @@ impl Item for TreeItem {
     }
 
     /// A second page on the same setup, as Zed's split opens a second
-    /// editor on the same buffer, showing the JSON if the page does.
+    /// editor on the same buffer, showing the TOML if the page does.
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (setup, json) = (self.setup.clone(), self.json.clone());
+        let (setup, toml) = (self.setup.clone(), self.toml.clone());
         let (picked, file) = (self.picked.clone(), self.file.clone());
         Some(cx.new(|cx| {
             let mut page = Self::on_setup(setup, false, cx);
             page.picked = picked;
             page.file = file;
             let id = cx.entity_id();
-            page.json = json.map(|json| json.update(cx, |json, cx| json.split(id, window, cx)));
+            page.toml = toml.map(|toml| toml.update(cx, |toml, cx| toml.split(id, window, cx)));
             page
         }))
     }
@@ -54,8 +54,8 @@ impl Item for TreeItem {
         cx: &mut Context<Self>,
     ) {
         self.workspace = Some(workspace.weak_handle());
-        if let Some(json) = &self.json {
-            json.update(cx, |json, cx| json.added_to_workspace(workspace, cx));
+        if let Some(toml) = &self.toml {
+            toml.update(cx, |toml, cx| toml.added_to_workspace(workspace, cx));
         }
     }
 
@@ -76,8 +76,8 @@ impl Item for TreeItem {
 
 impl Render for TreeItem {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(json) = self.json.clone() {
-            return self.render_json(json, cx).into_any_element();
+        if let Some(toml) = self.toml.clone() {
+            return self.render_toml(toml, cx).into_any_element();
         }
         let colors = theme::colors(cx);
         let dot_color = colors.border;

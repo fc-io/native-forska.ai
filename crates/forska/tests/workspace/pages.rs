@@ -596,7 +596,7 @@ fn add_prompt_adds_the_new_prompt_to_the_list_selected_and_empties_it(cx: &mut T
     let file = prompt_file(&mut h, &added.id);
     assert_eq!(file.id.as_deref(), Some(added.id.as_ref()));
     assert_eq!(file.answers, Answers::YesNoUnsure);
-    assert!(folder.join("comparator-criteria.json").exists());
+    assert!(folder.join("comparator-criteria.toml").exists());
     let relaunched =
         h.cx.update(|_, cx| cx.new(|cx| PromptLibrary::open(folder, cx)));
     let first = h.cx.read(|cx| relaunched.read(cx).prompts()[0].clone());
