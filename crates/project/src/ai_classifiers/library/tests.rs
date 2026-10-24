@@ -3,6 +3,7 @@ use std::{
     time::Duration,
 };
 
+use editor::AUTOSAVE_DELAY;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 
 use super::{
@@ -11,8 +12,9 @@ use super::{
 use crate::{
     ai_classifiers::Prompts,
     file::{
-        WRITE_INTERVAL,
+        ProjectKey, WRITE_INTERVAL,
         convert::{Trash, tests::move_into},
+        read_project,
     },
     layout::{Layout, LayoutRow},
     tree::TreeItem,
@@ -386,7 +388,9 @@ fn every_project_shows_the_one_library_and_includes_its_own_prompts(cx: &mut Tes
         let layout = Layout::parse(&project_text(prompts)).unwrap();
         let path = dir.path().join(name);
         std::fs::write(&path, layout.to_toml()).unwrap();
-        let item = cx.new(|cx| TreeItem::for_project(path, layout, cx));
+        let item = cx.new(|cx| {
+            TreeItem::for_project(read_project(ProjectKey::file(&path), None).unwrap(), cx)
+        });
         cx.run_until_parked();
         item.read_with(cx, |item, _| item.ai_classifiers().clone())
     };
@@ -484,7 +488,8 @@ answers = ["yes"]
     let layout = Layout::parse(&text).unwrap();
     let path: PathBuf = dir.path().join("project.toml");
     std::fs::write(&path, layout.to_toml()).unwrap();
-    let item = cx.new(|cx| TreeItem::for_project(path.clone(), layout.clone(), cx));
+    let source = read_project(ProjectKey::file(&path), None).unwrap();
+    let item = cx.new(|cx| TreeItem::for_project(source, cx));
     cx.run_until_parked();
 
     // The boxes show what the app has; the layout, and so the file, keeps
@@ -510,13 +515,14 @@ answers = ["yes"]
         layout.rows().into_iter().cloned().collect::<Vec<_>>()
     );
     assert!(item.read_with(cx, |item, cx| {
-        item.project_file().unwrap().read(cx).is_written(cx)
+        item.project_state().unwrap().read(cx).is_written(cx)
     }));
 
     // A change writes the file again, keeping them.
     let levels = item.read_with(cx, |item, _| item.setup().levels.clone());
     levels.update(cx, |levels, cx| levels.rename(2, "Screening".into(), cx));
-    land(cx);
+    cx.executor().advance_clock(AUTOSAVE_DELAY);
+    cx.run_until_parked();
     let written = Layout::parse(&read(&path)).unwrap();
     assert_eq!(
         written.rows()[0].data_sources,

@@ -56,7 +56,14 @@ pub(super) struct Autosave {
     pub(super) conflict: bool,
     /// The next write overwrites the file, whatever it holds.
     overwrite: bool,
+    /// Whether the text may go to the file, where only some texts may.
+    pub(super) guard: Option<WriteGuard>,
 }
+
+/// Whether a text may be written to the buffer's file: a project's text,
+/// say, only while it is a layout. A text it turns down stays in the
+/// journal, and the file keeps what it holds until a text it takes.
+pub type WriteGuard = Rc<dyn Fn(&str) -> bool>;
 
 impl Buffer {
     /// Whether the file doesn't hold the text: there is a file to write and
@@ -80,6 +87,23 @@ impl Buffer {
         self.autosave.conflict
     }
 
+    /// Writes the file only with texts `guard` takes (see [`WriteGuard`]),
+    /// and now the text, if it does and the file doesn't hold it.
+    pub fn set_write_guard(&mut self, guard: WriteGuard, cx: &mut Context<Self>) {
+        self.autosave.guard = Some(guard);
+        if self.has_unwritten_edits() {
+            self.write_now(cx);
+        }
+    }
+
+    /// Whether the guard, if there is one, lets the text go to the file.
+    fn may_write(&self) -> bool {
+        self.autosave
+            .guard
+            .as_ref()
+            .is_none_or(|guard| guard(&self.text.to_string()))
+    }
+
     /// Writes the file [`AUTOSAVE_DELAY`] from now, unless another edit
     /// comes first; an untitled buffer's journal is compacted instead.
     pub(super) fn schedule_write(&mut self, cx: &mut Context<Self>) {
@@ -99,7 +123,7 @@ impl Buffer {
             return;
         }
         let needed = self.has_unwritten_edits() || self.autosave.error.is_some();
-        if !needed || self.autosave.conflict {
+        if !needed || self.autosave.conflict || !self.may_write() {
             return;
         }
         self.autosave.retry = None;
@@ -138,7 +162,7 @@ impl Buffer {
     )> {
         let path = self.path.clone()?;
         let needed = self.has_unwritten_edits() || self.autosave.error.is_some();
-        if !needed || self.autosave.conflict {
+        if !needed || self.autosave.conflict || !self.may_write() {
             return None;
         }
         let mut contents = self.text.to_string();

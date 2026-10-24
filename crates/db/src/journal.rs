@@ -241,6 +241,32 @@ impl Db {
         });
     }
 
+    /// Gives the document `id` the id `to`, with its edits, in place of any
+    /// document `to` named before.
+    pub fn rename_document(&self, id: &str, to: &str) {
+        let (id, to) = (id.to_string(), to.to_string());
+        if id == to {
+            return;
+        }
+        self.write(move |db| {
+            db.execute("DELETE FROM documents WHERE id = ?1", params![to])?;
+            db.execute(
+                "INSERT INTO documents (id, path, snapshot, snapshot_version, file_version,
+                     file_modified_ns, file_len, crlf, created_at, updated_at)
+                 SELECT ?2, path, snapshot, snapshot_version, file_version,
+                     file_modified_ns, file_len, crlf, created_at, ?3
+                 FROM documents WHERE id = ?1",
+                params![id, to, now_millis()],
+            )?;
+            db.execute(
+                "UPDATE operations SET document_id = ?2 WHERE document_id = ?1",
+                params![id, to],
+            )?;
+            db.execute("DELETE FROM documents WHERE id = ?1", params![id])?;
+            Ok(())
+        });
+    }
+
     /// Forgets the document `id` and its edits.
     pub fn delete_document(&self, id: &str) {
         let id = id.to_string();

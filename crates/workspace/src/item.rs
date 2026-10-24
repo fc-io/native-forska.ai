@@ -40,16 +40,20 @@ impl TabContentParams {
 }
 
 /// How a tab's indicator looks: Zed's `Indicator::dot()` in its `Warning`
-/// or `Error` color.
+/// or `Error` color, or in the `Accent` color of its dot for unsaved
+/// changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
+    /// Kept only in the app, with no file: Zed's unsaved dot.
+    Unsaved,
     Warning,
     Error,
 }
 
 /// Something a tab's start slot shows about its item, where Zed shows the
-/// dot for unsaved changes: a file that changed on disk under edits not yet
-/// written to it, or a write that failed. A click on it hands it to
+/// dot for unsaved changes: what the item holds kept in the app alone,
+/// with no file, a file that changed on disk under edits not yet written
+/// to it, or a write that failed. A click on it hands it to
 /// [`Item::tab_indicator_clicked`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabIndicator {

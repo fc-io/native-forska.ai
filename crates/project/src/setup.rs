@@ -1,4 +1,7 @@
-//! What the tree's pages share: the project's setup, its run and its revision.
+//! What the tree's pages share: the project's setup, its run and its
+//! revision. The project's state, its layout and its revision, is kept in
+//! the journal as it changes (see [`crate::file`]); its run isn't, and
+//! starts paused when the project opens again.
 
 use std::time::Instant;
 
@@ -170,6 +173,26 @@ impl Revision {
     /// Seven hex digits, as git shortens a commit's hash.
     pub fn hash(&self) -> &SharedString {
         &self.hash
+    }
+
+    /// The layout the revision is of, once the tree has run.
+    pub fn layout_run(&self) -> Option<&Layout> {
+        self.layout_run.as_ref()
+    }
+
+    /// Brings back the revision a project had, number `number` and hash
+    /// `hash`, of `layout_run`, as it opens again.
+    pub fn restore(
+        &mut self,
+        number: usize,
+        hash: SharedString,
+        layout_run: Layout,
+        cx: &mut Context<Self>,
+    ) {
+        self.number = number;
+        self.hash = hash;
+        self.layout_run = Some(layout_run);
+        cx.notify();
     }
 
     /// Takes in a run of the layout as it is now: a new revision if the

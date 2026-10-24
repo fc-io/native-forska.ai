@@ -32,11 +32,15 @@ pub enum TreeLayoutEvent {
 impl EventEmitter<TreeLayoutEvent> for TreeLayout {}
 
 impl TreeLayout {
+    /// The layout `levels` and the rest hold, kept in `text`, a project's
+    /// text as it was kept (see [`Self::restore`]), or else a new text
+    /// holding it.
     pub fn new(
         levels: Entity<Levels>,
         data_sources: Entity<DataSources>,
         ai_classifiers: Entity<Prompts>,
         analyses: Entity<Analyses>,
+        text: Option<Entity<Buffer>>,
         cx: &mut Context<Self>,
     ) -> Self {
         let layout = read(
@@ -45,17 +49,17 @@ impl TreeLayout {
             ai_classifiers.read(cx),
             analyses.read(cx),
         );
-        let text = cx.new(|cx| Buffer::new(&layout.to_toml(), None, cx));
+        let text = text.unwrap_or_else(|| cx.new(|cx| Buffer::new(&layout.to_toml(), None, cx)));
         let subscriptions = [
             cx.observe(&levels, |this, _, cx| this.refresh(cx)),
             cx.observe(&data_sources, |this, _, cx| this.refresh(cx)),
             cx.observe(&ai_classifiers, |this, _, cx| this.refresh(cx)),
             cx.observe(&analyses, |this, _, cx| this.refresh(cx)),
-            // A view's edit, not the text written here.
+            // A view's edit, or the file's text read back, not the layout
+            // written here.
             cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
-                if let BufferEvent::Edited {
-                    origin: Some(_), ..
-                } = event
+                if let BufferEvent::Edited { origin, .. } = event
+                    && *origin != Some(cx.entity_id())
                 {
                     this.take_text(cx)
                 }
@@ -111,6 +115,22 @@ impl TreeLayout {
         cx.notify();
     }
 
+    /// Makes `layout` the project's as [`Self::set_layout`] does, but
+    /// leaves the text as it is, as a project opens on its text as it was
+    /// kept, typed and all: `layout` is the text's, or while the text isn't
+    /// a layout, the last the rows held, and the text says why not.
+    pub fn restore(&mut self, layout: Layout, cx: &mut Context<Self>) {
+        let layout = self.resolve(layout, cx);
+        if layout != self.layout {
+            self.layout = layout;
+            self.apply(cx);
+            cx.emit(TreeLayoutEvent::Changed);
+        }
+        let text = self.text.read(cx).text().to_string();
+        self.error = Layout::parse(&text).err().map(Into::into);
+        cx.notify();
+    }
+
     /// Takes in a change to the rows, the data sources, the prompts or the
     /// analyses: if the layout changed, writes the text anew and reports
     /// it.
@@ -131,8 +151,11 @@ impl TreeLayout {
 
     /// Writes the layout into the text, which applies.
     fn write_text(&mut self, cx: &mut Context<Self>) {
-        let toml = self.layout.to_toml();
-        self.text.update(cx, |text, cx| text.set_text(&toml, cx));
+        let toml = Rope::from_str(&self.layout.to_toml());
+        // Made here, so that it isn't taken in again.
+        let origin = cx.entity_id();
+        self.text
+            .update(cx, |text, cx| text.update_from_editor(&toml, origin, cx));
         self.error = None;
     }
 
@@ -283,6 +306,12 @@ impl TreeLayout {
             self.write_text(cx);
             cx.notify();
         }
+    }
+
+    /// Forgets the TOML view `view`, gone with its window, leaving the text
+    /// as it is: the project's text as typed, which the journal keeps.
+    pub(crate) fn forget_view(&mut self, view: EntityId) {
+        self.open_views.remove(&view);
     }
 }
 

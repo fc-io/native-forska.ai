@@ -70,11 +70,8 @@ impl TomlView {
             cx.observe(&layout, |_, _, cx| cx.notify()),
         ];
         let id = cx.entity_id();
-        cx.on_release(move |this, cx| {
-            this.layout
-                .update(cx, |layout, cx| layout.set_view_open(id, false, cx))
-        })
-        .detach();
+        cx.on_release(move |this, cx| this.layout.update(cx, |layout, _| layout.forget_view(id)))
+            .detach();
         let mut view = Self {
             layout,
             state,

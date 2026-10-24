@@ -53,6 +53,52 @@ fn read_sources(id: Option<&str>, path: Option<&Path>, db: Option<Db>) -> io::Re
     Ok(Sources { stored, disk })
 }
 
+/// A document as the journal and its file hold it, read to open a buffer
+/// on ([`Buffer::open_read`]), off the main thread, where what it opens
+/// with can be looked at first.
+pub struct Document {
+    id: Option<SharedString>,
+    path: Option<PathBuf>,
+    sources: Sources,
+}
+
+impl Document {
+    /// Reads the document `id`, or the file at `path`, from the journal
+    /// `db` and the file. A file that can't be read fails, unless the
+    /// journal holds edits for it.
+    pub fn read(
+        id: Option<SharedString>,
+        path: Option<PathBuf>,
+        db: Option<Db>,
+    ) -> io::Result<Self> {
+        let path = path.map(|path| normalize_path(&path));
+        let sources = read_sources(id.as_deref(), path.as_deref(), db)?;
+        Ok(Self { id, path, sources })
+    }
+
+    /// The text a buffer opens with: the journal's where it holds edits the
+    /// file doesn't, or for an untitled document, and else the file's.
+    pub fn text(&self) -> String {
+        match &self.sources.stored {
+            Some(stored) if stored.path.is_none() || stored.has_unwritten_edits() => {
+                stored.replay().0
+            }
+            _ => self.file_text().unwrap_or_default(),
+        }
+    }
+
+    /// What the file holds, with its line breaks `\n`, if there is one.
+    pub fn file_text(&self) -> Option<String> {
+        let (text, _) = self.sources.disk.as_ref()?;
+        Some(normalize_line_endings(text).0)
+    }
+
+    /// Whether the journal holds the document.
+    pub fn is_journaled(&self) -> bool {
+        self.sources.stored.is_some()
+    }
+}
+
 /// Opens the document `id`, or the file at `path`, in the background.
 pub(super) fn load(
     id: Option<SharedString>,
@@ -60,36 +106,50 @@ pub(super) fn load(
     cx: &mut App,
 ) -> Task<io::Result<Entity<Buffer>>> {
     let db = Db::global(cx);
-    let read = cx.background_executor().spawn({
-        let (id, path) = (id.clone(), path.clone());
-        async move { read_sources(id.as_deref(), path.as_deref(), db) }
-    });
+    let read = cx
+        .background_executor()
+        .spawn(async move { Document::read(id, path, db) });
     cx.spawn(async move |cx| {
-        let sources = read.await?;
-        Ok(cx.update(|cx| {
-            // Another open of the same document may have finished first.
-            let open = id
-                .as_deref()
-                .and_then(|id| buffer_for_id(id, cx))
-                .or_else(|| path.as_deref().and_then(|path| open_buffer(path, cx)));
-            open.unwrap_or_else(|| cx.new(|cx| Buffer::from_sources(id, path, sources, cx)))
-        }))
+        let document = read.await?;
+        Ok(cx.update(|cx| Buffer::open_read(document, None, cx)))
     })
 }
 
 impl Buffer {
+    /// The buffer for `document`: the one open on it, or else one holding
+    /// what it was read with. With `guard`, the file is written only with
+    /// texts it takes, from the start.
+    pub fn open_read(document: Document, guard: Option<WriteGuard>, cx: &mut App) -> Entity<Self> {
+        let Document { id, path, sources } = document;
+        // Another open of the same document may have finished first.
+        let open = id
+            .as_deref()
+            .and_then(|id| buffer_for_id(id, cx))
+            .or_else(|| path.as_deref().and_then(|path| open_buffer(path, cx)));
+        match open {
+            Some(buffer) => {
+                if let Some(guard) = guard {
+                    buffer.update(cx, |buffer, cx| buffer.set_write_guard(guard, cx));
+                }
+                buffer
+            }
+            None => cx.new(|cx| Buffer::from_sources(id, path, sources, guard, cx)),
+        }
+    }
+
     /// The buffer `sources` hold: the journal's text where it holds edits
     /// the file doesn't, or for an untitled document, and else the file's.
     fn from_sources(
         id: Option<SharedString>,
         path: Option<PathBuf>,
         sources: Sources,
+        guard: Option<WriteGuard>,
         cx: &mut Context<Self>,
     ) -> Self {
         let Sources { stored, disk } = sources;
         match stored {
             Some(stored) if stored.path.is_none() || stored.has_unwritten_edits() => {
-                Self::restored(stored, disk, cx)
+                Self::restored(stored, disk, guard, cx)
             }
             stored => {
                 let path = path.or_else(|| stored.as_ref()?.path.clone());
@@ -104,7 +164,9 @@ impl Buffer {
                     }
                     None => (id.unwrap_or_else(new_id), 0),
                 };
-                Self::with_id(id, &text, path, stamp, version, cx)
+                let mut buffer = Self::with_id(id, &text, path, stamp, version, cx);
+                buffer.autosave.guard = guard;
+                buffer
             }
         }
     }
@@ -116,11 +178,13 @@ impl Buffer {
     fn restored(
         stored: StoredDocument,
         disk: Option<(String, Option<FileStamp>)>,
+        guard: Option<WriteGuard>,
         cx: &mut Context<Self>,
     ) -> Self {
         let (text, version) = stored.replay();
         let id: SharedString = stored.id.clone().into();
         let mut buffer = Self::with_id(id, &text, stored.path.clone(), None, version, cx);
+        buffer.autosave.guard = guard;
         buffer.line_ending = if stored.crlf {
             LineEnding::Windows
         } else {

@@ -19,6 +19,15 @@ impl Db {
         });
     }
 
+    /// Forgets what is kept under `key`.
+    pub fn delete_session(&self, key: &str) {
+        let key = key.to_string();
+        self.write(move |db| {
+            db.execute("DELETE FROM session WHERE key = ?1", params![key])?;
+            Ok(())
+        });
+    }
+
     /// Every key starting with `prefix` and what is kept under it, by key.
     pub fn sessions_with_prefix(&self, prefix: &str) -> Vec<(String, String)> {
         let prefix = prefix.to_string();

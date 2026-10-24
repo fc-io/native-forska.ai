@@ -24,9 +24,10 @@ use gpui_kit::component::input::Rope;
 use gpui_kit::*;
 use workspace::normalize_path;
 
-pub use autosave::{AUTOSAVE_DELAY, CONFLICT_MESSAGE};
+pub use autosave::{AUTOSAVE_DELAY, CONFLICT_MESSAGE, WriteGuard};
 use autosave::{Autosave, FileState};
 pub use file::atomic_write;
+pub use journal::Document;
 
 /// A replacement: a byte range of the old text and the text that replaces it.
 pub type Edit = (Range<usize>, String);
@@ -156,6 +157,33 @@ impl Buffer {
     /// The document's id in the journal.
     pub fn id(&self) -> &SharedString {
         &self.id
+    }
+
+    /// Gives the document the id `id`, in the journal too, in place of any
+    /// document that had it: a project's, named for its file, once Move
+    /// To… gives it another.
+    pub fn set_id(&mut self, id: SharedString, cx: &mut Context<Self>) {
+        if id == self.id {
+            return;
+        }
+        if let Some(db) = db::Db::global(cx) {
+            if self.journaled {
+                db.rename_document(&self.id, &id);
+            } else {
+                db.delete_document(&id);
+            }
+        }
+        let this = cx.entity_id();
+        let store = cx.default_global::<BufferStore>();
+        if store
+            .by_id
+            .get(&self.id)
+            .is_some_and(|buffer| buffer.entity_id() == this)
+        {
+            store.by_id.remove(&self.id);
+        }
+        self.id = id.clone();
+        register_id(id, cx.weak_entity(), cx);
     }
 
     /// How many edits the text has had.

@@ -3,13 +3,21 @@
 use super::*;
 
 impl TreeItem {
+    /// A page on a new project kept in memory only, as the end-to-end
+    /// tests' window has; the app's windows keep theirs (see
+    /// [`crate::file`]).
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self::with_levels(Levels::new(), cx)
+        Self::with_levels(Levels::new(), None, cx)
     }
 
     /// A page on a new setup whose rows are `levels`, with the sample data
-    /// sources and the app's prompts, none of them chosen, and no analyses.
-    pub(crate) fn with_levels(levels: Levels, cx: &mut Context<Self>) -> Self {
+    /// sources and the app's prompts, none of them chosen, and no analyses,
+    /// its layout kept in `text`, or a new text.
+    pub(crate) fn with_levels(
+        levels: Levels,
+        text: Option<Entity<Buffer>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let levels = cx.new(|_| levels);
         let data_sources = cx.new(|_| DataSources::sample());
         let library = PromptLibrary::global(cx);
@@ -21,6 +29,7 @@ impl TreeItem {
                 data_sources.clone(),
                 ai_classifiers.clone(),
                 analyses.clone(),
+                text,
                 cx,
             )
         });
@@ -73,14 +82,28 @@ impl TreeItem {
             group_borders: Rc::default(),
             new_row_bands: Rc::default(),
             new_rows: HashMap::new(),
-            file: None,
+            state: None,
+            _observe_state: None,
             _observe_setup: observe_setup,
         }
     }
 
-    /// In a project window, the file the project is kept in.
-    pub fn project_file(&self) -> Option<&Entity<ProjectFile>> {
-        self.file.as_ref()
+    /// Where the project is kept, in the app's windows: the journal, and
+    /// its file once it has one.
+    pub fn project_state(&self) -> Option<&Entity<ProjectState>> {
+        self.state.as_ref()
+    }
+
+    /// Keeps the project in `state`, whose dot the tab shows.
+    pub(crate) fn set_project_state(
+        &mut self,
+        state: Option<Entity<ProjectState>>,
+        cx: &mut Context<Self>,
+    ) {
+        self._observe_state = state
+            .as_ref()
+            .map(|state| cx.observe(state, |_, _, cx| cx.notify()));
+        self.state = state;
     }
 
     /// The arrows from the data sources to the AI Classifiers, as the page last

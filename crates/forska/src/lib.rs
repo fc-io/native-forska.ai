@@ -13,7 +13,7 @@ pub mod projects;
 pub mod window;
 
 pub use menus::{APP_NAME, app_menus};
-pub use projects::{project_windows, reopen_project_windows};
+pub use projects::{project_windows, reopen_windows, untitled_window};
 
 /// Loads the fonts and theme, binds this platform's keys, plugs the editor
 /// and the settings pages into the workspace, and handles Create New

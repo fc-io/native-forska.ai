@@ -170,6 +170,14 @@ fn compaction_keeps_the_text_and_drops_the_edits_the_file_holds() {
     assert!(db.document("doc").is_none());
     assert!(db.document("empty").is_none());
     assert!(db.document("untitled").is_some());
+
+    // Renamed, a document keeps its edits under its new id, in place of
+    // the one that had it.
+    db.record_operation("untitled", insert(1, 5, "s"));
+    db.put_document(document("named", "old"));
+    db.rename_document("untitled", "named");
+    assert!(db.document("untitled").is_none());
+    assert_eq!(db.document("named").unwrap().replay(), ("drafts".into(), 1));
 }
 
 #[test]
@@ -204,6 +212,8 @@ fn the_outbox_keeps_one_pending_change_per_thing() {
         [("workspace", "{}"), ("workspace:project:/a.json", "[1]")]
     );
     assert!(db.sessions_with_prefix("missing").is_empty());
+    db.delete_session("projects");
+    assert_eq!(db.session("projects"), None);
 }
 
 /// The child process's side of [`killing_the_process_loses_at_most_the_last_commit_interval`]:

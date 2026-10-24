@@ -132,6 +132,24 @@ impl UserFolder {
     }
 }
 
+/// Where Create New Project… and Move To… on the untitled project suggest a
+/// file and Open Project… starts: the user folder's `projects/`, made if
+/// need be, or without a user folder, Documents.
+pub fn projects_directory(cx: &App) -> PathBuf {
+    if let Some(folder) = UserFolder::global(cx) {
+        match folder.ensure_projects() {
+            Ok(dir) => return dir,
+            Err(err) => eprintln!(
+                "forska: couldn't make {}: {err}",
+                folder.projects().display()
+            ),
+        }
+    }
+    dirs::document_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

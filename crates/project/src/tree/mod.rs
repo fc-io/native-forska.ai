@@ -198,6 +198,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use editor::Buffer;
 use gpui_kit::base::Selectable;
 use gpui_kit::component::{
     Icon,
@@ -209,7 +210,7 @@ use ui::{
     icons, theme,
     zoom::{self, WithRemSize},
 };
-use workspace::{Item, TabBarButton, Workspace, menu_entry};
+use workspace::{Item, TabBarButton, TabIndicator, Workspace, menu_entry};
 
 use crate::{
     ai_classifiers::{self, PromptLibrary, PromptPage, Prompts},
@@ -217,7 +218,7 @@ use crate::{
         self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
     },
     data_sources::{self, DataSources, DataSourcesPageEvent},
-    file::ProjectFile,
+    file::ProjectState,
     groups::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
     layout::{TomlView, TreeLayout},
     level::{GroupRemoved, Level, LevelKind, Levels},
@@ -436,8 +437,9 @@ pub enum TreeEvent {
 
 /// The tree page. It is a permanent item: always the first tab of its pane.
 /// A split clones it into a pinned tab that is not permanent, so the new
-/// pane closes once its tabs do. In a project window its project is a
-/// file's, which each change to the layout writes (see [`crate::file`]).
+/// pane closes once its tabs do. In the app's windows its project is kept
+/// in the journal as it changes, and in a project window in its file too
+/// (see [`crate::file`]).
 pub struct TreeItem {
     focus_handle: FocusHandle,
     /// False for a split's clone.
@@ -483,9 +485,10 @@ pub struct TreeItem {
     /// The rows inserted on this page that its band still marks new, by
     /// id.
     new_rows: HashMap<usize, NewRow>,
-    /// In a project window, the file the project is kept in, which a
-    /// split's clone shares.
-    pub(crate) file: Option<Entity<ProjectFile>>,
+    /// In the app's windows, where the project is kept, which a split's
+    /// clone shares.
+    state: Option<Entity<ProjectState>>,
+    _observe_state: Option<Subscription>,
     _observe_setup: [Subscription; 8],
 }
 
