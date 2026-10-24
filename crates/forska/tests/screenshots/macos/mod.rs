@@ -23,6 +23,7 @@ use workspace::{
     Workspace,
     app_actions::OpenProjectSettings,
     placeholder::{PlaceholderItem, PlaceholderPanel},
+    workspace_actions::NewFile,
 };
 
 use crate::snapshot;
@@ -71,7 +72,7 @@ fn agent_reply(request: &AgentRequest) -> Result<String, String> {
     })
 }
 
-/// The demo's five placeholder tabs, numbered on by cmd-n.
+/// The demo's five placeholder tabs, numbered on by `NewFile`.
 fn placeholders(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     // New tabs continue the demo's numbering.
     let next = std::rc::Rc::new(std::cell::Cell::new(6));

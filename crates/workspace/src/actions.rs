@@ -121,10 +121,10 @@ pub mod workspace {
             /// of its own, or shows the window it is open in. The app
             /// handles it.
             OpenProject,
-            /// Creates a new item in the active pane.
+            /// Creates a new item in the active pane: the "+" menu's New
+            /// File, or a double-click on the tab bar, as in Zed. No key
+            /// binds it: cmd-n makes a project.
             NewFile,
-            /// Opens files through the platform's open dialog.
-            Open,
             /// Moves the active item's file to a location picked in the save
             /// dialog, or gives an untitled one a file there: macOS's File >
             /// Move To…. Everything is saved as it is typed, so there is no
@@ -350,7 +350,7 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-=", app::IncreaseBufferFontSize, None),
         KeyBinding::new("cmd--", app::DecreaseBufferFontSize, None),
         KeyBinding::new("cmd-0", app::ResetBufferFontSize, None),
-        KeyBinding::new("cmd-o", Open, None),
+        KeyBinding::new("cmd-o", OpenProject, None),
         KeyBinding::new("cmd-shift-w", CloseWindow, None),
         KeyBinding::new("alt-cmd-left", ActivatePreviousItem, pane),
         KeyBinding::new("cmd-{", ActivatePreviousItem, pane),
@@ -379,7 +379,10 @@ fn macos_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-shift-t", ReopenClosedItem, ws),
         KeyBinding::new("cmd-w", CloseActiveItem, ws),
         KeyBinding::new("ctrl-alt-w", CloseActiveDock, ws),
-        KeyBinding::new("cmd-n", NewFile, ws),
+        // Bound in the workspace, not without a context, which would match
+        // as deep as any context and so beat the agent panel's cmd-n. The
+        // macOS menu bar shows it all the same, and the app handles it.
+        KeyBinding::new("cmd-n", NewProject, ws),
         KeyBinding::new("cmd-k cmd-left", ActivatePaneLeft, ws),
         KeyBinding::new("cmd-k cmd-right", ActivatePaneRight, ws),
         KeyBinding::new("cmd-k cmd-up", ActivatePaneUp, ws),
@@ -421,9 +424,7 @@ fn linux_windows_bindings(close_other_items: &str, zoom_in: &str) -> Vec<KeyBind
         KeyBinding::new(zoom_in, app::IncreaseBufferFontSize, None),
         KeyBinding::new("ctrl--", app::DecreaseBufferFontSize, None),
         KeyBinding::new("ctrl-0", app::ResetBufferFontSize, None),
-        // Zed's `workspace::OpenFiles`, which opens files only, as `Open`
-        // does here.
-        KeyBinding::new("ctrl-o", Open, None),
+        KeyBinding::new("ctrl-o", OpenProject, None),
         KeyBinding::new("ctrl-shift-w", CloseWindow, None),
         // Zed binds ctrl-tab to its tab switcher, which the shell lacks; the
         // switcher's own context steps through tabs with it.
@@ -449,7 +450,8 @@ fn linux_windows_bindings(close_other_items: &str, zoom_in: &str) -> Vec<KeyBind
         KeyBinding::new("ctrl-k down", SplitDown, pane),
         KeyBinding::new("ctrl-k left", SplitLeft, pane),
         KeyBinding::new("ctrl-k right", SplitRight, pane),
-        KeyBinding::new("ctrl-n", NewFile, ws),
+        // In the workspace, as on macOS.
+        KeyBinding::new("ctrl-n", NewProject, ws),
         KeyBinding::new("ctrl-n", agent::NewThread, AGENT_PANEL),
         KeyBinding::new("ctrl-b", ToggleLeftDock, ws),
         KeyBinding::new("ctrl-shift-t", ReopenClosedItem, ws),

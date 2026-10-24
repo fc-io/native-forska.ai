@@ -10,7 +10,7 @@ use project::{
     file::{UNTITLED_PROJECT_NAME, WRITE_INTERVAL},
     user_folder::UserFolder,
 };
-use workspace::workspace_actions::{CloseWindow, NewProject, OpenProject};
+use workspace::workspace_actions::{CloseWindow, NewFile, NewProject, OpenProject};
 
 use super::*;
 
@@ -167,6 +167,28 @@ fn active_window(h: &mut Harness) -> Option<AnyWindowHandle> {
 
 fn activate(cx: &mut VisualTestContext) {
     cx.update(|window: &mut Window, _| window.activate_window());
+}
+
+/// cmd-n and cmd-o, Zed's New File and Open… keys, ask for a project, not
+/// a file: Create New Project…'s save dialog and Open Project…'s open one.
+#[gpui_kit::test]
+fn cmd_n_and_cmd_o_create_and_open_projects(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (_dir, dir) = temp_dir();
+    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    let pane = h.active_pane();
+    let tabs = h.labels(&pane);
+
+    h.keys("cmd-n");
+    assert!(h.cx.did_prompt_for_new_path());
+    h.cx.simulate_new_path_selection(|_| None);
+    h.draw();
+    h.keys("cmd-o");
+    assert!(h.cx.did_prompt_for_paths());
+    h.cx.simulate_path_prompt_response(|_| None);
+    h.draw();
+    assert_eq!(h.labels(&pane), tabs, "no new file");
+    assert_eq!(window_count(&mut h), 1);
 }
 
 #[gpui_kit::test]
@@ -440,7 +462,7 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
     // the launch window's.
     let mut project = open_project(&mut h);
     activate(&mut project.cx);
-    project.cx.simulate_keystrokes("cmd-n");
+    project.cx.dispatch_action(NewFile);
     project.draw();
     assert_eq!(project.tabs(), [[TREE_TITLE, "untitled"]]);
     let session = |db: &Db, key: &str| -> Vec<serde_json::Value> {

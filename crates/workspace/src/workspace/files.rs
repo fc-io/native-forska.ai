@@ -3,27 +3,6 @@
 use super::*;
 
 impl Workspace {
-    /// Zed's `OpenFiles`: the platform's open dialog, then [`Self::open_paths`].
-    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |workspace, cx| {
-            let Ok(Ok(Some(paths))) = paths.await else {
-                return;
-            };
-            if let Ok(open) = workspace.update_in(cx, |workspace, window, cx| {
-                workspace.open_paths(paths, window, cx)
-            }) {
-                open.await;
-            }
-        })
-        .detach();
-    }
-
     /// Opens each file in the active pane, as the item the registered path
     /// opener builds (see [`register_path_opener`]): in the app an editor.
     /// A file the pane already shows activates its tab, as in Zed; one open

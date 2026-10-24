@@ -160,7 +160,6 @@ impl Render for Workspace {
             })
             .on_action(|_: &ResetAllZoom, _, cx| zoom::update_zoom(cx, Zoom::reset_all))
             .on_action(cx.listener(|ws, _: &NewFile, window, cx| ws.new_file(window, cx)))
-            .on_action(cx.listener(|ws, _: &Open, window, cx| ws.open(window, cx)))
             .on_action(cx.listener(|ws, _: &CloseWindow, window, cx| {
                 if ws.close_window(window, cx) {
                     window.remove_window();

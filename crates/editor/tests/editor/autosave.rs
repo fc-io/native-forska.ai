@@ -115,7 +115,7 @@ fn closing_never_asks(cx: &mut TestAppContext) {
     assert_eq!(read(&b), "b\nx");
 
     // Close All, after an untitled buffer: nothing asks where to save it.
-    h.keys("cmd-n");
+    h.new_file();
     h.type_text("New");
     h.keys("cmd-k w");
     assert!(!h.cx.has_pending_prompt());

@@ -10,20 +10,13 @@ fn opening_an_open_file_activates_its_tab(cx: &mut TestAppContext) {
     let mut h = Harness::new(cx, &[Doc::File(&a, "{}\n"), Doc::File(&b, "b: 1\n")]);
     let pane = h.active_pane();
 
-    h.keys("cmd-o");
-    h.cx.simulate_path_prompt_response(|options| {
-        assert!(options.files && !options.directories && options.multiple);
-        Some(vec![a.clone()])
-    });
-    h.draw();
+    h.open_paths(vec![a.clone()]);
     assert_eq!(h.labels(&pane), strings(&["a.json", "b.yaml"]));
     assert_eq!(h.active_label().as_deref(), Some("a.json"));
 
     // A file that isn't open opens in a new tab after the active one, with
     // CRLF line endings shown as LF and written back as CRLF.
-    h.keys("cmd-o");
-    h.cx.simulate_path_prompt_response(|_| Some(vec![c.clone()]));
-    h.draw();
+    h.open_paths(vec![c.clone()]);
     assert_eq!(h.labels(&pane), strings(&["a.json", "c.toml", "b.yaml"]));
     let c_editor = h.active_editor();
     assert_eq!(h.text(&c_editor), "[package]\nname = \"c\"\n");
@@ -38,9 +31,7 @@ fn opening_an_open_file_activates_its_tab(cx: &mut TestAppContext) {
     // In another pane, the same file opens a second editor on its buffer.
     h.keys("cmd-k right");
     let right = h.active_pane();
-    h.keys("cmd-o");
-    h.cx.simulate_path_prompt_response(|_| Some(vec![a.clone()]));
-    h.draw();
+    h.open_paths(vec![a.clone()]);
     assert_eq!(h.labels(&right), strings(&["c.toml", "a.json"]));
     let editors = h.editors(&pane);
     let right_a = h.active_editor();
@@ -49,9 +40,7 @@ fn opening_an_open_file_activates_its_tab(cx: &mut TestAppContext) {
     assert!(shared, "one buffer per file");
 
     // A file that can't be read says so.
-    h.keys("cmd-o");
-    h.cx.simulate_path_prompt_response(|_| Some(vec![dir.path("missing.txt")]));
-    h.draw();
+    h.open_paths(vec![dir.path("missing.txt")]);
     assert!(
         h.prompt()
             .is_some_and(|(message, _)| message.starts_with("Could not open")),
@@ -153,15 +142,10 @@ fn ctrl_keys_edit(cx: &mut TestAppContext, keymap: Keymap) {
     h.pause();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "gamma");
 
-    h.keys("ctrl-n");
+    h.new_file();
     assert_eq!(h.active_label().as_deref(), Some("untitled"));
     h.type_text("draft");
     h.keys("ctrl-w");
     assert!(!h.cx.has_pending_prompt());
     assert_eq!(h.active_label().as_deref(), Some("keys.txt"));
-
-    h.keys("ctrl-o");
-    assert!(h.cx.did_prompt_for_paths());
-    h.cx.simulate_path_prompt_response(|_| None);
-    h.draw();
 }

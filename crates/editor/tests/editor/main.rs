@@ -209,6 +209,24 @@ impl Harness {
         self.draw();
     }
 
+    /// A new untitled editor, as the pane's "+" menu makes; no key does.
+    fn new_file(&mut self) {
+        self.cx
+            .dispatch_action(workspace::workspace_actions::NewFile);
+        self.draw();
+    }
+
+    /// Opens `paths` in the active pane, through `Workspace::open_paths`.
+    fn open_paths(&mut self, paths: Vec<PathBuf>) {
+        let workspace = self.workspace.clone();
+        self.cx.update(|window, cx| {
+            workspace
+                .update(cx, |workspace, cx| workspace.open_paths(paths, window, cx))
+                .detach()
+        });
+        self.draw();
+    }
+
     fn answer(&mut self, button: &str) {
         self.cx.simulate_prompt_answer(button);
         self.draw();

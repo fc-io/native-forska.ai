@@ -305,6 +305,16 @@ impl Harness {
         self.draw();
     }
 
+    /// A new untitled tab, `count` times, as the pane's "+" menu makes one:
+    /// no key does, as cmd-n makes a project.
+    fn new_files(&mut self, count: usize) {
+        for _ in 0..count {
+            self.cx
+                .dispatch_action(workspace::workspace_actions::NewFile);
+        }
+        self.draw();
+    }
+
     fn panes(&mut self) -> Vec<Entity<Pane>> {
         self.workspace
             .read_with(&self.cx, |workspace, _| workspace.panes().to_vec())
