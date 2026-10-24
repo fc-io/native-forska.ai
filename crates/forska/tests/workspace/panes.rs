@@ -194,7 +194,7 @@ fn right_click_menu_closes_relative_to_the_clicked_tab(cx: &mut TestAppContext) 
     assert!(h.pane_focused(&pane));
 
     // "Close" on an inactive tab keeps the active one.
-    h.new_files(2);
+    h.add_tabs(2);
     assert_eq!(h.labels(&pane), strings(&["C", "New", "New"]));
     let c = h.tab("C").center();
     h.click(c, MouseButton::Right);
@@ -223,11 +223,11 @@ fn context_menu_and_keyboard_close_actions(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane), strings(&["C", "D", "E"]));
     h.keys("cmd-k t");
     assert_eq!(h.labels(&pane), strings(&["C"]));
-    h.new_files(2);
+    h.add_tabs(2);
     assert_eq!(h.labels(&pane).len(), 3);
     h.keys("alt-cmd-t");
     assert_eq!(h.labels(&pane), strings(&["New"]));
-    h.new_files(1);
+    h.add_tabs(1);
     h.keys("cmd-k w");
     assert!(h.labels(&pane).is_empty());
 }
@@ -541,7 +541,7 @@ fn the_tab_bar_scrolls_the_active_tab_into_view(cx: &mut TestAppContext) {
     let tab = h.tab("Untitled 5").center();
     h.click(tab, MouseButton::Left);
     for _ in 0..12 {
-        h.new_files(1);
+        h.add_tabs(1);
         let buttons = h.bounds(format!("pane-{}-tab-bar-buttons", pane.entity_id()));
         let active = h.tab("New");
         assert!(

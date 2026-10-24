@@ -53,9 +53,6 @@ impl Harness {
                 |window, cx| {
                     cx.new(|cx| {
                         let mut workspace = Workspace::new(window, cx);
-                        workspace.set_new_item(|window, cx| {
-                            Box::new(cx.new(|cx| Editor::untitled(window, cx)))
-                        });
                         let path = std::env::temp_dir()
                             .join("forska-splits-test")
                             .join(WELCOME);
@@ -583,8 +580,11 @@ fn keyboard_splits_from_the_tree_clone_it_pinned(cx: &mut TestAppContext) {
     assert_ne!(second, first);
     assert!(h.pane_focused(&second));
     assert_eq!(h.cx.read(|cx| second.read(cx).pinned_count()), 1);
-    // A new file there, from the "+" menu, opens after the pinned clone.
-    h.cx.dispatch_action(workspace::workspace_actions::NewFile);
+    // An editor added there opens after the pinned clone.
+    h.workspace.update_in(&mut h.cx, |workspace, window, cx| {
+        let editor = cx.new(|cx| Editor::untitled(window, cx));
+        workspace.add_item_to_active_pane(Box::new(editor), true, window, cx);
+    });
     h.draw();
     assert_eq!(h.labels(&second).len(), 2);
     assert_eq!(h.labels(&second)[0], TREE_TITLE);
