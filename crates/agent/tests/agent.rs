@@ -491,7 +491,8 @@ fn new_thread_stops_an_answer_streaming_in(cx: &mut TestAppContext) {
     let mut h = Harness::new(cx);
     h.ask("How many data sources are on?");
     h.advance(DELAY.as_millis() as u64);
-    // Zed's agent::NewThread, cmd-n in the panel: no new file tab.
+    // Zed's agent::NewThread: cmd-n in the panel starts a thread, not a
+    // project or a tab.
     let tabs = |h: &mut Harness| {
         let workspace = h.workspace.clone();
         h.cx.read(|cx| workspace.read(cx).panes()[0].read(cx).items().count())

@@ -57,7 +57,7 @@ fn untitled_buffers_come_back_after_a_relaunch(cx: &mut TestAppContext) {
     let db = dir.path("forska.db");
     let mut h = Harness::with_db(cx, &[Doc::Untitled("")], &db);
     h.type_text("Draft\nsecond line");
-    h.keys("cmd-n");
+    h.new_file();
     h.type_text("Another");
     h.keys("cmd-k right");
     assert_eq!(h.panes().len(), 2);

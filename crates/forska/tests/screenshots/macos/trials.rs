@@ -30,7 +30,7 @@ pub fn trials() -> Vec<Trial> {
         // in view.
         snapshot("08-tab-overflow", |shot| {
             for _ in 0..8 {
-                shot.key("cmd-n");
+                shot.dispatch(Box::new(NewFile));
             }
         }),
         // The split button's menu in the right pane of a split.

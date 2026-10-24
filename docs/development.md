@@ -421,8 +421,9 @@ and opens it, unless its text isn't a layout: then an alert says why, the
 TOML's syntax error at its line and column or the part of the schema it
 breaks, and nothing opens. A JSON project file, from before projects were
 TOML, opens as the `.toml` beside it, converted from it first while there
-is none; the JSON file stays. Both work with no window open, and neither
-has a key.
+is none; the JSON file stays. Both work with no window open, and have
+Zed's New File and Open… keys: `⌘N` (`Ctrl+N`), bound in the workspace so
+the agent panel keeps it for New Thread, and `⌘O` (`Ctrl+O`).
 
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
@@ -558,8 +559,8 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | `⌘N` in the agent panel | `Ctrl+N` in the agent panel | New thread |
 | `↩` / `⇧↩` in the agent panel's composer | `Enter` / `Shift+Enter` | Send / new line |
 | `Esc` in the agent panel's composer | `Esc` | Stop the answer |
-| `⌘N` | `Ctrl+N` | New untitled editor |
-| `⌘O` | `Ctrl+O` | Open files |
+| `⌘N` | `Ctrl+N` | Create a new project (File > Create New Project…) |
+| `⌘O` | `Ctrl+O` | Open a project (File > Open Project…) |
 | `⇧⌘W` | `Ctrl+Shift+W`; Windows also `Alt+F4` | Close the window |
 | `⌘W` | `Ctrl+W` (`Ctrl+F4`) | Close the tab |
 | `⌥⌘T` | `Ctrl+Alt+T`; Windows `Ctrl+Alt+Shift+T` | Close the other tabs |
@@ -597,8 +598,10 @@ Reset All Zoom, in View, puts everything back.
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
 each opening its page or showing the open one; File, with Create New
-Project… and Open Project… (see "Projects"), then New File, Open…, Move
-To… and Close Window, and no Save or Save As; and View, which
+Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… keys
+(see "Projects"), then Move To… and Close Window, and no New File,
+Open…, Save or Save As: a new untitled editor comes from a pane's "+"
+menu or a double-click on its tab bar, as in Zed; and View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
@@ -760,8 +763,8 @@ The shell is tested in three tiers:
    both versions of a file changed meanwhile, a closed untitled tab for
    `⇧⌘T`), Move To…, split views of one buffer, opening files and the
    Linux and Windows keys; Create New Project… and Open Project… from the
-   File menu, with the dialogs' answers simulated: the user folder's
-   `projects/` the dialogs start in, the file a new project
+   File menu and `⌘N` and `⌘O`, with the dialogs' answers simulated: the
+   user folder's `projects/` the dialogs start in, the file a new project
    writes, the window each opens on its 🔬 tab and the file's layout, a
    project already open coming to the front, a file that isn't a layout
    refused with an alert, the file written again as the rows change and as
@@ -801,7 +804,7 @@ The shell is tested in three tiers:
    through the real watcher, and the TOML they are written as), the JSON
    prompt and project files converted to TOML once, never over a TOML
    file, and the File menu's items and the shortcuts
-   the macOS menu bar shows beside View's items.
+   the macOS menu bar shows beside File's and View's items.
    They run on every platform. The workspace harness draws every view
    again after each event; what shows as a page opens is checked with
    `platform_click`, which draws only the frames the platform would, so a

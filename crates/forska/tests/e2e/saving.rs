@@ -56,8 +56,10 @@ fn what_was_typed_comes_back_after_the_app_is_killed() {
     let name = "what_was_typed_comes_back_after_the_app_is_killed";
     let data = app::data_dir(name);
     let mut app = App::launch_editors_in(name, &data);
-    // A new untitled buffer, which has no file, typed into.
-    input::key(input::KEY_N, input::COMMAND);
+    // A new untitled buffer, which has no file, from a double-click on the
+    // tab bar after the last tab, as in Zed, typed into.
+    let last = app.ui().panes[0].tabs.last().unwrap().frame;
+    input::double_click(point(last.right() + 40., last.center().y));
     app.wait("an untitled tab", |ui| ui.titles()[0].contains(&"untitled"));
     type_word("hello");
     app.wait("the typed text", |ui| {
