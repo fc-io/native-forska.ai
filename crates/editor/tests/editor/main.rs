@@ -160,9 +160,6 @@ impl Harness {
                 |window, cx| {
                     cx.new(|cx| {
                         let mut workspace = Workspace::new(window, cx);
-                        workspace.set_new_item(|window, cx| {
-                            Box::new(cx.new(|cx| Editor::untitled(window, cx)))
-                        });
                         for (path, text) in docs {
                             let buffer = cx.new(|cx| Buffer::new(&text, path, cx));
                             let editor = cx.new(|cx| Editor::new(buffer, window, cx));
@@ -209,10 +206,14 @@ impl Harness {
         self.draw();
     }
 
-    /// A new untitled editor, as the pane's "+" menu makes; no key does.
+    /// A new untitled editor, added to the active pane and focused: nothing
+    /// in the UI makes one, but the journal brings them back.
     fn new_file(&mut self) {
-        self.cx
-            .dispatch_action(workspace::workspace_actions::NewFile);
+        self.workspace
+            .update_in(&mut self.cx, |workspace, window, cx| {
+                let editor = cx.new(|cx| Editor::untitled(window, cx));
+                workspace.add_item_to_active_pane(Box::new(editor), true, window, cx);
+            });
         self.draw();
     }
 

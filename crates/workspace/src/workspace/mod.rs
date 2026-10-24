@@ -53,8 +53,6 @@ pub const TITLE_BAR_HEIGHT: Pixels = px(32.);
 /// The most recently closed items each pane keeps for `pane::ReopenClosedItem`.
 const MAX_CLOSED_ITEMS: usize = 1024;
 
-type NewItemFn = Rc<dyn Fn(&mut Window, &mut App) -> Box<dyn ItemHandle>>;
-
 /// An action handler a crate registered with [`Workspace::register_action`],
 /// attached to the workspace's root element when it renders.
 type WorkspaceAction = Box<dyn Fn(Div, &mut Window, &mut Context<Workspace>) -> Div>;
@@ -99,7 +97,6 @@ pub struct Workspace {
     /// lost with the pane: it joins the pane that takes over, so a closed
     /// untitled buffer, which only the journal keeps, can always come back.
     closed_items: HashMap<EntityId, Vec<ClosedEntry>>,
-    new_item: Option<NewItemFn>,
     /// The workspace keeps its session in the database once it has
     /// restored the last one (see [`Self::restore_session`]).
     keeps_session: bool,
@@ -137,7 +134,6 @@ impl Workspace {
             bounds: Bounds::default(),
             previous_dock_drag_coordinates: None,
             closed_items: HashMap::default(),
-            new_item: None,
             keeps_session: false,
             session_key: window_session_key(None),
             title: None,
@@ -161,15 +157,6 @@ impl Workspace {
             .retain(|(_, workspace)| workspace.upgrade().is_some());
         workspaces.0.push((handle, workspace.weak_self.clone()));
         workspace
-    }
-
-    /// What `workspace::NewFile` (the "+" menu, a double-click on an empty
-    /// tab bar) adds to the active pane.
-    pub fn set_new_item(
-        &mut self,
-        new_item: impl Fn(&mut Window, &mut App) -> Box<dyn ItemHandle> + 'static,
-    ) {
-        self.new_item = Some(Rc::new(new_item));
     }
 
     /// Shows `title` in the middle of the title bar, or nothing there.
@@ -549,13 +536,6 @@ impl Workspace {
         self.left_dock.update(cx, |dock, cx| {
             dock.resize_active_panel(Some(size), window, cx)
         });
-    }
-
-    fn new_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(new_item) = self.new_item.clone() {
-            let item = new_item(window, cx);
-            self.add_item_to_active_pane(item, true, window, cx);
-        }
     }
 
     /// Reopens the item most recently closed in the active pane, as Zed

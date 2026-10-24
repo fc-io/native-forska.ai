@@ -6,7 +6,9 @@
 //! history`), tabs drag to reorder or onto another pane's tab bar, and onto
 //! a pane's content to split it (`drop_target_size: 0.2`). Unlike Zed,
 //! closing never asks about unsaved changes: there are none, as items keep
-//! what they hold as it changes.
+//! what they hold as it changes. The "+" button's menu, Create New
+//! Project…, and a double-click on the tab bar after the tabs or on an
+//! empty pane dispatch `workspace::NewProject` where Zed makes a new file.
 //!
 //! Pinned tabs are Zed's too: they sit left of the others and don't scroll
 //! with them, show a pin in place of the close button, and only the tab's
@@ -27,7 +29,7 @@ use gpui_kit::*;
 use ui::{icons, theme, zoom};
 
 use crate::{
-    actions::{pane::*, workspace::NewFile},
+    actions::{pane::*, workspace::NewProject},
     item::{ItemHandle, TabContentParams, tab_details},
     pane_group::SplitDirection,
     tab::{TAB_CONTAINER_HEIGHT, Tab, TabBarButton, TabPosition, indicator, tab_button},

@@ -1,8 +1,7 @@
 //! The app's windows: the untitled one, which a launch opens, and one for
 //! each project file open (see [`crate::projects`]). Each is a workspace,
 //! its title bar drawn by the app, with the agent panel in its left dock,
-//! open, the 🔬 tab pinned first and the active item focused; new tabs are
-//! untitled editors.
+//! open, the 🔬 tab pinned first and the active item focused.
 //!
 //! The untitled window's 🔬 tab is the untitled project, which has no file:
 //! the journal keeps it as it changes, and it comes back as it was left,
@@ -99,7 +98,6 @@ pub fn open_launch_window(placeholders: bool, startup: bool, cx: &mut App) -> An
                 // added: before the placeholders, which the end-to-end
                 // tests expect to open on the last of.
                 workspace.add_item_to_active_pane(Box::new(tree), false, window, cx);
-                workspace.set_new_item(|_, cx| Box::new(cx.new(PlaceholderItem::untitled)));
                 for _ in 0..5 {
                     let item = cx.new(PlaceholderItem::untitled);
                     workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
@@ -271,15 +269,13 @@ pub fn file_name(path: &Path) -> String {
         .into_owned()
 }
 
-/// Adds the 🔬 tab, pinned first, and the agent panel; new tabs are
-/// untitled editors.
+/// Adds the 🔬 tab, pinned first, and the agent panel.
 fn add_tree_and_panel(
     workspace: &mut Workspace,
     tree: Entity<TreeItem>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    workspace.set_new_item(|window, cx| Box::new(cx.new(|cx| Editor::untitled(window, cx))));
     workspace.add_item_to_active_pane(Box::new(tree), false, window, cx);
     let weak = workspace.weak_handle();
     let panel = cx.new(|cx| AgentPanel::new(weak, window, cx));

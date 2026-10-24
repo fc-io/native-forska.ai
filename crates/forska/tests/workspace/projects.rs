@@ -12,7 +12,7 @@ use project::{
 };
 use workspace::{
     Item as _, Severity,
-    workspace_actions::{CloseWindow, MoveTo, NewFile, NewProject, OpenProject},
+    workspace_actions::{CloseWindow, MoveTo, NewProject, OpenProject},
 };
 
 use super::*;
@@ -197,6 +197,50 @@ fn cmd_n_and_cmd_o_create_and_open_projects(cx: &mut TestAppContext) {
     h.draw();
     assert_eq!(h.labels(&pane), tabs, "no new file");
     assert_eq!(window_count(&mut h), 1);
+}
+
+/// The tab bar's "+" menu, Create New Project…, and a double-click after
+/// the tabs or on an empty pane, which make a new file in Zed, create a
+/// project: the save dialog, then a window on it, and no new tab.
+#[gpui_kit::test]
+fn the_tab_bar_creates_new_projects(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    let (_dir, dir) = temp_dir();
+    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    let pane = h.active_pane();
+    let id = pane.entity_id();
+    let create = |h: &mut Harness, gesture: &str, name: &str| {
+        assert!(h.cx.did_prompt_for_new_path(), "{gesture}: no save dialog");
+        let path = dir.join(name);
+        h.cx.simulate_new_path_selection(|_| Some(path.clone()));
+        h.draw();
+        assert!(path.is_file(), "{gesture}: no project file");
+        let project = ProjectWindow::of(h, &path);
+        activate(&mut h.cx);
+        h.draw();
+        project.handle
+    };
+
+    let button = h.bounds(format!("pane-{id}-new-button")).center();
+    h.click(button, MouseButton::Left);
+    h.keys("down enter");
+    let first = create(&mut h, "the \"+\" menu", "Plus.toml");
+    assert_eq!(h.labels(&pane), strings(&["A"]));
+
+    let end = h.bounds(format!("pane-{id}-tab-bar-drop-target")).center();
+    h.double_click(end);
+    let second = create(&mut h, "the tab bar", "Tab Bar.toml");
+    assert_eq!(h.labels(&pane), strings(&["A"]));
+
+    h.keys("cmd-k w");
+    assert!(h.labels(&pane).is_empty());
+    let content = h.content(&pane).center();
+    h.double_click(content);
+    let third = create(&mut h, "the empty pane", "Empty Pane.toml");
+    assert!(h.labels(&pane).is_empty());
+
+    assert_eq!(window_count(&mut h), 4);
+    assert!(first != second && second != third && first != third);
 }
 
 #[gpui_kit::test]
@@ -474,7 +518,12 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
     // the launch window's.
     let mut project = open_project(&mut h);
     activate(&mut project.cx);
-    project.cx.dispatch_action(NewFile);
+    project
+        .workspace
+        .update_in(&mut project.cx, |workspace, window, cx| {
+            let editor = cx.new(|cx| editor::Editor::untitled(window, cx));
+            workspace.add_item_to_active_pane(Box::new(editor), true, window, cx);
+        });
     project.draw();
     assert_eq!(project.tabs(), [[TREE_TITLE, "untitled"]]);
     let session = |db: &Db, key: &str| -> Vec<serde_json::Value> {
