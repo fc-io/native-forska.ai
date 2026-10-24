@@ -1,13 +1,15 @@
-//! Sets the app up and opens its windows (see [`forska::window`]): the
-//! launch window, with the agent panel, the 🔬 tab and the tabs the last
-//! launch had open, and the project windows open when the app last quit.
-//! The database is in the app data directory (`FORSKA_DATA_DIR` overrides
-//! it), and the project files and the AI Classifier prompts in the user
-//! folder, `~/Documents/forska.ai` (`FORSKA_USER_DIR` overrides it; see
-//! `project::user_folder`). `FORSKA_WORKSPACE_DEMO=placeholders` opens the
-//! end-to-end tests' layout instead, and no session or project windows. The agent panel asks
-//! the Claude Code CLI; `FORSKA_AGENT_BACKEND=scripted` makes it answer
-//! from a script instead.
+//! Sets the app up and opens its windows (see [`forska::window`]): those
+//! open when the app last quit, each on its project's latest state, with
+//! the agent panel, the 🔬 tab and the tabs it had open: the project
+//! windows, and the untitled window if it was open, or if none was, as on
+//! the first launch (see `forska::projects`). The database is in the app
+//! data directory (`FORSKA_DATA_DIR` overrides it), and the project files
+//! and the AI Classifier prompts in the user folder, `~/Documents/forska.ai`
+//! (`FORSKA_USER_DIR` overrides it; see `project::user_folder`).
+//! `FORSKA_WORKSPACE_DEMO=placeholders` opens the end-to-end tests' layout
+//! instead, in the untitled window alone, with no session and its project
+//! kept in memory only. The agent panel asks the Claude Code CLI;
+//! `FORSKA_AGENT_BACKEND=scripted` makes it answer from a script instead.
 
 // Release builds on Windows are GUI apps without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -53,10 +55,11 @@ fn main() {
         .detach();
 
         let placeholders = std::env::var("FORSKA_WORKSPACE_DEMO").as_deref() == Ok("placeholders");
-        let _window = forska::window::open_launch_window(placeholders, cx);
-        if !placeholders {
-            forska::reopen_project_windows(cx);
-        }
+        let _window = if placeholders {
+            forska::window::open_launch_window(true, false, cx)
+        } else {
+            forska::reopen_windows(cx)
+        };
         #[cfg(feature = "screenshot")]
         screenshot::run_script(_window, cx);
         cx.activate(true);

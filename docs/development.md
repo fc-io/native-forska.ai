@@ -372,21 +372,50 @@ groups, data sources, prompts, analyses and what the AI filters keep the
 file's. The title bar shows the file's name. A project already open isn't
 opened again: its window comes to the front, as Zed's does for a folder.
 
-Nothing is saved by hand: each change to the layout, on the 🔬 page, a
-level's or a row's page or in the TOML, writes the file again by itself, on
-a background thread, at most every half second while changes keep coming,
-so that typing in the TOML doesn't write at each keystroke. Nothing is
-written while the TOML holds text that doesn't parse; as the window closes
-or the app quits, the file gets the layout the rows hold. A write goes to a
-temporary file renamed over the project file, and one that fails is tried
-again after 1, 2, 4… seconds, up to a minute apart. Routes and prompt ids
-the app doesn't know stay in the file, as they stay in the TOML.
+Nothing is saved by hand. A project's text, the TOML, is an editor buffer
+on its file (`crates/project/src/file/state.rs`), kept as an editor's text
+is (see "Saving"): each change, to the layout on the 🔬 page, a level's or a
+row's page, or to the TOML as typed, goes to the journal as it is made, and
+the file is written a second after changes stop, as the window goes to the
+back or closes, and as the app quits. Only a text that is a layout goes to
+the file: while the TOML holds text that doesn't parse, the journal keeps
+it as typed and the file keeps the last layout. Beside the text, the
+journal keeps the layout the rows hold and the project's revision; the run
+isn't kept, and starts paused. Each project is kept under its file's path.
+Routes and prompt ids the app doesn't know stay in the file, as they stay
+in the TOML.
+
+A project opens, from Open Project… or at launch, on its latest state: the
+journal's, where it holds changes the file doesn't, written to the file
+once it is a layout, or else the file's; text typed that doesn't parse
+comes back as typed, the rows holding the last layout. If the file changed
+on disk under changes not yet written to it, the file is left alone and
+the 🔬 tab shows the editor's conflict dot, which asks which to keep; a
+write that fails shows its red dot. During the usual writes the tab shows
+no dot. Create New Project… on a file the journal kept a project in
+forgets that project.
+
+The launch window, the untitled window, has a project of its own, the
+untitled project, which has no file: the journal alone keeps it, and it
+comes back as it was left. Its 🔬 tab shows Zed's unsaved dot, in the
+accent colour, said to screen readers as "Not saved to a file"; a click on
+it is File > Move To…. Move To… on a 🔬 tab moves the project's file, as it
+moves an editor's, or gives the untitled project its first file, the save
+dialog suggesting "Untitled Project.toml", or "Untitled Project 2.toml" and so
+on while that is taken, in `projects/`, `.toml`
+added to a name typed without it. The untitled window then becomes the
+project's window: its title, its session and its place among the windows
+kept are the file's, and the untitled project, with the untitled window's
+tabs, starts anew the next time it opens.
 
 A project window keeps its panes and tabs in a session of its own, named
-for its file, beside the launch window's: opened again, the project comes
-back with them. The project windows open at quit open again on the next
-launch, each as it was; one whose file is gone, or no longer a layout,
-stays closed, and one whose file was a JSON one opens on the `.toml` it was
+for its file, beside the untitled window's: opened again, the project comes
+back with them. The windows open at quit open again on the next launch,
+each as it was: the project windows, and the untitled window if it was
+open, or if none was, as on the first launch; closed while project windows
+stay open, the untitled window doesn't come back. A project whose file is
+gone, with nothing of it in the journal, or no longer a layout, stays
+closed, and one whose file was a JSON one opens on the `.toml` it was
 converted to, with its tabs.
 
 ### The user folder
@@ -486,7 +515,8 @@ and YAML by file extension; other files are plain text.
   to it. Its tooltip says which.
 - File > Move To… (macOS's; no key) asks where in the save dialog and
   moves the file there, or gives an untitled buffer its first file. It
-  isn't a save: the buffer was saved all along.
+  isn't a save: the buffer was saved all along. On a 🔬 tab it moves the
+  project (see "Projects").
 
 The keys are Zed's defaults for each platform (`default-macos.json`,
 `default-linux.json`, `default-windows.json`):
@@ -639,10 +669,12 @@ most the last 150 ms or so.
   overwrite it?": Overwrite writes the editor's text, Discard takes the
   file's (undo brings the editor's back), Cancel leaves both. That dot and
   that prompt, which Zed shows on Save, are the whole of the conflict UI.
-- A project file is written as its layout changes (see "Projects"), a
-  prompt's file as the prompt does (see "The user folder"), and each
-  window keeps its own session: the launch window's, and each project
-  window's under a key named for its file.
+- A project's text is journaled and its file written as an editor's are,
+  under an id named for the file, or `project:untitled` for the untitled
+  project, its layout and revision kept beside it (see "Projects"); a
+  prompt's file is written as the prompt changes (see "The user folder");
+  and each window keeps its own session: the untitled window's, and each
+  project window's under a key named for its file.
 - Launching brings back the panes and tabs (the session, kept as they
   change), and editors open from the journal where it holds edits the file
   doesn't, writing them, or keeping both as above if the file changed while
@@ -655,7 +687,10 @@ most the last 150 ms or so.
   that takes over). Closed tabs older than 30 days, or past the 50 most
   recent in a pane, are forgotten, and the documents no window's session
   keeps any more go: at once where the file holds everything, after 30
-  days where it doesn't. The project windows open at quit open again.
+  days where it doesn't; the untitled project and the projects open stay
+  whatever their age. The windows open at quit open again (see
+  "Projects"), the first of them opening the files the journal is ahead
+  of.
 
 ### Tests
 
@@ -710,7 +745,12 @@ The shell is tested in three tiers:
    refused with an alert, the file written again as the rows change and as
    the window closes, and each project window's own session, kept apart
    from the launch window's, coming back with the project and on the next
-   launch; the prompt page's edits applying without `⌘S`,
+   launch; the projects' state after a relaunch (the untitled project's
+   layout, revision and unparsed TOML as typed, a journal ahead of its file
+   shown and written, a file changed underneath as a conflict), the windows
+   open at quit opening again, the untitled one left out once closed, Move
+   To… making the untitled window a project's, and the unsaved dot on the
+   untitled 🔬 tab only; the prompt page's edits applying without `⌘S`,
    writing the prompt's file and coming back on the next launch, as does a
    prompt "Add Prompt" adds, in a file named after its heading; the database's
    commits while writes keep coming, what survives killing the process
@@ -864,8 +904,9 @@ not `settings`.)
   the Claude Code backend.
 - `forska`: the app: `lib.rs` runs each crate's `init` in order,
   `menus.rs` builds the menu bar, `window.rs` builds the windows, the
-  launch window and the project windows, `projects.rs` handles Create New
-  Project… and Open Project… and keeps track of the project windows,
+  untitled window and the project windows, `projects.rs` handles Create
+  New Project… and Open Project…, keeps track of the windows open and opens
+  them again at launch,
   `open_panel.rs` is Open Project…'s dialog, and `main.rs` sets the app up,
   with the database and the user folder, and opens the windows. Its
   `tests/` hold the

@@ -117,7 +117,7 @@ mod tree_layout;
 use std::collections::HashSet;
 
 use editor::{self, Buffer, BufferEvent};
-use gpui_kit::component::input::{EditorState, InputEvent, TabSize};
+use gpui_kit::component::input::{EditorState, InputEvent, Rope, TabSize};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};

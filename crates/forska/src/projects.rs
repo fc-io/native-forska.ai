@@ -1,5 +1,5 @@
 //! File > Create New Project… and Open Project…, which the app handles
-//! with or without a window open.
+//! with or without a window open, and the windows a launch opens again.
 //!
 //! Create New Project… asks where in the save dialog, suggesting
 //! "Untitled Project.toml" (or "Untitled Project 2.toml" while that is
@@ -7,89 +7,149 @@
 //! or without a user folder in Documents, writes a new project's layout
 //! there, the one a fresh 🔬 tab starts with, with `.toml` added to a name
 //! typed without it (unless a file has that name, when an alert says so),
-//! and opens it in a window of its own (see
-//! [`crate::window`]). Open Project… asks for one file in the open dialog,
-//! which starts in `projects/` too (on macOS: GPUI's open dialog takes no
-//! directory, so the app shows its own there, offering TOML and JSON
-//! files, see [`crate::open_panel`]), and opens it so, unless its text
-//! isn't a layout, when an alert says why and nothing opens. A JSON project
-//! file, from before they were TOML, opens as the `.toml` beside it,
-//! converted from it while there is none ([`project::file::project_path`]).
-//! A project already open in a window isn't opened again, or replaced by a
-//! new one: its window comes to the front, as Zed's does for a folder.
+//! and opens it in a window of its own (see [`crate::window`]); what the
+//! journal kept of a project in that file before is forgotten. Open
+//! Project… asks for one file in the open dialog, which starts in
+//! `projects/` too (on macOS: GPUI's open dialog takes no directory, so the
+//! app shows its own there, offering TOML and JSON files, see
+//! [`crate::open_panel`]), and opens it so, on its latest state, the
+//! journal's where it holds changes the file doesn't (see
+//! [`project::file`]), unless there is nothing to open, its text not a
+//! layout and the journal holding nothing of it, when an alert says why. A
+//! JSON project file, from before they were TOML, opens as the `.toml`
+//! beside it, converted from it while there is none
+//! ([`project::file::project_path`]). A project already open in a window
+//! isn't opened again, or replaced by a new one: its window comes to the
+//! front, as Zed's does for a folder.
 //!
-//! The project windows open are kept in the database as they open and
-//! close, and the next launch opens them again: those open at quit, as
-//! quitting closes none of them. A file gone or no longer a layout by then
-//! is left out. One that was a JSON file opens as its `.toml`, which the
-//! launch converted it to, with the tabs its window had.
+//! The windows open are kept in the database as they open and close, and
+//! the next launch opens them again ([`reopen_windows`]): those open at
+//! quit, as quitting closes none of them, each on its project's latest
+//! state and with its tabs. The untitled window opens again only if it was
+//! open, or if no window was, as on the first launch: closed while project
+//! windows stay open, it doesn't come back. A project file gone, with
+//! nothing of it in the journal, or no longer a layout, is left out. One
+//! that was a JSON file opens as its `.toml`, which the launch converted it
+//! to, with the tabs its window had. The untitled window whose project Move
+//! To… gives a file becomes that project's window, its title, its session
+//! and its place among the windows kept the file's ([`project_moved`]).
 
 use std::path::{Path, PathBuf};
 
 use db::Db;
 use gpui_kit::*;
 use project::{
-    file::{create_project_file, project_path, read_project_file, untitled_project_name},
-    layout::Layout,
-    user_folder::UserFolder,
+    file::{
+        ProjectKey, create_project_file, forget_project, project_path, read_project,
+        untitled_project_name, with_toml_extension,
+    },
+    user_folder::projects_directory,
 };
 use serde::{Deserialize, Serialize};
 use workspace::{
-    normalize_path,
+    SerializedMember, SerializedPane, SerializedWorkspace, Workspace, normalize_path,
+    window_session_key,
     workspace_actions::{NewProject, OpenProject},
 };
 
-use crate::window::{file_name, open_project_window, project_session_key};
+use crate::window::{file_name, open_launch_window, open_project_window, project_session_key};
 
-/// The key the project windows open are kept under, beside the windows'
-/// sessions.
+/// The key the windows open are kept under, beside the windows' sessions.
 const PROJECTS_KEY: &str = "projects";
 
-/// The project windows open, each with the file it shows.
+/// The windows open: the untitled one, if it is, and the project windows,
+/// each with the file it shows.
 #[derive(Default)]
 struct ProjectWindows {
+    untitled: Option<AnyWindowHandle>,
     windows: Vec<(AnyWindowHandle, PathBuf)>,
 }
 
 impl Global for ProjectWindows {}
 
-/// [`ProjectWindows`] as the database keeps it.
-#[derive(Default, Serialize, Deserialize)]
+/// [`ProjectWindows`] as the database keeps it. A record from before the
+/// untitled window was kept in it has it open.
+#[derive(Serialize, Deserialize)]
 struct SavedProjects {
+    #[serde(default = "untitled_open")]
+    untitled: bool,
     open: Vec<PathBuf>,
 }
 
+fn untitled_open() -> bool {
+    true
+}
+
+impl Default for SavedProjects {
+    fn default() -> Self {
+        Self {
+            untitled: true,
+            open: Vec::new(),
+        }
+    }
+}
+
 /// Handles Create New Project… and Open Project…, and keeps track of the
-/// project windows.
+/// windows.
 pub(crate) fn init(cx: &mut App) {
     cx.set_global(ProjectWindows::default());
     cx.on_action(|_: &NewProject, cx| new_project(cx));
     cx.on_action(|_: &OpenProject, cx| open_project(cx));
     cx.on_window_closed(|cx, id| {
-        let windows = &mut cx.global_mut::<ProjectWindows>().windows;
-        let open = windows.len();
-        windows.retain(|(window, _)| window.window_id() != id);
-        if windows.len() != open {
+        let projects = cx.global_mut::<ProjectWindows>();
+        let open = projects.windows.len();
+        projects
+            .windows
+            .retain(|(window, _)| window.window_id() != id);
+        let mut changed = projects.windows.len() != open;
+        if projects
+            .untitled
+            .is_some_and(|window| window.window_id() == id)
+        {
+            projects.untitled = None;
+            changed = true;
+        }
+        if changed {
             save(cx);
         }
     })
     .detach();
 }
 
-/// Opens again the project windows open when the app last quit, each as
-/// its session left it.
-pub fn reopen_project_windows(cx: &mut App) {
-    for saved in saved_projects(cx).open {
-        let read = project_path(&saved).and_then(|path| Ok((read_project_file(&path)?, path)));
+/// Opens the windows open when the app last quit, each on its project's
+/// latest state and as its session left it (see the module's docs), and
+/// returns the first. That one, once its tabs are back, opens the files the
+/// journal holds edits for that no tab shows.
+pub fn reopen_windows(cx: &mut App) -> AnyWindowHandle {
+    let saved = saved_projects(cx);
+    let mut first = None;
+    if saved.untitled || saved.open.is_empty() {
+        first = Some(open_untitled(true, cx));
+    }
+    for saved in saved.open {
+        let db = Db::global(cx);
+        let read = project_path(&saved).and_then(|path| {
+            read_project(ProjectKey::file(&path), db).map(|source| (source, path))
+        });
         match read {
-            Ok((layout, path)) => {
+            Ok((source, path)) => {
                 carry_session(&saved, &path, cx);
-                open(path, layout, false, cx);
+                let window = open(path, source, false, first.is_none(), cx);
+                first = first.or(window);
             }
             Err(err) => eprintln!("forska: couldn't open {} again: {err}", saved.display()),
         }
     }
+    let first = first.unwrap_or_else(|| open_untitled(true, cx));
     save(cx);
+    first
+}
+
+/// Opens the untitled window and keeps track of it.
+fn open_untitled(startup: bool, cx: &mut App) -> AnyWindowHandle {
+    let window = open_launch_window(false, startup, cx);
+    cx.global_mut::<ProjectWindows>().untitled = Some(window);
+    window
 }
 
 /// Gives the project window on `path` the session of the one on `from`,
@@ -113,18 +173,36 @@ pub fn project_windows(cx: &App) -> Vec<(AnyWindowHandle, PathBuf)> {
         .unwrap_or_default()
 }
 
+/// The untitled window, while it is open.
+pub fn untitled_window(cx: &App) -> Option<AnyWindowHandle> {
+    cx.try_global::<ProjectWindows>()?.untitled
+}
+
+/// The ids of the projects' texts the journal keeps whatever their age:
+/// the untitled project's and those of the projects open.
+pub(crate) fn kept_documents(cx: &App) -> Vec<String> {
+    let open = project_windows(cx)
+        .into_iter()
+        .map(|(_, path)| ProjectKey::File(path));
+    std::iter::once(ProjectKey::Untitled)
+        .chain(open)
+        .map(|key| key.document_id().to_string())
+        .collect()
+}
+
 fn saved_projects(cx: &App) -> SavedProjects {
     let json = Db::global(cx).and_then(|db| db.session(PROJECTS_KEY));
     json.and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default()
 }
 
-/// Keeps the project windows open in the database.
+/// Keeps the windows open in the database.
 fn save(cx: &App) {
     let (Some(db), Some(projects)) = (Db::global(cx), cx.try_global::<ProjectWindows>()) else {
         return;
     };
     let saved = SavedProjects {
+        untitled: projects.untitled.is_some(),
         open: projects
             .windows
             .iter()
@@ -136,22 +214,44 @@ fn save(cx: &App) {
     }
 }
 
-/// Where Create New Project… suggests a file and Open Project… starts: the
-/// user folder's `projects/`, made if need be, or without a user folder,
-/// Documents.
-pub fn projects_directory(cx: &App) -> PathBuf {
-    if let Some(folder) = UserFolder::global(cx) {
-        match folder.ensure_projects() {
-            Ok(dir) => return dir,
-            Err(err) => eprintln!(
-                "forska: couldn't make {}: {err}",
-                folder.projects().display()
-            ),
+/// Takes in that the project of `workspace`'s window, once `from`, is now
+/// kept in the file at `to`, after Move To…: the window is that project's,
+/// titled by the file's name, its session kept under the file's key and
+/// its place among the windows kept the file's. The untitled window's tabs
+/// start anew, as does the untitled project.
+pub(crate) fn project_moved(
+    workspace: &mut Workspace,
+    from: &ProjectKey,
+    to: PathBuf,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let title = file_name(&to);
+    window.set_window_title(&title);
+    workspace.set_title(Some(title.into()), cx);
+    workspace.move_session(project_session_key(&to), cx);
+    if let Some(db) = Db::global(cx) {
+        match from {
+            ProjectKey::Untitled => {
+                let empty = SerializedWorkspace {
+                    center: SerializedMember::Pane(SerializedPane::default()),
+                    active_pane: 0,
+                };
+                if let Ok(json) = serde_json::to_string(&empty) {
+                    db.put_session(&window_session_key(None), json);
+                }
+            }
+            ProjectKey::File(path) => db.delete_session(&project_session_key(path)),
         }
     }
-    dirs::document_dir()
-        .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
+    let handle = window.window_handle();
+    let projects = cx.global_mut::<ProjectWindows>();
+    if projects.untitled == Some(handle) {
+        projects.untitled = None;
+    }
+    projects.windows.retain(|(window, _)| *window != handle);
+    projects.windows.push((handle, to));
+    save(cx);
 }
 
 /// Create New Project…: see the module's docs.
@@ -175,20 +275,27 @@ fn new_project(cx: &mut App) {
             cx.update(|cx| alert(&message, "Choose another name for the project.", cx));
             return;
         }
+        let db = cx.update(|cx| Db::global(cx));
         let created = cx
             .background_executor()
             .spawn({
                 let path = path.clone();
-                async move { create_project_file(&path) }
+                async move {
+                    create_project_file(&path).map_err(|err| err.to_string())?;
+                    // A new project, whatever was kept of one there before.
+                    let key = ProjectKey::file(&path);
+                    if let Some(db) = &db {
+                        forget_project(&key, db);
+                    }
+                    read_project(key, db)
+                }
             })
             .await;
         cx.update(|cx| match created {
-            Ok(layout) => open(path, layout, true, cx),
-            Err(err) => alert(
-                &format!("Couldn't create “{}”", file_name(&path)),
-                &err.to_string(),
-                cx,
-            ),
+            Ok(source) => {
+                open(path, source, true, false, cx);
+            }
+            Err(err) => alert(&format!("Couldn't create “{}”", file_name(&path)), &err, cx),
         });
     })
     .detach();
@@ -205,20 +312,21 @@ fn open_project(cx: &mut App) {
         if cx.update(|cx| activate(&picked, cx)) {
             return;
         }
+        let db = cx.update(|cx| Db::global(cx));
         let read = cx
             .background_executor()
             .spawn({
                 let picked = picked.clone();
                 async move {
                     let path = project_path(&picked)?;
-                    Ok::<_, String>((read_project_file(&path)?, path))
+                    Ok::<_, String>((read_project(ProjectKey::file(&path), db)?, path))
                 }
             })
             .await;
         cx.update(|cx| match read {
-            Ok((layout, path)) => {
+            Ok((source, path)) => {
                 if !activate(&path, cx) {
-                    open(path, layout, true, cx);
+                    open(path, source, true, false, cx);
                 }
             }
             Err(err) => alert(
@@ -229,20 +337,6 @@ fn open_project(cx: &mut App) {
         });
     })
     .detach();
-}
-
-/// `path`, with `.toml` added unless it ends in it, as a project file's
-/// name does.
-fn with_toml_extension(path: PathBuf) -> PathBuf {
-    let is_toml = path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("toml"));
-    if is_toml {
-        return path;
-    }
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".toml");
-    path.with_file_name(name)
 }
 
 /// Brings the window the project at `path` is open in to the front, if it
@@ -260,19 +354,29 @@ fn activate(path: &Path, cx: &mut App) -> bool {
         .is_ok()
 }
 
-/// Opens the project at `path`, whose layout is `layout`, in a window of
-/// its own, and keeps track of it.
-fn open(path: PathBuf, layout: Layout, focus_tree: bool, cx: &mut App) {
-    match open_project_window(path.clone(), layout, focus_tree, cx) {
+/// Opens the project `source` read, kept in the file at `path`, in a window
+/// of its own, and keeps track of it.
+fn open(
+    path: PathBuf,
+    source: project::file::ProjectSource,
+    focus_tree: bool,
+    startup: bool,
+    cx: &mut App,
+) -> Option<AnyWindowHandle> {
+    match open_project_window(source, focus_tree, startup, cx) {
         Ok(window) => {
             let projects = cx.global_mut::<ProjectWindows>();
             projects.windows.push((window, path));
             save(cx);
+            Some(window)
         }
-        Err(err) => eprintln!(
-            "forska: couldn't open a window for {}: {err}",
-            path.display()
-        ),
+        Err(err) => {
+            eprintln!(
+                "forska: couldn't open a window for {}: {err}",
+                path.display()
+            );
+            None
+        }
     }
 }
 

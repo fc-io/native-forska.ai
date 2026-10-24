@@ -7,10 +7,13 @@ use std::path::{Path, PathBuf};
 use db::Db;
 use gpui_kit::{Action, AnyWindowHandle, Window, base::Root};
 use project::{
-    file::{UNTITLED_PROJECT_NAME, WRITE_INTERVAL},
+    file::{UNSAVED_LABEL, UNTITLED_PROJECT_NAME},
     user_folder::UserFolder,
 };
-use workspace::workspace_actions::{CloseWindow, NewFile, NewProject, OpenProject};
+use workspace::{
+    Item as _, Severity,
+    workspace_actions::{CloseWindow, MoveTo, NewFile, NewProject, OpenProject},
+};
 
 use super::*;
 
@@ -30,6 +33,11 @@ impl ProjectWindow {
             .find(|(_, open)| open == path)
             .map(|(window, _)| *window)
             .expect("a window on the project");
+        Self::from_handle(h, handle)
+    }
+
+    /// The window `handle`, drawn.
+    fn from_handle(h: &mut Harness, handle: AnyWindowHandle) -> Self {
         let workspace = h.cx.update(|_, cx| {
             handle
                 .update(cx, |root, _, cx| {
@@ -234,7 +242,11 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     assert_eq!(project.tabs(), [[TREE_TITLE]]);
     let (tree, pinned) = project.tree();
     assert!(pinned);
-    assert!(project.cx.read(|cx| tree.read(cx).project_file().is_some()));
+    assert!(
+        project
+            .cx
+            .read(|cx| tree.read(cx).project_state().is_some())
+    );
     assert_eq!(project.layout(), layout);
     activate(&mut project.cx);
     let focused = project
@@ -262,7 +274,7 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     project
         .cx
         .update(|_, cx| levels.update(cx, |levels, cx| levels.rename(first, "Sources".into(), cx)));
-    project.cx.executor().advance_clock(WRITE_INTERVAL);
+    project.cx.executor().advance_clock(editor::AUTOSAVE_DELAY);
     project.draw();
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(Layout::parse(&text), Ok(project.layout()));
@@ -495,9 +507,9 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
     h.draw();
     db.put_session(
         "projects",
-        serde_json::json!({ "open": [path], "last": null }).to_string(),
+        serde_json::json!({ "untitled": false, "open": [path], "last": null }).to_string(),
     );
-    h.cx.update(|_, cx| forska::reopen_project_windows(cx));
+    h.cx.update(|_, cx| forska::reopen_windows(cx));
     h.draw();
     assert_eq!(window_count(&mut h), 2);
     let mut project = ProjectWindow::of(&mut h, &path);
@@ -515,8 +527,11 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
     project::file::create_project_file(&converted).unwrap();
     let old_key = forska::window::project_session_key(&old);
     db.put_session(&old_key, db.session(&key).unwrap());
-    db.put_session("projects", serde_json::json!({ "open": [old] }).to_string());
-    h.cx.update(|_, cx| forska::reopen_project_windows(cx));
+    db.put_session(
+        "projects",
+        serde_json::json!({ "untitled": false, "open": [old] }).to_string(),
+    );
+    h.cx.update(|_, cx| forska::reopen_windows(cx));
     h.draw();
     let mut project = ProjectWindow::of(&mut h, &converted);
     assert_eq!(project.tabs(), [[TREE_TITLE, "untitled"]]);
@@ -524,4 +539,132 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
         saved_open(&db)["open"],
         serde_json::json!([converted.to_string_lossy()])
     );
+}
+
+#[gpui_kit::test]
+fn the_windows_open_at_quit_open_again(cx: &mut TestAppContext) {
+    let (_dir, dir) = temp_dir();
+    let db = Db::open(&dir.join("forska.db")).unwrap();
+    cx.update(|cx| db.clone().set_global(cx));
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let path = dir.join("Kept.toml");
+    project::file::create_project_file(&path).unwrap();
+    let saved = |db: &Db| -> serde_json::Value {
+        serde_json::from_str(&db.session("projects").expect("the windows open")).unwrap()
+    };
+    let reopen = |h: &mut Harness| {
+        h.cx.update(|_, cx| forska::reopen_windows(cx));
+        h.draw();
+        let untitled = h.cx.read(forska::untitled_window);
+        let projects = h.cx.read(forska::project_windows);
+        (untitled, projects)
+    };
+    let close = |h: &mut Harness, handle: AnyWindowHandle| {
+        ProjectWindow::from_handle(h, handle).dispatch(Box::new(CloseWindow));
+        h.draw();
+    };
+
+    // With none recorded, as on the first launch, the untitled window
+    // opens, and is kept as open.
+    let (untitled, projects) = reopen(&mut h);
+    let untitled = untitled.expect("the untitled window");
+    assert!(projects.is_empty());
+    assert_eq!(
+        saved(&db),
+        serde_json::json!({ "untitled": true, "open": [] })
+    );
+
+    // Closed, the untitled window is kept as closed.
+    close(&mut h, untitled);
+    assert_eq!(
+        saved(&db),
+        serde_json::json!({ "untitled": false, "open": [] })
+    );
+
+    // Both open at quit, both open again.
+    let both = serde_json::json!({ "untitled": true, "open": [path] });
+    db.put_session("projects", both.to_string());
+    let (untitled, projects) = reopen(&mut h);
+    let untitled = untitled.expect("the untitled window");
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].1, path);
+    assert_eq!(saved(&db), both);
+
+    // The untitled window closed while a project window stays open
+    // doesn't come back.
+    close(&mut h, untitled);
+    let without = serde_json::json!({ "untitled": false, "open": [path] });
+    assert_eq!(saved(&db), without);
+    close(&mut h, projects[0].0);
+    db.put_session("projects", without.to_string());
+    let (untitled, projects) = reopen(&mut h);
+    assert_eq!(untitled, None);
+    assert_eq!(projects.len(), 1);
+    assert_eq!(saved(&db), without);
+}
+
+#[gpui_kit::test]
+fn move_to_on_the_untitled_tab_makes_its_window_the_projects(cx: &mut TestAppContext) {
+    let (_dir, dir) = temp_dir();
+    let db = Db::open(&dir.join("forska.db")).unwrap();
+    cx.update(|cx| db.clone().set_global(cx));
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let projects = dir.join("forska.ai").join("projects");
+    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    h.cx.update(|_, cx| forska::reopen_windows(cx));
+    h.draw();
+    let handle =
+        h.cx.read(forska::untitled_window)
+            .expect("the untitled window");
+    let mut untitled = ProjectWindow::from_handle(&mut h, handle);
+    let (tree, _) = untitled.tree();
+    let dot = |window: &mut ProjectWindow| window.cx.read(|cx| tree.read(cx).tab_indicator(cx));
+
+    // Kept in the journal alone, the untitled project's tab shows Zed's
+    // unsaved dot, said to screen readers too.
+    let unsaved = dot(&mut untitled).expect("the unsaved dot");
+    assert_eq!(unsaved.severity, Severity::Unsaved);
+    assert!(unsaved.tooltip.starts_with(UNSAVED_LABEL));
+    assert!(
+        untitled
+            .cx
+            .debug_bounds(Box::leak(
+                format!("tab-indicator-{TREE_TITLE}").into_boxed_str()
+            ))
+            .is_some()
+    );
+
+    // Move To… asks where in the user folder's projects/, suggesting
+    // "Untitled Project.toml", and adds .toml to the name typed.
+    activate(&mut untitled.cx);
+    untitled.dispatch(Box::new(MoveTo));
+    assert!(untitled.cx.did_prompt_for_new_path());
+    untitled.cx.simulate_new_path_selection(|directory| {
+        assert_eq!(directory, projects.as_path());
+        Some(projects.join("Moved"))
+    });
+    untitled.draw();
+    h.draw();
+
+    // The window is now the project's: its file holds the layout, it is
+    // titled by it, keeps its session under it and opens again as it.
+    let path = projects.join("Moved.toml");
+    let text = std::fs::read_to_string(&path).expect("the project file");
+    assert_eq!(Layout::parse(&text), Ok(untitled.layout()));
+    assert_eq!(h.cx.read(forska::untitled_window), None);
+    assert_eq!(h.cx.read(forska::project_windows), [(handle, path.clone())]);
+    let (title, key) = untitled.workspace.read_with(&untitled.cx, |workspace, _| {
+        (
+            workspace.title().cloned(),
+            workspace.session_key().to_string(),
+        )
+    });
+    assert_eq!(title.as_deref(), Some("Moved.toml"));
+    assert_eq!(key, forska::window::project_session_key(&path));
+    assert!(db.session(&key).is_some());
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&db.session("projects").unwrap()).unwrap(),
+        serde_json::json!({ "untitled": false, "open": [path] })
+    );
+    assert_eq!(dot(&mut untitled), None);
 }

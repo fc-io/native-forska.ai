@@ -1,0 +1,502 @@
+//! Where a project is kept ([`ProjectState`]): its text, an editor buffer
+//! journaled as it changes and written to its file, while it is a layout;
+//! its layout and its revision, beside the text in the journal; and how a
+//! project opens on them again ([`read_project`], [`TreeItem::for_project`]).
+
+use std::{
+    io,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+use db::Db;
+use editor::{Buffer, BufferEvent, Document, WriteGuard};
+use gpui_kit::*;
+use serde::{Deserialize, Serialize};
+use workspace::{Severity, TabIndicator, normalize_path};
+
+use super::{new_project_layout, untitled_project_name, with_toml_extension};
+use crate::{
+    layout::{Layout, LayoutRow, TreeLayout, TreeLayoutEvent},
+    level::Levels,
+    setup::Revision,
+    tree::TreeItem,
+    user_folder::projects_directory,
+};
+
+/// What the ids of the projects' texts in the journal start with.
+const DOCUMENT_PREFIX: &str = "project:";
+/// What the keys of the projects' layouts and revisions start with, before
+/// their texts' ids.
+const STATE_PREFIX: &str = "state:";
+/// What the untitled project's dot says it is, for its tooltip and screen
+/// readers.
+pub const UNSAVED_LABEL: &str = "Not saved to a file";
+
+/// Which project: the launch window's, kept in the journal alone until
+/// Move To… gives it a file, or the one in the file at a path.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ProjectKey {
+    Untitled,
+    File(PathBuf),
+}
+
+impl ProjectKey {
+    /// The project in the file at `path`, as the app resolves paths.
+    pub fn file(path: &Path) -> Self {
+        Self::File(normalize_path(path))
+    }
+
+    /// The project's file, unless it is the untitled project.
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            Self::Untitled => None,
+            Self::File(path) => Some(path),
+        }
+    }
+
+    /// The id the journal keeps the project's text under, named for its
+    /// file.
+    pub fn document_id(&self) -> SharedString {
+        match self {
+            Self::Untitled => format!("{DOCUMENT_PREFIX}untitled").into(),
+            Self::File(path) => format!("{DOCUMENT_PREFIX}{}", path.display()).into(),
+        }
+    }
+
+    /// The key the journal keeps the project's layout and revision under.
+    fn state_key(&self) -> String {
+        format!("{STATE_PREFIX}{}", self.document_id())
+    }
+}
+
+/// Whether the journal's document `id` is a project's text, which its 🔬
+/// tab shows, rather than an editor.
+pub fn is_project_document(id: &str) -> bool {
+    id.starts_with(DOCUMENT_PREFIX)
+}
+
+/// A project's layout and revision as the journal keeps them, beside its
+/// text.
+#[derive(Serialize, Deserialize)]
+struct SavedState {
+    /// The layout the rows hold, as TOML: the text's, or while the text
+    /// isn't a layout, the last it was.
+    layout: String,
+    /// The revision, once the tree has run.
+    revision: Option<SavedRevision>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedRevision {
+    number: usize,
+    hash: String,
+    /// The layout it is of, as TOML.
+    layout: String,
+}
+
+/// A project read to open, on its latest state (see [`read_project`]).
+pub struct ProjectSource {
+    key: ProjectKey,
+    document: Document,
+    saved: Option<SavedState>,
+}
+
+impl ProjectSource {
+    pub fn key(&self) -> &ProjectKey {
+        &self.key
+    }
+}
+
+/// Reads the project `key` from the journal `db` and its file, off the main
+/// thread if need be, to open on its latest state: the journal's where it
+/// holds changes the file doesn't, else the file's. Fails, saying why, when
+/// there is nothing to open: the file can't be read, or its text isn't a
+/// layout, and the journal holds nothing of the project.
+pub fn read_project(key: ProjectKey, db: Option<Db>) -> Result<ProjectSource, String> {
+    let saved = db
+        .as_ref()
+        .and_then(|db| db.session(&key.state_key()))
+        .and_then(|json| serde_json::from_str(&json).ok());
+    let path = key.path().map(Path::to_path_buf);
+    let document =
+        Document::read(Some(key.document_id()), path, db).map_err(|err| err.to_string())?;
+    let source = ProjectSource {
+        key,
+        document,
+        saved,
+    };
+    // The untitled project always opens, anew if need be.
+    if source.key != ProjectKey::Untitled {
+        let file_text = source.document.file_text();
+        let text = source.document.text();
+        opening_layout(&text, source.saved.as_ref(), file_text.as_deref(), false)?;
+    }
+    Ok(source)
+}
+
+/// Forgets what the journal `db` keeps of the project `key`, as a new
+/// project is made in its file's place.
+pub fn forget_project(key: &ProjectKey, db: &Db) {
+    db.delete_document(&key.document_id());
+    db.delete_session(&key.state_key());
+}
+
+impl ProjectSource {
+    /// Whether it is the untitled project, and the journal holds nothing of
+    /// it.
+    fn is_new(&self) -> bool {
+        self.key == ProjectKey::Untitled && !self.document.is_journaled()
+    }
+}
+
+/// The layout a project opens with, its text being `text`: the text's, or
+/// while the text isn't a layout, the last the rows held, or the file's,
+/// or with `new`, a fresh 🔬 tab's. Fails with why the text isn't a layout
+/// when there is none of those.
+fn opening_layout(
+    text: &str,
+    saved: Option<&SavedState>,
+    file_text: Option<&str>,
+    new: bool,
+) -> Result<Layout, String> {
+    Layout::parse(text).or_else(|err| {
+        saved
+            .and_then(|saved| Layout::parse(&saved.layout).ok())
+            .or_else(|| file_text.and_then(|text| Layout::parse(text).ok()))
+            .or_else(|| new.then(new_project_layout))
+            .ok_or(err)
+    })
+}
+
+impl TreeItem {
+    /// A 🔬 tab on the project `source` read, on its latest state: its text
+    /// as it was kept, typed and all, the layout the rows held and its
+    /// revision; the run starts paused. Its changes are kept from then on
+    /// (see [`ProjectState`]).
+    pub fn for_project(source: ProjectSource, cx: &mut Context<Self>) -> Self {
+        let new = source.is_new();
+        let ProjectSource {
+            key,
+            document,
+            saved,
+        } = source;
+        let file_text = document.file_text();
+        // Only a layout goes to the file.
+        let guard: WriteGuard = Rc::new(|text: &str| Layout::parse(text).is_ok());
+        let text = Buffer::open_read(document, Some(guard), cx);
+        let typed = text.read(cx).text().to_string();
+        let layout = opening_layout(&typed, saved.as_ref(), file_text.as_deref(), true)
+            .unwrap_or_else(|_| new_project_layout());
+        let rows = layout
+            .tree
+            .map(&mut |row: &LayoutRow| (row.id, SharedString::from(row.name.clone()), row.kind));
+        let mut item = Self::with_levels(Levels::from_tree(&rows), Some(text), cx);
+        let (tree_layout, revision) = (item.layout().clone(), item.revision().clone());
+        tree_layout.update(cx, |tree_layout, cx| {
+            // A new project's text starts as its layout.
+            if new && typed.trim().is_empty() {
+                tree_layout.set_layout(layout, cx)
+            } else {
+                tree_layout.restore(layout, cx)
+            }
+        });
+        let run = saved.and_then(|saved| saved.revision);
+        if let Some(run) = run
+            && let Ok(layout) = Layout::parse(&run.layout)
+        {
+            revision.update(cx, |revision, cx| {
+                revision.restore(run.number, run.hash.into(), layout, cx)
+            });
+        }
+        let state = cx.new(|cx| ProjectState::new(key, tree_layout, revision, cx));
+        item.set_project_state(Some(state), cx);
+        item
+    }
+
+    /// Move To… on the 🔬 tab: asks where in the save dialog, then moves
+    /// the project's file there, or gives the untitled project its first
+    /// file, suggesting "Untitled Project.toml" in the user folder's
+    /// `projects/` ([`untitled_project_name`]), with `.toml` added to a
+    /// name typed without it. A file another open project is kept in is
+    /// refused, as is one the name typed doesn't name, and a failed move
+    /// says why.
+    pub fn move_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.project_state().cloned() else {
+            return;
+        };
+        let (directory, name) = match state.read(cx).path(cx) {
+            Some(path) => (
+                path.parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| projects_directory(cx)),
+                file_name(&path),
+            ),
+            None => {
+                let directory = projects_directory(cx);
+                let name = untitled_project_name(&directory);
+                (directory, name)
+            }
+        };
+        let picked = cx.prompt_for_new_path(&directory, Some(&name));
+        cx.spawn_in(window, async move |_, cx| {
+            let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
+                return;
+            };
+            let typed = normalize_path(&path);
+            let path = with_toml_extension(typed.clone());
+            let name = file_name(&path);
+            let taken = cx
+                .update(|_, cx| is_open_elsewhere(&path, &state, cx))
+                .unwrap_or(false);
+            let failed = if taken {
+                Some((
+                    format!("“{name}” is open in another window"),
+                    "Choose another name for the project.".to_string(),
+                ))
+            } else if path != typed && path.exists() {
+                // The dialog asked to replace the name typed, not this one.
+                Some((
+                    format!("“{name}” already exists"),
+                    "Choose another name for the project.".to_string(),
+                ))
+            } else {
+                let moved = state.update(cx, |state, cx| state.move_to(path, cx));
+                moved.await.err().map(|err| {
+                    (
+                        format!("Couldn't move the project to “{name}”"),
+                        err.to_string(),
+                    )
+                })
+            };
+            let Some((message, detail)) = failed else {
+                return;
+            };
+            let answer = cx.update(|window, cx| {
+                window.prompt(PromptLevel::Critical, &message, Some(&detail), &["OK"], cx)
+            });
+            if let Ok(answer) = answer {
+                answer.await.ok();
+            }
+        })
+        .detach();
+    }
+}
+
+/// The name of the file at `path`.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The projects open, so that Move To… gives none the file of another.
+#[derive(Default)]
+struct OpenProjects(Vec<WeakEntity<ProjectState>>);
+
+impl Global for OpenProjects {}
+
+/// Whether an open project other than `project` is kept in the file at
+/// `path`.
+fn is_open_elsewhere(path: &Path, project: &Entity<ProjectState>, cx: &App) -> bool {
+    let Some(open) = cx.try_global::<OpenProjects>() else {
+        return false;
+    };
+    open.0
+        .iter()
+        .filter_map(WeakEntity::upgrade)
+        .filter(|open| open != project)
+        .any(|open| open.read(cx).path(cx).as_deref() == Some(path))
+}
+
+/// Where a project is kept, as an app window's 🔬 tab shows it: its text,
+/// its layout and its revision go to the journal as they change, and its
+/// text to its file, if it has one, while it is a layout (see the module's
+/// docs). The tab shows its dot ([`Self::indicator`]).
+pub struct ProjectState {
+    key: ProjectKey,
+    layout: Entity<TreeLayout>,
+    revision: Entity<Revision>,
+    _subscriptions: [Subscription; 4],
+}
+
+/// What a [`ProjectState`] reports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProjectStateEvent {
+    /// The project has a new file, after Move To…: it was `from`.
+    Moved { from: ProjectKey },
+}
+
+impl EventEmitter<ProjectStateEvent> for ProjectState {}
+
+impl ProjectState {
+    /// Keeps the project `key`, whose layout and text `layout` holds and
+    /// whose revision `revision` is, from now on.
+    pub fn new(
+        key: ProjectKey,
+        layout: Entity<TreeLayout>,
+        revision: Entity<Revision>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let text = layout.read(cx).text().clone();
+        // A buffer an editor had open on the file goes on as the project's.
+        text.update(cx, |text, cx| text.set_id(key.document_id(), cx));
+        let subscriptions = [
+            cx.subscribe(&layout, |this, _, _: &TreeLayoutEvent, cx| this.save(cx)),
+            cx.observe(&revision, |this, _, cx| this.save(cx)),
+            cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
+                if let BufferEvent::FileChanged = event {
+                    this.moved(cx)
+                }
+            }),
+            // The dot follows the file's state.
+            cx.observe(&text, |_, _, cx| cx.notify()),
+        ];
+        let this = cx.weak_entity();
+        let open = &mut cx.default_global::<OpenProjects>().0;
+        open.retain(|project| project.upgrade().is_some());
+        open.push(this);
+        let state = Self {
+            key,
+            layout,
+            revision,
+            _subscriptions: subscriptions,
+        };
+        state.save(cx);
+        state
+    }
+
+    /// Which project it is.
+    pub fn key(&self) -> &ProjectKey {
+        &self.key
+    }
+
+    /// The project's text, which its TOML views show.
+    pub fn text<'a>(&self, cx: &'a App) -> &'a Entity<Buffer> {
+        self.layout.read(cx).text()
+    }
+
+    /// The project's file, unless it has none yet.
+    pub fn path(&self, cx: &App) -> Option<PathBuf> {
+        self.text(cx).read(cx).path().map(Path::to_path_buf)
+    }
+
+    /// Whether the file holds the project's text.
+    pub fn is_written(&self, cx: &App) -> bool {
+        !self.text(cx).read(cx).has_unwritten_edits()
+    }
+
+    /// Keeps the layout and the revision in the journal, beside the text.
+    fn save(&self, cx: &App) {
+        let Some(db) = Db::global(cx) else {
+            return;
+        };
+        let revision = self.revision.read(cx);
+        let saved = SavedState {
+            layout: self.layout.read(cx).layout().to_toml(),
+            revision: revision.layout_run().map(|layout| SavedRevision {
+                number: revision.number(),
+                hash: revision.hash().to_string(),
+                layout: layout.to_toml(),
+            }),
+        };
+        match serde_json::to_string(&saved) {
+            Ok(json) => db.put_session(&self.key.state_key(), json),
+            Err(err) => eprintln!("forska: couldn't keep the project's state: {err}"),
+        }
+    }
+
+    /// Takes in the text's new file, after Move To…: the project is kept
+    /// under it from now on, and the untitled project starts anew.
+    fn moved(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.path(cx) else {
+            return;
+        };
+        let key = ProjectKey::File(path);
+        if key == self.key {
+            return;
+        }
+        let id = key.document_id();
+        self.text(cx)
+            .clone()
+            .update(cx, |text, cx| text.set_id(id, cx));
+        if let Some(db) = Db::global(cx) {
+            db.delete_session(&self.key.state_key());
+        }
+        let from = std::mem::replace(&mut self.key, key);
+        self.save(cx);
+        cx.emit(ProjectStateEvent::Moved { from });
+        cx.notify();
+    }
+
+    /// Moves the project's file to `path`, or gives the untitled project
+    /// its first file there, and writes it (see [`Buffer::move_to`]).
+    pub fn move_to(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<io::Result<()>> {
+        self.text(cx)
+            .clone()
+            .update(cx, |text, cx| text.move_to(path, cx))
+    }
+
+    /// Writes the file now if it doesn't hold the text, and it is a
+    /// layout, as the window closes or the app quits. Resolves once it has
+    /// landed, or failed.
+    pub fn flush(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        let flush = self.text(cx).clone().update(cx, |text, cx| text.flush(cx));
+        cx.background_spawn(flush)
+    }
+
+    /// Writes the file if the text is ahead of it, as the window goes to the
+    /// back, or looks for changes made to it, as the window comes to the
+    /// front, as an editor does.
+    pub fn window_activated(&mut self, active: bool, cx: &mut Context<Self>) {
+        self.text(cx).clone().update(cx, |text, cx| {
+            if active {
+                text.check_file(cx)
+            } else {
+                text.write_now(cx)
+            }
+        });
+    }
+
+    /// The tab's dot: Zed's unsaved one while the project has no file, kept
+    /// in the journal alone; its conflict dot while the file changed on
+    /// disk under changes not yet written to it; and a red one while
+    /// writing the file fails. None while the file is written as usual.
+    pub fn indicator(&self, cx: &App) -> Option<TabIndicator> {
+        let text = self.text(cx).read(cx);
+        let Some(path) = text.path() else {
+            return Some(TabIndicator {
+                severity: Severity::Unsaved,
+                tooltip: format!("{UNSAVED_LABEL}. Click to save it to one.").into(),
+            });
+        };
+        let name = file_name(path);
+        if text.has_conflict() {
+            return Some(TabIndicator {
+                severity: Severity::Warning,
+                tooltip: format!(
+                    "{name} changed on disk since you started editing it. Click to keep \
+                     one version."
+                )
+                .into(),
+            });
+        }
+        let err = text.write_error()?;
+        Some(TabIndicator {
+            severity: Severity::Error,
+            tooltip: format!("Couldn't write {name}: {err}. Retrying; click to retry now.").into(),
+        })
+    }
+
+    /// Settles a conflict, asking which version to keep, or tries a failed
+    /// write again now.
+    pub fn indicator_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text(cx).clone();
+        if text.read(cx).has_conflict() {
+            editor::resolve_conflict(&text, window, cx);
+        } else {
+            text.update(cx, |text, cx| text.retry_write(cx));
+        }
+    }
+}

@@ -188,6 +188,7 @@ pub fn tab_button(
 }
 
 /// Zed's `Indicator::dot()`, the 6px dot in a tab's start slot, in the
+/// `Accent` color for what is kept with no file (Zed's unsaved dot), the
 /// `Warning` color for a file changed on disk under edits not yet written to
 /// it (Zed's conflict dot) or the `Error` color for a failed write.
 pub fn indicator(severity: Severity, cx: &App) -> Div {
@@ -197,6 +198,7 @@ pub fn indicator(severity: Severity, cx: &App) -> Div {
         .size(px(6.))
         .rounded_full()
         .bg(match severity {
+            Severity::Unsaved => colors.text_accent,
             Severity::Warning => colors.warning,
             Severity::Error => colors.error,
         })

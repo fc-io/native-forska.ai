@@ -5,7 +5,8 @@
 //! the file (`editor::atomic_write`), one write at a time and in the order
 //! they were started, and one that fails is tried again after 1, 2, 4…
 //! seconds, up to a minute apart. What is pending is written as the app
-//! quits. The project files and the prompt files are written so.
+//! quits. The prompt files are written so; a project's file is written as
+//! an editor's is (see [`super::ProjectState`]).
 
 use std::{
     io,

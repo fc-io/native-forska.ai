@@ -36,11 +36,11 @@ impl Item for TreeItem {
     /// editor on the same buffer, showing the TOML if the page does.
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
         let (setup, toml) = (self.setup.clone(), self.toml.clone());
-        let (picked, file) = (self.picked.clone(), self.file.clone());
+        let (picked, state) = (self.picked.clone(), self.state.clone());
         Some(cx.new(|cx| {
             let mut page = Self::on_setup(setup, false, cx);
             page.picked = picked;
-            page.file = file;
+            page.set_project_state(state, cx);
             let id = cx.entity_id();
             page.toml = toml.map(|toml| toml.update(cx, |toml, cx| toml.split(id, window, cx)));
             page
@@ -64,11 +64,31 @@ impl Item for TreeItem {
         cx.notify();
     }
 
-    /// In a project window, writes the project file now if it doesn't
-    /// hold the layout yet, as the window closes or the app quits.
+    /// The project's dot: Zed's unsaved one while it has no file, its
+    /// conflict dot while the file changed on disk under changes not yet
+    /// written to it, and a red one while writing the file fails.
+    fn tab_indicator(&self, cx: &App) -> Option<TabIndicator> {
+        self.state.as_ref()?.read(cx).indicator(cx)
+    }
+
+    /// Moves the project to a file, settles a conflict or writes again
+    /// now, as its dot says.
+    fn tab_indicator_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.state.clone() else {
+            return;
+        };
+        if state.read(cx).path(cx).is_none() {
+            self.move_project(window, cx);
+        } else {
+            state.update(cx, |state, cx| state.indicator_clicked(window, cx));
+        }
+    }
+
+    /// Writes the project file now if it doesn't hold the layout yet, as
+    /// the window closes or the app quits.
     fn flush(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        match &self.file {
-            Some(file) => file.update(cx, |file, cx| file.flush(cx)),
+        match &self.state {
+            Some(state) => state.update(cx, |state, cx| state.flush(cx)),
             None => Task::ready(()),
         }
     }

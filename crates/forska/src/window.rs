@@ -1,32 +1,46 @@
-//! The app's windows: the one a launch opens, and one for each project file
-//! open (see [`crate::projects`]). Each is a workspace, its title bar drawn
-//! by the app, with the agent panel in its left dock, open, the 🔬 tab
-//! pinned first and the active item focused; new tabs are untitled
-//! editors.
+//! The app's windows: the untitled one, which a launch opens, and one for
+//! each project file open (see [`crate::projects`]). Each is a workspace,
+//! its title bar drawn by the app, with the agent panel in its left dock,
+//! open, the 🔬 tab pinned first and the active item focused; new tabs are
+//! untitled editors.
 //!
-//! The launch window's 🔬 tab is a project of its own, kept in memory
-//! only. The window brings back the tabs the last launch had open, or on
-//! the first launch opens a Markdown file in an editor tab. Files whose
-//! journal holds edits they don't open too, and write themselves.
-//! `FORSKA_WORKSPACE_DEMO=placeholders` opens five placeholder tabs after
-//! the 🔬 one, and a placeholder panel, instead, and no session: the layout
-//! the shell's end-to-end tests drive.
+//! The untitled window's 🔬 tab is the untitled project, which has no file:
+//! the journal keeps it as it changes, and it comes back as it was left,
+//! its tab showing Zed's unsaved dot. The window brings back the tabs the
+//! last launch had open, or on the first launch opens a Markdown file in an
+//! editor tab. `FORSKA_WORKSPACE_DEMO=placeholders` opens five placeholder
+//! tabs after the 🔬 one, a project kept in memory only, and a placeholder
+//! panel, instead, and no session: the layout the shell's end-to-end tests
+//! drive.
 //!
-//! A project window's 🔬 tab is the project in its file, which every change
-//! writes again, and its title is the file's name. It keeps its panes and
-//! tabs in a session of its own, named for the file, which it brings back
-//! when the project opens again.
+//! A project window's 🔬 tab is the project in its file, and its title is
+//! the file's name. It keeps its panes and tabs in a session of its own,
+//! named for the file, which it brings back when the project opens again.
+//! Each 🔬 tab's project is kept as an editor's text is (see
+//! [`project::file`]): written as the window goes to the back, looked at
+//! for changes made to its file as it comes to the front, and moved by
+//! File > Move To… while the 🔬 tab is active. The untitled window whose
+//! project Move To… gives a file becomes that project's window.
+//!
+//! The first window a launch opens, once its tabs are back, opens the files
+//! the journal holds edits for that they don't and no tab shows, which
+//! write themselves, and lets the journal drop what nothing needs.
 
 use std::path::{Path, PathBuf};
 
 use agent::AgentPanel;
+use db::Db;
 use editor::{Buffer, Editor};
 use gpui_kit::*;
-use project::{layout::Layout, tree::TreeItem};
+use project::{
+    file::{ProjectKey, ProjectSource, ProjectStateEvent, is_project_document, read_project},
+    tree::TreeItem,
+};
 use workspace::{
     Workspace,
     placeholder::{PlaceholderItem, PlaceholderPanel},
     window_session_key,
+    workspace_actions::MoveTo,
 };
 
 use crate::APP_NAME;
@@ -55,19 +69,31 @@ pub fn window_options(title: &str, cx: &mut App) -> WindowOptions {
     }
 }
 
-/// Opens the window a launch opens (see the module's docs), with
-/// `placeholders` the end-to-end tests' layout.
-pub fn open_launch_window(placeholders: bool, cx: &mut App) -> AnyWindowHandle {
+/// Opens the untitled window (see the module's docs), with `placeholders`
+/// the end-to-end tests' layout. With `startup`, it is the first window of
+/// a launch.
+pub fn open_launch_window(placeholders: bool, startup: bool, cx: &mut App) -> AnyWindowHandle {
     let session = if placeholders {
         None
     } else {
         Workspace::saved_session(cx)
     };
+    // The untitled project, as the journal keeps it.
+    let source = if placeholders {
+        None
+    } else {
+        read_project(ProjectKey::Untitled, Db::global(cx))
+            .inspect_err(|err| eprintln!("forska: couldn't read the untitled project: {err}"))
+            .ok()
+    };
     let options = window_options(APP_NAME, cx);
     let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| {
             let mut workspace = Workspace::new(window, cx);
-            let tree = cx.new(TreeItem::new);
+            let tree = match source {
+                Some(source) => cx.new(|cx| TreeItem::for_project(source, cx)),
+                None => cx.new(TreeItem::new),
+            };
             if placeholders {
                 // The 🔬 tab is permanent, so it goes first whenever it is
                 // added: before the placeholders, which the end-to-end
@@ -91,21 +117,10 @@ pub fn open_launch_window(placeholders: bool, cx: &mut App) -> AnyWindowHandle {
                     let editor = cx.new(|cx| Editor::new(welcome, window, cx));
                     workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
                 }
-                add_tree_and_panel(&mut workspace, tree, window, cx);
+                add_tree_and_panel(&mut workspace, tree.clone(), window, cx);
+                keep_project(&mut workspace, &tree, window, cx);
                 let restore = workspace.restore_session(session, window, cx);
-                cx.spawn_in(window, async move |workspace, cx| {
-                    restore.await;
-                    let unwritten = workspace.update_in(cx, |workspace, window, cx| {
-                        editor::open_unwritten(workspace, window, cx)
-                    });
-                    if let Ok(unwritten) = unwritten {
-                        unwritten.await;
-                    }
-                    workspace
-                        .update(cx, |workspace, cx| editor::collect_garbage(workspace, cx))
-                        .ok();
-                })
-                .detach();
+                after_restore(restore, false, startup, window, cx);
             }
             show(&mut workspace, window, cx);
             workspace
@@ -115,16 +130,21 @@ pub fn open_launch_window(placeholders: bool, cx: &mut App) -> AnyWindowHandle {
     window
 }
 
-/// Opens a window on the project kept in the file at `path`, whose layout
-/// is `layout` (see the module's docs). With `focus_tree`, the 🔬 tab is
-/// active and focused once the window's tabs are back; otherwise the tab
-/// its session had active is.
+/// Opens a window on the project `source` read, kept in its file (see the
+/// module's docs). With `focus_tree`, the 🔬 tab is active and focused
+/// once the window's tabs are back; otherwise the tab its session had
+/// active is. With `startup`, it is the first window of a launch.
 pub fn open_project_window(
-    path: PathBuf,
-    layout: Layout,
+    source: ProjectSource,
     focus_tree: bool,
+    startup: bool,
     cx: &mut App,
 ) -> Result<AnyWindowHandle> {
+    let path = source
+        .key()
+        .path()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| std::io::Error::other("a project window needs a file"))?;
     let title = file_name(&path);
     let key = project_session_key(&path);
     let session = Workspace::saved_session_for(&key, cx);
@@ -140,25 +160,102 @@ pub fn open_project_window(
             let mut workspace = Workspace::new(window, cx);
             workspace.set_title(Some(title.into()), cx);
             workspace.set_session_key(key);
-            let tree = cx.new(|cx| TreeItem::for_project(path, layout, cx));
-            add_tree_and_panel(&mut workspace, tree, window, cx);
+            let tree = cx.new(|cx| TreeItem::for_project(source, cx));
+            add_tree_and_panel(&mut workspace, tree.clone(), window, cx);
+            keep_project(&mut workspace, &tree, window, cx);
             let restore = workspace.restore_session(session, window, cx);
-            cx.spawn_in(window, async move |workspace, cx| {
-                restore.await;
-                if focus_tree {
-                    workspace
-                        .update_in(cx, |workspace, window, cx| {
-                            focus_tree_tab(workspace, window, cx)
-                        })
-                        .ok();
-                }
-            })
-            .detach();
+            after_restore(restore, focus_tree, startup, window, cx);
             show(&mut workspace, window, cx);
             workspace
         })
     })?;
     Ok(window)
+}
+
+/// Once `restore` has brought the window's tabs back: with `focus_tree`,
+/// activates and focuses the 🔬 tab; with `startup`, opens the files the
+/// journal holds edits for that no tab shows, and lets it drop what nothing
+/// needs (see the module's docs).
+fn after_restore(
+    restore: Task<()>,
+    focus_tree: bool,
+    startup: bool,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    cx.spawn_in(window, async move |workspace, cx| {
+        restore.await;
+        if focus_tree {
+            workspace
+                .update_in(cx, |workspace, window, cx| {
+                    focus_tree_tab(workspace, window, cx)
+                })
+                .ok();
+        }
+        if !startup {
+            return;
+        }
+        // The projects' texts show in their 🔬 tabs, not as editors.
+        let unwritten = workspace.update_in(cx, |workspace, window, cx| {
+            editor::open_unwritten(workspace, is_project_document, window, cx)
+        });
+        if let Ok(unwritten) = unwritten {
+            unwritten.await;
+        }
+        workspace
+            .update(cx, |workspace, cx| {
+                let projects = crate::projects::kept_documents(cx);
+                editor::collect_garbage(workspace, projects, cx)
+            })
+            .ok();
+    })
+    .detach();
+}
+
+/// Keeps the window's project, its 🔬 tab's: written as the window goes to
+/// the back and looked at for changes to its file as it comes to the front,
+/// moved by Move To… while a 🔬 tab is active, and followed to its new
+/// file by the window (see [`crate::projects::project_moved`]).
+fn keep_project(
+    workspace: &mut Workspace,
+    tree: &Entity<TreeItem>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let Some(state) = tree.read(cx).project_state().cloned() else {
+        return;
+    };
+    cx.observe_window_activation(window, {
+        let state = state.clone();
+        move |_, window, cx| {
+            let active = window.is_window_active();
+            state.update(cx, |state, cx| state.window_activated(active, cx));
+        }
+    })
+    .detach();
+    cx.subscribe_in(
+        &state,
+        window,
+        |workspace, state, event: &ProjectStateEvent, window, cx| {
+            let ProjectStateEvent::Moved { from } = event;
+            if let Some(to) = state.read(cx).path(cx) {
+                crate::projects::project_moved(workspace, from, to, window, cx);
+            }
+        },
+    )
+    .detach();
+    workspace.register_action(|workspace, _: &MoveTo, window, cx| {
+        let tree = workspace
+            .active_pane()
+            .read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok());
+        match tree {
+            Some(tree) => tree.update(cx, |tree, cx| tree.move_project(window, cx)),
+            // An editor moves its own file.
+            None => cx.propagate(),
+        }
+    });
 }
 
 /// The key a project window keeps its session under: named for its file.

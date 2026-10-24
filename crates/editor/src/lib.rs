@@ -31,7 +31,8 @@ use gpui_kit::component::{ActiveTheme as _, IconName, Selectable as _, Sizable a
 use gpui_kit::*;
 
 pub use buffer::{
-    AUTOSAVE_DELAY, Buffer, BufferEvent, CONFLICT_MESSAGE, Edit, atomic_write, diff, map_offset,
+    AUTOSAVE_DELAY, Buffer, BufferEvent, CONFLICT_MESSAGE, Document, Edit, WriteGuard,
+    atomic_write, diff, map_offset,
 };
 
 use ui::{theme, zoom};
@@ -76,8 +77,10 @@ pub fn init(cx: &mut App) {
                 .read(cx)
                 .active_item()
                 .and_then(|item| item.to_any_view().downcast::<Editor>().ok());
-            if let Some(editor) = editor {
-                editor.update(cx, |editor, cx| editor.move_to(window, cx));
+            match editor {
+                Some(editor) => editor.update(cx, |editor, cx| editor.move_to(window, cx)),
+                // Another kind of tab may move what it shows.
+                None => cx.propagate(),
             }
         });
     })
@@ -102,8 +105,14 @@ fn open_editor(
 /// for that the file doesn't and no tab shows, here or in another window's
 /// session, such as a project window's: their tabs closed while the
 /// file couldn't be written, or the app stopped before it was. Each writes
-/// itself, or shows why it can't.
-pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) -> Task<()> {
+/// itself, or shows why it can't. Documents `owned` picks out are shown by
+/// something other than an editor, as a project's text is, and left alone.
+pub fn open_unwritten(
+    workspace: &Workspace,
+    owned: impl Fn(&str) -> bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Task<()> {
     let Some(db) = db::Db::global(cx) else {
         return Task::ready(());
     };
@@ -125,7 +134,7 @@ pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) 
     let documents = db.unwritten_documents();
     let opens: Vec<_> = documents
         .into_iter()
-        .filter(|document| !shown.contains(document.id.as_str()))
+        .filter(|document| !shown.contains(document.id.as_str()) && !owned(&document.id))
         .map(|document| {
             let open = Buffer::open_document(document.id.into(), document.path, cx);
             open_editor(open, window, cx)
@@ -149,9 +158,10 @@ pub fn open_unwritten(workspace: &Workspace, window: &mut Window, cx: &mut App) 
 
 /// Lets the journal drop the documents nothing needs any more: those that
 /// no editor a session keeps, open or closed, shows, this window's or
-/// another's, and whose files hold all their edits, and any untouched for
-/// as long as closed tabs are kept.
-pub fn collect_garbage(workspace: &Workspace, cx: &App) {
+/// another's, nor `keep` names, such as the projects' texts, and whose
+/// files hold all their edits, and any untouched for as long as closed
+/// tabs are kept.
+pub fn collect_garbage(workspace: &Workspace, keep: impl IntoIterator<Item = String>, cx: &App) {
     let Some(db) = db::Db::global(cx) else {
         return;
     };
@@ -164,6 +174,7 @@ pub fn collect_garbage(workspace: &Workspace, cx: &App) {
         .into_iter()
         .chain(others)
         .filter_map(|item| document_of(&item))
+        .chain(keep)
         .collect();
     db.retain_documents(keep, CLOSED_ITEM_MAX_AGE_MS);
 }
@@ -287,28 +298,7 @@ impl Editor {
     /// written to it: "Overwrite" keeps the buffer's text and writes it,
     /// "Discard" takes the file's, leaving the buffer's in its undo history.
     pub fn resolve_conflict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.buffer.read(cx).has_conflict() {
-            return;
-        }
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            CONFLICT_MESSAGE,
-            None,
-            &["Overwrite", "Discard", "Cancel"],
-            cx,
-        );
-        let buffer = self.buffer.clone();
-        cx.spawn(async move |_, cx| match answer.await {
-            Ok(0) => buffer.update(cx, |buffer, cx| buffer.overwrite(cx)),
-            Ok(1) => {
-                let reload = buffer.update(cx, |buffer, cx| buffer.reload(cx));
-                if let Err(err) = reload.await {
-                    eprintln!("forska: couldn't read the file back: {err}");
-                }
-            }
-            _ => {}
-        })
-        .detach();
+        resolve_conflict(&self.buffer, window, cx);
     }
 
     /// gpui-component's state for this editor: its text, cursor and scroll.
@@ -371,6 +361,34 @@ impl Editor {
         }
         cx.notify();
     }
+}
+
+/// Asks Zed's question about `buffer`'s file changed on disk under edits
+/// not yet written to it (see [`Editor::resolve_conflict`]), for an editor
+/// or another tab on a buffer, as the 🔬 tab is on its project's text.
+pub fn resolve_conflict(buffer: &Entity<Buffer>, window: &mut Window, cx: &mut App) {
+    if !buffer.read(cx).has_conflict() {
+        return;
+    }
+    let answer = window.prompt(
+        PromptLevel::Warning,
+        CONFLICT_MESSAGE,
+        None,
+        &["Overwrite", "Discard", "Cancel"],
+        cx,
+    );
+    let buffer = buffer.clone();
+    cx.spawn(async move |cx| match answer.await {
+        Ok(0) => buffer.update(cx, |buffer, cx| buffer.overwrite(cx)),
+        Ok(1) => {
+            let reload = buffer.update(cx, |buffer, cx| buffer.reload(cx));
+            if let Err(err) = reload.await {
+                eprintln!("forska: couldn't read the file back: {err}");
+            }
+        }
+        _ => {}
+    })
+    .detach();
 }
 
 /// Brings `state` to `text`, the buffer's text after `edits`, keeping its

@@ -1,11 +1,13 @@
-//! Project files: a 🔬 project kept as its layout's TOML, the text the `{}`
-//! view shows (see [`crate::layout`]). File > Create New Project… writes a
-//! new project's ([`create_project_file`]), the layout a fresh 🔬 tab starts
-//! with, and Open Project… reads one ([`read_project_file`]); each opens in
-//! a window of its own, whose 🔬 tab is the project built from the file's
-//! layout ([`TreeItem::for_project`]): its rows and groups, the data sources
-//! on, the prompts included, the analyses run and what the AI filters keep.
-//! A file whose text isn't a layout opens nothing, and the reason says why.
+//! Project files, and where projects are kept: a 🔬 project kept as its
+//! layout's TOML, the text the `{}` view shows (see [`crate::layout`]).
+//! File > Create New Project… writes a new project's
+//! ([`create_project_file`]), the layout a fresh 🔬 tab starts with, and
+//! Open Project… reads one ([`read_project`]); each opens in a window of its
+//! own, whose 🔬 tab is the project built from its layout
+//! ([`TreeItem::for_project`]): its rows and groups, the data sources on,
+//! the prompts included, the analyses run and what the AI filters keep. A
+//! file whose text isn't a layout, of a project the journal holds nothing
+//! of, opens nothing, and the reason says why.
 //!
 //! New projects go in the user folder's `projects/` (see
 //! [`crate::user_folder`]), where the save dialog suggests "Untitled
@@ -14,20 +16,35 @@
 //! a `.json` one, opens as the `.toml` beside it, converted from it first
 //! while there is none ([`project_path`], [`convert`]).
 //!
-//! There is no Save: each change to the project's layout writes the file
-//! again by itself ([`ProjectFile`]), through a [`FileWriter`]: on the
-//! background executor, at most once every [`WRITE_INTERVAL`] while changes
-//! keep coming, so that typing in the TOML view doesn't write at each
-//! keystroke. Nothing is written while the TOML view holds text that doesn't
-//! parse, when the layout stays as it was; as the window closes or the app
-//! quits, the file gets the layout the rows hold, as that text then goes. A
-//! write goes to a temporary file renamed over the project file, as an
-//! editor's does, and one that fails is tried again after 1, 2, 4… seconds,
-//! up to a minute apart. Data source routes and prompt ids the app doesn't
-//! know, such as a prompt whose file is gone or not there yet, stay in the
-//! layout, so the file keeps them: the boxes just don't show them.
+//! There is no Save. A project's text is an editor buffer on its file
+//! ([`ProjectState`]), so it is kept as an editor's text is: each change,
+//! to the layout, on the 🔬 page, a level's or a row's page, or to the text
+//! as typed in the TOML view, goes to the journal in `db` as it is made, and
+//! the file is written a moment after changes stop
+//! ([`editor::AUTOSAVE_DELAY`]), as the window goes to the back or closes,
+//! and as the app quits: to a temporary file renamed over it, and a write
+//! that fails is tried again after 1, 2, 4… seconds, up to a minute apart.
+//! Only a text that is a layout goes to the file: while the TOML view holds
+//! text that doesn't parse, the journal keeps it as typed and the file the
+//! last layout. Beside the text, the journal keeps the layout the rows hold
+//! and the project's revision; the run isn't kept, and starts paused. Each
+//! project is kept under its file's path, and the launch window's, which
+//! has no file, as the untitled project ([`ProjectKey`]).
+//!
+//! A project opens on its latest state: the journal's where it holds
+//! changes the file doesn't, written to the file once it is a layout, and
+//! else the file's. If the file changed on disk under changes not yet
+//! written to it, the file is left alone and the tab shows the editor's
+//! conflict dot until a click on it settles which to keep. File > Move To…
+//! on the 🔬 tab moves the project's file, or gives the untitled project its
+//! first file ([`TreeItem::move_project`]); until then the untitled
+//! project's tab shows Zed's unsaved dot. Data source routes and prompt ids
+//! the app doesn't know, such as a prompt whose file is gone or not there
+//! yet, stay in the layout, so the file keeps them: the boxes just don't
+//! show them.
 
 pub mod convert;
+mod state;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -38,14 +55,18 @@ use std::{
 };
 
 use editor::atomic_write;
-use gpui_kit::*;
 
+pub use state::{
+    ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, UNSAVED_LABEL, forget_project,
+    is_project_document, read_project,
+};
 pub use writer::{FileWriter, WRITE_INTERVAL};
 
+#[cfg(doc)]
+use crate::tree::TreeItem;
 use crate::{
-    layout::{self, Layout, LayoutRow, TreeLayout},
+    layout::{self, Layout},
     level::Levels,
-    tree::TreeItem,
 };
 
 /// The name the save dialog suggests for a new project file, while no file
@@ -64,6 +85,20 @@ pub fn untitled_project_name(dir: &Path) -> String {
         })
         .find(|name| !dir.join(name).exists())
         .expect("a free name")
+}
+
+/// `path`, with `.toml` added unless it ends in it, as a project file's
+/// name does.
+pub fn with_toml_extension(path: PathBuf) -> PathBuf {
+    let is_toml = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("toml"));
+    if is_toml {
+        return path;
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".toml");
+    path.with_file_name(name)
 }
 
 /// The layout a new project starts with: a fresh 🔬 tab's, its three rows
@@ -125,99 +160,4 @@ pub fn toml_error(text: &str, error: &toml::de::Error) -> String {
         .count()
         + 1;
     format!("{message} at line {line} column {column}")
-}
-
-impl TreeItem {
-    /// A 🔬 tab on the project kept in the file at `path`, set up as
-    /// `layout`, the file's: its rows, none of them new, and everything on
-    /// them. Each change to the layout writes the file again (see
-    /// [`ProjectFile`]).
-    pub fn for_project(path: PathBuf, layout: Layout, cx: &mut Context<Self>) -> Self {
-        let rows = layout
-            .tree
-            .map(&mut |row: &LayoutRow| (row.id, SharedString::from(row.name.clone()), row.kind));
-        let mut item = Self::with_levels(Levels::from_tree(&rows), cx);
-        let tree_layout = item.layout().clone();
-        tree_layout.update(cx, |tree_layout, cx| tree_layout.set_layout(layout, cx));
-        item.file = Some(cx.new(|cx| ProjectFile::new(path, tree_layout, cx)));
-        item
-    }
-}
-
-/// The file a project window's project is kept in, written again by itself
-/// as the project's layout changes.
-pub struct ProjectFile {
-    path: PathBuf,
-    layout: Entity<TreeLayout>,
-    file: Entity<FileWriter>,
-    _subscriptions: [Subscription; 2],
-}
-
-impl ProjectFile {
-    /// Keeps `layout` in the file at `path`, which holds it now.
-    pub fn new(path: PathBuf, layout: Entity<TreeLayout>, cx: &mut Context<Self>) -> Self {
-        let written = layout.read(cx).layout().to_toml();
-        let file = cx.new(|cx| FileWriter::new(path.clone(), Some(written), cx));
-        let subscriptions = [
-            cx.observe(&layout, |this, _, cx| this.changed(cx)),
-            // As the app quits, the file gets the layout the rows hold, as
-            // the TOML view's text then goes.
-            cx.on_app_quit(|this, cx| {
-                this.write_on_quit(cx);
-                async {}
-            }),
-        ];
-        Self {
-            path,
-            layout,
-            file,
-            _subscriptions: subscriptions,
-        }
-    }
-
-    /// Where the project is kept.
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Whether the file holds the project's layout.
-    pub fn is_written(&self, cx: &App) -> bool {
-        self.file.read(cx).written() == Some(self.toml(cx).as_str())
-    }
-
-    fn toml(&self, cx: &App) -> String {
-        self.layout.read(cx).layout().to_toml()
-    }
-
-    /// Takes in a change to the layout or the TOML view's text: the layout
-    /// is written, unless the TOML view holds text that doesn't parse, when
-    /// nothing is.
-    fn changed(&mut self, cx: &mut Context<Self>) {
-        if self.layout.read(cx).error().is_some() {
-            self.file.update(cx, |file, _| file.cancel());
-            return;
-        }
-        let toml = self.toml(cx);
-        self.file.update(cx, |file, cx| file.set(toml, cx));
-    }
-
-    /// Writes the layout now, if the file doesn't hold it, as the window
-    /// closes or the app quits: whatever the TOML view holds, which goes
-    /// then. Resolves once it has landed, or failed.
-    pub fn flush(&mut self, cx: &mut Context<Self>) -> Task<()> {
-        let toml = self.toml(cx);
-        self.file.update(cx, |file, cx| {
-            file.set(toml, cx);
-            file.flush(cx)
-        })
-    }
-
-    /// [`Self::flush`] at once, on this thread, as the app quits.
-    fn write_on_quit(&mut self, cx: &mut Context<Self>) {
-        let toml = self.toml(cx);
-        self.file.update(cx, |file, cx| {
-            file.set(toml, cx);
-            file.write_now();
-        });
-    }
 }

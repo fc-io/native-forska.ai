@@ -228,6 +228,15 @@ impl Workspace {
         self.session_key = key;
     }
 
+    /// Keeps the session under `key` from now on, as a window that comes
+    /// to stand for something else does, such as the launch window once its
+    /// project has a file: keeps it there at once. What `key` held is
+    /// replaced, and the old key's session is left as it was.
+    pub fn move_session(&mut self, key: String, cx: &App) {
+        self.session_key = key;
+        self.save_session(cx);
+    }
+
     /// Keeps the session in the database, once it has been restored.
     pub(super) fn save_session(&self, cx: &App) {
         if !self.keeps_session {
