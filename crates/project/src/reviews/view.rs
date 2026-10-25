@@ -469,11 +469,12 @@ impl ReviewsView {
             )
     }
 
-    /// The answer filters' selects, side by side as far as they fit, each
-    /// under its prompt's heading, then "Save Configuration", which makes
-    /// the answers picked those the analysis keeps, and once they are reads
-    /// "Configuration Saved"; none while no AI Classifier's prompt allows a
-    /// list of answers.
+    /// The answer filters' selects, at the top, side by side as far as they
+    /// fit, each under its prompt's heading, then "Save Configuration",
+    /// which makes the answers picked those the analysis keeps, and once
+    /// they are reads "Configuration Saved"; a line under them parts them
+    /// from the search, the count and the table. None while no AI
+    /// Classifier's prompt allows a list of answers.
     fn render_answers(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if self.answer_selects.is_empty() {
             return None;
@@ -518,6 +519,9 @@ impl ReviewsView {
                 .flex_wrap()
                 .items_end()
                 .gap_4()
+                .pb_4()
+                .border_b_1()
+                .border_color(colors.border_variant)
                 .children(selects)
                 .child(save.debug_selector(|| "reviews-save-answers".into())),
         )
@@ -842,8 +846,8 @@ impl Render for ReviewsView {
             .flex()
             .flex_col()
             .gap_4()
-            .child(self.render_filters(cx))
             .children(self.render_answers(cx))
+            .child(self.render_filters(cx))
             .child(self.render_heading(colors))
             .child(self.render_toolbar("top", cx))
             .children(self.render_selection_note(cx))
