@@ -303,3 +303,27 @@ fn a_file_changed_underneath_edits_not_yet_written_keeps_both(cx: &mut TestAppCo
     assert!(read(&path).contains("> "));
     assert!(!h.indicator("notes.md"));
 }
+
+#[gpui_kit::test]
+fn a_file_moved_while_a_write_is_under_way_is_written_where_it_went(cx: &mut TestAppContext) {
+    let dir = TempDir::new("moved");
+    let (path, moved) = (dir.path("old.md"), dir.path("new.md"));
+    let mut h = Harness::new(cx, &[Doc::File(&path, "# Old\n")]);
+    let editor = h.active_editor();
+    h.keys("cmd-down");
+    h.type_text("More");
+
+    // Save As moves the file before the write under way lands, as a
+    // project's file moves when it follows its name: the write to the old
+    // file says nothing of the new one, which is written too.
+    let buffer = h.cx.read(|cx| editor.read(cx).buffer().clone());
+    h.cx.update(|_, cx| {
+        buffer.update(cx, |buffer, cx| {
+            buffer.write_now(cx);
+            buffer.save_as(moved.clone(), cx).detach();
+        })
+    });
+    h.draw();
+    assert_eq!(read(&moved), "# Old\nMore");
+    assert!(!h.unwritten(&editor));
+}
