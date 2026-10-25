@@ -243,6 +243,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     let groups = h.cx.read(|cx| classifiers_by_group(&setup, cx));
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].name.as_ref(), "Group 1");
+    assert_eq!(groups[0].path.as_ref(), "Group 1");
     assert_eq!(groups[0].classifiers.len(), 2);
     assert!(groups[0].classifiers.iter().all(|c| c.row == classifiers));
 
@@ -254,6 +255,10 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     let groups = h.cx.read(|cx| classifiers_by_group(&setup, cx));
     let names: Vec<&str> = groups.iter().map(|group| group.name.as_ref()).collect();
     assert_eq!(names, ["Group 2", "Group 3"]);
+    // Their tabs are in the default group, which every row is in: each is
+    // named after the groups around it, from the outermost in.
+    let paths: Vec<&str> = groups.iter().map(|group| group.path.as_ref()).collect();
+    assert_eq!(paths, ["Group 1 \u{bb} Group 2", "Group 1 \u{bb} Group 3"]);
     assert!(groups.iter().all(|group| group.classifiers.len() == 2));
     assert_eq!(groups[0].classifiers[0].row, classifiers);
     assert_ne!(groups[1].classifiers[0].row, classifiers);
@@ -276,6 +281,35 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     }
     assert!(!h.drawn("analysis-settings-group-2".into()));
     assert!(!h.drawn("analysis-settings-empty".into()));
+
+    // At the top, beside the row's name, the groups around the AI filter's
+    // row: the default one, and once it is grouped, the tab it is on in it.
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisSettingsPage>().ok())
+            .expect("the AI filter settings page")
+    });
+    let name = row_name_of(&mut h, row);
+    let summary = |h: &mut Harness| h.cx.read(|cx| page.read(cx).summary(cx));
+    assert_eq!(
+        summary(&mut h),
+        Some(format!("Row Name: {name} \u{b7} Group 1"))
+    );
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_row(row, cx)));
+    h.draw();
+    assert_eq!(
+        summary(&mut h),
+        Some(format!("Row Name: {name} \u{b7} Group 1 \u{bb} Group 4"))
+    );
+    // The AI Classifiers' groups are as they were.
+    let paths: Vec<String> = h.cx.read(|cx| {
+        classifiers_by_group(&setup, cx)
+            .into_iter()
+            .map(|group| group.path.to_string())
+            .collect()
+    });
+    assert_eq!(paths, ["Group 1 \u{bb} Group 2", "Group 1 \u{bb} Group 3"]);
 
     // With no prompt included anywhere, it says none is added.
     let rows: Vec<usize> = groups
