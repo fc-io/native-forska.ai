@@ -62,7 +62,7 @@
 //!
 //! Dragged by its handle, a row goes next to each row whose middle the
 //! pointer passes, as it goes, past the last row too, but never above the
-//! first, and into and out of groups across their edges (see
+//! first, and into and out of branches across their edges (see
 //! [`TreeItem::drag_row`]). The rows belong to the project: a split's clone of the page shows
 //! the same ones. When they don't fit, the page scrolls, its dots and the
 //! buttons in its top corners with it.
@@ -123,7 +123,7 @@
 //! branches (see [`crate::branches`]). A row's "…" menu's "Branch From Here"
 //! puts the row and the rows after it in its sequence into a set of two
 //! tabs, the first holding them and the second a copy, or where they are
-//! all their sequence holds, gives its group another tab, a copy of
+//! all their sequence holds, gives its branch another tab, a copy of
 //! itself; on the last row of several, the row goes alone. A row alone in
 //! its tab takes the tab's set with it, every tab of it, and on out while
 //! that set is all its own tab holds; on the first row, that wraps the
@@ -131,8 +131,8 @@
 //! row that starts its tab, the item says "Add Branch". A copy takes what
 //! was set on its rows: their kinds, their data sources and their prompts.
 //! The page then shows the copy, and in it the tabs it showed in the
-//! original. With two or more groups, the menu's "Branch Settings" shows
-//! the Branch Settings page of the group whose tab the row is on (see
+//! original. With two or more branches, the menu's "Branch Settings" shows
+//! the Branch Settings page of the branch whose tab the row is on (see
 //! [`crate::branches`]). On a row that starts a tab, the menu's first item,
 //! "Add Row Above Outside the Branch", adds a row above the tab's set, in
 //! the sequence that holds it; no item adds one under a set.
@@ -143,16 +143,16 @@
 //! edges, and each row's counts of records follow them. Which tabs show is
 //! the page's own, as whether it shows the TOML is, and a split's clone
 //! starts with them. Each set has a
-//! rounded border around the rows of its tab shown, in that group's colour
-//! (see [`theme::group_color`]), inset from the page's sides, and further
+//! rounded border around the rows of its tab shown, in that branch's colour
+//! (see [`theme::branch_color`]), inset from the page's sides, and further
 //! for each set that holds it, so that it stretches with the page. Its tabs
 //! stand along its top edge, from a little in from its left end: the one
 //! shown in its colour, joining the border, and the others tinted with
 //! theirs; a click on one shows its rows. While the pointer is over a tab,
 //! a close button shows after its name, in room the tab keeps for it, as on
-//! a pane's tabs; a click on it removes the group, as its Branch Settings
+//! a pane's tabs; a click on it removes the branch, as its Branch Settings
 //! page's "Remove Branch" does, without showing it first. A page that showed
-//! a group removed shows the tab of its set it showed last, or else the one
+//! a branch removed shows the tab of its set it showed last, or else the one
 //! left of it, or right, as a pane picks the tab to activate when its active
 //! tab closes. The tabs of sets that start on the same row go side by side,
 //! each a step down on its own border. Room is made between the rows for
@@ -160,17 +160,17 @@
 //! border, the same for every row so that their controls line up. While
 //! editing rows, the edges in a gap move apart, under the first row, to
 //! make room for an insert button on each side of every edge (see
-//! [`EDIT_GROUP_PADDING`]): the first adds a row under the row above, in
+//! [`EDIT_BRANCH_PADDING`]): the first adds a row under the row above, in
 //! its sequence, and the others inside each set that starts on the row
 //! below, from the outermost in, the last above that row, in its sequence.
 //! Sets end on the last row only, and under it one button adds a row under
 //! it, in its sequence, as no row goes under a set. A row dragged goes a
 //! step at a time: past another row's middle, next to it, in its sequence;
 //! past the top edge of a set under it, into its tab shown, first; and up
-//! past its own group's top edge, out of it, above its set. It never goes
+//! past its own branch's top edge, out of it, above its set. It never goes
 //! below a set, and never leaves a tab empty: a row alone in its tab stays.
 //! A row's bands, the new row's and the highlighted
-//! row's, span the page, under the borders. With the default group alone,
+//! row's, span the page, under the borders. With the default branch alone,
 //! none of this shows, and the page is as it was.
 //!
 //! The page is sized in rems, its lengths given below in pixels at the
@@ -215,18 +215,20 @@ use crate::{
     analyses::{
         self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
     },
-    branches::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
+    branches::{
+        BRANCH_SETTINGS_TITLE, BranchSet, Next, Shown, ShownSet, Tree, open_branch_settings,
+    },
     data_sources::{self, DataSources, DataSourcesPageEvent},
     file::ProjectState,
     layout::{TomlView, TreeLayout},
-    level::{GroupRemoved, Level, LevelKind, Levels},
+    level::{BranchRemoved, Level, LevelKind, Levels},
     records::{RecordCounts, format_count, record_counts},
     rows::{ROW_SETTINGS_TITLE, open_row_settings},
     setup::{Chosen, ProjectSetup, Revision, Run, chosen},
 };
 
 use layout::{
-    Anchors, GroupView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edge, row_band,
+    Anchors, BranchView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edge, row_band,
     row_band_margin,
 };
 pub use layout::{Edge, flowing_dashes};
@@ -354,61 +356,61 @@ const ROW_INFO_LABEL_GAP: Rems = rems(0.25);
 /// The item of a row's "…" menu that branches from it, the row and the
 /// rows under it, and what it says where that gives a set of two or more
 /// tabs another.
-pub const GROUP_FROM_HERE_DOWN_LABEL: &str = "Branch From Here";
+pub const BRANCH_FROM_HERE_LABEL: &str = "Branch From Here";
 pub const ADD_BRANCH_LABEL: &str = "Add Branch";
-/// The item of the "…" menu of a row that starts its group that adds a row
-/// above the group, outside it.
+/// The item of the "…" menu of a row that starts its branch that adds a row
+/// above the branch, outside it.
 pub const ADD_ROW_ABOVE_OUTSIDE_LABEL: &str = "Add Row Above Outside the Branch";
-/// With two or more groups, how far in from the page's sides the border of
-/// the group shown is, and how much further in each group's inside it is
-/// than that of the group that holds it.
-pub const GROUP_INSET: Rems = rems(0.75);
-pub const GROUP_NEST_INSET: Rems = rems(0.75);
+/// With two or more branches, how far in from the page's sides the border of
+/// the branch shown is, and how much further in each branch's inside it is
+/// than that of the branch that holds it.
+pub const BRANCH_INSET: Rems = rems(0.75);
+pub const BRANCH_NEST_INSET: Rems = rems(0.75);
 /// Between a border and the bands of the rows in it, and between the
-/// borders of groups that start or end on the same row.
-pub const GROUP_PADDING: Rems = rems(0.5);
+/// borders of branches that start or end on the same row.
+pub const BRANCH_PADDING: Rems = rems(0.5);
 /// A border, a little heavier than a box's.
-pub const GROUP_BORDER: Rems = rems(0.09375);
-const GROUP_RADIUS: Rems = rems(0.625);
+pub const BRANCH_BORDER: Rems = rems(0.09375);
+const BRANCH_RADIUS: Rems = rems(0.625);
 /// While editing rows, under the first row, the padding in
-/// [`GROUP_PADDING`]'s place: with a tab's height, as much as an insert
+/// [`BRANCH_PADDING`]'s place: with a tab's height, as much as an insert
 /// button and a quarter rem either side, so that one fits between every two
 /// edges in a gap, and one between an edge and the boxes of a row.
-pub const EDIT_GROUP_PADDING: Rems = rems(1.25);
-/// A group's tab, on its border's top edge: how far it stands above the
-/// edge, which a group's own tab covers too, how far in from the border's
+pub const EDIT_BRANCH_PADDING: Rems = rems(1.25);
+/// A branch's tab, on its border's top edge: how far it stands above the
+/// edge, which a branch's own tab covers too, how far in from the border's
 /// left end the first is, and how far apart tabs side by side are. The
-/// tabs of groups that start on the same row go side by side, each a tab's
+/// tabs of branches that start on the same row go side by side, each a tab's
 /// height and a padding under the one before.
-pub const GROUP_TAB_HEIGHT: Rems = rems(1.25);
-pub const GROUP_TAB_INSET: Rems = rems(0.75);
-pub const GROUP_TAB_GAP: Rems = rems(0.25);
-const GROUP_TAB_RADIUS: Rems = rems(0.375);
+pub const BRANCH_TAB_HEIGHT: Rems = rems(1.25);
+pub const BRANCH_TAB_INSET: Rems = rems(0.75);
+pub const BRANCH_TAB_GAP: Rems = rems(0.25);
+const BRANCH_TAB_RADIUS: Rems = rems(0.375);
 /// The longest a tab's name runs before it is cut short with an ellipsis,
 /// and the narrowest a tab gets when there are more than fit.
-const GROUP_TAB_MAX_WIDTH: Rems = rems(15.);
-const GROUP_TAB_MIN_WIDTH: Rems = rems(2.5);
-/// How strongly a tab that isn't picked is tinted with its group's colour,
+const BRANCH_TAB_MAX_WIDTH: Rems = rems(15.);
+const BRANCH_TAB_MIN_WIDTH: Rems = rems(2.5);
+/// How strongly a tab that isn't picked is tinted with its branch's colour,
 /// and under the pointer.
-const GROUP_TAB_TINT: f32 = 0.18;
-const GROUP_TAB_HOVER_TINT: f32 = 0.3;
-/// A tab's close button, which removes its group, shown while the pointer is
+const BRANCH_TAB_TINT: f32 = 0.18;
+const BRANCH_TAB_HOVER_TINT: f32 = 0.3;
+/// A tab's close button, which removes its branch, shown while the pointer is
 /// over the tab: Zed's, a pane tab's, scaled to the tab's text, its icon the
 /// text's size in a square two pixels wider each side. It sits in a slot
 /// after the name, a gap from it, that it overflows by those two pixels as
 /// Zed's does its slot, and the tab keeps the slot, so its name stays put.
-pub const GROUP_TAB_CLOSE_SIZE: Rems = rems(1.);
-const GROUP_TAB_CLOSE_SLOT: Rems = rems(0.75);
+pub const BRANCH_TAB_CLOSE_SIZE: Rems = rems(1.);
+const BRANCH_TAB_CLOSE_SLOT: Rems = rems(0.75);
 /// How strongly the close button under the pointer, and pressed, shows the
 /// tab's text colour, as Zed's ghost button shows a lighter grey.
-const GROUP_TAB_CLOSE_HOVER: f32 = 0.15;
-const GROUP_TAB_CLOSE_ACTIVE: f32 = 0.25;
+const BRANCH_TAB_CLOSE_HOVER: f32 = 0.15;
+const BRANCH_TAB_CLOSE_ACTIVE: f32 = 0.25;
 /// The group whose hover shows a tab's close button.
-const GROUP_TAB_HOVER_GROUP: &str = "tree-group-tab";
-/// What screen readers call the tabs, and the tab of a group whose name is
+const BRANCH_TAB_HOVER_GROUP: &str = "tree-branch-tab";
+/// What screen readers call the tabs, and the tab of a branch whose name is
 /// empty.
-pub const GROUP_TABS_LABEL: &str = "Branches";
-const UNNAMED_GROUP_LABEL: &str = "Unnamed branch";
+pub const BRANCH_TABS_LABEL: &str = "Branches";
+const UNNAMED_BRANCH_LABEL: &str = "Unnamed branch";
 /// How strongly a row being dragged by its handle shows, band and all.
 const DRAGGED_ROW_OPACITY: f32 = 0.5;
 /// How long a new row's band takes to fade away, easing in and out.
@@ -470,13 +472,13 @@ pub struct TreeItem {
     /// Where the last frame laid out the rows shown, from the top, which a
     /// row being dragged passes.
     row_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
-    /// The ids of the groups whose tabs were picked on this page, the last
+    /// The ids of the branches whose tabs were picked on this page, the last
     /// picked last: each set shows the one of its tabs picked last, or else
     /// its first. The page's own state, which a split's clone keeps.
     picked: Vec<usize>,
-    /// The borders the last frame drew, the group shown's first, by group
+    /// The borders the last frame drew, the branch shown's first, by branch
     /// id.
-    group_borders: DrawnById,
+    branch_borders: DrawnById,
     /// The bands the last frame drew behind the rows it marked new, by row
     /// id.
     new_row_bands: DrawnById,
@@ -490,8 +492,8 @@ pub struct TreeItem {
     _observe_setup: [Subscription; 8],
 }
 
-/// Where a frame drew the groups' borders or the rows' bands, by the id of
-/// the group or row.
+/// Where a frame drew the branches' borders or the rows' bands, by the id of
+/// the branch or row.
 type DrawnById = Rc<RefCell<Vec<(usize, Bounds<Pixels>)>>>;
 
 /// How an inserted row's band marks it new.

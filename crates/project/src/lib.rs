@@ -6,7 +6,7 @@
 //! record counts ([`records`]). Each feature's folder holds its model in
 //! `mod.rs` and its pages beside it: [`tree`] is the 🔬 page, [`layout`]
 //! its TOML, [`file`] the project files that TOML is kept in, [`branches`]
-//! the tabbed groups of rows, [`rows`] a row's name and settings, and
+//! the tabbed branches of rows, [`rows`] a row's name and settings, and
 //! [`data_sources`], [`ai_classifiers`], [`analyses`] and [`reviews`] what
 //! a row draws on, screens with, runs and judged. [`app_folders`] is where
 //! the project files and the AI Classifier prompts are kept, and [`slug`]

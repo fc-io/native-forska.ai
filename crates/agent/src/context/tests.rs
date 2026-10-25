@@ -3,7 +3,7 @@ use core::prelude::v1::test;
 
 use super::*;
 use project::{
-    branches::{Group, Item, Tree},
+    branches::{Branch, Item, Tree},
     layout::{Kept, LayoutRow},
 };
 
@@ -185,7 +185,7 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
     if let Some(Item::Row(row)) = snapshot
         .layout
         .as_mut()
-        .and_then(|layout| layout.tree.top.groups[0].items.get_mut(2))
+        .and_then(|layout| layout.tree.top.branches[0].items.get_mut(2))
     {
         row.analysis = None;
         row.keep = None;
@@ -288,8 +288,8 @@ fn with_branches_the_tree_says_they_fork_and_never_merge() {
     assert!(!render_context(&snapshot()).contains("into branches"));
     let mut snapshot = snapshot();
     let layout = snapshot.layout.as_mut().unwrap();
-    let copy = Group::new(2, layout.tree.top.groups[0].items.clone());
-    layout.tree.top.groups.push(copy);
+    let copy = Branch::new(2, layout.tree.top.branches[0].items.clone());
+    layout.tree.top.branches.push(copy);
     let context = render_context(&snapshot);
     assert!(context.contains(
         "The rows fork into branches, shown as tabs on the 🔬 page, one at a time; each \

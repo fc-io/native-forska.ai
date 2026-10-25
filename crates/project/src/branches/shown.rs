@@ -19,9 +19,9 @@ pub struct Shown<R> {
 /// further in for each set that holds it, with its tabs on its top edge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownSet {
-    /// Its groups' ids and names, in its order.
+    /// Its branches' ids and names, in its order.
     pub tabs: Vec<(usize, SharedString)>,
-    /// The id of the group shown.
+    /// The id of the branch shown.
     pub shown: usize,
     /// The places of its rows among those shown.
     pub rows: Range<usize>,
@@ -39,34 +39,34 @@ pub struct ShownSet {
 }
 
 pub(super) fn show_set<R: Clone>(
-    set: &GroupSet<R>,
-    pick: &impl Fn(&GroupSet<R>) -> usize,
+    set: &BranchSet<R>,
+    pick: &impl Fn(&BranchSet<R>) -> usize,
     depth: usize,
     shown: &mut Shown<R>,
 ) {
-    let tab = pick(set).min(set.groups.len() - 1);
+    let tab = pick(set).min(set.branches.len() - 1);
     let start = shown.rows.len();
     let ix = shown.sets.len();
     shown.sets.push(ShownSet {
         tabs: set
-            .groups
+            .branches
             .iter()
-            .map(|group| (group.id, group.name.clone()))
+            .map(|branch| (branch.id, branch.name.clone()))
             .collect(),
-        shown: set.groups[tab].id,
+        shown: set.branches[tab].id,
         rows: start..start,
         depth,
         stair: 0,
         starting: 0,
         closing: 0,
     });
-    show_items(&set.groups[tab].items, pick, depth + 1, shown);
+    show_items(&set.branches[tab].items, pick, depth + 1, shown);
     shown.sets[ix].rows.end = shown.rows.len();
 }
 
 pub(super) fn show_items<R: Clone>(
     items: &[Item<R>],
-    pick: &impl Fn(&GroupSet<R>) -> usize,
+    pick: &impl Fn(&BranchSet<R>) -> usize,
     depth: usize,
     shown: &mut Shown<R>,
 ) {

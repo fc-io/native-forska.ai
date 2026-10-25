@@ -407,7 +407,7 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     // A set made on the 🔬 page shows as an item of the rows, the last.
     let classifiers = row_ids(&mut h)[1];
     tree.update_in(&mut h.cx, |tree, _, cx| {
-        tree.group_from_here_down(classifiers, cx)
+        tree.branch_from_here(classifiers, cx)
     });
     h.draw();
     let text = h.toml_text(&right);
@@ -417,17 +417,17 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
         "{text}"
     );
     let layout = h.layout();
-    let [Item::Row(_), Item::Set(set)] = &layout.tree.top.groups[0].items[..] else {
+    let [Item::Row(_), Item::Set(set)] = &layout.tree.top.branches[0].items[..] else {
         panic!("a row, then a set of branches: {text}");
     };
-    assert_eq!(set.groups[0].id, 2);
-    assert!(matches!(&set.groups[1].items[0], Item::Row(row) if row.id == 4));
+    assert_eq!(set.branches[0].id, 2);
+    assert!(matches!(&set.branches[1].items[0], Item::Row(row) if row.id == 4));
 
     // An edit applies at once: Branch 3 renamed and a third tab typed in.
     let mut edited = h.layout();
-    if let Item::Set(set) = &mut edited.tree.top.groups[0].items[1] {
-        set.groups[1].name = "Extraction".into();
-        let mut third = set.groups[1].clone();
+    if let Item::Set(set) = &mut edited.tree.top.branches[0].items[1] {
+        set.branches[1].name = "Extraction".into();
+        let mut third = set.branches[1].clone();
         third.id = 9;
         third.name = "Branch 9".into();
         for (item, id) in third.items.iter_mut().zip(20..) {
@@ -435,7 +435,7 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
                 row.id = id;
             }
         }
-        set.groups.push(third);
+        set.branches.push(third);
     }
     let typed = edited.to_toml();
     h.replace_toml(&typed);
@@ -443,9 +443,9 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     assert_eq!(h.toml_text(&right), typed);
     let tabs: Vec<_> = h.cx.read(|cx| {
         let tree = tree.read(cx).tree(cx);
-        tree.groups()
+        tree.branches()
             .iter()
-            .map(|group| (group.id, group.name.to_string()))
+            .map(|branch| (branch.id, branch.name.to_string()))
             .collect()
     });
     assert_eq!(
@@ -471,14 +471,14 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
         analysis: None,
         keep: None,
     };
-    merged.tree.top.groups[0].items.push(Item::Row(after));
+    merged.tree.top.branches[0].items.push(Item::Row(after));
     let typed = merged.to_toml();
     h.replace_toml(&typed);
     assert_eq!(error(&mut h), None);
     assert_eq!(h.toml_text(&right), typed);
     assert_eq!(
         super::branches::outline(&mut h),
-        "G1: 1 {G2: 2 3 30 | G3: 4 5 31 | G9: 20 21 32}"
+        "B1: 1 {B2: 2 3 30 | B3: 4 5 31 | B9: 20 21 32}"
     );
     let names: Vec<String> = h.cx.read(|cx| {
         let tree = tree.read(cx).tree(cx);
@@ -492,10 +492,10 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     assert!(layout.tree.never_merges());
     assert_eq!(Layout::parse(&layout.to_toml()), Ok(layout));
 
-    // A set of one group applies nothing, and says why under the text.
+    // A set of one branch applies nothing, and says why under the text.
     let mut lone = edited.clone();
-    if let Item::Set(set) = &mut lone.tree.top.groups[0].items[1] {
-        set.groups.truncate(1);
+    if let Item::Set(set) = &mut lone.tree.top.branches[0].items[1] {
+        set.branches.truncate(1);
     }
     h.replace_toml(&lone.to_toml());
     assert!(
@@ -511,5 +511,5 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     assert!(!text.contains("branches"), "{text}");
     h.replace_toml(&text);
     assert_eq!(error(&mut h), None);
-    assert!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)).is_empty());
+    assert!(h.cx.read(|cx| tree.read(cx).shown_branches(cx)).is_empty());
 }

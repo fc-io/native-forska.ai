@@ -1,4 +1,4 @@
-//! The page's state, and what changes it: groups, row editing, the TOML view and the rows.
+//! The page's state, and what changes it: branches, row editing, the TOML view and the rows.
 
 use super::*;
 
@@ -59,8 +59,8 @@ impl TreeItem {
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
             cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
-            cx.subscribe(&setup.levels, |this, _, removed: &GroupRemoved, cx| {
-                this.group_removed(removed, cx)
+            cx.subscribe(&setup.levels, |this, _, removed: &BranchRemoved, cx| {
+                this.branch_removed(removed, cx)
             }),
         ];
         Self {
@@ -79,7 +79,7 @@ impl TreeItem {
             highlight: Rc::default(),
             row_bounds: Rc::default(),
             picked: Vec::new(),
-            group_borders: Rc::default(),
+            branch_borders: Rc::default(),
             new_row_bands: Rc::default(),
             new_rows: HashMap::new(),
             state: None,
@@ -136,18 +136,18 @@ impl TreeItem {
         self.new_row_bands.borrow().clone()
     }
 
-    /// The borders the page last drew, by group id, in window coordinates:
-    /// the group shown's first, then those of the groups inside it. None
-    /// with only the default group, or while the TOML shows.
-    pub fn group_borders(&self) -> Vec<(usize, Bounds<Pixels>)> {
-        self.group_borders.borrow().clone()
+    /// The borders the page last drew, by branch id, in window coordinates:
+    /// the branch shown's first, then those of the branches inside it. None
+    /// with only the default branch, or while the TOML shows.
+    pub fn branch_borders(&self) -> Vec<(usize, Bounds<Pixels>)> {
+        self.branch_borders.borrow().clone()
     }
 
-    /// The id of the group whose rows the page shows: the one whose tab was
-    /// picked, or the default group.
+    /// The id of the branch whose rows the page shows: the one whose tab was
+    /// picked, or the default branch.
     pub fn shown(&self, cx: &App) -> Shown<Level> {
-        let pick = |set: &GroupSet<Level>| {
-            self.last_picked(set.groups.iter().map(|group| group.id))
+        let pick = |set: &BranchSet<Level>| {
+            self.last_picked(set.branches.iter().map(|branch| branch.id))
                 .unwrap_or(0)
         };
         self.setup.levels.read(cx).tree().shown(&pick)
@@ -163,15 +163,15 @@ impl TreeItem {
             .map(|(_, ix)| ix)
     }
 
-    /// The ids of the groups whose tabs the page shows, one for each set of
+    /// The ids of the branches whose tabs the page shows, one for each set of
     /// tabs, from the outside in and the top down.
-    pub fn shown_groups(&self, cx: &App) -> Vec<usize> {
+    pub fn shown_branches(&self, cx: &App) -> Vec<usize> {
         self.shown(cx).sets.iter().map(|set| set.shown).collect()
     }
 
-    /// Shows the tab of the group `id` in its set, as a click on the tab
+    /// Shows the tab of the branch `id` in its set, as a click on the tab
     /// does.
-    pub fn show_group(&mut self, id: usize, cx: &mut Context<Self>) {
+    pub fn show_branch(&mut self, id: usize, cx: &mut Context<Self>) {
         let tabs = self.setup.levels.read(cx).tree().tabs_of(id);
         if tabs.is_empty() || self.picked.last() == Some(&id) {
             return;
@@ -182,20 +182,20 @@ impl TreeItem {
         cx.notify();
     }
 
-    /// Removes the group `id`, as its tab's close button does (see
-    /// [`Levels::remove_group`]).
-    pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
+    /// Removes the branch `id`, as its tab's close button does (see
+    /// [`Levels::remove_branch`]).
+    pub fn remove_branch(&mut self, id: usize, cx: &mut Context<Self>) {
         self.setup
             .levels
-            .update(cx, |levels, cx| levels.remove_group(id, cx));
+            .update(cx, |levels, cx| levels.remove_branch(id, cx));
     }
 
-    /// After a group went from its set: if the page showed it, it shows the
+    /// After a branch went from its set: if the page showed it, it shows the
     /// tab left that it showed last, or else the tab left of it, or the one
     /// right of it, as a pane picks the tab to activate when its active tab
     /// closes, after Zed's `activate_on_close: history`.
-    fn group_removed(&mut self, removed: &GroupRemoved, cx: &mut Context<Self>) {
-        let GroupRemoved { id, tabs } = removed;
+    fn branch_removed(&mut self, removed: &BranchRemoved, cx: &mut Context<Self>) {
+        let BranchRemoved { id, tabs } = removed;
         let Some(ix) = tabs.iter().position(|tab| tab == id) else {
             return;
         };
@@ -348,7 +348,7 @@ impl TreeItem {
         self.shown(cx).rows
     }
 
-    /// The rows in their groups.
+    /// The rows in their branches.
     pub fn tree<'a>(&self, cx: &'a App) -> &'a Tree<Level> {
         self.setup.levels.read(cx).tree()
     }
@@ -380,16 +380,16 @@ impl TreeItem {
         self.mark_new(id, cx);
     }
 
-    /// Groups the row `id` and those after it in its sequence, as its "…"
+    /// Branches the row `id` and those after it in its sequence, as its "…"
     /// menu's "Branch From Here", or "Add Branch", does (see
-    /// [`Levels::add_group`]): the rows copied give their copies their data
+    /// [`Levels::add_branch`]): the rows copied give their copies their data
     /// sources, prompts and analyses, and the page shows the new tab, with
     /// the tabs in it that it showed in the original.
-    pub fn group_from_here_down(&mut self, id: usize, cx: &mut Context<Self>) {
+    pub fn branch_from_here(&mut self, id: usize, cx: &mut Context<Self>) {
         let added = self
             .setup
             .levels
-            .update(cx, |levels, cx| levels.add_group(id, cx));
+            .update(cx, |levels, cx| levels.add_branch(id, cx));
         let Some((shown, copies)) = added else {
             return;
         };
@@ -405,21 +405,21 @@ impl TreeItem {
                 .update(cx, |analyses, cx| analyses.copy_row(from, to, cx));
         }
         // The copies are picked in the order their originals were.
-        let groups: HashMap<usize, usize> = self
+        let branches: HashMap<usize, usize> = self
             .setup
             .levels
             .read(cx)
             .tree()
-            .groups_copied(shown)
+            .branches_copied(shown)
             .into_iter()
             .collect();
         let copies: Vec<usize> = self
             .picked
             .iter()
-            .filter_map(|group| groups.get(group).copied())
+            .filter_map(|branch| branches.get(branch).copied())
             .collect();
         self.picked.extend(copies);
-        self.show_group(shown, cx);
+        self.show_branch(shown, cx);
     }
 
     /// What the row `id`'s "…" menu calls its item that branches from it:
@@ -429,15 +429,15 @@ impl TreeItem {
         if self.setup.levels.read(cx).adds_a_tab(id) {
             ADD_BRANCH_LABEL
         } else {
-            GROUP_FROM_HERE_DOWN_LABEL
+            BRANCH_FROM_HERE_LABEL
         }
     }
 
-    /// Shows the Branch Settings page of the group `group`, as a row's "…"
-    /// menu's "Branch Settings" does for the group whose tab the row is on.
-    pub fn show_group_settings(
+    /// Shows the Branch Settings page of the branch `branch`, as a row's "…"
+    /// menu's "Branch Settings" does for the branch whose tab the row is on.
+    pub fn show_branch_settings(
         &mut self,
-        group: usize,
+        branch: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -447,7 +447,7 @@ impl TreeItem {
             window.defer(cx, move |window, cx| {
                 workspace
                     .update(cx, |workspace, cx| {
-                        open_group_settings(workspace, setup, group, window, cx)
+                        open_branch_settings(workspace, setup, branch, window, cx)
                     })
                     .ok();
             });
@@ -483,7 +483,7 @@ impl TreeItem {
     /// passes what is next to it that way in its sequence, where the last
     /// frame drew it: another row's middle, and the row goes next to it; a
     /// set's top edge from above, and the row goes into its tab shown,
-    /// first; or the top edge of its own group, and it goes out of it,
+    /// first; or the top edge of its own branch, and it goes out of it,
     /// above its set (see [`Levels::move_out`]), but never below the set,
     /// which nothing follows. A step at a time, each from where the rows
     /// were drawn after the last, so that it can't skip past an edge.
@@ -500,15 +500,15 @@ impl TreeItem {
         let y = event.event.position.y;
         let shown = self.levels(cx);
         let rows = self.row_bounds.borrow().clone();
-        let borders = self.group_borders.borrow().clone();
+        let borders = self.branch_borders.borrow().clone();
         let middle = |row: usize| {
             let ix = shown.iter().position(|level| level.id == row)?;
             Some(rows.get(ix)?.center().y)
         };
-        let border = |group: usize| {
+        let border = |branch: usize| {
             borders
                 .iter()
-                .find(|(shown, _)| *shown == group)
+                .find(|(shown, _)| *shown == branch)
                 .map(|(_, border)| *border)
         };
         let levels = self.setup.levels.read(cx);
@@ -517,15 +517,15 @@ impl TreeItem {
             let (step, at) = match levels.next_to(id, below)? {
                 Next::Row(target) => (Step::Row(target), middle(target)?),
                 // Its border is its tab shown's.
-                Next::Set(groups) => {
-                    let (group, border) = groups
+                Next::Set(branches) => {
+                    let (branch, border) = branches
                         .into_iter()
-                        .find_map(|group| Some((group, border(group)?)))?;
+                        .find_map(|branch| Some((branch, border(branch)?)))?;
                     let edge = if below { border.top() } else { border.bottom() };
-                    (Step::Into(group), edge)
+                    (Step::Into(branch), edge)
                 }
                 Next::Edge => {
-                    let border = border(levels.group_of_row(id)?.id)?;
+                    let border = border(levels.branch_of_row(id)?.id)?;
                     let edge = if below { border.bottom() } else { border.top() };
                     (Step::Out, edge)
                 }
@@ -538,7 +538,7 @@ impl TreeItem {
         };
         self.setup.levels.update(cx, |levels, cx| match step {
             Step::Row(target) => levels.move_level(id, target, below, cx),
-            Step::Into(group) => levels.move_into(id, group, !below, cx),
+            Step::Into(branch) => levels.move_into(id, branch, !below, cx),
             Step::Out => levels.move_out(id, below, cx),
         });
     }
@@ -558,8 +558,8 @@ impl TreeItem {
     }
 }
 
-/// A step a dragged row takes: next to another row, into a set's group
-/// shown, or out of its own group.
+/// A step a dragged row takes: next to another row, into a set's branch
+/// shown, or out of its own branch.
 enum Step {
     Row(usize),
     Into(usize),

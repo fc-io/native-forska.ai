@@ -162,7 +162,7 @@ fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
                 (7, "Undecided".into(), false),
             ]
         );
-        assert_eq!(levels.group_count(), 3);
+        assert_eq!(levels.branch_count(), 3);
         assert_eq!(setup.data_sources.read(cx).enabled_sources(1).count(), 2);
         assert_eq!(setup.ai_classifiers.read(cx).included_prompts(2).count(), 1);
         assert_eq!(
@@ -185,7 +185,7 @@ fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
 fn a_project_file_from_before_branches_opens_with_its_rows_in_branches(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("groups.toml");
-    // Its sets are `groups`, a group named as new groups were, and a row
+    // Its sets are `groups`, a branch named as new groups were, and a row
     // after a set, on every way through its tabs.
     let text = format!(
         r#"[[rows]]
@@ -238,9 +238,9 @@ keep = [{{ row = 2, prompt = "{PROMPT}", answers = ["yes"] }}]
         );
         let names: Vec<String> = levels
             .tree()
-            .groups()
+            .branches()
             .iter()
-            .map(|group| group.name.to_string())
+            .map(|branch| branch.name.to_string())
             .collect();
         assert_eq!(names, ["Branch 1", "Branch 2", "Undecided"]);
         assert!(levels.tree().never_merges());

@@ -92,7 +92,7 @@
 //! last item of its `rows`: branches never merge. Every way through the
 //! tabs, from the top, starts with a data sources row, has no other, and
 //! has a row after it. Each branch's id is its own among the branches, up
-//! to [`MAX_GROUP_ID`]; rows have ids of their own, so a row and a branch
+//! to [`MAX_BRANCH_ID`]; rows have ids of their own, so a row and a branch
 //! may share one. A branch whose id is new is a new branch, and a branch
 //! left out is removed. The top level is the default branch, "Branch 1",
 //! as its `rows`. Once it is in a set of tabs, or named otherwise, the top
@@ -100,7 +100,7 @@
 //! without sets of branches has the default branch alone.
 //!
 //! Files from before branches call them `groups`, which reads as
-//! `branches`, and a group named "Group <its id>", as new groups were, is
+//! `branches`, and a branch named "Group <its id>", as new groups were, is
 //! "Branch <its id>". In them, and in TOML typed in, items may follow a
 //! set; they are not refused but pushed into every tab of the set, those
 //! of the first tab the items themselves and those of the others copies,
@@ -140,7 +140,9 @@ use workspace::Workspace;
 use crate::{
     ai_classifiers::Prompts,
     analyses::{Analyses, Analysis},
-    branches::{DEFAULT_GROUP_ID, Group, GroupSet, Item, MAX_GROUP_ID, Tree, TreeRow, group_name},
+    branches::{
+        Branch, BranchSet, DEFAULT_BRANCH_ID, Item, MAX_BRANCH_ID, Tree, TreeRow, branch_name,
+    },
     data_sources::DataSources,
     file::toml_error,
     level::{LevelKind, Levels},
@@ -158,8 +160,8 @@ pub const TOML_TAB_SIZE: usize = 4;
 /// without running out of numbers.
 pub const MAX_ROW_ID: usize = u32::MAX as usize;
 
-/// The tree's layout: the project's name, and its rows, in their groups.
-/// Its TOML nests the sets of groups in the rows (see [`ItemToml`]).
+/// The tree's layout: the project's name, and its rows, in their branches.
+/// Its TOML nests the sets of branches in the rows (see [`ItemToml`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     /// What the user calls the project, which its file is named for (see
@@ -170,7 +172,7 @@ pub struct Layout {
 }
 
 impl Default for Layout {
-    /// The default group, with no rows, and no name.
+    /// The default branch, with no rows, and no name.
     fn default() -> Self {
         Self {
             name: None,
@@ -189,7 +191,7 @@ impl TreeRow for LayoutRow {
     }
 }
 
-/// The TOML's top level: the project's `name`, then the default group's
+/// The TOML's top level: the project's `name`, then the default branch's
 /// `rows`, or once it is in a set of tabs or named otherwise, that set's
 /// `branches`, which files from before branches call `groups`.
 #[derive(Serialize, Deserialize)]
@@ -200,26 +202,26 @@ struct TopToml {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rows: Option<Vec<ItemToml>>,
     #[serde(default, alias = "groups", skip_serializing_if = "Option::is_none")]
-    branches: Option<Vec<GroupToml>>,
+    branches: Option<Vec<BranchToml>>,
 }
 
-/// A set of groups, as an item of the `rows` it is in: its `branches`.
+/// A set of branches, as an item of the `rows` it is in: its `branches`.
 #[derive(Serialize)]
 struct SetToml {
-    branches: Vec<GroupToml>,
+    branches: Vec<BranchToml>,
 }
 
-/// A group of a set, a tab: its id and name, then its `rows`.
+/// A branch of a set, a tab: its id and name, then its `rows`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GroupToml {
+struct BranchToml {
     id: usize,
     #[serde(default)]
     name: String,
     rows: Vec<ItemToml>,
 }
 
-/// An item of a group's `rows`: a row, or a set of groups, which has
+/// An item of a branch's `rows`: a row, or a set of branches, which has
 /// `branches`.
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -228,7 +230,7 @@ enum ItemToml {
     Set(SetToml),
 }
 
-/// What an item of a group's `rows` may have: a row's fields, or a set's
+/// What an item of a branch's `rows` may have: a row's fields, or a set's
 /// `branches`, which files from before branches call `groups`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -241,7 +243,7 @@ struct ItemFields {
     analysis: Option<Analysis>,
     keep: Option<Vec<Kept>>,
     #[serde(alias = "groups")]
-    branches: Option<Vec<GroupToml>>,
+    branches: Option<Vec<BranchToml>>,
 }
 
 impl<'de> Deserialize<'de> for ItemToml {
@@ -296,19 +298,19 @@ fn items_toml(items: &[Item<LayoutRow>]) -> Vec<ItemToml> {
         .map(|item| match item {
             Item::Row(row) => ItemToml::Row(row.clone()),
             Item::Set(set) => ItemToml::Set(SetToml {
-                branches: groups_toml(set),
+                branches: branches_toml(set),
             }),
         })
         .collect()
 }
 
-fn groups_toml(set: &GroupSet<LayoutRow>) -> Vec<GroupToml> {
-    set.groups
+fn branches_toml(set: &BranchSet<LayoutRow>) -> Vec<BranchToml> {
+    set.branches
         .iter()
-        .map(|group| GroupToml {
-            id: group.id,
-            name: group.name.to_string(),
-            rows: items_toml(&group.items),
+        .map(|branch| BranchToml {
+            id: branch.id,
+            name: branch.name.to_string(),
+            rows: items_toml(&branch.items),
         })
         .collect()
 }
@@ -322,21 +324,20 @@ fn items_of(rows: Vec<ItemToml>) -> Vec<Item<LayoutRow>> {
         .collect()
 }
 
-/// The set of `groups`, each named as it is, but one named as new groups
-/// were before they were branches, "Group <its id>", which is "Branch <its
-/// id>".
-fn set_of(groups: Vec<GroupToml>) -> GroupSet<LayoutRow> {
-    GroupSet {
-        groups: groups
+/// The set of `branches`, each named as it is, but one named as new groups
+/// were, "Group <its id>", which is "Branch <its id>".
+fn set_of(branches: Vec<BranchToml>) -> BranchSet<LayoutRow> {
+    BranchSet {
+        branches: branches
             .into_iter()
-            .map(|group| Group {
-                id: group.id,
-                name: if group.name == format!("Group {}", group.id) {
-                    group_name(group.id)
+            .map(|branch| Branch {
+                id: branch.id,
+                name: if branch.name == format!("Group {}", branch.id) {
+                    branch_name(branch.id)
                 } else {
-                    group.name.into()
+                    branch.name.into()
                 },
-                items: items_of(group.rows),
+                items: items_of(branch.rows),
             })
             .collect(),
     }
@@ -345,22 +346,22 @@ fn set_of(groups: Vec<GroupToml>) -> GroupSet<LayoutRow> {
 impl Serialize for Layout {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let top = &self.tree.top;
-        let alone = match top.groups.as_slice() {
-            [group] if group.id == DEFAULT_GROUP_ID && group.name == group_name(group.id) => {
-                Some(group)
+        let alone = match top.branches.as_slice() {
+            [branch] if branch.id == DEFAULT_BRANCH_ID && branch.name == branch_name(branch.id) => {
+                Some(branch)
             }
             _ => None,
         };
         let toml = match alone {
-            Some(group) => TopToml {
+            Some(branch) => TopToml {
                 name: self.name.clone(),
-                rows: Some(items_toml(&group.items)),
+                rows: Some(items_toml(&branch.items)),
                 branches: None,
             },
             None => TopToml {
                 name: self.name.clone(),
                 rows: None,
-                branches: Some(groups_toml(top)),
+                branches: Some(branches_toml(top)),
             },
         };
         toml.serialize(serializer)
@@ -372,10 +373,10 @@ impl<'de> Deserialize<'de> for Layout {
         let top = TopToml::deserialize(deserializer)?;
         let top_name = top.name;
         let top = match (top.rows, top.branches) {
-            (Some(rows), None) => GroupSet {
-                groups: vec![Group::new(DEFAULT_GROUP_ID, items_of(rows))],
+            (Some(rows), None) => BranchSet {
+                branches: vec![Branch::new(DEFAULT_BRANCH_ID, items_of(rows))],
             },
-            (None, Some(groups)) => set_of(groups),
+            (None, Some(branches)) => set_of(branches),
             (Some(_), Some(_)) => {
                 return Err(de::Error::custom(
                     "the top level has `rows` or `branches`, not both",
@@ -484,7 +485,7 @@ impl Layout {
     }
 
     /// What the schema asks beyond the types: a name that isn't blank, of
-    /// the groups what [`Self::check_groups`] asks, on every way through the tabs a data
+    /// the branches what [`Self::check_branches`] asks, on every way through the tabs a data
     /// sources row first and alone and another row under it, the ids each a
     /// row's own and at most [`MAX_ROW_ID`], and each list on a row of its
     /// kind.
@@ -496,7 +497,7 @@ impl Layout {
         {
             return Err("the project's `name` is empty".into());
         }
-        self.check_groups()?;
+        self.check_branches()?;
         for path in self.tree.paths() {
             match path.first() {
                 None => return Err("there are no rows".into()),
@@ -555,34 +556,34 @@ impl Layout {
         Ok(())
     }
 
-    /// What the schema asks of the groups: at least one at the top, two or
-    /// more in every other set, rows in every group, and the ids each a
-    /// group's own and at most [`MAX_GROUP_ID`].
-    fn check_groups(&self) -> Result<(), String> {
-        let top = &self.tree.top.groups;
+    /// What the schema asks of the branches: at least one at the top, two or
+    /// more in every other set, rows in every branch, and the ids each a
+    /// branch's own and at most [`MAX_BRANCH_ID`].
+    fn check_branches(&self) -> Result<(), String> {
+        let top = &self.tree.top.branches;
         if top.is_empty() {
             return Err("there are no branches".into());
         }
         let mut ids = HashSet::new();
-        for group in self.tree.groups() {
-            let id = group.id;
-            if id > MAX_GROUP_ID {
-                return Err(format!("branch {id}: an id is at most {MAX_GROUP_ID}"));
+        for branch in self.tree.branches() {
+            let id = branch.id;
+            if id > MAX_BRANCH_ID {
+                return Err(format!("branch {id}: an id is at most {MAX_BRANCH_ID}"));
             }
             if !ids.insert(id) {
                 return Err(format!("two branches have the id {id}"));
             }
-            // The default group alone holding none is a layout with no
+            // The default branch alone holding none is a layout with no
             // rows.
-            let alone = top.len() == 1 && std::ptr::eq(group, &top[0]);
-            if group.items.is_empty() && !alone {
+            let alone = top.len() == 1 && std::ptr::eq(branch, &top[0]);
+            if branch.items.is_empty() && !alone {
                 return Err(format!("branch {id}: holds no rows"));
             }
-            for item in &group.items {
+            for item in &branch.items {
                 if let Item::Set(set) = item
-                    && set.groups.len() < 2
+                    && set.branches.len() < 2
                 {
-                    let lone = set.groups.first().map_or(id, |group| group.id);
+                    let lone = set.branches.first().map_or(id, |branch| branch.id);
                     return Err(format!(
                         "branch {lone}: a set of branches has two or more, as tabs"
                     ));

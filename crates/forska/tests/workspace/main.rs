@@ -34,8 +34,8 @@ use project::{
         classifiers_above,
     },
     branches::{
-        GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSet, GroupSettingsPage, Item,
-        REMOVE_GROUP_LABEL,
+        BRANCH_NAME_FIELD_LABEL, BRANCH_SETTINGS_TITLE, BranchSet, BranchSettingsPage, Item,
+        REMOVE_BRANCH_LABEL,
     },
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
@@ -47,16 +47,16 @@ use project::{
     reviews::ReviewsView,
     rows::{ROW_NAME_FIELD_LABEL, ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage, names},
     tree::{
-        ADD_BRANCH_LABEL, ADD_BUTTON_SIZE, ADD_ROW_ABOVE_OUTSIDE_LABEL, CHOSEN_GAP,
-        DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH, EDIT_ROWS_BUTTON_SIZE, GROUP_BORDER,
-        GROUP_FROM_HERE_DOWN_LABEL, GROUP_INSET, GROUP_NEST_INSET, GROUP_PADDING,
-        GROUP_TAB_CLOSE_SIZE, GROUP_TAB_GAP, GROUP_TAB_HEIGHT, GROUP_TAB_INSET,
-        INSERTED_ROW_MARGIN, LEVEL_GAP, LEVELS_TOP, LevelPage, NEW_ROW_FADE, NODE_BUTTON_GAP,
-        NODE_BUTTON_SIZE, NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE,
-        REVISION_GAP, ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET,
-        ROW_NAME_GAP, ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET,
-        TOP_BAR_BUTTON_GAP, TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown,
-        description_fits, flowing_dashes, row_name_width,
+        ADD_BRANCH_LABEL, ADD_BUTTON_SIZE, ADD_ROW_ABOVE_OUTSIDE_LABEL, BRANCH_BORDER,
+        BRANCH_FROM_HERE_LABEL, BRANCH_INSET, BRANCH_NEST_INSET, BRANCH_PADDING,
+        BRANCH_TAB_CLOSE_SIZE, BRANCH_TAB_GAP, BRANCH_TAB_HEIGHT, BRANCH_TAB_INSET, CHOSEN_GAP,
+        DESCRIPTION_GAP, DESCRIPTION_WIDTH, EDGE_DASH, EDIT_ROWS_BUTTON_SIZE, INSERTED_ROW_MARGIN,
+        LEVEL_GAP, LEVELS_TOP, LevelPage, NEW_ROW_FADE, NODE_BUTTON_GAP, NODE_BUTTON_SIZE,
+        NODE_GAP, NODE_HEIGHT, NODE_NAME_LINES, NODE_WIDTH, REMOVE_BUTTON_SIZE, REVISION_GAP,
+        ROW_CONTROL_GAP, ROW_CONTROL_SIZE, ROW_CONTROLS_INSET, ROW_HANDLES_INSET, ROW_NAME_GAP,
+        ROW_NAME_MIN_WIDTH, RowContent, STACK_INSET, STACK_OFFSET, TOP_BAR_BUTTON_GAP,
+        TOP_BAR_HEIGHT, TREE_TITLE, TreeEvent, TreeItem, boxes_shown, description_fits,
+        flowing_dashes, row_name_width,
     },
 };
 use settings::{ModelRole, SettingsPage};
@@ -634,14 +634,14 @@ impl Harness {
     }
 }
 
-/// Edits the rows of `layout`, which has no sets of groups, from the top.
+/// Edits the rows of `layout`, which has no sets of branches, from the top.
 fn edit_rows(layout: &mut Layout, edit: impl FnOnce(&mut Vec<LayoutRow>)) {
-    let items = &mut layout.tree.top.groups[0].items;
+    let items = &mut layout.tree.top.branches[0].items;
     let mut rows: Vec<LayoutRow> = items
         .drain(..)
         .map(|item| match item {
             Item::Row(row) => row,
-            Item::Set(_) => panic!("a set of groups among the rows"),
+            Item::Set(_) => panic!("a set of branches among the rows"),
         })
         .collect();
     edit(&mut rows);
@@ -666,7 +666,7 @@ fn control_columns(right: Pixels) -> (Pixels, Pixels) {
 /// Picks the item `downs` presses of the down key into the menu of the 🔬
 /// row at `ix`'s "…" button: 1 "Add Row Above", 2 "Add Row Below", 3 "Row
 /// Settings", 4 "Branch From Here", or "Add Branch", and, with two or more
-/// groups, 5 "Branch Settings". On a row that starts a group of a set of
+/// branches, 5 "Branch Settings". On a row that starts a branch of a set of
 /// tabs, "Add Row Above Outside the Branch" comes first, one more press for
 /// the items after it. The keys pass over a disabled item, but for the
 /// first, which the first press selects. The pointer then goes to the

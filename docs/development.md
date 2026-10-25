@@ -246,9 +246,9 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI Classifiers leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
-The rows can fork into branches (`crates/project/src/branches/`, where a
-branch is a group), tabbed alternatives, each tab holding rows of its own,
-which never merge again. The rows are a tree: a sequence holds rows and
+The rows can fork into branches (`crates/project/src/branches/`), tabbed
+alternatives, each tab holding rows of its own, which never merge again.
+The rows are a tree: a sequence holds rows and
 sets of branches, and each branch of a set, a tab, holds a sequence of its
 own, so sets nest. The top is the default branch, "Branch 1". In every
 sequence a set is the last item: nothing follows a set, so each row is on
@@ -338,7 +338,7 @@ without sets reads as it did before there were branches. A set needs two
 or more branches, a branch rows, the ids their own, and every way through
 the tabs its data sources row first and alone, or the TOML doesn't fit the
 schema. Files from before branches call them `groups`, which still reads,
-and a group named "Group <its id>" reads as "Branch <its id>"; what is
+and a branch named "Group <its id>" reads as "Branch <its id>"; what is
 written is `branches`. Items after a set, in such a file, in the journal or
 typed in, aren't refused: they go into every tab of the set, the first
 tab's the items themselves and the others' deep copies, new rows and

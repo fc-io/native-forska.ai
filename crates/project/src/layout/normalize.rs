@@ -13,7 +13,7 @@ impl Layout {
     /// them, and so on into the sets in the tabs, so that each way through
     /// the tabs holds the rows it held, but rows of its own. A copy has new
     /// rows, numbered on from the highest row id, with what was set on the
-    /// rows it copies, and new groups, numbered on from the highest group
+    /// rows it copies, and new branches, numbered on from the highest branch
     /// id and named after their ids; what an AI filter in it keeps of an AI
     /// Classifier in it is kept of the AI Classifier's copy, and of one
     /// above the set as it was. A layout already without is as it was.
@@ -21,24 +21,24 @@ impl Layout {
     pub(super) fn normalized(mut self) -> Result<Self, String> {
         let mut ids = Ids {
             row: self.tree.rows().iter().map(|row| row.id).max().unwrap_or(0),
-            group: self
+            branch: self
                 .tree
-                .groups()
+                .branches()
                 .iter()
-                .map(|group| group.id)
-                .fold(DEFAULT_GROUP_ID, usize::max),
+                .map(|branch| branch.id)
+                .fold(DEFAULT_BRANCH_ID, usize::max),
         };
-        for group in &mut self.tree.top.groups {
-            push_down(&mut group.items, &mut ids)?;
+        for branch in &mut self.tree.top.branches {
+            push_down(&mut branch.items, &mut ids)?;
         }
         Ok(self)
     }
 }
 
-/// The highest ids taken, of the rows and of the groups.
+/// The highest ids taken, of the rows and of the branches.
 struct Ids {
     row: usize,
-    group: usize,
+    branch: usize,
 }
 
 impl Ids {
@@ -53,16 +53,16 @@ impl Ids {
         Ok(self.row)
     }
 
-    /// The next group id, up to [`MAX_GROUP_ID`].
-    fn group(&mut self) -> Result<usize, String> {
-        if self.group >= MAX_GROUP_ID {
+    /// The next branch id, up to [`MAX_BRANCH_ID`].
+    fn branch(&mut self) -> Result<usize, String> {
+        if self.branch >= MAX_BRANCH_ID {
             return Err(format!(
-                "no branch ids are left, up to {MAX_GROUP_ID}, for the branches a set's \
+                "no branch ids are left, up to {MAX_BRANCH_ID}, for the branches a set's \
                  branches copy"
             ));
         }
-        self.group += 1;
-        Ok(self.group)
+        self.branch += 1;
+        Ok(self.branch)
     }
 }
 
@@ -78,19 +78,19 @@ fn push_down(items: &mut Vec<Item<LayoutRow>>, ids: &mut Ids) -> Result<(), Stri
         unreachable!("the set is left last")
     };
     if !after.is_empty() {
-        for group in set.groups.iter_mut().skip(1) {
+        for branch in set.branches.iter_mut().skip(1) {
             let copy = copy_items(&after, ids)?;
-            group.items.extend(copy);
+            branch.items.extend(copy);
         }
-        set.groups[0].items.extend(after);
+        set.branches[0].items.extend(after);
     }
-    for group in &mut set.groups {
-        push_down(&mut group.items, ids)?;
+    for branch in &mut set.branches {
+        push_down(&mut branch.items, ids)?;
     }
     Ok(())
 }
 
-/// A deep copy of `items`: new rows and groups, numbered on in `ids`, and
+/// A deep copy of `items`: new rows and branches, numbered on in `ids`, and
 /// what an AI filter in them keeps of an AI Classifier in them kept of its
 /// copy.
 fn copy_items(items: &[Item<LayoutRow>], ids: &mut Ids) -> Result<Vec<Item<LayoutRow>>, String> {
@@ -101,7 +101,7 @@ fn copy_items(items: &[Item<LayoutRow>], ids: &mut Ids) -> Result<Vec<Item<Layou
 }
 
 /// A copy of `items`, each row with a new id, which `copies` records by
-/// the id of the row it copies, and each group a new group named after its
+/// the id of the row it copies, and each branch a new branch named after its
 /// id.
 fn copy_block(
     items: &[Item<LayoutRow>],
@@ -117,15 +117,15 @@ fn copy_block(
                 Ok(Item::Row(LayoutRow { id, ..row.clone() }))
             }
             Item::Set(set) => {
-                let groups = set
-                    .groups
+                let branches = set
+                    .branches
                     .iter()
-                    .map(|group| {
-                        let id = ids.group()?;
-                        Ok(Group::new(id, copy_block(&group.items, ids, copies)?))
+                    .map(|branch| {
+                        let id = ids.branch()?;
+                        Ok(Branch::new(id, copy_block(&branch.items, ids, copies)?))
                     })
                     .collect::<Result<_, String>>()?;
-                Ok(Item::Set(GroupSet { groups }))
+                Ok(Item::Set(BranchSet { branches }))
             }
         })
         .collect()
@@ -144,8 +144,8 @@ fn remap_kept(items: &mut [Item<LayoutRow>], copies: &HashMap<usize, usize>) {
                 }
             }
             Item::Set(set) => {
-                for group in &mut set.groups {
-                    remap_kept(&mut group.items, copies);
+                for branch in &mut set.branches {
+                    remap_kept(&mut branch.items, copies);
                 }
             }
         }
@@ -159,7 +159,7 @@ mod tests {
 
     use super::*;
 
-    /// The items of `layout` by their ids, a set's as "{G2: … | G3: …}".
+    /// The items of `layout` by their ids, a set's as "{B2: … | B3: …}".
     fn outline(layout: &Layout) -> String {
         fn items(sequence: &[Item<LayoutRow>]) -> String {
             let parts: Vec<String> = sequence
@@ -168,9 +168,9 @@ mod tests {
                     Item::Row(row) => row.id.to_string(),
                     Item::Set(set) => {
                         let tabs: Vec<String> = set
-                            .groups
+                            .branches
                             .iter()
-                            .map(|group| format!("G{}: {}", group.id, items(&group.items)))
+                            .map(|branch| format!("B{}: {}", branch.id, items(&branch.items)))
                             .collect();
                         format!("{{{}}}", tabs.join(" | "))
                     }
@@ -181,9 +181,9 @@ mod tests {
         let tabs: Vec<String> = layout
             .tree
             .top
-            .groups
+            .branches
             .iter()
-            .map(|group| items(&group.items))
+            .map(|branch| items(&branch.items))
             .collect();
         tabs.join(" | ")
     }
@@ -234,7 +234,7 @@ mod tests {
         let layout = Layout::parse(&toml).unwrap();
         // The first tab takes the rows themselves, the second copies, new
         // rows numbered on from the highest id.
-        assert_eq!(outline(&layout), "1 {G2: 2 4 5 | G3: 3 6 7}");
+        assert_eq!(outline(&layout), "1 {B2: 2 4 5 | B3: 3 6 7}");
         assert!(layout.tree.never_merges() && layout.tree.keeps_its_rows_whole());
         // Each way through the tabs holds the rows it held.
         assert_eq!(ways(&layout), ways(&before));
@@ -269,7 +269,7 @@ mod tests {
         );
         let before = as_written(&toml);
         let layout = Layout::parse(&toml).unwrap();
-        assert_eq!(outline(&layout), "1 {G2: 2 {G4: 3 6 | G5: 4 8} | G3: 5 7}");
+        assert_eq!(outline(&layout), "1 {B2: 2 {B4: 3 6 | B5: 4 8} | B3: 5 7}");
         assert_eq!(ways(&layout), ways(&before));
         assert!(layout.tree.never_merges());
     }
@@ -290,16 +290,16 @@ mod tests {
         let layout = Layout::parse(&toml).unwrap();
         assert_eq!(
             outline(&layout),
-            "1 {G2: 2 4 {G4: 5 | G5: 6} | G3: 3 7 {G6: 8 | G7: 9}}"
+            "1 {B2: 2 4 {B4: 5 | B5: 6} | B3: 3 7 {B6: 8 | B7: 9}}"
         );
         assert_eq!(ways(&layout), ways(&before));
         // The set itself keeps its branches' names, none but "Kept" here,
         // and its copy's are named after their ids.
         let names: Vec<String> = layout
             .tree
-            .groups()
+            .branches()
             .iter()
-            .map(|group| group.name.to_string())
+            .map(|branch| branch.name.to_string())
             .collect();
         assert_eq!(
             names,
@@ -319,7 +319,7 @@ mod tests {
         );
         let before = as_written(&toml);
         let layout = Layout::parse(&toml).unwrap();
-        assert_eq!(outline(&layout), "{G1: 1 2 5 | G2: 3 4 6}");
+        assert_eq!(outline(&layout), "{B1: 1 2 5 | B2: 3 4 6}");
         assert_eq!(ways(&layout), ways(&before));
     }
 

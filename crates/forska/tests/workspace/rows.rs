@@ -212,15 +212,15 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
     // again, Branch 1 is alone.
     pick(&mut h, 0, "up enter");
     assert_eq!(levels(&mut h), [sources, classifiers, analysis]);
-    assert_eq!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)), [2]);
+    assert_eq!(h.cx.read(|cx| tree.read(cx).shown_branches(cx)), [2]);
     let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
     h.cx.update(|_, cx| {
         setup
             .levels
-            .update(cx, |levels, cx| levels.remove_group(2, cx))
+            .update(cx, |levels, cx| levels.remove_branch(2, cx))
     });
     h.draw();
-    assert!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)).is_empty());
+    assert!(h.cx.read(|cx| tree.read(cx).shown_branches(cx)).is_empty());
 
     // On every other row it is the last item. It removes a row the tree
     // started with as well as an inserted one, the last row too, without

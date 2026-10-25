@@ -1,13 +1,12 @@
 //! The 🔬 page's branches of rows: tabbed alternatives, each tab holding
-//! rows of its own, which fork and never merge again. In the code a branch
-//! is a group, and a set of branches a set of groups.
+//! rows of its own, which fork and never merge again.
 //!
 //! The rows are a tree. A sequence holds items, each a row or a set of
-//! groups; a set holds two or more groups, its tabs, and each group holds a
-//! sequence of its own, so sets nest. The tree's top is a set too, of one
-//! group, the default "Branch 1", which holds every row while there is no
-//! other group. A page shows one tab of each set at a time, and its rows are
-//! those of the tabs shown, from the top down (see [`Tree::shown`]).
+//! branches; a set holds two or more branches, its tabs, and each branch
+//! holds a sequence of its own, so sets nest. The tree's top is a set too,
+//! of one branch, the default "Branch 1", which holds every row while there
+//! is no other branch. A page shows one tab of each set at a time, and its
+//! rows are those of the tabs shown, from the top down (see [`Tree::shown`]).
 //!
 //! In every sequence, a set is the last item: nothing follows a set, so a
 //! row is on one way through the tabs, and the rows above it are those of
@@ -15,28 +14,28 @@
 //! and a layout read with items after a set is made into one without (see
 //! [`crate::layout`]).
 //!
-//! A row's "…" menu's "Branch From Here" groups the row and those after it
-//! in its sequence, never those above it (see [`Tree::add_group`]). A row
+//! A row's "…" menu's "Branch From Here" branches the row and those after it
+//! in its sequence, never those above it (see [`Tree::add_branch`]). A row
 //! alone in its tab stands for the tab's set, every tab of it, and that
 //! set, if alone in its own tab, for the set around it, and so on out. If
-//! the items grouped are all their sequence holds, its group gets another
+//! the items branched are all their sequence holds, its branch gets another
 //! tab, a copy of itself, and where that is a tab of a set of two or more,
 //! the menu says "Add Branch" (see [`Tree::adds_a_tab`]); at the top, the
-//! default group's set gets a second tab, so that every row is in a set of
-//! two. Otherwise the items are replaced by a new set of two groups, the
+//! default branch's set gets a second tab, so that every row is in a set of
+//! two. Otherwise the items are replaced by a new set of two branches, the
 //! first holding them and the second a copy of them; on the last of several
 //! items, that is the item alone. A copy is deep: its rows are new rows
-//! with what was set on them, and the groups in it new groups. Each new
-//! group is named "Branch <number>", its number one up from the last group
-//! made, which no other group has had, even one since removed.
+//! with what was set on them, and the branches in it new branches. Each new
+//! branch is named "Branch <number>", its number one up from the last branch
+//! made, which no other branch has had, even one since removed.
 //!
 //! Every way through the tabs, from the top, starts with a data sources row,
 //! has no other, and has a row after it. Edits that would break that are
 //! refused. A row added next to another goes in the same sequence, but one
-//! added above the groups a row starts goes above the set that far out, in
+//! added above the branches a row starts goes above the set that far out, in
 //! the sequence that holds it (see [`Tree::insert_beside`]); never below
-//! the groups a row ends, where it would follow their set. A row dragged
-//! past another goes next to it, in its sequence, into groups, or out of
+//! the branches a row ends, where it would follow their set. A row dragged
+//! past another goes next to it, in its sequence, into branches, or out of
 //! them above their set, but never leaves a tab with nothing in it (see
 //! [`Tree::move_row`]). Removing a tab's last row removes the tab, and a
 //! set left with one tab is dissolved: that tab's items take the set's
@@ -49,24 +48,24 @@ mod shown;
 use gpui_kit::SharedString;
 
 use items::{
-    copy_group, find_group_in, find_row_in, groups_in, map_set, pair_groups, paths_of, rows_in,
-    take,
+    branches_in, copy_branch, find_branch_in, find_row_in, map_set, pair_branches, paths_of,
+    rows_in, take,
 };
 pub use settings_page::{
-    GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSettingsPage, REMOVE_GROUP_LABEL,
-    open_group_settings,
+    BRANCH_NAME_FIELD_LABEL, BRANCH_SETTINGS_TITLE, BranchSettingsPage, REMOVE_BRANCH_LABEL,
+    open_branch_settings,
 };
 pub use shown::{Shown, ShownSet};
 use shown::{show_items, show_set, stack};
 
-/// The default group's number, and so its id, in a new project.
-pub const DEFAULT_GROUP_ID: usize = 1;
-/// The highest group id, so that the groups made after it are numbered on
+/// The default branch's number, and so its id, in a new project.
+pub const DEFAULT_BRANCH_ID: usize = 1;
+/// The highest branch id, so that the branches made after it are numbered on
 /// without running out of numbers.
-pub const MAX_GROUP_ID: usize = u32::MAX as usize;
+pub const MAX_BRANCH_ID: usize = u32::MAX as usize;
 
-/// A new group's name: "Branch 2".
-pub fn group_name(id: usize) -> SharedString {
+/// A new branch's name: "Branch 2".
+pub fn branch_name(id: usize) -> SharedString {
     format!("Branch {id}").into()
 }
 
@@ -79,24 +78,24 @@ pub trait TreeRow: Clone {
     fn is_data_sources(&self) -> bool;
 }
 
-/// An item of a sequence: a row, or a set of groups.
+/// An item of a sequence: a row, or a set of branches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item<R> {
     Row(R),
-    Set(GroupSet<R>),
+    Set(BranchSet<R>),
 }
 
-/// Groups shown as tabs, one at a time: two or more, but at the tree's top,
-/// where the default group alone is a set of one.
+/// Branches shown as tabs, one at a time: two or more, but at the tree's top,
+/// where the default branch alone is a set of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GroupSet<R> {
-    pub groups: Vec<Group<R>>,
+pub struct BranchSet<R> {
+    pub branches: Vec<Branch<R>>,
 }
 
-/// A group, a tab of its set, and the items it holds.
+/// A branch, a tab of its set, and the items it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Group<R> {
-    /// Its number in the order the groups were made, which stays its own.
+pub struct Branch<R> {
+    /// Its number in the order the branches were made, which stays its own.
     pub id: usize,
     /// What the user calls it, which they can change on its Branch Settings
     /// page: at first "Branch <id>".
@@ -104,12 +103,12 @@ pub struct Group<R> {
     pub items: Vec<Item<R>>,
 }
 
-impl<R> Group<R> {
-    /// The group `id`, named after it, holding `items`.
+impl<R> Branch<R> {
+    /// The branch `id`, named after it, holding `items`.
     pub fn new(id: usize, items: Vec<Item<R>>) -> Self {
         Self {
             id,
-            name: group_name(id),
+            name: branch_name(id),
             items,
         }
     }
@@ -122,19 +121,19 @@ impl<R> Group<R> {
     }
 }
 
-/// Where a group is in a tree: its place in the top set, then for each set
-/// on the way down, the set's place in its sequence and the group's in the
+/// Where a branch is in a tree: its place in the top set, then for each set
+/// on the way down, the set's place in its sequence and the branch's in the
 /// set.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GroupPath {
+pub struct BranchPath {
     top: usize,
     steps: Vec<(usize, usize)>,
 }
 
-/// The rows of a tree, in groups.
+/// The rows of a tree, in branches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tree<R> {
-    pub top: GroupSet<R>,
+    pub top: BranchSet<R>,
 }
 
 impl<R> Tree<R> {
@@ -147,50 +146,50 @@ impl<R> Tree<R> {
 }
 
 impl<R: TreeRow> Tree<R> {
-    /// The default group alone, holding `rows`.
+    /// The default branch alone, holding `rows`.
     pub fn new(rows: Vec<R>) -> Self {
         Self {
-            top: GroupSet {
-                groups: vec![Group::new(
-                    DEFAULT_GROUP_ID,
+            top: BranchSet {
+                branches: vec![Branch::new(
+                    DEFAULT_BRANCH_ID,
                     rows.into_iter().map(Item::Row).collect(),
                 )],
             },
         }
     }
 
-    pub fn group(&self, path: &GroupPath) -> &Group<R> {
-        let mut group = &self.top.groups[path.top];
+    pub fn branch(&self, path: &BranchPath) -> &Branch<R> {
+        let mut branch = &self.top.branches[path.top];
         for &(item, tab) in &path.steps {
-            let Item::Set(set) = &group.items[item] else {
+            let Item::Set(set) = &branch.items[item] else {
                 unreachable!("a path goes through sets")
             };
-            group = &set.groups[tab];
+            branch = &set.branches[tab];
         }
-        group
+        branch
     }
 
-    fn group_mut(&mut self, path: &GroupPath) -> &mut Group<R> {
-        let mut group = &mut self.top.groups[path.top];
+    fn branch_mut(&mut self, path: &BranchPath) -> &mut Branch<R> {
+        let mut branch = &mut self.top.branches[path.top];
         for &(item, tab) in &path.steps {
-            let Item::Set(set) = &mut group.items[item] else {
+            let Item::Set(set) = &mut branch.items[item] else {
                 unreachable!("a path goes through sets")
             };
-            group = &mut set.groups[tab];
+            branch = &mut set.branches[tab];
         }
-        group
+        branch
     }
 
-    /// The set that holds the group at `path`, and the group's place in it.
-    fn set_mut(&mut self, path: &GroupPath) -> (&mut GroupSet<R>, usize) {
+    /// The set that holds the branch at `path`, and the branch's place in it.
+    fn set_mut(&mut self, path: &BranchPath) -> (&mut BranchSet<R>, usize) {
         match path.steps.split_last() {
             None => (&mut self.top, path.top),
             Some((&(item, tab), steps)) => {
-                let parent = GroupPath {
+                let parent = BranchPath {
                     top: path.top,
                     steps: steps.to_vec(),
                 };
-                let Item::Set(set) = &mut self.group_mut(&parent).items[item] else {
+                let Item::Set(set) = &mut self.branch_mut(&parent).items[item] else {
                     unreachable!("a path goes through sets")
                 };
                 (set, tab)
@@ -198,16 +197,16 @@ impl<R: TreeRow> Tree<R> {
         }
     }
 
-    /// The set that holds the group at `path`.
-    fn set_of(&self, path: &GroupPath) -> &GroupSet<R> {
+    /// The set that holds the branch at `path`.
+    fn set_of(&self, path: &BranchPath) -> &BranchSet<R> {
         match path.steps.split_last() {
             None => &self.top,
             Some((&(item, _), steps)) => {
-                let parent = GroupPath {
+                let parent = BranchPath {
                     top: path.top,
                     steps: steps.to_vec(),
                 };
-                let Item::Set(set) = &self.group(&parent).items[item] else {
+                let Item::Set(set) = &self.branch(&parent).items[item] else {
                     unreachable!("a path goes through sets")
                 };
                 set
@@ -215,28 +214,32 @@ impl<R: TreeRow> Tree<R> {
         }
     }
 
-    /// Where the row `id` is: the group whose sequence holds it, and its
+    /// Where the row `id` is: the branch whose sequence holds it, and its
     /// place there.
-    pub fn find_row(&self, id: usize) -> Option<(GroupPath, usize)> {
-        self.top.groups.iter().enumerate().find_map(|(top, group)| {
-            let mut steps = Vec::new();
-            let ix = find_row_in(&group.items, id, &mut steps)?;
-            Some((GroupPath { top, steps }, ix))
-        })
+    pub fn find_row(&self, id: usize) -> Option<(BranchPath, usize)> {
+        self.top
+            .branches
+            .iter()
+            .enumerate()
+            .find_map(|(top, branch)| {
+                let mut steps = Vec::new();
+                let ix = find_row_in(&branch.items, id, &mut steps)?;
+                Some((BranchPath { top, steps }, ix))
+            })
     }
 
-    /// Where the group `id` is.
-    pub fn find_group(&self, id: usize) -> Option<GroupPath> {
-        for (top, group) in self.top.groups.iter().enumerate() {
-            if group.id == id {
-                return Some(GroupPath {
+    /// Where the branch `id` is.
+    pub fn find_branch(&self, id: usize) -> Option<BranchPath> {
+        for (top, branch) in self.top.branches.iter().enumerate() {
+            if branch.id == id {
+                return Some(BranchPath {
                     top,
                     steps: Vec::new(),
                 });
             }
             let mut steps = Vec::new();
-            if find_group_in(&group.items, id, &mut steps) {
-                return Some(GroupPath { top, steps });
+            if find_branch_in(&branch.items, id, &mut steps) {
+                return Some(BranchPath { top, steps });
             }
         }
         None
@@ -245,7 +248,7 @@ impl<R: TreeRow> Tree<R> {
     /// The row `id`, if it is still there.
     pub fn row(&self, id: usize) -> Option<&R> {
         let (path, ix) = self.find_row(id)?;
-        match &self.group(&path).items[ix] {
+        match &self.branch(&path).items[ix] {
             Item::Row(row) => Some(row),
             Item::Set(_) => None,
         }
@@ -253,63 +256,63 @@ impl<R: TreeRow> Tree<R> {
 
     pub fn row_mut(&mut self, id: usize) -> Option<&mut R> {
         let (path, ix) = self.find_row(id)?;
-        match &mut self.group_mut(&path).items[ix] {
+        match &mut self.branch_mut(&path).items[ix] {
             Item::Row(row) => Some(row),
             Item::Set(_) => None,
         }
     }
 
-    /// The group whose sequence holds the row `id`, whose tab it is on.
-    pub fn group_of_row(&self, id: usize) -> Option<&Group<R>> {
+    /// The branch whose sequence holds the row `id`, whose tab it is on.
+    pub fn branch_of_row(&self, id: usize) -> Option<&Branch<R>> {
         let (path, _) = self.find_row(id)?;
-        Some(self.group(&path))
+        Some(self.branch(&path))
     }
 
-    /// The groups around the row `id`, from the top set's in to the one
+    /// The branches around the row `id`, from the top set's in to the one
     /// whose sequence holds it: none if there is no such row.
-    pub fn groups_around_row(&self, id: usize) -> Vec<&Group<R>> {
+    pub fn branches_around_row(&self, id: usize) -> Vec<&Branch<R>> {
         self.find_row(id)
-            .map_or_else(Vec::new, |(path, _)| self.groups_along(&path))
+            .map_or_else(Vec::new, |(path, _)| self.branches_along(&path))
     }
 
-    /// The group `id` and the groups around it, from the top set's in:
-    /// none if there is no such group.
-    pub fn groups_around_group(&self, id: usize) -> Vec<&Group<R>> {
-        self.find_group(id)
-            .map_or_else(Vec::new, |path| self.groups_along(&path))
+    /// The branch `id` and the branches around it, from the top set's in:
+    /// none if there is no such branch.
+    pub fn branches_around_branch(&self, id: usize) -> Vec<&Branch<R>> {
+        self.find_branch(id)
+            .map_or_else(Vec::new, |path| self.branches_along(&path))
     }
 
-    /// The groups `path` goes through, from the top set's in, the one at
+    /// The branches `path` goes through, from the top set's in, the one at
     /// its end last.
-    fn groups_along(&self, path: &GroupPath) -> Vec<&Group<R>> {
-        let mut group = &self.top.groups[path.top];
-        let mut groups = vec![group];
+    fn branches_along(&self, path: &BranchPath) -> Vec<&Branch<R>> {
+        let mut branch = &self.top.branches[path.top];
+        let mut branches = vec![branch];
         for &(item, tab) in &path.steps {
-            let Item::Set(set) = &group.items[item] else {
+            let Item::Set(set) = &branch.items[item] else {
                 unreachable!("a path goes through sets")
             };
-            group = &set.groups[tab];
-            groups.push(group);
+            branch = &set.branches[tab];
+            branches.push(branch);
         }
-        groups
+        branches
     }
 
-    /// The group `id`, if it is still there.
-    pub fn group_by_id(&self, id: usize) -> Option<&Group<R>> {
-        Some(self.group(&self.find_group(id)?))
+    /// The branch `id`, if it is still there.
+    pub fn branch_by_id(&self, id: usize) -> Option<&Branch<R>> {
+        Some(self.branch(&self.find_branch(id)?))
     }
 
-    /// The ids of the groups of the set of the group `id`, itself among
-    /// them, in their order: none if there is no such group.
+    /// The ids of the branches of the set of the branch `id`, itself among
+    /// them, in their order: none if there is no such branch.
     pub fn tabs_of(&self, id: usize) -> Vec<usize> {
-        self.find_group(id).map_or_else(Vec::new, |path| {
+        self.find_branch(id).map_or_else(Vec::new, |path| {
             let set = self.set_of(&path);
-            set.groups.iter().map(|group| group.id).collect()
+            set.branches.iter().map(|branch| branch.id).collect()
         })
     }
 
-    /// How many tabs the set of the group `id` has: one for the default
-    /// group alone, none if there is no such group.
+    /// How many tabs the set of the branch `id` has: one for the default
+    /// branch alone, none if there is no such branch.
     pub fn tabs_beside(&self, id: usize) -> usize {
         self.tabs_of(id).len()
     }
@@ -317,27 +320,27 @@ impl<R: TreeRow> Tree<R> {
     /// Every row, in every tab, from the top.
     pub fn rows(&self) -> Vec<&R> {
         let mut rows = Vec::new();
-        for group in &self.top.groups {
-            rows_in(&group.items, &mut rows);
+        for branch in &self.top.branches {
+            rows_in(&branch.items, &mut rows);
         }
         rows
     }
 
-    /// Every group, the top set's first, each before the groups it holds.
-    pub fn groups(&self) -> Vec<&Group<R>> {
-        let mut groups = Vec::new();
-        for group in &self.top.groups {
-            groups_in(group, &mut groups);
+    /// Every branch, the top set's first, each before the branches it holds.
+    pub fn branches(&self) -> Vec<&Branch<R>> {
+        let mut branches = Vec::new();
+        for branch in &self.top.branches {
+            branches_in(branch, &mut branches);
         }
-        groups
+        branches
     }
 
     /// The rows of every way through the tabs, from the top.
     pub fn paths(&self) -> Vec<Vec<&R>> {
         self.top
-            .groups
+            .branches
             .iter()
-            .flat_map(|group| paths_of(&group.items))
+            .flat_map(|branch| paths_of(&branch.items))
             .collect()
     }
 
@@ -356,8 +359,8 @@ impl<R: TreeRow> Tree<R> {
     /// Whether in every sequence a set is the last item, so that the ways
     /// through its tabs never come together again under it.
     pub fn never_merges(&self) -> bool {
-        self.groups().iter().all(|group| {
-            let before_last = group.items.iter().rev().skip(1);
+        self.branches().iter().all(|branch| {
+            let before_last = branch.items.iter().rev().skip(1);
             before_last
                 .into_iter()
                 .all(|item| matches!(item, Item::Row(_)))
@@ -365,54 +368,54 @@ impl<R: TreeRow> Tree<R> {
     }
 
     /// What a page shows: in each set, the tab `pick` gives, by its place.
-    pub fn shown(&self, pick: &impl Fn(&GroupSet<R>) -> usize) -> Shown<R> {
+    pub fn shown(&self, pick: &impl Fn(&BranchSet<R>) -> usize) -> Shown<R> {
         let mut shown = Shown {
             rows: Vec::new(),
             sets: Vec::new(),
         };
-        if self.top.groups.len() > 1 {
+        if self.top.branches.len() > 1 {
             show_set(&self.top, pick, 0, &mut shown);
-        } else if let Some(group) = self.top.groups.first() {
-            show_items(&group.items, pick, 0, &mut shown);
+        } else if let Some(branch) = self.top.branches.first() {
+            show_items(&branch.items, pick, 0, &mut shown);
         }
         stack(&mut shown.sets);
         shown
     }
 
-    /// Groups the row `id` and those after it in its sequence, as its "…"
+    /// Branches the row `id` and those after it in its sequence, as its "…"
     /// menu's "Branch From Here" does. A row that is all its tab holds
     /// stands for the set of that tab, and that set, if all its own tab
     /// holds, for the set around it, and so on out, short of the top set:
-    /// it is the set that is grouped, every tab of it with it. If that is
-    /// all the sequence holds, its group gets a tab after its own, a copy
+    /// it is the set that is branched, every tab of it with it. If that is
+    /// all the sequence holds, its branch gets a tab after its own, a copy
     /// of it (see [`Tree::adds_a_tab`]); otherwise the items go into a new
     /// set in their place, its first tab holding them and its second a
     /// copy, which on the last of several items is the item alone. Either
     /// way the set is its sequence's last item, and every way through the
-    /// tabs a copy makes is as whole as the one it copies. New groups take
-    /// their ids from `next_group`, and `copy` makes each copied row.
+    /// tabs a copy makes is as whole as the one it copies. New branches take
+    /// their ids from `next_branch`, and `copy` makes each copied row.
     /// Returns the id of the copy, the tab to show.
-    pub fn add_group(
+    pub fn add_branch(
         &mut self,
         id: usize,
-        next_group: &mut usize,
+        next_branch: &mut usize,
         copy: &mut impl FnMut(&R) -> R,
     ) -> Option<usize> {
         let (path, ix) = self.here_down_start(id)?;
-        let group = self.group_mut(&path);
+        let branch = self.branch_mut(&path);
         if ix == 0 {
-            let copied = copy_group(group, next_group, copy);
+            let copied = copy_branch(branch, next_branch, copy);
             let shown = copied.id;
             let (set, tab) = self.set_mut(&path);
-            set.groups.insert(tab + 1, copied);
+            set.branches.insert(tab + 1, copied);
             return Some(shown);
         }
-        let items: Vec<_> = group.items.drain(ix..).collect();
-        let first = Group::new(take(next_group), items);
-        let second = copy_group(&first, next_group, copy);
+        let items: Vec<_> = branch.items.drain(ix..).collect();
+        let first = Branch::new(take(next_branch), items);
+        let second = copy_branch(&first, next_branch, copy);
         let shown = second.id;
-        group.items.push(Item::Set(GroupSet {
-            groups: vec![first, second],
+        branch.items.push(Item::Set(BranchSet {
+            branches: vec![first, second],
         }));
         Some(shown)
     }
@@ -422,20 +425,20 @@ impl<R: TreeRow> Tree<R> {
     /// row starts its tab: then the "…" menu calls it "Add Branch".
     pub fn adds_a_tab(&self, id: usize) -> bool {
         self.here_down_start(id)
-            .is_some_and(|(path, ix)| ix == 0 && self.set_of(&path).groups.len() > 1)
+            .is_some_and(|(path, ix)| ix == 0 && self.set_of(&path).branches.len() > 1)
     }
 
-    /// Where "Branch From Here" on the row `id` starts: the group whose
+    /// Where "Branch From Here" on the row `id` starts: the branch whose
     /// sequence holds the item, and its place there. A row that is all its
     /// tab holds stands for the tab's set, and that set, if all its own tab
     /// holds, for the set around it, and so on out, short of the top set.
     /// None if there is no such row.
-    fn here_down_start(&self, id: usize) -> Option<(GroupPath, usize)> {
+    fn here_down_start(&self, id: usize) -> Option<(BranchPath, usize)> {
         let (mut path, mut ix) = self.find_row(id)?;
-        while self.group(&path).items.len() == 1
+        while self.branch(&path).items.len() == 1
             && let Some((&(item, _), steps)) = path.steps.split_last()
         {
-            path = GroupPath {
+            path = BranchPath {
                 top: path.top,
                 steps: steps.to_vec(),
             };
@@ -444,16 +447,16 @@ impl<R: TreeRow> Tree<R> {
         Some((path, ix))
     }
 
-    /// The groups in the group `copy`, as [`Tree::add_group`] made it, each
+    /// The branches in the branch `copy`, as [`Tree::add_branch`] made it, each
     /// with the one it copies in the tab before it, by place, from the top:
     /// none if no tab is before it.
-    pub fn groups_copied(&self, copy: usize) -> Vec<(usize, usize)> {
+    pub fn branches_copied(&self, copy: usize) -> Vec<(usize, usize)> {
         let mut pairs = Vec::new();
-        if let Some(path) = self.find_group(copy) {
+        if let Some(path) = self.find_branch(copy) {
             let tab = path.steps.last().map_or(path.top, |&(_, tab)| tab);
-            let groups = &self.set_of(&path).groups;
+            let branches = &self.set_of(&path).branches;
             if tab > 0 {
-                pair_groups(&groups[tab - 1].items, &groups[tab].items, &mut pairs);
+                pair_branches(&branches[tab - 1].items, &branches[tab].items, &mut pairs);
             }
         }
         pairs
@@ -465,18 +468,18 @@ impl<R: TreeRow> Tree<R> {
         self.insert_beside(id, below, 0, row)
     }
 
-    /// Whether the row `id` is the first item of its group, or with `below`
-    /// the last, in a group that is a tab of a set of two or more: where its
-    /// "…" menu offers to add a row above the group, outside it.
-    pub fn at_group_edge(&self, id: usize, below: bool) -> bool {
+    /// Whether the row `id` is the first item of its branch, or with `below`
+    /// the last, in a branch that is a tab of a set of two or more: where its
+    /// "…" menu offers to add a row above the branch, outside it.
+    pub fn at_branch_edge(&self, id: usize, below: bool) -> bool {
         self.find_row(id).is_some_and(|(path, ix)| {
-            let last = self.group(&path).items.len() - 1;
-            ix == if below { last } else { 0 } && self.set_of(&path).groups.len() > 1
+            let last = self.branch(&path).items.len() - 1;
+            ix == if below { last } else { 0 } && self.set_of(&path).branches.len() > 1
         })
     }
 
     /// Whether [`Tree::insert_beside`] puts a row there: never above a data
-    /// sources row, and never below a set, as a row below the groups the
+    /// sources row, and never below a set, as a row below the branches the
     /// row `id` ends would be.
     pub fn can_insert_beside(&self, id: usize, below: bool, out: usize) -> bool {
         let sources = self.row(id).is_some_and(TreeRow::is_data_sources);
@@ -486,11 +489,11 @@ impl<R: TreeRow> Tree<R> {
 
     /// Puts `row` above or below the row `id`, in its sequence, or `out`
     /// sets out from it, above the set that far out, in the sequence that
-    /// holds that set, where the row starts each group on the way; with
-    /// one, outside its group, as its "…" menu does, and with more, as the
+    /// holds that set, where the row starts each branch on the way; with
+    /// one, outside its branch, as its "…" menu does, and with more, as the
     /// insert buttons between the edges of sets that start together do.
     /// Never above a data sources row: a set starts every way through it
-    /// just where the row `id` is one. Never below a set, out of the groups
+    /// just where the row `id` is one. Never below a set, out of the branches
     /// the row ends: nothing follows a set. Returns whether it did.
     pub fn insert_beside(&mut self, id: usize, below: bool, out: usize, row: R) -> bool {
         if !self.can_insert_beside(id, below, out) {
@@ -499,7 +502,7 @@ impl<R: TreeRow> Tree<R> {
         let Some((path, ix)) = self.beside(id, below, out) else {
             return false;
         };
-        self.group_mut(&path).items.insert(ix, Item::Row(row));
+        self.branch_mut(&path).items.insert(ix, Item::Row(row));
         true
     }
 
@@ -507,7 +510,7 @@ impl<R: TreeRow> Tree<R> {
     /// it, which a row dragged by its handle passes to go a step that way.
     pub fn next_to(&self, id: usize, below: bool) -> Option<Next> {
         let (path, ix) = self.find_row(id)?;
-        let items = &self.group(&path).items;
+        let items = &self.branch(&path).items;
         let next = if below {
             Some(ix + 1).filter(|&next| next < items.len())
         } else {
@@ -515,30 +518,32 @@ impl<R: TreeRow> Tree<R> {
         };
         Some(match next.map(|next| &items[next]) {
             Some(Item::Row(row)) => Next::Row(row.row_id()),
-            Some(Item::Set(set)) => Next::Set(set.groups.iter().map(|group| group.id).collect()),
-            None if self.set_of(&path).groups.len() > 1 => Next::Edge,
+            Some(Item::Set(set)) => {
+                Next::Set(set.branches.iter().map(|branch| branch.id).collect())
+            }
+            None if self.set_of(&path).branches.len() > 1 => Next::Edge,
             None => Next::End,
         })
     }
 
-    /// Moves the row `id` into the group `group`, first or `last`, as a row
+    /// Moves the row `id` into the branch `branch`, first or `last`, as a row
     /// dragged into a set across its edge goes into its tab shown, unless
     /// that would leave the row's tab empty, break a way through the tabs
     /// or put the row after a set. Returns whether it did.
-    pub fn move_row_into(&mut self, id: usize, group: usize, last: bool) -> bool {
+    pub fn move_row_into(&mut self, id: usize, branch: usize, last: bool) -> bool {
         let mut tree = self.clone();
         let Some(row) = tree.lift_row(id) else {
             return false;
         };
-        let Some(path) = tree.find_group(group) else {
+        let Some(path) = tree.find_branch(branch) else {
             return false;
         };
-        let items = &mut tree.group_mut(&path).items;
+        let items = &mut tree.branch_mut(&path).items;
         items.insert(if last { items.len() } else { 0 }, row);
         self.settle(tree)
     }
 
-    /// Moves the row `id`, which starts its group, or with `below` ends it,
+    /// Moves the row `id`, which starts its branch, or with `below` ends it,
     /// out of it, next to its set in the sequence that holds the set, as a
     /// row dragged across its set's edge goes. Not where that would leave
     /// its tab empty or break a way through the tabs, nor below the set,
@@ -551,15 +556,15 @@ impl<R: TreeRow> Tree<R> {
         let Some(row) = tree.lift_row(id) else {
             return false;
         };
-        tree.group_mut(&path).items.insert(ix, row);
+        tree.branch_mut(&path).items.insert(ix, row);
         self.settle(tree)
     }
 
-    /// Takes the row `id` out of its sequence, unless it is all its group
+    /// Takes the row `id` out of its sequence, unless it is all its branch
     /// holds.
     fn lift_row(&mut self, id: usize) -> Option<Item<R>> {
         let (path, ix) = self.find_row(id)?;
-        let items = &mut self.group_mut(&path).items;
+        let items = &mut self.branch_mut(&path).items;
         (items.len() > 1).then(|| items.remove(ix))
     }
 
@@ -574,19 +579,19 @@ impl<R: TreeRow> Tree<R> {
     }
 
     /// Where [`Tree::insert_beside`] puts a row, if the row `id` starts, or
-    /// with `below` ends, each group on the way `out` sets out: the group
+    /// with `below` ends, each branch on the way `out` sets out: the branch
     /// whose sequence it goes in, and its place there. None out of the top
     /// set, where a row above it would come before a data sources row, and
     /// one below it after a set.
-    fn beside(&self, id: usize, below: bool, out: usize) -> Option<(GroupPath, usize)> {
+    fn beside(&self, id: usize, below: bool, out: usize) -> Option<(BranchPath, usize)> {
         let (mut path, mut ix) = self.find_row(id)?;
         for _ in 0..out {
-            let last = self.group(&path).items.len() - 1;
-            if ix != if below { last } else { 0 } || self.set_of(&path).groups.len() < 2 {
+            let last = self.branch(&path).items.len() - 1;
+            if ix != if below { last } else { 0 } || self.set_of(&path).branches.len() < 2 {
                 return None;
             }
             let (&(item, _), steps) = path.steps.split_last()?;
-            path = GroupPath {
+            path = BranchPath {
                 top: path.top,
                 steps: steps.to_vec(),
             };
@@ -612,48 +617,48 @@ impl<R: TreeRow> Tree<R> {
         let Some((path, ix)) = self.find_row(id) else {
             return false;
         };
-        let group = self.group_mut(&path);
-        group.items.remove(ix);
-        if group.items.is_empty() {
-            let group = group.id;
-            self.take_group(group);
+        let branch = self.branch_mut(&path);
+        branch.items.remove(ix);
+        if branch.items.is_empty() {
+            let branch = branch.id;
+            self.take_branch(branch);
         }
         true
     }
 
-    /// Whether the group `id` can be removed: its set has another tab.
-    pub fn can_remove_group(&self, id: usize) -> bool {
+    /// Whether the branch `id` can be removed: its set has another tab.
+    pub fn can_remove_branch(&self, id: usize) -> bool {
         self.tabs_beside(id) > 1
     }
 
-    /// Removes the group `id`, a tab of a set with another, as its Branch
+    /// Removes the branch `id`, a tab of a set with another, as its Branch
     /// Settings page's "Remove Branch" does; a set left with one tab is
     /// dissolved.
-    pub fn remove_group(&mut self, id: usize) -> bool {
-        self.can_remove_group(id) && self.take_group(id)
+    pub fn remove_branch(&mut self, id: usize) -> bool {
+        self.can_remove_branch(id) && self.take_branch(id)
     }
 
-    fn take_group(&mut self, id: usize) -> bool {
-        let Some(path) = self.find_group(id) else {
+    fn take_branch(&mut self, id: usize) -> bool {
+        let Some(path) = self.find_branch(id) else {
             return false;
         };
         let (set, tab) = self.set_mut(&path);
-        if set.groups.len() < 2 {
+        if set.branches.len() < 2 {
             return false;
         }
-        set.groups.remove(tab);
-        // A set inside a group left with one tab gives way to its items.
-        if set.groups.len() == 1
+        set.branches.remove(tab);
+        // A set inside a branch left with one tab gives way to its items.
+        if set.branches.len() == 1
             && let Some((&(item, _), steps)) = path.steps.split_last()
         {
-            let parent = GroupPath {
+            let parent = BranchPath {
                 top: path.top,
                 steps: steps.to_vec(),
             };
-            let items = &mut self.group_mut(&parent).items;
+            let items = &mut self.branch_mut(&parent).items;
             if let Item::Set(set) = items.remove(item) {
-                let group = set.groups.into_iter().next().expect("a tab left");
-                for (offset, inner) in group.items.into_iter().enumerate() {
+                let branch = set.branches.into_iter().next().expect("a tab left");
+                for (offset, inner) in branch.items.into_iter().enumerate() {
                     items.insert(item + offset, inner);
                 }
             }
@@ -662,7 +667,7 @@ impl<R: TreeRow> Tree<R> {
     }
 
     /// Moves the row `id` next to the row `target`, above it or with `below`
-    /// below it, in the target's sequence, into or out of groups, as a row
+    /// below it, in the target's sequence, into or out of branches, as a row
     /// dragged past another's middle does, unless that would leave the
     /// row's tab with nothing in it, break a way through the tabs or put an
     /// item after a set. Returns whether it did.
@@ -674,7 +679,7 @@ impl<R: TreeRow> Tree<R> {
         let Some((path, ix)) = tree.find_row(target) else {
             return false;
         };
-        tree.group_mut(&path)
+        tree.branch_mut(&path)
             .items
             .insert(ix + usize::from(below), row);
         self.settle(tree)
@@ -686,16 +691,16 @@ impl<R: TreeRow> Tree<R> {
         self.row(id).is_some_and(|row| !row.is_data_sources())
     }
 
-    /// Names the group `id` `name`. Returns whether that changed it.
-    pub fn rename_group(&mut self, id: usize, name: SharedString) -> bool {
-        let Some(path) = self.find_group(id) else {
+    /// Names the branch `id` `name`. Returns whether that changed it.
+    pub fn rename_branch(&mut self, id: usize, name: SharedString) -> bool {
+        let Some(path) = self.find_branch(id) else {
             return false;
         };
-        let group = self.group_mut(&path);
-        if group.name == name {
+        let branch = self.branch_mut(&path);
+        if branch.name == name {
             return false;
         }
-        group.name = name;
+        branch.name = name;
         true
     }
 }
@@ -705,11 +710,11 @@ impl<R: TreeRow> Tree<R> {
 pub enum Next {
     /// Another row, by its id.
     Row(usize),
-    /// A set, by its groups' ids.
+    /// A set, by its branches' ids.
     Set(Vec<usize>),
-    /// The edge of the row's group, a tab of a set of two or more.
+    /// The edge of the row's branch, a tab of a set of two or more.
     Edge,
-    /// Nothing: the start or end of the top's only group.
+    /// Nothing: the start or end of the top's only branch.
     End,
 }
 

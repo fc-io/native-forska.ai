@@ -1,10 +1,10 @@
-//! The rows of the tree, as a list of levels with their groups: what each row's boxes stand for, its name and its id.
+//! The rows of the tree, as a list of levels with their branches: what each row's boxes stand for, its name and its id.
 
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    branches::{DEFAULT_GROUP_ID, Group, Next, Tree, TreeRow},
+    branches::{Branch, DEFAULT_BRANCH_ID, Next, Tree, TreeRow},
     rows::names,
 };
 
@@ -120,25 +120,25 @@ impl Level {
     }
 }
 
-/// The tree's rows, from the top, and their groups. The project's, so every
+/// The tree's rows, from the top, and their branches. The project's, so every
 /// page showing its tree shows the same rows.
 pub struct Levels {
     tree: Tree<Level>,
     next_id: usize,
-    /// The number the next group made gets.
-    next_group: usize,
+    /// The number the next branch made gets.
+    next_branch: usize,
 }
 
-/// A group gone from its set, removed or with its last row: its id, and
+/// A branch gone from its set, removed or with its last row: its id, and
 /// the ids of the set's tabs before, so that a page that showed it can show
 /// another in its place.
 #[derive(Clone, Debug)]
-pub struct GroupRemoved {
+pub struct BranchRemoved {
     pub id: usize,
     pub tabs: Vec<usize>,
 }
 
-impl EventEmitter<GroupRemoved> for Levels {}
+impl EventEmitter<BranchRemoved> for Levels {}
 
 impl TreeRow for Level {
     fn row_id(&self) -> usize {
@@ -157,7 +157,7 @@ impl Levels {
         let mut levels = Self {
             tree: Tree::new(Vec::new()),
             next_id: 0,
-            next_group: DEFAULT_GROUP_ID + 1,
+            next_branch: DEFAULT_BRANCH_ID + 1,
         };
         let rows = [
             LevelKind::DataSources,
@@ -171,7 +171,7 @@ impl Levels {
 
     /// The rows of `tree`, by id, name and kind, as a project file's layout
     /// has them: the rows the tree starts with, none of them inserted. Rows
-    /// and groups made later are numbered on from the highest ids.
+    /// and branches made later are numbered on from the highest ids.
     pub fn from_tree(tree: &Tree<(usize, SharedString, Option<LevelKind>)>) -> Self {
         let tree = tree.map(&mut |(id, name, kind)| Level {
             id: *id,
@@ -181,15 +181,15 @@ impl Levels {
             name: name.clone(),
         });
         let next_id = tree.rows().iter().map(|level| level.id).max().unwrap_or(0);
-        let next_group = tree
-            .groups()
+        let next_branch = tree
+            .branches()
             .iter()
-            .map(|group| group.id.saturating_add(1))
-            .fold(DEFAULT_GROUP_ID + 1, usize::max);
+            .map(|branch| branch.id.saturating_add(1))
+            .fold(DEFAULT_BRANCH_ID + 1, usize::max);
         Self {
             tree,
             next_id,
-            next_group,
+            next_branch,
         }
     }
 
@@ -206,7 +206,7 @@ impl Levels {
         }
     }
 
-    /// The rows in their groups.
+    /// The rows in their branches.
     pub fn tree(&self) -> &Tree<Level> {
         &self.tree
     }
@@ -221,15 +221,15 @@ impl Levels {
         self.tree.row(id)
     }
 
-    /// How many groups there are, the default among them.
-    pub fn group_count(&self) -> usize {
-        self.tree.groups().len()
+    /// How many branches there are, the default among them.
+    pub fn branch_count(&self) -> usize {
+        self.tree.branches().len()
     }
 
-    /// The group whose tab the row `id` is on, whose Branch Settings its
+    /// The branch whose tab the row `id` is on, whose Branch Settings its
     /// "…" menu shows.
-    pub fn group_of_row(&self, id: usize) -> Option<&Group<Level>> {
-        self.tree.group_of_row(id)
+    pub fn branch_of_row(&self, id: usize) -> Option<&Branch<Level>> {
+        self.tree.branch_of_row(id)
     }
 
     /// Whether the row `id`'s "Branch From Here" gives a set of two or more
@@ -239,11 +239,11 @@ impl Levels {
         self.tree.adds_a_tab(id)
     }
 
-    /// Groups the row `id` and those after it in its sequence, as its "…"
-    /// menu's "Branch From Here" does (see [`Tree::add_group`]). Returns the
+    /// Branches the row `id` and those after it in its sequence, as its "…"
+    /// menu's "Branch From Here" does (see [`Tree::add_branch`]). Returns the
     /// id of the new tab, a copy, and the ids of the rows copied with those
     /// of their copies, which take what was set on them.
-    pub fn add_group(
+    pub fn add_branch(
         &mut self,
         id: usize,
         cx: &mut Context<Self>,
@@ -259,26 +259,26 @@ impl Levels {
                 ..level.clone()
             }
         };
-        let shown = self.tree.add_group(id, &mut self.next_group, &mut copy)?;
+        let shown = self.tree.add_branch(id, &mut self.next_branch, &mut copy)?;
         self.next_id = next_id;
         cx.notify();
         Some((shown, copies))
     }
 
-    /// Names the group `id` `name`, as its Branch Settings page does.
-    pub fn rename_group(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
-        if self.tree.rename_group(id, name) {
+    /// Names the branch `id` `name`, as its Branch Settings page does.
+    pub fn rename_branch(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
+        if self.tree.rename_branch(id, name) {
             cx.notify();
         }
     }
 
-    /// Removes the group `id`, a tab of a set with another, as its tab's
+    /// Removes the branch `id`, a tab of a set with another, as its tab's
     /// close button and its Branch Settings page's "Remove Branch" do: a set
     /// left with one tab is dissolved.
-    pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
+    pub fn remove_branch(&mut self, id: usize, cx: &mut Context<Self>) {
         let tabs = self.tree.tabs_of(id);
-        if self.tree.remove_group(id) {
-            cx.emit(GroupRemoved { id, tabs });
+        if self.tree.remove_branch(id) {
+            cx.emit(BranchRemoved { id, tabs });
             cx.notify();
         }
     }
@@ -318,15 +318,15 @@ impl Levels {
         self.insert_beside(id, below, 0, cx)
     }
 
-    /// Whether the row `id` starts its group, or with `below` ends it, in a
+    /// Whether the row `id` starts its branch, or with `below` ends it, in a
     /// set of tabs, so that its "…" menu offers to add a row above the
-    /// group, outside it (see [`Tree::at_group_edge`]).
-    pub fn at_group_edge(&self, id: usize, below: bool) -> bool {
-        self.tree.at_group_edge(id, below)
+    /// branch, outside it (see [`Tree::at_branch_edge`]).
+    pub fn at_branch_edge(&self, id: usize, below: bool) -> bool {
+        self.tree.at_branch_edge(id, below)
     }
 
     /// Inserts a row, with no kind yet, above or below the row `id`, or `out`
-    /// sets out from it, above the groups it starts, as its "…" menu and the
+    /// sets out from it, above the branches it starts, as its "…" menu and the
     /// insert buttons do: anywhere but above a data sources row or below a
     /// set (see [`Tree::insert_beside`]). Returns its id.
     pub fn insert_beside(
@@ -357,13 +357,13 @@ impl Levels {
     /// Removes the row `id`, if it can be, and the tab it was the last row
     /// of.
     pub fn remove(&mut self, id: usize, cx: &mut Context<Self>) {
-        let group = self.tree.group_of_row(id).map(|group| group.id);
-        let tabs = group.map_or_else(Vec::new, |group| self.tree.tabs_of(group));
+        let branch = self.tree.branch_of_row(id).map(|branch| branch.id);
+        let tabs = branch.map_or_else(Vec::new, |branch| self.tree.tabs_of(branch));
         if self.tree.remove_row(id) {
-            if let Some(group) = group
-                && self.tree.find_group(group).is_none()
+            if let Some(branch) = branch
+                && self.tree.find_branch(branch).is_none()
             {
-                cx.emit(GroupRemoved { id: group, tabs });
+                cx.emit(BranchRemoved { id: branch, tabs });
             }
             cx.notify();
         }
@@ -371,7 +371,7 @@ impl Levels {
 
     /// Makes the rows those of `tree`, by id, name and kind, as the TOML
     /// page does: a row whose id is kept stays the row it was, and one whose
-    /// id is new is inserted. Rows and groups made later are numbered on
+    /// id is new is inserted. Rows and branches made later are numbered on
     /// from the highest ids.
     pub fn set_tree(
         &mut self,
@@ -398,11 +398,11 @@ impl Levels {
                 .iter()
                 .map(|level| level.id)
                 .fold(self.next_id, usize::max);
-            self.next_group = tree
-                .groups()
+            self.next_branch = tree
+                .branches()
                 .iter()
-                .map(|group| group.id.saturating_add(1))
-                .fold(self.next_group, usize::max);
+                .map(|branch| branch.id.saturating_add(1))
+                .fold(self.next_branch, usize::max);
             self.tree = tree;
             cx.notify();
         }
@@ -428,15 +428,15 @@ impl Levels {
         self.tree.next_to(id, below)
     }
 
-    /// Moves the row `id` into the group `group`, first or `last` (see
+    /// Moves the row `id` into the branch `branch`, first or `last` (see
     /// [`Tree::move_row_into`]).
-    pub fn move_into(&mut self, id: usize, group: usize, last: bool, cx: &mut Context<Self>) {
-        if self.tree.move_row_into(id, group, last) {
+    pub fn move_into(&mut self, id: usize, branch: usize, last: bool, cx: &mut Context<Self>) {
+        if self.tree.move_row_into(id, branch, last) {
             cx.notify();
         }
     }
 
-    /// Moves the row `id` out of its group, above its set (see
+    /// Moves the row `id` out of its branch, above its set (see
     /// [`Tree::move_row_out`]); never below it, which nothing follows.
     pub fn move_out(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
         if self.tree.move_row_out(id, below) {

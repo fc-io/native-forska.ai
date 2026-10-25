@@ -9,7 +9,7 @@ impl TreeItem {
         levels: &[Level],
         counts: RecordCounts,
         anchors: &Rc<RefCell<Anchors>>,
-        view: Option<&GroupView>,
+        view: Option<&BranchView>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let level = &levels[ix];
@@ -19,7 +19,7 @@ impl TreeItem {
         let top = if ix > 0 {
             gap_above(ix, levels, view)
         } else if view.is_some_and(|view| view.starting(0).next().is_some()) {
-            GROUP_PADDING + row_band_margin(level) - GROUP_BORDER
+            BRANCH_PADDING + row_band_margin(level) - BRANCH_BORDER
         } else {
             Rems::ZERO
         };
@@ -61,7 +61,7 @@ impl TreeItem {
                 )
             }
             // Its band, while it is new, is painted under the page's
-            // groups, across the page.
+            // branches, across the page.
             None => (
                 row.py(INSERTED_ROW_MARGIN).child(
                     // Where a level's first two boxes are, with the place
@@ -101,7 +101,7 @@ impl TreeItem {
             )
         });
         // Every row but the data sources', which stays first, has a handle
-        // to drag it by, into and out of groups (see
+        // to drag it by, into and out of branches (see
         // [`TreeItem::drag_row`]).
         let rows = self.setup.levels.read(cx);
         let (draggable, removable) = (rows.can_move(level.id), rows.can_remove(level.id));
@@ -179,25 +179,25 @@ impl TreeItem {
     /// fit, they narrow, their names cut short.
     pub(super) fn render_top_tabs(
         &self,
-        view: &GroupView,
+        view: &BranchView,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let starting: Vec<ShownSet> = view.starting(0).cloned().collect();
-        let step = GROUP_PADDING + GROUP_TAB_HEIGHT;
+        let step = BRANCH_PADDING + BRANCH_TAB_HEIGHT;
         let strips: Vec<_> = starting
             .iter()
             .map(|set| self.render_set_tabs(set, step * set.stair as f32, cx))
             .collect();
         let stairs = strips.len().checked_sub(1)?;
-        let margin = GROUP_INSET + GROUP_TAB_INSET - view.inset;
+        let margin = BRANCH_INSET + BRANCH_TAB_INSET - view.inset;
         Some(
             div()
-                .debug_selector(|| "tree-group-tabs".into())
+                .debug_selector(|| "tree-branch-tabs".into())
                 .flex()
                 .flex_none()
                 .items_start()
-                .gap(GROUP_TAB_GAP)
-                .h(step * stairs as f32 + GROUP_TAB_HEIGHT + GROUP_BORDER)
+                .gap(BRANCH_TAB_GAP)
+                .h(step * stairs as f32 + BRANCH_TAB_HEIGHT + BRANCH_BORDER)
                 .ml(margin)
                 .mr(margin)
                 .overflow_hidden()
@@ -215,7 +215,7 @@ impl TreeItem {
         &self,
         ix: usize,
         levels: &[Level],
-        view: &GroupView,
+        view: &BranchView,
         below: Rems,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
@@ -224,8 +224,8 @@ impl TreeItem {
         }
         let starting: Vec<ShownSet> = view.starting(ix).cloned().collect();
         let first = starting.first()?;
-        let step = view.padding + GROUP_TAB_HEIGHT;
-        let left = GROUP_INSET + GROUP_NEST_INSET * first.depth as f32 + GROUP_TAB_INSET;
+        let step = view.padding + BRANCH_TAB_HEIGHT;
+        let left = BRANCH_INSET + BRANCH_NEST_INSET * first.depth as f32 + BRANCH_TAB_INSET;
         let strips: Vec<_> = starting
             .iter()
             .map(|set| self.render_set_tabs(set, step * set.stair as f32, cx))
@@ -237,12 +237,12 @@ impl TreeItem {
                 .left(left - view.inset)
                 .flex()
                 .items_start()
-                .gap(GROUP_TAB_GAP)
+                .gap(BRANCH_TAB_GAP)
                 .children(strips),
         )
     }
 
-    /// A set's tabs, `top` down, side by side: the one shown in its group's
+    /// A set's tabs, `top` down, side by side: the one shown in its branch's
     /// colour, joining the border, and the others tinted with theirs,
     /// stopping at it.
     fn render_set_tabs(
@@ -255,29 +255,29 @@ impl TreeItem {
         let tabs: Vec<_> = set
             .tabs
             .iter()
-            .map(|(id, name)| self.render_group_tab(*id, name.clone(), *id == set.shown, cx))
+            .map(|(id, name)| self.render_branch_tab(*id, name.clone(), *id == set.shown, cx))
             .collect();
         div()
             .id(ElementId::NamedInteger(
-                "tree-group-set".into(),
+                "tree-branch-set".into(),
                 first as u64,
             ))
-            .debug_selector(move || format!("tree-group-set-{first}"))
+            .debug_selector(move || format!("tree-branch-set-{first}"))
             .role(Role::TabList)
-            .aria_label(GROUP_TABS_LABEL)
+            .aria_label(BRANCH_TABS_LABEL)
             .flex()
             .flex_none()
             .items_start()
-            .gap(GROUP_TAB_GAP)
+            .gap(BRANCH_TAB_GAP)
             .mt(top)
             .children(tabs)
     }
 
-    /// The tab of the group `id`, named `name`: a click shows its rows in
-    /// its set's place. Shown, it is in the group's colour and reaches over
+    /// The tab of the branch `id`, named `name`: a click shows its rows in
+    /// its set's place. Shown, it is in the branch's colour and reaches over
     /// the border's edge; otherwise it is tinted with its colour, and stops
     /// at the edge.
-    fn render_group_tab(
+    fn render_branch_tab(
         &self,
         id: usize,
         name: SharedString,
@@ -285,10 +285,10 @@ impl TreeItem {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let color = theme::group_color(id);
+        let color = theme::branch_color(id);
         let tint = |amount: f32| colors.editor_background.blend(color.opacity(amount));
         let label = if name.is_empty() {
-            SharedString::from(UNNAMED_GROUP_LABEL)
+            SharedString::from(UNNAMED_BRANCH_LABEL)
         } else {
             name.clone()
         };
@@ -301,29 +301,29 @@ impl TreeItem {
         // of buttons all called "Remove Branch" is ambiguous out of context.
         let close = div()
             .id(ElementId::NamedInteger(
-                "tree-group-tab-close".into(),
+                "tree-branch-tab-close".into(),
                 id as u64,
             ))
-            .debug_selector(move || format!("tree-group-{id}-tab-close"))
+            .debug_selector(move || format!("tree-branch-{id}-tab-close"))
             .role(Role::Button)
             .aria_label(format!("Remove {label}"))
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .size(GROUP_TAB_CLOSE_SIZE)
+            .size(BRANCH_TAB_CLOSE_SIZE)
             .rounded_sm()
             .cursor_pointer()
-            .hover(|style| style.bg(text.opacity(GROUP_TAB_CLOSE_HOVER)))
-            .active(|style| style.bg(text.opacity(GROUP_TAB_CLOSE_ACTIVE)))
+            .hover(|style| style.bg(text.opacity(BRANCH_TAB_CLOSE_HOVER)))
+            .active(|style| style.bg(text.opacity(BRANCH_TAB_CLOSE_ACTIVE)))
             .invisible()
-            .group_hover(GROUP_TAB_HOVER_GROUP, |style| style.visible())
+            .group_hover(BRANCH_TAB_HOVER_GROUP, |style| style.visible())
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 // Not a click on the tab too, which would show it first.
                 cx.stop_propagation();
                 window.focus(&this.focus_handle, cx);
-                this.remove_group(id, cx)
+                this.remove_branch(id, cx)
             }))
             .child(
                 Icon::default()
@@ -332,9 +332,9 @@ impl TreeItem {
                     .text_color(text),
             );
         div()
-            .id(ElementId::NamedInteger("tree-group-tab".into(), id as u64))
-            .debug_selector(move || format!("tree-group-{id}-tab"))
-            .group(GROUP_TAB_HOVER_GROUP)
+            .id(ElementId::NamedInteger("tree-branch-tab".into(), id as u64))
+            .debug_selector(move || format!("tree-branch-{id}-tab"))
+            .group(BRANCH_TAB_HOVER_GROUP)
             .role(Role::Tab)
             .aria_label(label)
             .aria_selected(shown)
@@ -342,33 +342,33 @@ impl TreeItem {
             .flex()
             .items_center()
             .gap_1()
-            .min_w(GROUP_TAB_MIN_WIDTH)
-            .max_w(GROUP_TAB_MAX_WIDTH)
+            .min_w(BRANCH_TAB_MIN_WIDTH)
+            .max_w(BRANCH_TAB_MAX_WIDTH)
             .pl_2()
             .pr_1()
-            .rounded_t(GROUP_TAB_RADIUS)
+            .rounded_t(BRANCH_TAB_RADIUS)
             .text_size(theme::TEXT_UI_SM_SIZE)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(text)
             .map(|tab| {
                 if shown {
-                    tab.h(GROUP_TAB_HEIGHT + GROUP_BORDER).bg(color)
+                    tab.h(BRANCH_TAB_HEIGHT + BRANCH_BORDER).bg(color)
                 } else {
-                    tab.h(GROUP_TAB_HEIGHT)
-                        .bg(tint(GROUP_TAB_TINT))
+                    tab.h(BRANCH_TAB_HEIGHT)
+                        .bg(tint(BRANCH_TAB_TINT))
                         .cursor_pointer()
-                        .hover(|style| style.bg(tint(GROUP_TAB_HOVER_TINT)))
+                        .hover(|style| style.bg(tint(BRANCH_TAB_HOVER_TINT)))
                 }
             })
             .focus_visible(|style| style.border_1().border_color(colors.border_focused))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 // The page keeps the focus as the rows under the tab change.
                 window.focus(&this.focus_handle, cx);
-                this.show_group(id, cx)
+                this.show_branch(id, cx)
             }))
             .child(
                 div()
-                    .debug_selector(move || format!("tree-group-{id}-tab-label"))
+                    .debug_selector(move || format!("tree-branch-{id}-tab-label"))
                     .min_w_0()
                     .truncate()
                     .child(name),
@@ -379,7 +379,7 @@ impl TreeItem {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(GROUP_TAB_CLOSE_SLOT)
+                    .size(BRANCH_TAB_CLOSE_SLOT)
                     .child(close),
             )
     }
@@ -627,15 +627,15 @@ impl TreeItem {
     /// row, where a row's remove button is while they are, for a
     /// menu of the row's actions, opening under it towards the page: "Add
     /// Row Above" and "Add Row Below", which add a row to the row's sequence,
-    /// on a row that starts a group of a set of tabs "Add Row Above Outside
-    /// the Branch" before them, which adds a row above the group's set, in
+    /// on a row that starts a branch of a set of tabs "Add Row Above Outside
+    /// the Branch" before them, which adds a row above the branch's set, in
     /// the sequence that holds it (see [`Levels::insert_beside`]), those
     /// adding above disabled on a data sources row, then "Row Settings",
     /// which shows the Row Settings page, then "Branch From Here", which
-    /// groups the row and the rows after it in its sequence (see
-    /// [`Levels::add_group`]), "Add Branch" where that gives a set of two
-    /// or more tabs another, and with two or more groups "Branch Settings",
-    /// which shows the Branch Settings page of the group whose tab the row
+    /// branches the row and the rows after it in its sequence (see
+    /// [`Levels::add_branch`]), "Add Branch" where that gives a set of two
+    /// or more tabs another, and with two or more branches "Branch Settings",
+    /// which shows the Branch Settings page of the branch whose tab the row
     /// is on, and last "Remove Row", disabled where every way through the
     /// tabs wouldn't keep a data sources row and a row after it, and left
     /// out on a data sources row that can't go. While the pointer is over
@@ -689,9 +689,9 @@ impl TreeItem {
         // No row goes above the first, and the first stays, with a row
         // under it.
         let rows = setup.levels.read(cx);
-        let (removable, grouped) = (rows.can_remove(id), rows.group_count() > 1);
-        let branch = self.branch_label(id, cx);
-        let starts_group = rows.at_group_edge(id, false);
+        let (removable, branched) = (rows.can_remove(id), rows.branch_count() > 1);
+        let branch_label = self.branch_label(id, cx);
+        let starts_branch = rows.at_branch_edge(id, false);
         let sources = level.kind == Some(LevelKind::DataSources);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
@@ -711,21 +711,21 @@ impl TreeItem {
                             .ok();
                         })
                 };
-                let group = {
+                let branch = {
                     let tree = tree.clone();
-                    menu_entry(branch, None, focus.clone()).on_click(move |_, _, cx| {
-                        tree.update(cx, |tree, cx| tree.group_from_here_down(id, cx))
+                    menu_entry(branch_label, None, focus.clone()).on_click(move |_, _, cx| {
+                        tree.update(cx, |tree, cx| tree.branch_from_here(id, cx))
                             .ok();
                     })
                 };
-                let group_settings = {
+                let branch_settings = {
                     let tree = tree.clone();
-                    menu_entry(GROUP_SETTINGS_TITLE, None, focus.clone()).on_click(
+                    menu_entry(BRANCH_SETTINGS_TITLE, None, focus.clone()).on_click(
                         move |_, window, cx| {
                             tree.update(cx, |tree, cx| {
-                                let group = tree.setup.levels.read(cx).group_of_row(id);
-                                if let Some(group) = group.map(|group| group.id) {
-                                    tree.show_group_settings(group, window, cx)
+                                let branch = tree.setup.levels.read(cx).branch_of_row(id);
+                                if let Some(branch) = branch.map(|branch| branch.id) {
+                                    tree.show_branch_settings(branch, window, cx)
                                 }
                             })
                             .ok();
@@ -747,7 +747,7 @@ impl TreeItem {
                             .ok();
                         })
                 };
-                menu.when(starts_group, |menu| {
+                menu.when(starts_branch, |menu| {
                     menu.item(add(ADD_ROW_ABOVE_OUTSIDE_LABEL, false, true))
                 })
                 .item(add("Add Row Above", false, false))
@@ -768,8 +768,8 @@ impl TreeItem {
                     ),
                 )
                 .separator()
-                .item(group)
-                .when(grouped, |menu| menu.item(group_settings))
+                .item(branch)
+                .when(branched, |menu| menu.item(branch_settings))
                 .when(removable || !sources, |menu| menu.separator().item(remove))
             })
             .on_open_change(on_open_change),

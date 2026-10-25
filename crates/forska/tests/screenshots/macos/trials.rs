@@ -470,7 +470,7 @@ pub fn trials() -> Vec<Trial> {
         // holding an AI analysis row with its add box, Branch 3, the copy,
         // shown, and no border around the rows above it.
         tree_snapshot("49-tree-branch-last-row", false, |shot| {
-            shot.group_rows(&[2]);
+            shot.branch_rows(&[2]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // Two sources on and two prompts included, then "Branch From Here"
@@ -481,7 +481,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[0]);
+            shot.branch_rows(&[0]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // The sources and prompts of "50-tree-branch-from-here",
@@ -493,7 +493,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[1, 1]);
+            shot.branch_rows(&[1, 1]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // "Branch From Here" on the AI Classifiers row: a border around it
@@ -502,7 +502,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[1]);
+            shot.branch_rows(&[1]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // "Branch From Here" on the data sources row, then "Add Branch" on
@@ -510,7 +510,7 @@ pub fn trials() -> Vec<Trial> {
         // shown.
         tree_snapshot("53-tree-branch-third-tab", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
-            shot.group_rows(&[0, 0]);
+            shot.branch_rows(&[0, 0]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // Branch 1 and Branch 2 around every row, then in Branch 2's tab
@@ -521,7 +521,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[0, 2, 2]);
+            shot.branch_rows(&[0, 2, 2]);
             shot.move_to(point(px(100.), px(780.)), None);
             for _ in 0..3 {
                 shot.settle();
@@ -534,7 +534,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[1]);
+            shot.branch_rows(&[1]);
             shot.make_analysis(1);
             shot.click(point(px(294.), px(289.)));
             shot.move_to(point(px(100.), px(780.)), None);
@@ -549,7 +549,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[0, 2, 2]);
+            shot.branch_rows(&[0, 2, 2]);
             shot.click(point(px(1203.), px(228.)));
             shot.move_to(point(px(100.), px(780.)), None);
             shot.settle();
@@ -563,7 +563,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[0, 2, 2]);
+            shot.branch_rows(&[0, 2, 2]);
             shot.click(point(px(1248.), px(90.)));
             shot.insert_row_below(1);
             shot.move_to(point(px(100.), px(780.)), None);
@@ -574,8 +574,8 @@ pub fn trials() -> Vec<Trial> {
         tree_snapshot("58-branch-settings", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(2);
-            shot.group_rows(&[0, 1]);
-            shot.show_group_settings(4);
+            shot.branch_rows(&[0, 1]);
+            shot.show_branch_settings(4);
             shot.move_to(point(px(640.), px(30.)), None);
             shot.settle();
         }),
@@ -588,7 +588,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[0, 2, 2]);
+            shot.branch_rows(&[0, 2, 2]);
             shot.key("cmd-k");
             shot.key("right");
             shot.click(point(px(1222.), px(90.)));
@@ -607,7 +607,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[2, 2, 0]);
+            shot.branch_rows(&[2, 2, 0]);
             shot.move_to(point(px(100.), px(780.)), None);
             for _ in 0..3 {
                 shot.settle();
@@ -627,7 +627,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[0, 1]);
+            shot.branch_rows(&[0, 1]);
             shot.move_to(point(px(290.), px(132.)), None);
         }),
         // "26-tree-arrows" zoomed in three steps with cmd-=, to an 18px
@@ -799,7 +799,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(2);
             shot.run_ai_filter(2);
-            shot.group_rows(&[1]);
+            shot.branch_rows(&[1]);
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);
         }),

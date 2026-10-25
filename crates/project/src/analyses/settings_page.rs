@@ -37,7 +37,7 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     analyses::{Analysis, ClassifierId, KeepOptions, TextKeep, regex_error},
-    branches::Group,
+    branches::Branch,
     level::{Level, LevelKind},
     setup::ProjectSetup,
 };
@@ -109,10 +109,10 @@ impl Classifier {
     }
 }
 
-/// The names of `groups`, from the outermost in, as one: "Branch 1 »
+/// The names of `branches`, from the outermost in, as one: "Branch 1 »
 /// Branch 4".
-pub fn group_path_label(groups: &[&Group<Level>]) -> SharedString {
-    let names: Vec<&str> = groups.iter().map(|group| group.name.as_ref()).collect();
+pub fn branch_path_label(branches: &[&Branch<Level>]) -> SharedString {
+    let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_ref()).collect();
     names.join(" \u{bb} ").into()
 }
 
@@ -374,7 +374,7 @@ impl AnalysisSettingsPage {
 
     /// What the page says at the top, beside its title, while the row is
     /// there and runs the analysis: the row's name, and while there are
-    /// groups besides the default, the names of those around it, from the
+    /// branches besides the default, the names of those around it, from the
     /// outermost in: "Row Name: 4 Phylloquinone Sydney · Branch 1 » Branch
     /// 4".
     pub fn summary(&self, cx: &App) -> Option<String> {
@@ -382,9 +382,9 @@ impl AnalysisSettingsPage {
         let levels = self.setup.levels.read(cx);
         let level = levels.level_by_id(self.row)?;
         let mut summary = format!("Row Name: {}", level.name);
-        if levels.group_count() > 1 {
-            let groups = levels.tree().groups_around_row(self.row);
-            summary.push_str(&format!(" \u{b7} {}", group_path_label(&groups)));
+        if levels.branch_count() > 1 {
+            let branches = levels.tree().branches_around_row(self.row);
+            summary.push_str(&format!(" \u{b7} {}", branch_path_label(&branches)));
         }
         runs.then_some(summary)
     }

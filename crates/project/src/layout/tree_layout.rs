@@ -101,7 +101,7 @@ impl TreeLayout {
     }
 
     /// Makes `layout` the project's, as an edit to the TOML that leaves it
-    /// does: the rows and their groups, the data sources, the prompts, the
+    /// does: the rows and their branches, the data sources, the prompts, the
     /// analyses and what the AI filters keep, of what the project has (see
     /// [`Self::resolve`]). Writes the text anew, as a project file opens.
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
@@ -257,7 +257,7 @@ impl TreeLayout {
         })
     }
 
-    /// Gives the rows, their groups, the data sources, the prompts and the
+    /// Gives the rows, their branches, the data sources, the prompts and the
     /// analyses the layout, and the AI filters what it keeps of the AI
     /// Classifiers it has.
     fn apply(&self, cx: &mut App) {
@@ -335,7 +335,7 @@ impl TreeLayout {
     }
 }
 
-/// What `levels` hold, in their groups, with the data sources each data
+/// What `levels` hold, in their branches, with the data sources each data
 /// sources row has on, the prompts each AI Classifier row includes, the
 /// analysis each AI analysis row runs and the answers its AI filter keeps.
 pub(crate) fn read(

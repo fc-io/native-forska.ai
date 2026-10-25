@@ -174,11 +174,11 @@ pub fn colors(cx: &App) -> ThemeColors {
     *cx.global::<ThemeColors>()
 }
 
-/// The colours of the 🔬 page's groups, by their numbers from 1: One Dark's
+/// The colours of the 🔬 page's branches, by their numbers from 1: One Dark's
 /// accents, which Zed gives its collaborators' cursors, ordered so that
-/// groups made one after the other differ the most. Each is light enough for
-/// the editor's background to read on it, as a group's tab's text does.
-pub const GROUP_PALETTE: [u32; 7] = [
+/// branches made one after the other differ the most. Each is light enough for
+/// the editor's background to read on it, as a branch's tab's text does.
+pub const BRANCH_PALETTE: [u32; 7] = [
     0x74ade8, // blue
     0xa1c181, // green
     0xb477cf, // purple
@@ -188,12 +188,12 @@ pub const GROUP_PALETTE: [u32; 7] = [
     0xbf956a, // orange
 ];
 
-/// The colour of the group numbered `number`: its colour in
-/// [`GROUP_PALETTE`], and past its end, hues a golden angle apart, which
+/// The colour of the branch numbered `number`: its colour in
+/// [`BRANCH_PALETTE`], and past its end, hues a golden angle apart, which
 /// never meet, a little lighter than the palette's so that none matches one
-/// of them, so that no two groups share a colour.
-pub fn group_color(number: usize) -> Hsla {
-    match number.checked_sub(1).and_then(|ix| GROUP_PALETTE.get(ix)) {
+/// of them, so that no two branches share a colour.
+pub fn branch_color(number: usize) -> Hsla {
+    match number.checked_sub(1).and_then(|ix| BRANCH_PALETTE.get(ix)) {
         Some(&rgb) => rgba(rgb << 8 | 0xff).into(),
         None => {
             const GOLDEN_ANGLE: f64 = 137.507_764;
@@ -335,11 +335,11 @@ pub fn init(cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{GROUP_PALETTE, group_color};
+    use super::{BRANCH_PALETTE, branch_color};
 
     #[test]
-    fn every_group_has_a_colour_of_its_own() {
-        let colors: Vec<_> = (0..=60).map(group_color).collect();
+    fn every_branch_has_a_colour_of_its_own() {
+        let colors: Vec<_> = (0..=60).map(branch_color).collect();
         for (a, first) in colors.iter().enumerate() {
             for (b, second) in colors.iter().enumerate().skip(a + 1) {
                 let apart = (first.h - second.h)
@@ -348,13 +348,13 @@ mod tests {
                 let lighter = (first.l - second.l).abs();
                 assert!(
                     apart > 0.003 || lighter > 0.02,
-                    "groups {a} and {b} share a colour: {first:?}"
+                    "branches {a} and {b} share a colour: {first:?}"
                 );
             }
         }
         assert_eq!(
-            group_color(1),
-            gpui_kit::rgba(GROUP_PALETTE[0] << 8 | 0xff).into()
+            branch_color(1),
+            gpui_kit::rgba(BRANCH_PALETTE[0] << 8 | 0xff).into()
         );
     }
 }
