@@ -10,7 +10,9 @@
 //! [`Article::answer`]). [`ReviewQuery`] narrows them as the server's review
 //! index does, and [`ReviewsView`] shows them [`PAGE_LIMIT`] at a time, the
 //! next page added by "Load More", as the web page's cursor pagination
-//! does. Its buttons for selected rows don't act yet.
+//! does. "Save Configuration" asks the page to make the answers picked
+//! those its analysis keeps (see [`ReviewsEvent`]). Its buttons for
+//! selected rows don't act yet.
 
 mod view;
 
@@ -30,8 +32,9 @@ use ui::multi_select::{self, MultiSelectEvent, MultiSelectState};
 use ui::{icons, theme};
 
 pub use view::{
-    ALL_LOADED_LABEL, ANSWERS_LABEL, ANSWERS_PLACEHOLDER, CLEAR_DATES_LABEL, DATES_LABEL,
-    LOAD_MORE_LABEL, ReviewsView, SEARCH_LABEL, SELECT_ALL_LABEL, TABLE_LABEL,
+    ALL_LOADED_LABEL, ANSWERS_LABEL, ANSWERS_PLACEHOLDER, ANSWERS_SAVED_LABEL, CLEAR_DATES_LABEL,
+    DATES_LABEL, LOAD_MORE_LABEL, ReviewsEvent, ReviewsView, SAVE_ANSWERS_LABEL, SEARCH_LABEL,
+    SELECT_ALL_LABEL, TABLE_LABEL,
 };
 
 /// Mock reviews: 100 articles about antibiotic stewardship, the topic of

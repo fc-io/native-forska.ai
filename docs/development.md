@@ -742,7 +742,9 @@ The shell is tested in three tiers:
    the AI Classifiers' answer filters (a select for each prompt that
    allows a list of answers, its answers toggling in a list that stays
    open, its chips' crosses and the cross that clears it, the selects
-   following the prompts), selecting rows, the
+   following the prompts, and "Save Configuration" making the answers
+   picked those the AI filter keeps, which a page opened anew starts on),
+   selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
    typing, the file written a second after typing stops and at once on a
@@ -846,7 +848,7 @@ The shell is tested in three tiers:
    and with the dock hidden and its rows scrolled to, saying what it lacks
    with no source on and no prompt, with its calendar open on the upload
    days picked, and with an answer filter's list open on two answers
-   picked; an AI Classifier's page with Range picked, and with
+   picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
    Custom text picked; and the AI filter settings page, as it opens, with
    groups, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one) are
