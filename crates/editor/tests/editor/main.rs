@@ -301,8 +301,9 @@ impl Harness {
             .read(|cx| editor.read(cx).buffer().read(cx).has_unwritten_edits())
     }
 
-    /// Whether the tab labelled `label` shows a dot, for a failed write or
-    /// a conflict. There is none for unsaved changes.
+    /// Whether the tab labelled `label` shows a dot: for an untitled buffer,
+    /// a failed write or a conflict. There is none for edits not yet
+    /// written.
     fn indicator(&mut self, label: &str) -> bool {
         self.cx
             .debug_bounds(selector(format!("tab-indicator-{label}")))

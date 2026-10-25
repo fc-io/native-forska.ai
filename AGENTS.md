@@ -56,7 +56,7 @@ This is the agreed direction. Some of it is not built yet. Build new data flow t
   - details: `(article_id, article_updated_at)`.
   - The server tracks `snapshotId` internally in `src/server/reviewServing` but does not return it yet. Add it to the warnings and page responses.
 - Cache what is visible, not the whole dataset. Detail full texts are large, and filtering and sorting stay server-side in the review index. Do not add a client-side query engine.
-- Nothing is saved by hand: content saves itself (the journal, files written by themselves; "Saving" in `docs/development.md`). Don't add Save actions, save prompts or dirty state.
+- Content saves itself (the journal, files written by themselves; "Saving" in `docs/development.md`). Save and Save As only give what has never been saved to a file its first; don't add save prompts, dirty state, or saving by hand for what has a file.
 - Mutations such as review decisions:
   - write them to the SQLite outbox table (`db::outbox`, as prompt edits do);
   - apply them optimistically to the `Store`;

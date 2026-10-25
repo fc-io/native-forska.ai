@@ -6,27 +6,21 @@ use std::path::{Path, PathBuf};
 
 use db::Db;
 use gpui_kit::{Action, AnyWindowHandle, Window, base::Root};
-use project::{
-    file::{UNSAVED_LABEL, UNTITLED_PROJECT_NAME},
-    user_folder::UserFolder,
-};
-use workspace::{
-    Item as _, Severity,
-    workspace_actions::{CloseWindow, MoveTo, NewFile, NewProject, OpenProject},
-};
+use project::{file::UNTITLED_PROJECT_NAME, user_folder::UserFolder};
+use workspace::workspace_actions::{CloseWindow, NewFile, NewProject, OpenProject};
 
 use super::*;
 
 /// A project window, as the test drives it.
-struct ProjectWindow {
-    cx: VisualTestContext,
+pub(super) struct ProjectWindow {
+    pub(super) cx: VisualTestContext,
     handle: AnyWindowHandle,
-    workspace: Entity<Workspace>,
+    pub(super) workspace: Entity<Workspace>,
 }
 
 impl ProjectWindow {
     /// The window open on the project at `path`, drawn.
-    fn of(h: &mut Harness, path: &Path) -> Self {
+    pub(super) fn of(h: &mut Harness, path: &Path) -> Self {
         let windows = h.cx.read(forska::project_windows);
         let handle = windows
             .iter()
@@ -37,7 +31,7 @@ impl ProjectWindow {
     }
 
     /// The window `handle`, drawn.
-    fn from_handle(h: &mut Harness, handle: AnyWindowHandle) -> Self {
+    pub(super) fn from_handle(h: &mut Harness, handle: AnyWindowHandle) -> Self {
         let workspace = h.cx.update(|_, cx| {
             handle
                 .update(cx, |root, _, cx| {
@@ -56,7 +50,7 @@ impl ProjectWindow {
         window
     }
 
-    fn draw(&mut self) {
+    pub(super) fn draw(&mut self) {
         self.cx.run_until_parked();
         self.cx.update(|window, cx| {
             window.refresh();
@@ -66,7 +60,7 @@ impl ProjectWindow {
     }
 
     /// The 🔬 tab: the first pane's first tab, and whether it is pinned.
-    fn tree(&mut self) -> (Entity<TreeItem>, bool) {
+    pub(super) fn tree(&mut self) -> (Entity<TreeItem>, bool) {
         let pane = self
             .workspace
             .read_with(&self.cx, |workspace, _| workspace.panes()[0].clone());
@@ -81,7 +75,7 @@ impl ProjectWindow {
         })
     }
 
-    fn layout(&mut self) -> Layout {
+    pub(super) fn layout(&mut self) -> Layout {
         let (tree, _) = self.tree();
         self.cx
             .read(|cx| tree.read(cx).layout().read(cx).layout().clone())
@@ -105,7 +99,7 @@ impl ProjectWindow {
         })
     }
 
-    fn dispatch(&mut self, action: Box<dyn Action>) {
+    pub(super) fn dispatch(&mut self, action: Box<dyn Action>) {
         self.cx
             .update(|window, cx| window.dispatch_action(action, cx));
         self.cx.run_until_parked();
@@ -152,14 +146,14 @@ fn project_items(h: &mut Harness) -> (Box<dyn Action>, Box<dyn Action>) {
 
 /// Picks the File menu item `action` in the launch window, as the menu
 /// bar dispatches it to the focused window, which leaves it to the app.
-fn choose(h: &mut Harness, action: &dyn Action) {
+pub(super) fn choose(h: &mut Harness, action: &dyn Action) {
     let action = action.boxed_clone();
     h.cx.update(|window, cx| window.dispatch_action(action, cx));
     h.draw();
 }
 
 /// A temporary directory, resolved as the app resolves paths.
-fn temp_dir() -> (tempfile::TempDir, PathBuf) {
+pub(super) fn temp_dir() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = std::fs::canonicalize(dir.path()).unwrap();
     (dir, path)
@@ -169,11 +163,11 @@ fn window_count(h: &mut Harness) -> usize {
     h.cx.read(|cx| cx.windows().len())
 }
 
-fn active_window(h: &mut Harness) -> Option<AnyWindowHandle> {
+pub(super) fn active_window(h: &mut Harness) -> Option<AnyWindowHandle> {
     h.cx.read(|cx| cx.active_window())
 }
 
-fn activate(cx: &mut VisualTestContext) {
+pub(super) fn activate(cx: &mut VisualTestContext) {
     cx.update(|window: &mut Window, _| window.activate_window());
 }
 
@@ -601,70 +595,4 @@ fn the_windows_open_at_quit_open_again(cx: &mut TestAppContext) {
     assert_eq!(untitled, None);
     assert_eq!(projects.len(), 1);
     assert_eq!(saved(&db), without);
-}
-
-#[gpui_kit::test]
-fn move_to_on_the_untitled_tab_makes_its_window_the_projects(cx: &mut TestAppContext) {
-    let (_dir, dir) = temp_dir();
-    let db = Db::open(&dir.join("forska.db")).unwrap();
-    cx.update(|cx| db.clone().set_global(cx));
-    let mut h = Harness::with_tree(cx, &["A"]);
-    let projects = dir.join("forska.ai").join("projects");
-    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
-    h.cx.update(|_, cx| forska::reopen_windows(cx));
-    h.draw();
-    let handle =
-        h.cx.read(forska::untitled_window)
-            .expect("the untitled window");
-    let mut untitled = ProjectWindow::from_handle(&mut h, handle);
-    let (tree, _) = untitled.tree();
-    let dot = |window: &mut ProjectWindow| window.cx.read(|cx| tree.read(cx).tab_indicator(cx));
-
-    // Kept in the journal alone, the untitled project's tab shows Zed's
-    // unsaved dot, said to screen readers too.
-    let unsaved = dot(&mut untitled).expect("the unsaved dot");
-    assert_eq!(unsaved.severity, Severity::Unsaved);
-    assert!(unsaved.tooltip.starts_with(UNSAVED_LABEL));
-    assert!(
-        untitled
-            .cx
-            .debug_bounds(Box::leak(
-                format!("tab-indicator-{TREE_TITLE}").into_boxed_str()
-            ))
-            .is_some()
-    );
-
-    // Move To… asks where in the user folder's projects/, suggesting
-    // "Untitled Project.toml", and adds .toml to the name typed.
-    activate(&mut untitled.cx);
-    untitled.dispatch(Box::new(MoveTo));
-    assert!(untitled.cx.did_prompt_for_new_path());
-    untitled.cx.simulate_new_path_selection(|directory| {
-        assert_eq!(directory, projects.as_path());
-        Some(projects.join("Moved"))
-    });
-    untitled.draw();
-    h.draw();
-
-    // The window is now the project's: its file holds the layout, it is
-    // titled by it, keeps its session under it and opens again as it.
-    let path = projects.join("Moved.toml");
-    let text = std::fs::read_to_string(&path).expect("the project file");
-    assert_eq!(Layout::parse(&text), Ok(untitled.layout()));
-    assert_eq!(h.cx.read(forska::untitled_window), None);
-    assert_eq!(h.cx.read(forska::project_windows), [(handle, path.clone())]);
-    let (title, key) = untitled.workspace.read_with(&untitled.cx, |workspace, _| {
-        (
-            workspace.title().cloned(),
-            workspace.session_key().to_string(),
-        )
-    });
-    assert_eq!(title.as_deref(), Some("Moved.toml"));
-    assert_eq!(key, forska::window::project_session_key(&path));
-    assert!(db.session(&key).is_some());
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&db.session("projects").unwrap()).unwrap(),
-        serde_json::json!({ "untitled": false, "open": [path] })
-    );
-    assert_eq!(dot(&mut untitled), None);
 }

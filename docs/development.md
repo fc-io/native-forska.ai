@@ -372,7 +372,7 @@ groups, data sources, prompts, analyses and what the AI filters keep the
 file's. The title bar shows the file's name. A project already open isn't
 opened again: its window comes to the front, as Zed's does for a folder.
 
-Nothing is saved by hand. A project's text, the TOML, is an editor buffer
+A project with a file saves itself. Its text, the TOML, is an editor buffer
 on its file (`crates/project/src/file/state.rs`), kept as an editor's text
 is (see "Saving"): each change, to the layout on the 🔬 page, a level's or a
 row's page, or to the TOML as typed, goes to the journal as it is made, and
@@ -399,14 +399,18 @@ The launch window, the untitled window, has a project of its own, the
 untitled project, which has no file: the journal alone keeps it, and it
 comes back as it was left. Its 🔬 tab shows Zed's unsaved dot, in the
 accent colour, said to screen readers as "Not saved to a file"; a click on
-it is File > Move To…. Move To… on a 🔬 tab moves the project's file, as it
-moves an editor's, or gives the untitled project its first file, the save
-dialog suggesting "Untitled Project.toml", or "Untitled Project 2.toml" and so
-on while that is taken, in `projects/`, `.toml`
-added to a name typed without it. The untitled window then becomes the
-project's window: its title, its session and its place among the windows
-kept are the file's, and the untitled project, with the untitled window's
-tabs, starts anew the next time it opens.
+it is File > Save. Save and Save As… (`⌘S`, `⇧⌘S`) on that tab do the same:
+the save dialog, suggesting "Untitled Project.toml", or "Untitled Project
+2.toml" and so on while that is taken, in `projects/`, `.toml` added to a
+name typed without it, gives the untitled project its first file. The
+untitled window then becomes the project's window: its title, its session
+and its place among the windows kept are the file's, and the untitled
+project, with the untitled window's tabs, starts anew the next time it
+opens. A file a project is open in brings that project's window to the
+front and writes nothing, and while the TOML isn't a layout an alert says
+why, as the `{}` view does, and nothing is saved. A project with a file
+has nothing to save: on its 🔬 tab Save and Save As are greyed out and
+their keys do nothing.
 
 A project window keeps its panes and tabs in a session of its own, named
 for its file, beside the untitled window's: opened again, the project comes
@@ -428,6 +432,7 @@ end-to-end tests' app does. The database stays in the hidden app data
 directory (see "Saving"). It holds two folders, both made at launch:
 `projects/`, the project files (see "Projects"), and
 `classification_prompts/`, the AI Classifier prompts, a TOML file each.
+Save on an untitled editor starts in the user folder itself.
 
 Both held JSON files before they were TOML. At launch, each `.json` file
 in them without a `.toml` of its name is converted to one, once
@@ -502,21 +507,23 @@ and YAML by file extension; other files are plain text.
 - The tab is titled by the file name. An untitled buffer is titled by its
   first line, or "untitled" while empty, as in Zed. Tabs with the same file
   name show their directory, and the tooltip shows the full path.
-- Nothing is saved by hand, and nothing is ever unsaved (see "Saving"):
-  there is no Save or Save As, no dot for unsaved changes and no prompt on
-  closing a tab, the window or the app. The file is written as it is,
-  without Zed's on-save trailing-whitespace and final-newline edits, which
-  would change the text under the cursor while typing. CRLF files keep
-  their line endings.
-- The tab's start slot, where Zed shows its dot, shows one only when the
-  editor needs the user: in Zed's error red while the file can't be
-  written (a click tries again at once), or in Zed's warning yellow, its
-  conflict dot, when the file changed on disk under edits not yet written
-  to it. Its tooltip says which.
-- File > Move To… (macOS's; no key) asks where in the save dialog and
-  moves the file there, or gives an untitled buffer its first file. It
-  isn't a save: the buffer was saved all along. On a 🔬 tab it moves the
-  project (see "Projects").
+- A file saves itself, and is never unsaved (see "Saving"): there is no
+  dot for edits not yet written and no prompt on closing a tab, the window
+  or the app. The file is written as it is, without Zed's on-save
+  trailing-whitespace and final-newline edits, which would change the text
+  under the cursor while typing. CRLF files keep their line endings.
+- File > Save and Save As… (`⌘S`, `⇧⌘S`) apply only to an untitled
+  buffer, and do the same: the save dialog, starting in the user folder,
+  gives it its first file, and the tab is that file's, saving itself, from
+  then on. On an editor with a file they are greyed out and their keys do
+  nothing. On the untitled 🔬 tab they save the project (see "Projects").
+- The tab's start slot, where Zed shows its dot, shows Zed's unsaved dot,
+  in the accent colour, on an untitled buffer ("Not saved to a file"; a
+  click is Save), and otherwise one only when the editor needs the user:
+  in Zed's error red while the file can't be written (a click tries again
+  at once), or in Zed's warning yellow, its conflict dot, when the file
+  changed on disk under edits not yet written to it. Its tooltip says
+  which.
 
 The keys are Zed's defaults for each platform (`default-macos.json`,
 `default-linux.json`, `default-windows.json`):
@@ -531,6 +538,7 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | `Esc` in the agent panel's composer | `Esc` | Stop the answer |
 | `⌘N` | `Ctrl+N` | Create a new project (File > Create New Project…) |
 | `⌘O` | `Ctrl+O` | Open a project (File > Open Project…) |
+| `⌘S` / `⇧⌘S` | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As, only what has never been saved to a file |
 | `⇧⌘W` | `Ctrl+Shift+W`; Windows also `Alt+F4` | Close the window |
 | `⌘W` | `Ctrl+W` (`Ctrl+F4`) | Close the tab |
 | `⌥⌘T` | `Ctrl+Alt+T`; Windows `Ctrl+Alt+Shift+T` | Close the other tabs |
@@ -569,9 +577,11 @@ On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
 each opening its page or showing the open one; File, with Create New
 Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… keys
-(see "Projects"), then Move To… and Close Window, and no New File,
-Open…, Save or Save As: a new untitled editor comes from a pane's "+"
-menu or a double-click on its tab bar, as in Zed; and View, which
+(see "Projects"), then Save (`⌘S`) and Save As… (`⇧⌘S`), on only while
+the active tab of the window in front has never been saved to a file,
+and Close Window, and no New File or Open…: a new untitled editor comes
+from a pane's "+" menu or a double-click on its tab bar, as in Zed; and
+View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
@@ -624,10 +634,11 @@ window (see "Screenshots" below).
 
 ### Saving
 
-Content is only ever saved automatically, as Linear and the web app save
-it: the app has no Save, no save options and no save prompts. What is
-typed survives a crash or a power cut in the middle of typing, losing at
-most the last 150 ms or so.
+Content is saved automatically, as Linear and the web app save it: the
+app has no save options and no save prompts, and Save and Save As only
+give what has never been saved to a file, an untitled buffer or the
+untitled project, its first. What is typed survives a crash or a power
+cut in the middle of typing, losing at most the last 150 ms or so.
 
 - The app's one database, `forska.db` (`crates/db/`), is SQLite in WAL
   mode with `synchronous=FULL`, `fullfsync` and `checkpoint_fullfsync`
@@ -731,12 +742,13 @@ The shell is tested in three tiers:
    the editor,
    typing, the file written a second after typing stops and at once on a
    tab switch, focus loss, closing a tab or the window, never a prompt, no
-   Save, a failed write's dot and its retries, a file changed underneath
+   Save on a file, a failed write's dot and its retries, a file changed underneath
    with each answer to the conflict prompt, the journal keeping up with
    typing that never pauses, and what a relaunch after a power cut brings
    back (untitled buffers in their panes, files the journal is ahead of,
    both versions of a file changed meanwhile, a closed untitled tab for
-   `⇧⌘T`), Move To…, split views of one buffer, opening files and the
+   `⇧⌘T`), Save giving an untitled buffer its file, split views of one
+   buffer, opening files and the
    Linux and Windows keys; Create New Project… and Open Project… from the
    File menu and `⌘N` and `⌘O`, with the dialogs' answers simulated: the
    user folder's `projects/` the dialogs start in, the file a new project
@@ -748,9 +760,13 @@ The shell is tested in three tiers:
    launch; the projects' state after a relaunch (the untitled project's
    layout, revision and unparsed TOML as typed, a journal ahead of its file
    shown and written, a file changed underneath as a conflict), the windows
-   open at quit opening again, the untitled one left out once closed, Move
-   To… making the untitled window a project's, and the unsaved dot on the
-   untitled 🔬 tab only; the prompt page's edits applying without `⌘S`,
+   open at quit opening again, the untitled one left out once closed, Save
+   and Save As on only for the untitled 🔬 tab and untitled editors (as
+   GPUI reports them to the menu bar, and off with no window open), `⌘S`
+   making the untitled window a project's, saving onto an open project's
+   file showing its window, TOML that isn't a layout refused with an
+   alert, and the unsaved dot on the untitled 🔬 tab and untitled editors
+   only; the prompt page's edits applying without `⌘S`,
    writing the prompt's file and coming back on the next launch, as does a
    prompt "Add Prompt" adds, in a file named after its heading; the database's
    commits while writes keep coming, what survives killing the process

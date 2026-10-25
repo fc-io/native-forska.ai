@@ -13,6 +13,7 @@ use db::Db;
 use editor::{Buffer, BufferEvent, Document, WriteGuard};
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
+pub use workspace::UNSAVED_LABEL;
 use workspace::{Severity, TabIndicator, normalize_path};
 
 use super::{new_project_layout, untitled_project_name, with_toml_extension};
@@ -29,12 +30,9 @@ const DOCUMENT_PREFIX: &str = "project:";
 /// What the keys of the projects' layouts and revisions start with, before
 /// their texts' ids.
 const STATE_PREFIX: &str = "state:";
-/// What the untitled project's dot says it is, for its tooltip and screen
-/// readers.
-pub const UNSAVED_LABEL: &str = "Not saved to a file";
 
 /// Which project: the launch window's, kept in the journal alone until
-/// Move To… gives it a file, or the one in the file at a path.
+/// Save or Save As gives it a file, or the one in the file at a path.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ProjectKey {
     Untitled,
@@ -214,60 +212,39 @@ impl TreeItem {
         item
     }
 
-    /// Move To… on the 🔬 tab: asks where in the save dialog, then moves
-    /// the project's file there, or gives the untitled project its first
-    /// file, suggesting "Untitled Project.toml" in the user folder's
-    /// `projects/` ([`untitled_project_name`]), with `.toml` added to a
-    /// name typed without it. A file another open project is kept in is
-    /// refused, as is one the name typed doesn't name, and a failed move
-    /// says why.
-    pub fn move_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Save and Save As on the untitled project's 🔬 tab: asks where in the
+    /// save dialog, suggesting "Untitled Project.toml" in the user folder's
+    /// `projects/` ([`untitled_project_name`]), with `.toml` added to a name
+    /// typed without it, and gives the project its first file there. Only
+    /// a layout goes to a file: while the text isn't one, an alert says
+    /// why, as the TOML view does, and nothing is written. A file another
+    /// open project is kept in brings that project's window to the front
+    /// instead ([`ProjectStateEvent::OpenElsewhere`]); a file the name typed
+    /// doesn't name is refused, and a failed write says why.
+    pub fn save_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(state) = self.project_state().cloned() else {
             return;
         };
-        let (directory, name) = match state.read(cx).path(cx) {
-            Some(path) => (
-                path.parent()
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| projects_directory(cx)),
-                file_name(&path),
-            ),
+        if state.read(cx).path(cx).is_some() {
+            return;
+        }
+        let picked = match state.read(cx).error(cx) {
+            Some(error) => Err(error),
             None => {
                 let directory = projects_directory(cx);
                 let name = untitled_project_name(&directory);
-                (directory, name)
+                Ok(cx.prompt_for_new_path(&directory, Some(&name)))
             }
         };
-        let picked = cx.prompt_for_new_path(&directory, Some(&name));
         cx.spawn_in(window, async move |_, cx| {
-            let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
-                return;
-            };
-            let typed = normalize_path(&path);
-            let path = with_toml_extension(typed.clone());
-            let name = file_name(&path);
-            let taken = cx
-                .update(|_, cx| is_open_elsewhere(&path, &state, cx))
-                .unwrap_or(false);
-            let failed = if taken {
-                Some((
-                    format!("“{name}” is open in another window"),
-                    "Choose another name for the project.".to_string(),
-                ))
-            } else if path != typed && path.exists() {
-                // The dialog asked to replace the name typed, not this one.
-                Some((
-                    format!("“{name}” already exists"),
-                    "Choose another name for the project.".to_string(),
-                ))
-            } else {
-                let moved = state.update(cx, |state, cx| state.move_to(path, cx));
-                moved.await.err().map(|err| {
-                    (
-                        format!("Couldn't move the project to “{name}”"),
-                        err.to_string(),
-                    )
-                })
+            let failed = match picked {
+                Err(error) => Some((UNPARSED_MESSAGE.to_string(), error.to_string())),
+                Ok(picked) => {
+                    let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
+                        return;
+                    };
+                    save_untitled(&state, path, cx).await
+                }
             };
             let Some((message, detail)) = failed else {
                 return;
@@ -283,6 +260,43 @@ impl TreeItem {
     }
 }
 
+/// What the alert says when Save meets a project whose text isn't a layout.
+pub const UNPARSED_MESSAGE: &str = "Couldn't save the project";
+
+/// Gives the untitled project `state` its first file, at `path`, as picked
+/// in the save dialog (see [`TreeItem::save_project`]). Returns what to tell
+/// the user when it doesn't.
+async fn save_untitled(
+    state: &Entity<ProjectState>,
+    path: PathBuf,
+    cx: &mut AsyncWindowContext,
+) -> Option<(String, String)> {
+    let typed = normalize_path(&path);
+    let path = with_toml_extension(typed.clone());
+    let name = file_name(&path);
+    let open_elsewhere = cx
+        .update(|_, cx| is_open_elsewhere(&path, state, cx))
+        .unwrap_or(false);
+    if open_elsewhere {
+        state.update(cx, |_, cx| cx.emit(ProjectStateEvent::OpenElsewhere(path)));
+        return None;
+    }
+    if path != typed && path.exists() {
+        // The dialog asked to replace the name typed, not this one.
+        return Some((
+            format!("“{name}” already exists"),
+            "Choose another name for the project.".to_string(),
+        ));
+    }
+    let saved = state.update(cx, |state, cx| state.save_as(path, cx));
+    saved.await.err().map(|err| {
+        (
+            format!("Couldn't save the project to “{name}”"),
+            err.to_string(),
+        )
+    })
+}
+
 /// The name of the file at `path`.
 fn file_name(path: &Path) -> String {
     path.file_name()
@@ -291,7 +305,7 @@ fn file_name(path: &Path) -> String {
         .into_owned()
 }
 
-/// The projects open, so that Move To… gives none the file of another.
+/// The projects open, so that Save gives none the file of another.
 #[derive(Default)]
 struct OpenProjects(Vec<WeakEntity<ProjectState>>);
 
@@ -324,8 +338,11 @@ pub struct ProjectState {
 /// What a [`ProjectState`] reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectStateEvent {
-    /// The project has a new file, after Move To…: it was `from`.
-    Moved { from: ProjectKey },
+    /// The project has a file, after Save or Save As: it was `from`.
+    Saved { from: ProjectKey },
+    /// Save picked the file of a project open in another window, whose
+    /// window comes to the front instead; nothing was written.
+    OpenElsewhere(PathBuf),
 }
 
 impl EventEmitter<ProjectStateEvent> for ProjectState {}
@@ -347,7 +364,7 @@ impl ProjectState {
             cx.observe(&revision, |this, _, cx| this.save(cx)),
             cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
                 if let BufferEvent::FileChanged = event {
-                    this.moved(cx)
+                    this.took_file(cx)
                 }
             }),
             // The dot follows the file's state.
@@ -407,9 +424,14 @@ impl ProjectState {
         }
     }
 
-    /// Takes in the text's new file, after Move To…: the project is kept
+    /// Why the text isn't a layout, as the TOML view says, while it isn't.
+    pub fn error(&self, cx: &App) -> Option<SharedString> {
+        self.layout.read(cx).error().cloned()
+    }
+
+    /// Takes in the text's file, after Save or Save As: the project is kept
     /// under it from now on, and the untitled project starts anew.
-    fn moved(&mut self, cx: &mut Context<Self>) {
+    fn took_file(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.path(cx) else {
             return;
         };
@@ -426,16 +448,16 @@ impl ProjectState {
         }
         let from = std::mem::replace(&mut self.key, key);
         self.save(cx);
-        cx.emit(ProjectStateEvent::Moved { from });
+        cx.emit(ProjectStateEvent::Saved { from });
         cx.notify();
     }
 
-    /// Moves the project's file to `path`, or gives the untitled project
-    /// its first file there, and writes it (see [`Buffer::move_to`]).
-    pub fn move_to(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<io::Result<()>> {
+    /// Gives the untitled project its first file, at `path`, and writes it
+    /// there (see [`Buffer::save_as`]).
+    pub fn save_as(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<io::Result<()>> {
         self.text(cx)
             .clone()
-            .update(cx, |text, cx| text.move_to(path, cx))
+            .update(cx, |text, cx| text.save_as(path, cx))
     }
 
     /// Writes the file now if it doesn't hold the text, and it is a
@@ -466,10 +488,7 @@ impl ProjectState {
     pub fn indicator(&self, cx: &App) -> Option<TabIndicator> {
         let text = self.text(cx).read(cx);
         let Some(path) = text.path() else {
-            return Some(TabIndicator {
-                severity: Severity::Unsaved,
-                tooltip: format!("{UNSAVED_LABEL}. Click to save it to one.").into(),
-            });
+            return Some(TabIndicator::unsaved());
         };
         let name = file_name(path);
         if text.has_conflict() {

@@ -2,11 +2,12 @@
 //! it, like Zed's `language::Buffer`. Editors keep their own cursor and
 //! scroll position; the buffer keeps the text and the file.
 //!
-//! Nothing is saved by hand. Each edit goes to the journal in `db` as it is
-//! made ([`journal`]), which commits it within `db::COMMIT_INTERVAL`, and
-//! the file is written a moment after typing stops, and whenever the editor
-//! loses focus, its tab closes or the app quits ([`autosave`]). An untitled
-//! buffer lives in the journal alone, until Move To… gives it a file.
+//! A buffer with a file saves itself. Each edit goes to the journal in `db`
+//! as it is made ([`journal`]), which commits it within
+//! `db::COMMIT_INTERVAL`, and the file is written a moment after typing
+//! stops, and whenever the editor loses focus, its tab closes or the app
+//! quits ([`autosave`]). An untitled buffer lives in the journal alone,
+//! until Save or Save As gives it a file ([`Buffer::save_as`]).
 
 mod autosave;
 mod file;
@@ -40,7 +41,7 @@ pub enum BufferEvent {
         origin: Option<EntityId>,
         edits: Rc<[Edit]>,
     },
-    /// The buffer has a new file, after Move To….
+    /// The buffer has a file, after Save or Save As.
     FileChanged,
 }
 

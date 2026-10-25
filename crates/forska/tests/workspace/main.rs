@@ -14,6 +14,7 @@ mod pinned_tabs;
 mod projects;
 mod rows;
 mod run;
+mod save;
 mod toml_view;
 
 use std::{cell::RefCell, rc::Rc};

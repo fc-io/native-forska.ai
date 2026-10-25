@@ -11,9 +11,12 @@
 //! that crate with [`Workspace::register_action`], and files open as the
 //! item the editor registers with [`register_path_opener`].
 //!
-//! Nothing is saved by hand: items keep what they hold as it changes, and
-//! the workspace keeps its panes and tabs in the session, in `db`, to bring
-//! them back on the next launch.
+//! Items keep what they hold as it changes, and the workspace keeps its
+//! panes and tabs in the session, in `db`, to bring them back on the next
+//! launch. Save and Save As only give an item that has never been saved to
+//! a file its first ([`Item::can_save_as`]); the workspace handles them
+//! only while the active item is one, so the menu bar greys them out
+//! otherwise.
 //!
 //! It depends on `ui` and `db`.
 //!
@@ -55,7 +58,8 @@ pub use actions::{
 };
 pub use dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE};
 pub use item::{
-    Item, ItemHandle, SerializedItem, Severity, TabContentParams, TabIndicator, tab_details,
+    Item, ItemHandle, SerializedItem, Severity, TabContentParams, TabIndicator, UNSAVED_LABEL,
+    tab_details,
 };
 pub use pane::{
     DROP_TARGET_SIZE, DraggedTab, Event as PaneEvent, Pane, Side, SplitMode, binding_label,
