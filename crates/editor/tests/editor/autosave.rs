@@ -151,7 +151,7 @@ fn closing_the_window_writes_out_then_closes(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn cmd_s_and_cmd_shift_s_do_nothing(cx: &mut TestAppContext) {
+fn cmd_s_and_cmd_shift_s_do_nothing_on_a_file(cx: &mut TestAppContext) {
     let dir = TempDir::new("no-save");
     let path = dir.path("draft.txt");
     let mut h = Harness::new(cx, &[Doc::Untitled(""), Doc::File(&path, "one\n")]);
@@ -164,14 +164,15 @@ fn cmd_s_and_cmd_shift_s_do_nothing(cx: &mut TestAppContext) {
     h.pause();
     assert_eq!(read(&path), "one\ntwo");
 
-    // An untitled buffer has no file to write, and nothing asks for one.
+    // An untitled buffer has no file to write until Save gives it one
+    // (see `restore`): it shows the unsaved dot, and the pause writes
+    // nothing.
     h.keys("ctrl-1");
     h.type_text("Hello   world\nsecond line");
-    h.keys("cmd-s");
     h.pause();
     assert!(!h.cx.did_prompt_for_new_path());
     assert_eq!(h.active_label().as_deref(), Some("Hello world"));
-    assert!(!h.indicator("Hello world"));
+    assert!(h.indicator("Hello world"));
 }
 
 #[gpui_kit::test]

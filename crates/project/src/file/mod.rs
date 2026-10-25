@@ -16,7 +16,7 @@
 //! a `.json` one, opens as the `.toml` beside it, converted from it first
 //! while there is none ([`project_path`], [`convert`]).
 //!
-//! There is no Save. A project's text is an editor buffer on its file
+//! A project with a file saves itself. Its text is an editor buffer on it
 //! ([`ProjectState`]), so it is kept as an editor's text is: each change,
 //! to the layout, on the 🔬 page, a level's or a row's page, or to the text
 //! as typed in the TOML view, goes to the journal in `db` as it is made, and
@@ -35,10 +35,11 @@
 //! changes the file doesn't, written to the file once it is a layout, and
 //! else the file's. If the file changed on disk under changes not yet
 //! written to it, the file is left alone and the tab shows the editor's
-//! conflict dot until a click on it settles which to keep. File > Move To…
-//! on the 🔬 tab moves the project's file, or gives the untitled project its
-//! first file ([`TreeItem::move_project`]); until then the untitled
-//! project's tab shows Zed's unsaved dot. Data source routes and prompt ids
+//! conflict dot until a click on it settles which to keep. The untitled
+//! project's tab shows Zed's unsaved dot, and File > Save and Save As on it
+//! give it its first file ([`TreeItem::save_project`]), once its text is a
+//! layout; a project with a file has nothing to save, and they don't
+//! apply. Data source routes and prompt ids
 //! the app doesn't know, such as a prompt whose file is gone or not there
 //! yet, stay in the layout, so the file keeps them: the boxes just don't
 //! show them.
@@ -57,8 +58,8 @@ use std::{
 use editor::atomic_write;
 
 pub use state::{
-    ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, UNSAVED_LABEL, forget_project,
-    is_project_document, read_project,
+    ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, UNPARSED_MESSAGE, UNSAVED_LABEL,
+    forget_project, is_project_document, read_project,
 };
 pub use writer::{FileWriter, WRITE_INTERVAL};
 

@@ -1,18 +1,25 @@
 //! The menu bar, after Zed's `app_menus`: the app menu, with Zed's Settings
 //! submenu, File, which starts with Create New Project… and Open Project…
-//! (see [`crate::projects`]) and has no New File, Open…, Save or Save As
-//! but macOS's Move To…, and a View menu that starts, as Zed's does, with
-//! Zoom In, Zoom Out, Reset Zoom and Reset All Zoom, and after a separator
-//! for now holds only Toggle Left Dock. A new untitled file comes from the
-//! pane's "+" menu or a double-click on its tab bar, as in Zed.
+//! (see [`crate::projects`]), then has Save and Save As… and no New File or
+//! Open…, and a View menu that starts, as Zed's does, with Zoom In, Zoom
+//! Out, Reset Zoom and Reset All Zoom, and after a separator for now holds
+//! only Toggle Left Dock. A new untitled file comes from the pane's "+"
+//! menu or a double-click on its tab bar, as in Zed.
+//!
+//! Save and Save As apply only while the focused window's active tab has
+//! never been saved to a file, the untitled 🔬 project or an untitled
+//! editor, and do the same: the save dialog. What has a file writes it by
+//! itself, so for it they are greyed out, as GPUI greys out an item no
+//! element on the focused path handles (see [`workspace::Item::can_save_as`]),
+//! and with no window open.
 //!
 //! macOS shows each item's shortcut beside it: GPUI picks the action's
 //! first binding with no context or one a workspace's editor matches, not
 //! the last, which wins and which the app's own menus show. So Create New
 //! Project… reads ⌘N (Zed's New File key), Open Project… ⌘O (Zed's Open…),
-//! Zoom In ⌘+ (bound before ⌘=, unlike Zed), Zoom Out ⌘-, Reset Zoom ⌘0,
-//! Toggle Left Dock ⌘B and Open Settings ⌘,; Reset All Zoom has no key, as
-//! in Zed.
+//! Save ⌘S, Save As… ⇧⌘S, Zoom In ⌘+ (bound before ⌘=, unlike Zed), Zoom
+//! Out ⌘-, Reset Zoom ⌘0, Toggle Left Dock ⌘B and Open Settings ⌘,; Reset
+//! All Zoom has no key, as in Zed.
 
 use gpui_kit::*;
 use workspace::actions::{
@@ -20,7 +27,7 @@ use workspace::actions::{
         DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
         ResetAllZoom, ResetBufferFontSize,
     },
-    workspace::{CloseWindow, MoveTo, NewProject, OpenProject, ToggleLeftDock},
+    workspace::{CloseWindow, NewProject, OpenProject, Save, SaveAs, ToggleLeftDock},
 };
 
 /// The app's name, as the menu bar, the window and the bundles show it.
@@ -53,10 +60,10 @@ pub fn app_menus() -> Vec<Menu> {
                 MenuItem::action("Create New Project…", NewProject),
                 MenuItem::action("Open Project…", OpenProject),
                 MenuItem::separator(),
-                // Everything is saved as it is typed, so there is no Save
-                // or Save As: Move To… gives a file a new place, or an
-                // untitled buffer its first, as on macOS.
-                MenuItem::action("Move To…", MoveTo),
+                // Only for what has never been saved to a file; the rest
+                // saves itself, and they are greyed out.
+                MenuItem::action("Save", Save),
+                MenuItem::action("Save As…", SaveAs),
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
             ],
@@ -113,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn the_file_menu_opens_projects_moves_files_and_saves_nothing() {
+    fn the_file_menu_opens_and_saves_projects() {
         let file = app_menus()
             .into_iter()
             .find(|menu| menu.name.as_ref() == "File")
@@ -134,18 +141,32 @@ mod tests {
                 Some("Create New Project…"),
                 Some("Open Project…"),
                 None,
-                Some("Move To…"),
+                Some("Save"),
+                Some("Save As…"),
                 None,
                 Some("Close Window"),
             ]
         );
-        // The project items have Zed's New File and Open… keys.
-        for (keymap, new, open) in [
-            (Keymap::MacOs, "cmd-n", "cmd-o"),
-            (Keymap::Linux, "ctrl-n", "ctrl-o"),
-            (Keymap::Windows, "ctrl-n", "ctrl-o"),
+        // The project items have Zed's New File and Open… keys, and Save
+        // and Save As Zed's.
+        let keyed = [
+            &file.items[0],
+            &file.items[1],
+            &file.items[3],
+            &file.items[4],
+        ];
+        for (keymap, keys) in [
+            (Keymap::MacOs, ["cmd-n", "cmd-o", "cmd-s", "cmd-shift-s"]),
+            (
+                Keymap::Linux,
+                ["ctrl-n", "ctrl-o", "ctrl-s", "ctrl-shift-s"],
+            ),
+            (
+                Keymap::Windows,
+                ["ctrl-n", "ctrl-o", "ctrl-s", "ctrl-shift-s"],
+            ),
         ] {
-            let keys: Vec<_> = file.items[..2]
+            let bound: Vec<_> = keyed
                 .iter()
                 .map(|item| {
                     let MenuItem::Action { action, .. } = item else {
@@ -155,11 +176,11 @@ mod tests {
                     binding.keystrokes()[0].inner().clone()
                 })
                 .collect();
-            let key = |key: &str| Keystroke::parse(key).unwrap();
-            assert_eq!(keys, [key(new), key(open)], "{keymap:?}");
+            let keys = keys.map(|key| Keystroke::parse(key).unwrap());
+            assert_eq!(bound, keys, "{keymap:?}");
         }
         if cfg!(target_os = "macos") {
-            let labels: Vec<_> = file.items[..2]
+            let labels: Vec<_> = keyed
                 .iter()
                 .map(|item| {
                     let MenuItem::Action { action, .. } = item else {
@@ -168,7 +189,8 @@ mod tests {
                     menu_bar_binding(Keymap::MacOs, &**action).map(|b| binding_label(&b))
                 })
                 .collect();
-            assert_eq!(labels, [Some("⌘N".to_string()), Some("⌘O".to_string())]);
+            let labels: Vec<_> = labels.iter().map(|label| label.as_deref()).collect();
+            assert_eq!(labels, [Some("⌘N"), Some("⌘O"), Some("⌘S"), Some("⇧⌘S")]);
         }
         // A new file has no key, as the "+" menu makes one.
         for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {
@@ -177,14 +199,6 @@ mod tests {
                 .into_iter()
                 .any(|binding| binding.action().name() == "workspace::NewFile");
             assert!(!bound, "{keymap:?} binds a new file");
-        }
-        // Nothing binds a key to saving any more.
-        for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {
-            let save = keymap.bindings().into_iter().any(|binding| {
-                let name = binding.action().name();
-                name.contains("Save")
-            });
-            assert!(!save, "{keymap:?} binds a save");
         }
     }
 

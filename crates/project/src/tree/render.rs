@@ -71,17 +71,29 @@ impl Item for TreeItem {
         self.state.as_ref()?.read(cx).indicator(cx)
     }
 
-    /// Moves the project to a file, settles a conflict or writes again
-    /// now, as its dot says.
+    /// Saves the project to a file, settles a conflict or writes again now,
+    /// as its dot says.
     fn tab_indicator_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(state) = self.state.clone() else {
             return;
         };
         if state.read(cx).path(cx).is_none() {
-            self.move_project(window, cx);
+            self.save_project(window, cx);
         } else {
             state.update(cx, |state, cx| state.indicator_clicked(window, cx));
         }
+    }
+
+    /// Only the untitled project, kept in the journal alone, has anything
+    /// to save; one with a file writes it by itself.
+    fn can_save_as(&self, cx: &App) -> bool {
+        self.state
+            .as_ref()
+            .is_some_and(|state| state.read(cx).path(cx).is_none())
+    }
+
+    fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_project(window, cx);
     }
 
     /// Writes the project file now if it doesn't hold the layout yet, as

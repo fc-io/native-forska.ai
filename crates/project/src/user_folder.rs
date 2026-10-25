@@ -106,7 +106,9 @@ impl UserFolder {
         cx.try_global::<Self>()
     }
 
+    /// Makes it the app's, and where Save starts for an untitled editor.
     pub fn set_global(self, cx: &mut App) {
+        editor::set_save_directory(self.root.clone(), cx);
         cx.set_global(self);
     }
 
@@ -132,7 +134,7 @@ impl UserFolder {
     }
 }
 
-/// Where Create New Project… and Move To… on the untitled project suggest a
+/// Where Create New Project… and Save on the untitled project suggest a
 /// file and Open Project… starts: the user folder's `projects/`, made if
 /// need be, or without a user folder, Documents.
 pub fn projects_directory(cx: &App) -> PathBuf {

@@ -1,9 +1,11 @@
 //! The journal: edits reach the database while typing goes on, and a
 //! launch after a crash or a power cut brings back the tabs, untitled
 //! buffers and edits the files didn't get, keeping both versions where a
-//! file changed underneath. Move To… gives a buffer a file.
+//! file changed underneath. Save gives an untitled buffer a file.
 
 use std::time::Instant;
+
+use workspace::workspace_actions::{Save, SaveAs};
 
 use super::*;
 
@@ -164,45 +166,65 @@ fn a_file_changed_before_the_relaunch_keeps_both_versions(cx: &mut TestAppContex
     assert!(!h.indicator("notes.md"));
 }
 
+/// Whether File > Save and Save As are on, as GPUI tells the menu bar: an
+/// element on the focused path handles them.
+fn can_save(h: &mut Harness) -> [bool; 2] {
+    h.cx.update(|window, cx| {
+        [
+            window.is_action_available(&Save, cx),
+            window.is_action_available(&SaveAs, cx),
+        ]
+    })
+}
+
 #[gpui_kit::test]
-fn move_to_gives_an_untitled_buffer_a_file_and_moves_a_file(cx: &mut TestAppContext) {
-    let dir = TempDir::new("move");
+fn save_gives_an_untitled_buffer_a_file_it_then_saves_itself(cx: &mut TestAppContext) {
+    let dir = TempDir::new("save");
     let db = dir.path("forska.db");
+    let folder = dir.path("forska.ai");
+    std::fs::create_dir(&folder).unwrap();
     let mut h = Harness::with_db(cx, &[Doc::Untitled("")], &db);
+    h.cx.update(|_, cx| editor::set_save_directory(folder.clone(), cx));
     h.type_text("Hello\nworld");
 
-    // Move To… asks where, in the save dialog, and writes the file there.
-    h.cx.dispatch_action(workspace::workspace_actions::MoveTo);
+    // An untitled buffer shows the unsaved dot, and has Save and Save As.
+    assert!(h.indicator("Hello"));
+    assert_eq!(can_save(&mut h), [true, true]);
+
+    // Cancelling the save dialog saves nothing.
+    h.keys("cmd-shift-s");
     assert!(h.cx.did_prompt_for_new_path());
-    let target = dir.path("hello.md");
-    h.cx.simulate_new_path_selection(|_| Some(target.clone()));
+    h.cx.simulate_new_path_selection(|_| None);
+    h.draw();
+    assert_eq!(h.active_label().as_deref(), Some("Hello"));
+    assert_eq!(can_save(&mut h), [true, true]);
+
+    // ⌘S asks where, in the user folder, and writes the file there.
+    h.keys("cmd-s");
+    let target = folder.join("hello.md");
+    h.cx.simulate_new_path_selection(|start| {
+        assert_eq!(start, folder.as_path());
+        Some(target.clone())
+    });
     h.draw();
     assert_eq!(read(&target), "Hello\nworld");
     assert_eq!(h.active_label().as_deref(), Some("hello.md"));
+    assert!(!h.indicator("hello.md"));
 
-    // From then on the file is written as it is typed.
+    // From then on the file is written as it is typed, and there is
+    // nothing to save: the keys do nothing.
     h.keys("cmd-down");
     h.type_text("!");
     h.pause();
     assert_eq!(read(&target), "Hello\nworld!");
+    assert_eq!(can_save(&mut h), [false, false]);
+    h.keys("cmd-s");
+    h.keys("cmd-shift-s");
+    assert!(!h.cx.did_prompt_for_new_path());
 
-    // Cancelling moves nothing; moving a file moves it, edits and all.
-    h.cx.dispatch_action(workspace::workspace_actions::MoveTo);
-    h.cx.simulate_new_path_selection(|_| None);
-    h.draw();
-    assert_eq!(h.active_label().as_deref(), Some("hello.md"));
-    h.type_text("?");
-    h.cx.dispatch_action(workspace::workspace_actions::MoveTo);
-    let moved = dir.path("moved.md");
-    h.cx.simulate_new_path_selection(|_| Some(moved.clone()));
-    h.draw();
-    assert_eq!(read(&moved), "Hello\nworld!?");
-    assert!(!target.exists(), "the file moved");
-    assert_eq!(h.active_label().as_deref(), Some("moved.md"));
-
-    // The next launch finds it at its new place.
+    // The next launch finds it there.
     let mut h = h.relaunch(cx);
-    assert_eq!(h.active_label().as_deref(), Some("moved.md"));
+    assert_eq!(h.active_label().as_deref(), Some("hello.md"));
     let editor = h.active_editor();
-    assert_eq!(h.text(&editor), "Hello\nworld!?");
+    assert_eq!(h.text(&editor), "Hello\nworld!");
 }

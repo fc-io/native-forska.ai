@@ -233,6 +233,24 @@ impl Workspace {
         self.add_item_to_active_pane(Box::new(item), true, window, cx);
     }
 
+    /// Whether Save and Save As apply: the active item has never been saved
+    /// to a file (see [`Item::can_save_as`]).
+    pub fn can_save_active_item(&self, cx: &App) -> bool {
+        self.active_pane
+            .read(cx)
+            .active_item()
+            .is_some_and(|item| item.can_save_as(cx))
+    }
+
+    /// Save and Save As: gives the active item its first file, if it has
+    /// none.
+    pub fn save_active_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let item = self.active_pane.read(cx).active_item();
+        if let Some(item) = item.filter(|item| item.can_save_as(cx)) {
+            item.save_as(window, cx);
+        }
+    }
+
     /// Handles `A` on the workspace, as Zed's `Workspace::register_action`
     /// does: for actions the workspace binds but a crate that depends on it
     /// handles, such as Open Settings. That crate registers them from its

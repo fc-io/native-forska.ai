@@ -62,6 +62,20 @@ pub struct TabIndicator {
     pub tooltip: SharedString,
 }
 
+/// What the unsaved dot says, at the start of its tooltip.
+pub const UNSAVED_LABEL: &str = "Not saved to a file";
+
+impl TabIndicator {
+    /// Zed's unsaved dot, on an item that has never been saved to a file;
+    /// a click on it is Save.
+    pub fn unsaved() -> Self {
+        Self {
+            severity: Severity::Unsaved,
+            tooltip: format!("{UNSAVED_LABEL}. Click to save it to one.").into(),
+        }
+    }
+}
+
 /// An item as the session keeps it, to bring it back on the next launch:
 /// the kind registered with [`crate::register_item_deserializer`], and
 /// what that kind needs, as JSON.
@@ -176,6 +190,17 @@ pub trait Item: Focusable + Render + Sized {
     /// The tab's indicator was clicked.
     fn tab_indicator_clicked(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
 
+    /// Whether Save and Save As apply, as in Zed: only while the item holds
+    /// what has never been saved to a file, as an untitled editor does. An
+    /// item with a file writes it by itself, and has nothing to save.
+    fn can_save_as(&self, _cx: &App) -> bool {
+        false
+    }
+
+    /// Save and Save As, on an item that [`Self::can_save_as`]: asks where
+    /// in the save dialog, and gives the item its first file there.
+    fn save_as(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+
     /// Writes out now what the item holds that isn't written yet, as the
     /// window closes or the app quits. Resolves once that is done or has
     /// failed.
@@ -218,6 +243,8 @@ pub trait ItemHandle: 'static {
     );
     fn tab_indicator(&self, cx: &App) -> Option<TabIndicator>;
     fn tab_indicator_clicked(&self, window: &mut Window, cx: &mut App);
+    fn can_save_as(&self, cx: &App) -> bool;
+    fn save_as(&self, window: &mut Window, cx: &mut App);
     fn flush(&self, window: &mut Window, cx: &mut App) -> Task<()>;
     fn serialize(&self, cx: &App) -> Option<SerializedItem>;
     fn abs_path(&self, cx: &App) -> Option<PathBuf>;
@@ -294,6 +321,14 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn tab_indicator_clicked(&self, window: &mut Window, cx: &mut App) {
         self.update(cx, |item, cx| item.tab_indicator_clicked(window, cx));
+    }
+
+    fn can_save_as(&self, cx: &App) -> bool {
+        self.read(cx).can_save_as(cx)
+    }
+
+    fn save_as(&self, window: &mut Window, cx: &mut App) {
+        self.update(cx, |item, cx| item.save_as(window, cx));
     }
 
     fn flush(&self, window: &mut Window, cx: &mut App) -> Task<()> {

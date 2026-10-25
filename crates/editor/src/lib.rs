@@ -8,9 +8,13 @@
 //! buffer's: an edit in one goes to the buffer, which passes it on to the
 //! others. [`init`] makes the editor what the workspace opens files in.
 //!
-//! Nothing is saved by hand: the buffer journals each edit and writes its
-//! file by itself (see [`Buffer`]). A tab shows a dot only when the file
-//! can't be written, or changed on disk under edits not yet written to it.
+//! A buffer with a file journals each edit and writes its file by itself
+//! (see [`Buffer`]), so it has nothing to save. Save and Save As apply only
+//! to an untitled buffer: the save dialog, starting in the user folder
+//! ([`set_save_directory`]), gives it its first file, and the tab is that
+//! file's from then on. An untitled editor's tab shows Zed's unsaved dot;
+//! one with a file shows a dot only when the file can't be written, or
+//! changed on disk under edits not yet written to it.
 //!
 //! It depends on `db`, `ui` and `workspace`.
 
@@ -38,7 +42,6 @@ pub use buffer::{
 use ui::{theme, zoom};
 use workspace::{
     CLOSED_ITEM_MAX_AGE_MS, Item, ItemHandle, SerializedItem, Severity, TabIndicator, Workspace,
-    workspace_actions::MoveTo,
 };
 
 /// Zed's `tab_size` default.
@@ -51,8 +54,8 @@ const SERIALIZED_KIND: &str = "editor";
 
 /// Makes an editor what the workspace opens a file in (see
 /// [`Workspace::open_paths`](workspace::Workspace::open_paths)): one on the
-/// file's buffer, the open one or one read from disk. Brings back the
-/// editors a session kept, and handles Move To….
+/// file's buffer, the open one or one read from disk, and brings back the
+/// editors a session kept.
 pub fn init(cx: &mut App) {
     workspace::register_path_opener(cx, |path, window, cx| {
         let open = Buffer::open(path, cx);
@@ -70,21 +73,24 @@ pub fn init(cx: &mut App) {
         let open = Buffer::open_document(id.to_string().into(), path, cx);
         open_editor(open, window, cx)
     });
-    cx.observe_new(|workspace: &mut Workspace, _, _| {
-        workspace.register_action(|workspace, _: &MoveTo, window, cx| {
-            let editor = workspace
-                .active_pane()
-                .read(cx)
-                .active_item()
-                .and_then(|item| item.to_any_view().downcast::<Editor>().ok());
-            match editor {
-                Some(editor) => editor.update(cx, |editor, cx| editor.move_to(window, cx)),
-                // Another kind of tab may move what it shows.
-                None => cx.propagate(),
-            }
-        });
-    })
-    .detach();
+}
+
+/// Where Save on an untitled buffer starts.
+struct SaveDirectory(PathBuf);
+
+impl Global for SaveDirectory {}
+
+/// Makes `directory` where the save dialog starts for an untitled buffer:
+/// the user folder, which the project crate sets. Without one it starts in
+/// the home directory, as Zed's does without a project.
+pub fn set_save_directory(directory: PathBuf, cx: &mut App) {
+    cx.set_global(SaveDirectory(directory));
+}
+
+fn save_directory(cx: &App) -> PathBuf {
+    cx.try_global::<SaveDirectory>()
+        .map(|directory| directory.0.clone())
+        .unwrap_or_else(home_dir)
 }
 
 /// An editor on the buffer `open` resolves to.
@@ -251,47 +257,6 @@ impl Editor {
 
     pub fn buffer(&self) -> &Entity<Buffer> {
         &self.buffer
-    }
-
-    /// macOS's Move To…: asks where in the save dialog, then moves the file
-    /// there, or gives an untitled buffer its first file. A failed move
-    /// says why.
-    pub fn move_to(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (directory, name) = {
-            let buffer = self.buffer.read(cx);
-            let directory = buffer
-                .path()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-                .unwrap_or_else(home_dir);
-            (
-                directory,
-                buffer.file_name().unwrap_or_else(|| buffer.title()),
-            )
-        };
-        let picked = cx.prompt_for_new_path(&directory, Some(&name));
-        let buffer = self.buffer.clone();
-        cx.spawn_in(window, async move |_, cx| {
-            let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
-                return;
-            };
-            let moved = buffer.update(cx, |buffer, cx| buffer.move_to(path, cx));
-            if let Err(err) = moved.await {
-                let answer = cx.update(|window, cx| {
-                    window.prompt(
-                        PromptLevel::Critical,
-                        &format!("Couldn't move the file: {err}"),
-                        None,
-                        &["OK"],
-                        cx,
-                    )
-                });
-                if let Ok(answer) = answer {
-                    answer.await.ok();
-                }
-            }
-        })
-        .detach();
     }
 
     /// Asks Zed's question about a file changed on disk under edits not yet
@@ -468,11 +433,14 @@ impl Item for Editor {
         }))
     }
 
-    /// Zed's conflict dot, in its warning color, while the file changed on
-    /// disk under edits not yet written to it; a red one while writing the
-    /// file fails.
+    /// Zed's unsaved dot while the buffer is untitled, its conflict dot, in
+    /// its warning color, while the file changed on disk under edits not yet
+    /// written to it, and a red one while writing the file fails.
     fn tab_indicator(&self, cx: &App) -> Option<TabIndicator> {
         let buffer = self.buffer.read(cx);
+        if buffer.path().is_none() {
+            return Some(TabIndicator::unsaved());
+        }
         let name = buffer.title();
         if buffer.has_conflict() {
             return Some(TabIndicator {
@@ -492,11 +460,49 @@ impl Item for Editor {
     }
 
     fn tab_indicator_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.buffer.read(cx).has_conflict() {
+        let buffer = self.buffer.read(cx);
+        let (untitled, conflict) = (buffer.path().is_none(), buffer.has_conflict());
+        if untitled {
+            self.save_as(window, cx);
+        } else if conflict {
             self.resolve_conflict(window, cx);
         } else {
             self.buffer.update(cx, |buffer, cx| buffer.retry_write(cx));
         }
+    }
+
+    fn can_save_as(&self, cx: &App) -> bool {
+        self.buffer.read(cx).path().is_none()
+    }
+
+    /// Asks where in the save dialog, starting in the user folder, and
+    /// gives the untitled buffer its first file there. A failed write says
+    /// why.
+    fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.buffer.read(cx).title();
+        let picked = cx.prompt_for_new_path(&save_directory(cx), Some(&name));
+        let buffer = self.buffer.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
+                return;
+            };
+            let saved = buffer.update(cx, |buffer, cx| buffer.save_as(path, cx));
+            if let Err(err) = saved.await {
+                let answer = cx.update(|window, cx| {
+                    window.prompt(
+                        PromptLevel::Critical,
+                        &format!("Couldn't save the file: {err}"),
+                        None,
+                        &["OK"],
+                        cx,
+                    )
+                });
+                if let Ok(answer) = answer {
+                    answer.await.ok();
+                }
+            }
+        })
+        .detach();
     }
 
     /// Switching away from the tab, or closing it, writes the file.
@@ -637,8 +643,8 @@ fn path_tail(path: &Path, count: usize) -> String {
         .join(std::path::MAIN_SEPARATOR_STR)
 }
 
-/// The home directory, where Move To… starts for an untitled buffer, as
-/// Zed's save dialog does without a project.
+/// The home directory, where Save starts for an untitled buffer without a
+/// user folder, as Zed's save dialog does without a project.
 fn home_dir() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)

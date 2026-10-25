@@ -30,9 +30,9 @@
 //! windows stay open, it doesn't come back. A project file gone, with
 //! nothing of it in the journal, or no longer a layout, is left out. One
 //! that was a JSON file opens as its `.toml`, which the launch converted it
-//! to, with the tabs its window had. The untitled window whose project Move
-//! To… gives a file becomes that project's window, its title, its session
-//! and its place among the windows kept the file's ([`project_moved`]).
+//! to, with the tabs its window had. The untitled window whose project Save
+//! gives a file becomes that project's window, its title, its session
+//! and its place among the windows kept the file's ([`project_saved`]).
 
 use std::path::{Path, PathBuf};
 
@@ -215,11 +215,11 @@ fn save(cx: &App) {
 }
 
 /// Takes in that the project of `workspace`'s window, once `from`, is now
-/// kept in the file at `to`, after Move To…: the window is that project's,
+/// kept in the file at `to`, after Save or Save As: the window is that project's,
 /// titled by the file's name, its session kept under the file's key and
 /// its place among the windows kept the file's. The untitled window's tabs
 /// start anew, as does the untitled project.
-pub(crate) fn project_moved(
+pub(crate) fn project_saved(
     workspace: &mut Workspace,
     from: &ProjectKey,
     to: PathBuf,
@@ -341,7 +341,7 @@ fn open_project(cx: &mut App) {
 
 /// Brings the window the project at `path` is open in to the front, if it
 /// is open. Returns whether it was.
-fn activate(path: &Path, cx: &mut App) -> bool {
+pub(crate) fn activate(path: &Path, cx: &mut App) -> bool {
     let open = project_windows(cx)
         .into_iter()
         .find(|(_, open)| open == path)

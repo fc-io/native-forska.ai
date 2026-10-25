@@ -160,6 +160,17 @@ impl Render for Workspace {
             })
             .on_action(|_: &ResetAllZoom, _, cx| zoom::update_zoom(cx, Zoom::reset_all))
             .on_action(cx.listener(|ws, _: &NewFile, window, cx| ws.new_file(window, cx)))
+            // Only while the active item has never been saved to a file:
+            // GPUI greys out a menu item no element on the focused path
+            // handles, and its key does nothing.
+            .when(self.can_save_active_item(cx), |root| {
+                root.on_action(
+                    cx.listener(|ws, _: &Save, window, cx| ws.save_active_item(window, cx)),
+                )
+                .on_action(
+                    cx.listener(|ws, _: &SaveAs, window, cx| ws.save_active_item(window, cx)),
+                )
+            })
             .on_action(cx.listener(|ws, _: &CloseWindow, window, cx| {
                 if ws.close_window(window, cx) {
                     window.remove_window();

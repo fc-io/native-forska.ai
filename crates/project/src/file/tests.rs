@@ -425,7 +425,7 @@ fn a_project_file_changed_under_unwritten_changes_is_a_conflict(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-fn move_to_gives_the_untitled_project_a_file(cx: &mut TestAppContext) {
+fn save_as_gives_the_untitled_project_a_file(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let db = launch(cx, dir.path());
     let item = open_key(cx, ProjectKey::Untitled);
@@ -434,18 +434,18 @@ fn move_to_gives_the_untitled_project_a_file(cx: &mut TestAppContext) {
     cx.run_until_parked();
     drop(tree_layout);
     let state = state(cx, &item);
-    let moves = Rc::new(RefCell::new(Vec::new()));
-    let _moves = cx.update(|cx| {
-        let moves = moves.clone();
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let _events = cx.update(|cx| {
+        let events = events.clone();
         cx.subscribe(&state, move |_, event: &ProjectStateEvent, _| {
-            moves.borrow_mut().push(event.clone())
+            events.borrow_mut().push(event.clone())
         })
     });
 
-    // Moved, the project is kept in its file, and under it in the journal.
-    let path = dir.path().join("Moved.toml");
+    // Saved, the project is kept in its file, and under it in the journal.
+    let path = dir.path().join("Saved.toml");
     state
-        .update(cx, |state, cx| state.move_to(path.clone(), cx))
+        .update(cx, |state, cx| state.save_as(path.clone(), cx))
         .detach();
     cx.run_until_parked();
     let path = workspace::normalize_path(&path);
@@ -455,18 +455,18 @@ fn move_to_gives_the_untitled_project_a_file(cx: &mut TestAppContext) {
         ProjectKey::File(path.clone())
     );
     assert_eq!(
-        *moves.borrow(),
-        [ProjectStateEvent::Moved {
+        *events.borrow(),
+        [ProjectStateEvent::Saved {
             from: ProjectKey::Untitled
         }]
     );
     assert_eq!(indicator(cx, &item), None);
     drop(state);
 
-    // The untitled project starts anew; the moved one opens from its file.
+    // The untitled project starts anew; the saved one opens from its file.
     let _db = relaunch(cx, item, db);
     let untitled = open_key(cx, ProjectKey::Untitled);
     assert!(is_fresh(&layout_of(cx, &untitled)));
-    let moved = open_key(cx, ProjectKey::File(path));
-    assert_eq!(layout_of(cx, &moved), full_layout());
+    let saved = open_key(cx, ProjectKey::File(path));
+    assert_eq!(layout_of(cx, &saved), full_layout());
 }

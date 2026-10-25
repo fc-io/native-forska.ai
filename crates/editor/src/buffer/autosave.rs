@@ -346,48 +346,23 @@ impl Buffer {
         })
     }
 
-    /// Moves the buffer's file to `path`, or gives an untitled buffer its
-    /// first file there, and writes it: macOS's Move To…. It isn't a save;
-    /// the buffer is saved all along.
-    pub fn move_to(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<io::Result<()>> {
+    /// Save and Save As on an untitled buffer: gives it its first file, at
+    /// `path`, and writes it there, over what the save dialog agreed to
+    /// replace. From then on the buffer writes the file by itself.
+    pub fn save_as(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<io::Result<()>> {
         let path = normalize_path(&path);
         if self.path.as_deref() == Some(path.as_path()) {
             return Task::ready(Ok(()));
         }
-        let old = self.path.clone();
-        let rename = cx.background_spawn({
-            let path = path.clone();
-            async move {
-                let Some(old) = old.filter(|old| old.exists()) else {
-                    return io::Result::Ok(false);
-                };
-                // Across volumes a rename fails; the write below makes the
-                // new file and the old one goes after.
-                Ok(match std::fs::rename(&old, &path) {
-                    Ok(()) => true,
-                    Err(_) => {
-                        std::fs::remove_file(&old).ok();
-                        false
-                    }
-                })
-            }
-        });
         cx.spawn(async move |this, cx| {
-            let renamed = rename.await?;
             let flushed = this.update(cx, |this, cx| {
                 if let Some(old) = this.path.take() {
                     unregister(&old, cx.entity_id(), cx);
                 }
                 register(path.clone(), cx.weak_entity(), cx);
                 this.path = Some(path.clone());
-                match (&mut this.file, renamed) {
-                    // The renamed file holds what it did, now here.
-                    (Some(file), true) => file.stamp = FileStamp::of(&path).ok().flatten(),
-                    _ => {
-                        this.file = None;
-                        this.autosave.overwrite = true;
-                    }
-                }
+                this.file = None;
+                this.autosave.overwrite = true;
                 this.autosave.conflict = false;
                 if let Some(db) = db::Db::global(cx)
                     && this.journaled

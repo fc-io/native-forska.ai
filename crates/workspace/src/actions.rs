@@ -125,11 +125,15 @@ pub mod workspace {
             /// File, or a double-click on the tab bar, as in Zed. No key
             /// binds it: cmd-n makes a project.
             NewFile,
-            /// Moves the active item's file to a location picked in the save
-            /// dialog, or gives an untitled one a file there: macOS's File >
-            /// Move To…. Everything is saved as it is typed, so there is no
-            /// Save or Save As.
-            MoveTo,
+            /// Gives the active item, while it has never been saved to a
+            /// file, its first, picked in the save dialog. What has a file
+            /// writes it by itself, so it has nothing to save; the workspace
+            /// handles the action only while the active item has none (see
+            /// [`crate::Item::can_save_as`]). Zed's `workspace::Save`.
+            Save,
+            /// Save As: what Save does, as an item that can be saved has no
+            /// file yet. Zed's `workspace::SaveAs`.
+            SaveAs,
             /// Closes the window, once what it holds is written out.
             CloseWindow,
             /// Closes every item and every split pane.
@@ -383,6 +387,8 @@ fn macos_bindings() -> Vec<KeyBinding> {
         // as deep as any context and so beat the agent panel's cmd-n. The
         // macOS menu bar shows it all the same, and the app handles it.
         KeyBinding::new("cmd-n", NewProject, ws),
+        KeyBinding::new("cmd-s", Save, ws),
+        KeyBinding::new("cmd-shift-s", SaveAs, ws),
         KeyBinding::new("cmd-k cmd-left", ActivatePaneLeft, ws),
         KeyBinding::new("cmd-k cmd-right", ActivatePaneRight, ws),
         KeyBinding::new("cmd-k cmd-up", ActivatePaneUp, ws),
@@ -453,6 +459,8 @@ fn linux_windows_bindings(close_other_items: &str, zoom_in: &str) -> Vec<KeyBind
         // In the workspace, as on macOS.
         KeyBinding::new("ctrl-n", NewProject, ws),
         KeyBinding::new("ctrl-n", agent::NewThread, AGENT_PANEL),
+        KeyBinding::new("ctrl-s", Save, ws),
+        KeyBinding::new("ctrl-shift-s", SaveAs, ws),
         KeyBinding::new("ctrl-b", ToggleLeftDock, ws),
         KeyBinding::new("ctrl-shift-t", ReopenClosedItem, ws),
         KeyBinding::new("ctrl-k ctrl-left", ActivatePaneLeft, ws),

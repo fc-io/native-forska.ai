@@ -17,10 +17,12 @@
 //! the file's name. It keeps its panes and tabs in a session of its own,
 //! named for the file, which it brings back when the project opens again.
 //! Each 🔬 tab's project is kept as an editor's text is (see
-//! [`project::file`]): written as the window goes to the back, looked at
-//! for changes made to its file as it comes to the front, and moved by
-//! File > Move To… while the 🔬 tab is active. The untitled window whose
-//! project Move To… gives a file becomes that project's window.
+//! [`project::file`]): written as the window goes to the back, and looked
+//! at for changes made to its file as it comes to the front. File > Save
+//! and Save As apply only while the active tab has never been saved to a
+//! file: the untitled window's 🔬 tab, or an untitled editor. The untitled
+//! window whose project Save gives a file becomes that project's window;
+//! a file a project is open in brings that project's window to the front.
 //!
 //! The first window a launch opens, once its tabs are back, opens the files
 //! the journal holds edits for that they don't and no tab shows, which
@@ -40,7 +42,6 @@ use workspace::{
     Workspace,
     placeholder::{PlaceholderItem, PlaceholderPanel},
     window_session_key,
-    workspace_actions::MoveTo,
 };
 
 use crate::APP_NAME;
@@ -118,7 +119,7 @@ pub fn open_launch_window(placeholders: bool, startup: bool, cx: &mut App) -> An
                     workspace.add_item_to_active_pane(Box::new(editor), false, window, cx);
                 }
                 add_tree_and_panel(&mut workspace, tree.clone(), window, cx);
-                keep_project(&mut workspace, &tree, window, cx);
+                keep_project(&tree, window, cx);
                 let restore = workspace.restore_session(session, window, cx);
                 after_restore(restore, false, startup, window, cx);
             }
@@ -162,7 +163,7 @@ pub fn open_project_window(
             workspace.set_session_key(key);
             let tree = cx.new(|cx| TreeItem::for_project(source, cx));
             add_tree_and_panel(&mut workspace, tree.clone(), window, cx);
-            keep_project(&mut workspace, &tree, window, cx);
+            keep_project(&tree, window, cx);
             let restore = workspace.restore_session(session, window, cx);
             after_restore(restore, focus_tree, startup, window, cx);
             show(&mut workspace, window, cx);
@@ -213,15 +214,11 @@ fn after_restore(
 }
 
 /// Keeps the window's project, its 🔬 tab's: written as the window goes to
-/// the back and looked at for changes to its file as it comes to the front,
-/// moved by Move To… while a 🔬 tab is active, and followed to its new
-/// file by the window (see [`crate::projects::project_moved`]).
-fn keep_project(
-    workspace: &mut Workspace,
-    tree: &Entity<TreeItem>,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
+/// the back and looked at for changes to its file as it comes to the front.
+/// The window follows the untitled project to the file Save gives it (see
+/// [`crate::projects::project_saved`]), or brings the window of the
+/// project open in that file to the front.
+fn keep_project(tree: &Entity<TreeItem>, window: &mut Window, cx: &mut Context<Workspace>) {
     let Some(state) = tree.read(cx).project_state().cloned() else {
         return;
     };
@@ -236,26 +233,18 @@ fn keep_project(
     cx.subscribe_in(
         &state,
         window,
-        |workspace, state, event: &ProjectStateEvent, window, cx| {
-            let ProjectStateEvent::Moved { from } = event;
-            if let Some(to) = state.read(cx).path(cx) {
-                crate::projects::project_moved(workspace, from, to, window, cx);
+        |workspace, state, event: &ProjectStateEvent, window, cx| match event {
+            ProjectStateEvent::Saved { from } => {
+                if let Some(to) = state.read(cx).path(cx) {
+                    crate::projects::project_saved(workspace, from, to, window, cx);
+                }
+            }
+            ProjectStateEvent::OpenElsewhere(path) => {
+                crate::projects::activate(path, cx);
             }
         },
     )
     .detach();
-    workspace.register_action(|workspace, _: &MoveTo, window, cx| {
-        let tree = workspace
-            .active_pane()
-            .read(cx)
-            .active_item()
-            .and_then(|item| item.to_any_view().downcast::<TreeItem>().ok());
-        match tree {
-            Some(tree) => tree.update(cx, |tree, cx| tree.move_project(window, cx)),
-            // An editor moves its own file.
-            None => cx.propagate(),
-        }
-    });
 }
 
 /// The key a project window keeps its session under: named for its file.
