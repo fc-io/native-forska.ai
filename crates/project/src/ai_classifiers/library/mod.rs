@@ -23,7 +23,9 @@
 //!   its file, through a [`FileWriter`]: on the background executor, to a
 //!   temporary file renamed over it, at most every half second while
 //!   typing, and at once as the app quits. A new prompt's file is named by
-//!   a slug of its heading, and keeps its name.
+//!   a slug of its heading, as a project's is by its name
+//!   ([`crate::slug`]), numbered on while another file has it in any case,
+//!   and keeps its name.
 //! - The folder is watched (`notify`): files added, changed or removed by
 //!   other programs show up at once, in every window. A file changed while
 //!   its prompt's edits wait to be written is the prompt then, and the
@@ -619,18 +621,12 @@ impl PromptLibrary {
 
 impl Folder {
     /// A path for a new prompt file named `slug`, or `slug-2` and so on
-    /// while that is taken.
+    /// while that is taken, in any case ([`crate::slug::free_path`]).
     fn new_path(&self, slug: &str) -> PathBuf {
-        (1..)
-            .map(|n| match n {
-                1 => self.dir.join(format!("{slug}.toml")),
-                n => self.dir.join(format!("{slug}-{n}.toml")),
-            })
-            .find(|path| {
-                !path.exists()
-                    && !self.skipped.contains_key(path)
-                    && !self.files.values().any(|entry| entry.path == *path)
-            })
-            .expect("a free name")
+        crate::slug::free_path(&self.dir, slug, "toml", None, |path| {
+            let same = |other: &Path| other.as_os_str().eq_ignore_ascii_case(path.as_os_str());
+            self.skipped.keys().any(|skipped| same(skipped))
+                || self.files.values().any(|entry| same(&entry.path))
+        })
     }
 }
