@@ -11,6 +11,10 @@ pub const SEARCH_LABEL: &str = "Search title";
 pub const ANSWERS_LABEL: &str = "Prompt answer filters";
 /// What an answer filter's select reads with no answer picked.
 pub const ANSWERS_PLACEHOLDER: &str = "All";
+/// The button that makes the answers picked those the analysis keeps, and
+/// what it reads once they are.
+pub const SAVE_ANSWERS_LABEL: &str = "Save Configuration";
+pub const ANSWERS_SAVED_LABEL: &str = "Configuration Saved";
 /// What screen readers and the tooltip call the calendar button, which
 /// picks the first and last upload days.
 pub const DATES_LABEL: &str = "Upload dates";
@@ -58,8 +62,21 @@ pub struct ReviewsView {
     filters: Vec<AnswerFilter>,
     /// Their selects, by their keys.
     answer_selects: HashMap<SharedString, AnswerSelect>,
+    /// The answers the analysis keeps of each, shaped as the query's, as
+    /// the page sets them: once the query's are the same, they are saved.
+    saved_answers: BTreeMap<SharedString, Vec<SharedString>>,
     _subscriptions: Vec<Subscription>,
 }
+
+/// What the view asks of the page that holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReviewsEvent {
+    /// "Save Configuration" was clicked: the answers picked are to be those
+    /// the analysis keeps.
+    SaveAnswers,
+}
+
+impl EventEmitter<ReviewsEvent> for ReviewsView {}
 
 /// An answer filter's select, which picks of the answers its prompt allows
 /// those to keep.
@@ -122,6 +139,7 @@ impl ReviewsView {
             calendar_open: false,
             filters: Vec::new(),
             answer_selects: HashMap::new(),
+            saved_answers: BTreeMap::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -196,6 +214,42 @@ impl ReviewsView {
     /// The select of the answer filter `key`.
     pub fn answer_select(&self, key: &str) -> Option<&Entity<MultiSelectState>> {
         self.answer_selects.get(key).map(|select| &select.state)
+    }
+
+    /// Sets the answers the analysis keeps of each answer filter, shaped as
+    /// the query's.
+    pub fn set_saved_answers(
+        &mut self,
+        saved: BTreeMap<SharedString, Vec<SharedString>>,
+        cx: &mut Context<Self>,
+    ) {
+        if saved != self.saved_answers {
+            self.saved_answers = saved;
+            cx.notify();
+        }
+    }
+
+    /// Whether the answers picked are those the analysis keeps.
+    pub fn answers_saved(&self) -> bool {
+        self.query.answers == self.saved_answers
+    }
+
+    /// Picks in each select the answers the analysis keeps, as the page
+    /// does as it opens.
+    pub fn pick_saved_answers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.saved_answers.clone();
+        self.update_query(|query| query.answers = saved, cx);
+        for (key, select) in &self.answer_selects {
+            let picked = self.query.answers.get(key).cloned().unwrap_or_default();
+            select.state.update(cx, |state, cx| {
+                state.set_selected_values(&picked, window, cx)
+            });
+        }
+    }
+
+    /// Asks the page to make the answers picked those the analysis keeps.
+    pub fn save_answers(&mut self, cx: &mut Context<Self>) {
+        cx.emit(ReviewsEvent::SaveAnswers);
     }
 
     pub fn query(&self) -> &ReviewQuery {
@@ -416,8 +470,10 @@ impl ReviewsView {
     }
 
     /// The answer filters' selects, side by side as far as they fit, each
-    /// under its prompt's heading; none while no AI Classifier's prompt
-    /// allows a list of answers.
+    /// under its prompt's heading, then "Save Configuration", which makes
+    /// the answers picked those the analysis keeps, and once they are reads
+    /// "Configuration Saved"; none while no AI Classifier's prompt allows a
+    /// list of answers.
     fn render_answers(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if self.answer_selects.is_empty() {
             return None;
@@ -446,6 +502,12 @@ impl ReviewsView {
                 Some(element.into_any_element())
             })
             .collect();
+        let save = if self.answers_saved() {
+            disabled_button("reviews-save-answers", ANSWERS_SAVED_LABEL, colors)
+        } else {
+            button("reviews-save-answers", SAVE_ANSWERS_LABEL, colors)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_answers(cx)))
+        };
         Some(
             div()
                 .id("reviews-answers")
@@ -454,8 +516,10 @@ impl ReviewsView {
                 .aria_label(ANSWERS_LABEL)
                 .flex()
                 .flex_wrap()
+                .items_end()
                 .gap_4()
-                .children(selects),
+                .children(selects)
+                .child(save.debug_selector(|| "reviews-save-answers".into())),
         )
     }
 

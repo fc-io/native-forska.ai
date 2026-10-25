@@ -17,7 +17,7 @@ mod analysis_page;
 mod page;
 mod settings_page;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -30,7 +30,7 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
-    reviews::{AnswerFilter, ReviewsView},
+    reviews::{AnswerFilter, ReviewsEvent, ReviewsView},
     setup::{ProjectSetup, box_count},
 };
 
@@ -315,6 +315,30 @@ impl Analyses {
             answers.insert(answer.clone());
         }
         cx.notify();
+    }
+
+    /// Sets the answers the AI filter of the row `row` keeps of each AI
+    /// Classifier in `answers` to those picked, or with none, every one, as
+    /// the AI filter analysis page's "Save Configuration" does. The rest of
+    /// what it keeps of them stays.
+    pub fn set_kept_answers(
+        &mut self,
+        row: usize,
+        answers: Vec<(ClassifierId, HashSet<SharedString>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut changed = false;
+        for (classifier, picked) in answers {
+            let kept = self.keep(row, &classifier).map(|keep| &keep.answers);
+            if kept.map_or(picked.is_empty(), |kept| *kept == picked) {
+                continue;
+            }
+            self.keep_mut(row, &classifier).answers = picked;
+            changed = true;
+        }
+        if changed {
+            cx.notify();
+        }
     }
 
     /// Sets which answers of `classifier`, answers that are any text, the

@@ -845,7 +845,9 @@ pub fn trials() -> Vec<Trial> {
         // "70-filter-analysis-page" with the AI Classifier's answer filter
         // clicked: its list opens under it, where the arrow keys and enter
         // pick yes and maybe, which show as chips in the select, ticked in
-        // the list, and the articles narrow to those that gave one.
+        // the list, and the articles narrow to those that gave one; beside
+        // it "Save Configuration", now that they differ from what the AI
+        // filter keeps.
         tree_snapshot("81-filter-analysis-answers", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);

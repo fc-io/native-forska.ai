@@ -436,6 +436,110 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn save_configuration_makes_the_answers_picked_those_the_ai_filter_keeps(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (page, reviews) = filter_analysis_page(&mut h);
+    let tree = h.tree();
+    let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
+    let classifiers = h.ai_classifiers();
+    let classifier = ClassifierId {
+        row: h.classifiers_row(),
+        prompt: h.cx.read(|cx| classifiers.read(cx).prompts()[0].id.clone()),
+    };
+    let row = h.cx.read(|cx| page.read(cx).row());
+    let key =
+        h.cx.read(|cx| reviews.read(cx).answer_filters()[0].key.to_string());
+    let kept = |h: &mut Harness| -> Vec<&str> {
+        h.cx.read(|cx| {
+            let analyses = analyses.read(cx);
+            ["yes", "no", "maybe"]
+                .into_iter()
+                .filter(|answer| analyses.is_kept(row, &classifier, answer))
+                .collect()
+        })
+    };
+    let toml_kept = |h: &mut Harness| -> Vec<String> {
+        let keep = h.layout().rows()[2].keep.clone().unwrap_or_default();
+        keep.into_iter().flat_map(|kept| kept.answers).collect()
+    };
+    let saved = |h: &mut Harness| h.cx.read(|cx| reviews.read(cx).answers_saved());
+    let option =
+        |h: &mut Harness, ix: usize| h.bounds(format!("reviews-answers-0-option-{ix}")).center();
+    let save = |h: &mut Harness| {
+        let button = h.bounds("reviews-save-answers".into()).center();
+        h.click(button, MouseButton::Left);
+    };
+
+    // Beside the selects, it reads that the answers picked, none, are
+    // those the AI filter keeps: every one.
+    let select = h.bounds("reviews-answers-0".into());
+    let button = h.bounds("reviews-save-answers".into());
+    assert!(button.left() > select.right());
+    assert_eq!(button.bottom(), select.bottom());
+    assert!(saved(&mut h));
+    assert!(kept(&mut h).is_empty());
+
+    // Answers picked are not kept until it is clicked; then the AI filter
+    // keeps them, as its settings page and the TOML show.
+    h.click(select.center(), MouseButton::Left);
+    for ix in [2, 0] {
+        let center = option(&mut h, ix);
+        h.click(center, MouseButton::Left);
+    }
+    h.keys("escape");
+    assert!(!saved(&mut h));
+    assert!(kept(&mut h).is_empty());
+    save(&mut h);
+    assert_eq!(kept(&mut h), ["yes", "maybe"]);
+    assert_eq!(toml_kept(&mut h), ["yes", "maybe"]);
+    assert!(saved(&mut h));
+    // Clicking it again changes nothing.
+    save(&mut h);
+    assert_eq!(kept(&mut h), ["yes", "maybe"]);
+    // An answer unpicked and saved is no longer kept, and with none picked,
+    // every one is.
+    let remove = h.bounds("reviews-answers-0-chip-2-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert!(!saved(&mut h));
+    save(&mut h);
+    assert_eq!(kept(&mut h), ["yes"]);
+    let clear = h.bounds("reviews-answers-0-clear".into()).center();
+    h.click(clear, MouseButton::Left);
+    save(&mut h);
+    assert!(kept(&mut h).is_empty());
+    assert!(toml_kept(&mut h).is_empty());
+    assert!(saved(&mut h));
+
+    // Answers picked on the settings page make the page's differ, and a
+    // page opened anew starts on them.
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.toggle_kept(row, &classifier, &"no".into(), cx)
+        })
+    });
+    h.draw();
+    assert!(!saved(&mut h));
+    assert_eq!(picked(&mut h, &reviews, &key), Vec::<String>::new());
+    h.keys("cmd-w");
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    let show = h.bounds("tree-level-2-node-0-show".into()).center();
+    h.click(show, MouseButton::Left);
+    let pane = h.active_pane();
+    let reopened = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the AI filter analysis page")
+    });
+    assert_ne!(reopened, page);
+    let reviews = h.cx.read(|cx| reopened.read(cx).reviews().clone());
+    assert_eq!(picked(&mut h, &reviews, &key), ["no"]);
+    assert!(h.cx.read(|cx| reviews.read(cx).answers_saved()));
+    assert!(h.drawn("reviews-answers-0-chip-1".into()));
+}
+
+#[gpui_kit::test]
 fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let (page, reviews) = filter_analysis_page(&mut h);

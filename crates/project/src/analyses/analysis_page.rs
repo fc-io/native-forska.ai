@@ -26,17 +26,31 @@ pub fn open_analysis_page(
 /// allows a list of answers (see [`Classifications::answers`]), which its
 /// select offers.
 pub fn answer_filters(setup: &ProjectSetup, cx: &App) -> Vec<AnswerFilter> {
+    classifier_filters(setup, cx)
+        .into_iter()
+        .map(|(_, filter)| filter)
+        .collect()
+}
+
+/// [`answer_filters`], each beside its AI Classifier.
+fn classifier_filters(setup: &ProjectSetup, cx: &App) -> Vec<(ClassifierId, AnswerFilter)> {
     classifiers_by_group(setup, cx)
         .into_iter()
         .flat_map(|group| group.classifiers)
-        .filter_map(|classifier| match classifier.options {
-            KeepOptions::Answers(answers) => Some(AnswerFilter {
-                key: format!("{}/{}", classifier.row, classifier.prompt).into(),
-                prompt: classifier.prompt,
-                label: classifier.title,
-                answers,
-            }),
-            _ => None,
+        .filter_map(|classifier| {
+            let id = classifier.id();
+            match classifier.options {
+                KeepOptions::Answers(answers) => Some((
+                    id,
+                    AnswerFilter {
+                        key: format!("{}/{}", classifier.row, classifier.prompt).into(),
+                        prompt: classifier.prompt,
+                        label: classifier.title,
+                        answers,
+                    },
+                )),
+                _ => None,
+            }
         })
         .collect()
 }
@@ -46,9 +60,11 @@ pub fn answer_filters(setup: &ProjectSetup, cx: &App) -> Vec<AnswerFilter> {
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
 /// filters, with a select of the answers of each AI Classifier added (see
-/// [`answer_filters`]), then the table. Until a data source feeds the row
-/// through an AI Classifier, it says what is missing (see [`missing`]), and
-/// once the row no longer runs the analysis, it says so.
+/// [`answer_filters`]), then the table. The selects open on the answers
+/// the row's AI filter keeps, and "Save Configuration" makes those picked
+/// the ones it keeps, as its settings page then shows. Until a data source
+/// feeds the row through an AI Classifier, it says what is missing (see
+/// [`missing`]), and once the row no longer runs the analysis, it says so.
 pub struct AnalysisPage {
     setup: ProjectSetup,
     /// The id of the row whose box opened the page.
@@ -56,7 +72,7 @@ pub struct AnalysisPage {
     analysis: Analysis,
     reviews: Entity<ReviewsView>,
     focus_handle: FocusHandle,
-    _observe: [Subscription; 4],
+    _observe: [Subscription; 5],
 }
 
 impl AnalysisPage {
@@ -68,7 +84,10 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let reviews = cx.new(|cx| ReviewsView::new(window, cx));
-        Self::with_reviews(setup, row, analysis, reviews, window, cx)
+        let page = Self::with_reviews(setup, row, analysis, reviews, window, cx);
+        page.reviews
+            .update(cx, |reviews, cx| reviews.pick_saved_answers(window, cx));
+        page
     }
 
     fn with_reviews(
@@ -97,6 +116,9 @@ impl AnalysisPage {
                 cx.observe_in(&setup.ai_classifiers, window, move |this, _, window, cx| {
                     changed(this, window, cx)
                 }),
+                cx.subscribe(&reviews, |this, _, event: &ReviewsEvent, cx| match event {
+                    ReviewsEvent::SaveAnswers => this.save_answers(cx),
+                }),
             ],
             setup,
             row,
@@ -108,11 +130,45 @@ impl AnalysisPage {
         page
     }
 
-    /// Gives the list the answer filters of the AI Classifiers added.
+    /// Gives the list the answer filters of the AI Classifiers added, and
+    /// the answers the row's AI filter keeps of each.
     fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let filters = answer_filters(&self.setup, cx);
+        let pairs = classifier_filters(&self.setup, cx);
+        let analyses = self.setup.analyses.read(cx);
+        let saved: BTreeMap<SharedString, Vec<SharedString>> = pairs
+            .iter()
+            .filter_map(|(id, filter)| {
+                let kept = &analyses.keep(self.row, id)?.answers;
+                let picked: Vec<SharedString> = filter
+                    .answers
+                    .iter()
+                    .filter(|answer| kept.contains(*answer))
+                    .cloned()
+                    .collect();
+                (!picked.is_empty()).then(|| (filter.key.clone(), picked))
+            })
+            .collect();
+        let filters = pairs.into_iter().map(|(_, filter)| filter).collect();
         self.reviews.update(cx, |reviews, cx| {
-            reviews.set_answer_filters(filters, window, cx)
+            reviews.set_answer_filters(filters, window, cx);
+            reviews.set_saved_answers(saved, cx);
+        });
+    }
+
+    /// Makes the answers picked in the list's selects those the row's AI
+    /// filter keeps of each AI Classifier, as "Save Configuration" does.
+    fn save_answers(&mut self, cx: &mut Context<Self>) {
+        let picked = self.reviews.read(cx).query().answers.clone();
+        let answers = classifier_filters(&self.setup, cx)
+            .into_iter()
+            .map(|(id, filter)| {
+                let kept = picked.get(&filter.key).into_iter().flatten().cloned();
+                (id, kept.collect())
+            })
+            .collect();
+        let row = self.row;
+        self.setup.analyses.update(cx, |analyses, cx| {
+            analyses.set_kept_answers(row, answers, cx)
         });
     }
 
