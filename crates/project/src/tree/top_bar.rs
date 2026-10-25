@@ -60,7 +60,7 @@ impl TreeItem {
         self.edges.borrow_mut().clear();
         self.edge_flow.set(None);
         *self.highlight.borrow_mut() = None;
-        self.group_borders.borrow_mut().clear();
+        self.branch_borders.borrow_mut().clear();
         self.new_row_bands.borrow_mut().clear();
         let colors = theme::colors(cx);
         div()

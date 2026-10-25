@@ -384,26 +384,26 @@ impl Shot {
 
     /// Branches the 🔬 tab's rows as their "…" menus' "Branch From Here"
     /// does: for each of `rows`, from the row at its place shown down.
-    fn group_rows(&mut self, rows: &'static [usize]) {
+    fn branch_rows(&mut self, rows: &'static [usize]) {
         let tree = self.tree();
         self.cx.update(|cx| {
             tree.update(cx, |tree, cx| {
                 for &ix in rows {
                     let id = tree.levels(cx)[ix].id;
-                    tree.group_from_here_down(id, cx)
+                    tree.branch_from_here(id, cx)
                 }
             })
         });
         self.draw();
     }
 
-    /// Shows the Branch Settings page of the group `group`, as a row's
-    /// "…" menu does for the innermost group that holds it.
-    fn show_group_settings(&mut self, group: usize) {
+    /// Shows the Branch Settings page of the branch `branch`, as a row's
+    /// "…" menu does for the innermost branch that holds it.
+    fn show_branch_settings(&mut self, branch: usize) {
         let tree = self.tree();
         self.cx
             .update_window(self.window, |_, window, cx| {
-                tree.update(cx, |tree, cx| tree.show_group_settings(group, window, cx))
+                tree.update(cx, |tree, cx| tree.show_branch_settings(branch, window, cx))
             })
             .unwrap();
         self.draw();

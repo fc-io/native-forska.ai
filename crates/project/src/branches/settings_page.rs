@@ -1,12 +1,12 @@
 //! A 🔬 branch's Branch Settings page, which the "Branch Settings" item of
-//! a row's "…" menu opens for the group whose tab the row is on, or Branch
+//! a row's "…" menu opens for the branch whose tab the row is on, or Branch
 //! 1 for a row in no set of tabs, or shows where it is open: "Branch
-//! Settings: <name>", with the group's name to change, under "Branch Name",
+//! Settings: <name>", with the branch's name to change, under "Branch Name",
 //! and the rows it holds. While its set has another tab, it has a "Remove
 //! Branch" button top right, which removes the tab and its rows, as the
 //! close button on the tab does; a set left with one tab gives way to that
-//! tab's rows. Changes are the group's at once, and the tab's title follows
-//! its name. Once the group is removed, either way, the page is "Branch
+//! tab's rows. Changes are the branch's at once, and the tab's title follows
+//! its name. Once the branch is removed, either way, the page is "Branch
 //! Settings: removed", with nothing to change.
 
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -15,55 +15,55 @@ use ui::{list_page, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
-    branches::Group,
+    branches::Branch,
     level::{Level, Levels},
     setup::ProjectSetup,
 };
 
 /// The menu item that opens the page, and its title's prefix.
-pub const GROUP_SETTINGS_TITLE: &str = "Branch Settings";
-/// The group's name field: its heading, what screen readers call it, and
+pub const BRANCH_SETTINGS_TITLE: &str = "Branch Settings";
+/// The branch's name field: its heading, what screen readers call it, and
 /// what it shows while empty.
-pub const GROUP_NAME_FIELD_LABEL: &str = "Branch Name";
-/// The button that removes the group.
-pub const REMOVE_GROUP_LABEL: &str = "Remove Branch";
+pub const BRANCH_NAME_FIELD_LABEL: &str = "Branch Name";
+/// The button that removes the branch.
+pub const REMOVE_BRANCH_LABEL: &str = "Remove Branch";
 
-pub struct GroupSettingsPage {
+pub struct BranchSettingsPage {
     setup: ProjectSetup,
-    /// The id of the group the page is for.
-    group: usize,
+    /// The id of the branch the page is for.
+    branch: usize,
     focus_handle: FocusHandle,
     name: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
-impl GroupSettingsPage {
+impl BranchSettingsPage {
     pub fn new(
         setup: ProjectSetup,
-        group: usize,
+        branch: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let levels = setup.levels.clone();
         let name_of = move |levels: &Entity<Levels>, cx: &App| {
-            let group = levels.read(cx).tree().group_by_id(group)?;
-            Some(group.name.clone())
+            let branch = levels.read(cx).tree().branch_by_id(branch)?;
+            Some(branch.name.clone())
         };
         let value = name_of(&levels, cx).unwrap_or_default();
         let name = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(GROUP_NAME_FIELD_LABEL)
+                .placeholder(BRANCH_NAME_FIELD_LABEL)
                 .default_value(value)
         });
         let subscriptions = vec![
-            // Typing renames the group.
+            // Typing renames the branch.
             cx.subscribe(&name, |this, name, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let value = name.read(cx).value();
-                    let group = this.group;
+                    let branch = this.branch;
                     this.setup
                         .levels
-                        .update(cx, |levels, cx| levels.rename_group(group, value, cx));
+                        .update(cx, |levels, cx| levels.rename_branch(branch, value, cx));
                 }
             }),
             // A change elsewhere, as on a split's clone of the page or in the
@@ -80,68 +80,68 @@ impl GroupSettingsPage {
         ];
         Self {
             setup,
-            group,
+            branch,
             focus_handle: cx.focus_handle(),
             name,
             _subscriptions: subscriptions,
         }
     }
 
-    /// The id of the group the page is for.
-    pub fn group(&self) -> usize {
-        self.group
+    /// The id of the branch the page is for.
+    pub fn branch(&self) -> usize {
+        self.branch
     }
 
-    /// The group's name, as it is being edited.
+    /// The branch's name, as it is being edited.
     pub fn name(&self) -> &Entity<InputState> {
         &self.name
     }
 
-    /// The group the page is for, if it is still there.
-    fn shown_group<'a>(&self, cx: &'a App) -> Option<&'a Group<Level>> {
-        self.setup.levels.read(cx).tree().group_by_id(self.group)
+    /// The branch the page is for, if it is still there.
+    fn shown_branch<'a>(&self, cx: &'a App) -> Option<&'a Branch<Level>> {
+        self.setup.levels.read(cx).tree().branch_by_id(self.branch)
     }
 
-    /// Whether the group can be removed: its set has another tab.
+    /// Whether the branch can be removed: its set has another tab.
     fn removable(&self, cx: &App) -> bool {
         self.setup
             .levels
             .read(cx)
             .tree()
-            .can_remove_group(self.group)
+            .can_remove_branch(self.branch)
     }
 
-    /// Removes the group, as its "Remove Branch" button does.
-    pub fn remove_group(&mut self, cx: &mut Context<Self>) {
-        let group = self.group;
+    /// Removes the branch, as its "Remove Branch" button does.
+    pub fn remove_branch(&mut self, cx: &mut Context<Self>) {
+        let branch = self.branch;
         self.setup
             .levels
-            .update(cx, |levels, cx| levels.remove_group(group, cx));
+            .update(cx, |levels, cx| levels.remove_branch(branch, cx));
     }
 
-    /// The group's name, in a card under its heading.
+    /// The branch's name, in a card under its heading.
     fn render_name(&self, colors: theme::ThemeColors) -> impl IntoElement + use<> {
         section(
-            "group-settings-name",
-            GROUP_NAME_FIELD_LABEL,
+            "branch-settings-name",
+            BRANCH_NAME_FIELD_LABEL,
             Input::new(&self.name)
-                .aria_label(GROUP_NAME_FIELD_LABEL)
+                .aria_label(BRANCH_NAME_FIELD_LABEL)
                 .into_any_element(),
             colors,
         )
     }
 
-    /// The names of the rows the group holds, in every tab of the sets in
+    /// The names of the rows the branch holds, in every tab of the sets in
     /// it, from the top, one a line.
-    fn render_rows(&self, group: &Group<Level>, cx: &App) -> impl IntoElement + use<> {
+    fn render_rows(&self, branch: &Branch<Level>, cx: &App) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let names: Vec<SharedString> = group
+        let names: Vec<SharedString> = branch
             .rows()
             .iter()
             .map(|level| level.name.clone())
             .collect();
         let rows = div()
-            .id("group-settings-row-list")
+            .id("branch-settings-row-list")
             .role(Role::List)
             .aria_label("Rows")
             .flex()
@@ -149,15 +149,15 @@ impl GroupSettingsPage {
             .gap_1()
             .children(names.into_iter().enumerate().map(|(ix, name)| {
                 div()
-                    .id(("group-settings-row", ix))
-                    .debug_selector(move || format!("group-settings-row-{ix}"))
+                    .id(("branch-settings-row", ix))
+                    .debug_selector(move || format!("branch-settings-row-{ix}"))
                     .role(Role::ListItem)
                     .aria_label(name.clone())
                     .text_color(colors.text)
                     .child(name)
             }));
         section(
-            "group-settings-rows",
+            "branch-settings-rows",
             "Rows",
             rows.into_any_element(),
             colors,
@@ -190,35 +190,35 @@ fn section(
         )
 }
 
-/// Shows the Branch Settings page of the group `group`: the open one, in the
+/// Shows the Branch Settings page of the branch `branch`: the open one, in the
 /// active pane first, else a new one after the active pane's active tab.
-pub fn open_group_settings(
+pub fn open_branch_settings(
     workspace: &mut Workspace,
     setup: ProjectSetup,
-    group: usize,
+    branch: usize,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
     workspace.show_or_add_item(
-        |page: &GroupSettingsPage| page.group == group,
-        |window, cx| GroupSettingsPage::new(setup, group, window, cx),
+        |page: &BranchSettingsPage| page.branch == branch,
+        |window, cx| BranchSettingsPage::new(setup, branch, window, cx),
         window,
         cx,
     );
 }
 
-impl Focusable for GroupSettingsPage {
+impl Focusable for BranchSettingsPage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
 
-impl Item for GroupSettingsPage {
+impl Item for BranchSettingsPage {
     fn tab_content_text(&self, cx: &App) -> SharedString {
-        match self.shown_group(cx) {
-            Some(group) if group.name.is_empty() => GROUP_SETTINGS_TITLE.into(),
-            Some(group) => format!("{GROUP_SETTINGS_TITLE}: {}", group.name).into(),
-            None => format!("{GROUP_SETTINGS_TITLE}: removed").into(),
+        match self.shown_branch(cx) {
+            Some(branch) if branch.name.is_empty() => BRANCH_SETTINGS_TITLE.into(),
+            Some(branch) => format!("{BRANCH_SETTINGS_TITLE}: {}", branch.name).into(),
+            None => format!("{BRANCH_SETTINGS_TITLE}: removed").into(),
         }
     }
 
@@ -227,41 +227,41 @@ impl Item for GroupSettingsPage {
     }
 
     fn clone_on_split(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
-        let (setup, group) = (self.setup.clone(), self.group);
-        Some(cx.new(|cx| Self::new(setup, group, window, cx)))
+        let (setup, branch) = (self.setup.clone(), self.branch);
+        Some(cx.new(|cx| Self::new(setup, branch, window, cx)))
     }
 }
 
-impl Render for GroupSettingsPage {
+impl Render for BranchSettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.tab_content_text(cx);
-        // The title alone heads the page: the group's name, or that it was
+        // The title alone heads the page: the branch's name, or that it was
         // removed.
         let mut sections = Vec::new();
         let mut button = None;
-        if let Some(group) = self.shown_group(cx).cloned() {
+        if let Some(branch) = self.shown_branch(cx).cloned() {
             sections.push(self.render_name(colors).into_any_element());
-            sections.push(self.render_rows(&group, cx).into_any_element());
+            sections.push(self.render_rows(&branch, cx).into_any_element());
             if self.removable(cx) {
                 button = Some(
-                    list_page::text_button("group-settings-remove", REMOVE_GROUP_LABEL, colors)
-                        .debug_selector(|| "group-settings-remove".into())
+                    list_page::text_button("branch-settings-remove", REMOVE_BRANCH_LABEL, colors)
+                        .debug_selector(|| "branch-settings-remove".into())
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             // The page keeps the focus as the button goes.
                             window.focus(&this.focus_handle, cx);
-                            this.remove_group(cx)
+                            this.remove_branch(cx)
                         }))
                         .into_any_element(),
                 );
             }
         }
         div()
-            .id("group-settings-page")
+            .id("branch-settings-page")
             .track_focus(&self.focus_handle)
             .size_full()
             .child(list_page::render_page(
-                "group-settings",
+                "branch-settings",
                 title,
                 None,
                 button,

@@ -368,7 +368,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         format_count(RECORDS_PER_SOURCE),
         format_count(CLASSIFIER_RATIO),
     ));
-    if layout.tree.groups().len() > 1 {
+    if layout.tree.branches().len() > 1 {
         out.push_str(
             "The rows fork into branches, shown as tabs on the 🔬 page, one at a time; \
              each branch has rows of its own, and branches never merge again. Below are \

@@ -1,6 +1,6 @@
 use super::{Kept, Layout, LayoutRow};
 use crate::analyses::Analysis;
-use crate::branches::{Group, GroupSet, Item, Tree};
+use crate::branches::{Branch, BranchSet, Item, Tree};
 use crate::level::LevelKind;
 
 /// A row with `boxes` on it: on an AI analysis row, which runs no
@@ -49,7 +49,7 @@ fn rows_of(layout: &Layout) -> Vec<&LayoutRow> {
 /// [`sample`]'s rows, the AI Classifiers row and the rows under it in a
 /// set of two tabs, Branch 2 holding them, and Branch 3 a copy, rows 5, 6
 /// and 7.
-fn grouped() -> Layout {
+fn branched() -> Layout {
     let rows = rows();
     let items = |rows: &[LayoutRow]| rows.iter().cloned().map(Item::Row).collect();
     let copies: Vec<LayoutRow> = rows[1..]
@@ -57,17 +57,17 @@ fn grouped() -> Layout {
         .zip(5..)
         .map(|(row, id)| LayoutRow { id, ..row.clone() })
         .collect();
-    let set = GroupSet {
-        groups: vec![
-            Group::new(2, items(&rows[1..])),
-            Group::new(3, items(&copies)),
+    let set = BranchSet {
+        branches: vec![
+            Branch::new(2, items(&rows[1..])),
+            Branch::new(3, items(&copies)),
         ],
     };
     Layout {
         name: None,
         tree: Tree {
-            top: GroupSet {
-                groups: vec![Group::new(
+            top: BranchSet {
+                branches: vec![Branch::new(
                     1,
                     vec![Item::Row(rows[0].clone()), Item::Set(set)],
                 )],
@@ -77,26 +77,26 @@ fn grouped() -> Layout {
 }
 
 /// The items of a TOML `rows` by their ids, a set's as its branches,
-/// "G<id>[…]", in braces: "1 {G2[2 4 3] G3[5 6 7]}".
+/// "G<id>[…]", in braces: "1 {B2[2 4 3] B3[5 6 7]}".
 fn outline(items: &toml::Value) -> String {
     let items = items.as_array().expect("a list of rows");
     let outlined: Vec<String> = items
         .iter()
         .map(|item| match item.get("branches") {
-            Some(groups) => format!("{{{}}}", tabs(groups)),
+            Some(branches) => format!("{{{}}}", tabs(branches)),
             None => item["id"].as_integer().unwrap().to_string(),
         })
         .collect();
     outlined.join(" ")
 }
 
-fn tabs(groups: &toml::Value) -> String {
-    let groups = groups.as_array().expect("a list of branches");
-    let outlined: Vec<String> = groups
+fn tabs(branches: &toml::Value) -> String {
+    let branches = branches.as_array().expect("a list of branches");
+    let outlined: Vec<String> = branches
         .iter()
-        .map(|group| {
-            let id = group["id"].as_integer().unwrap();
-            format!("G{id}[{}]", outline(&group["rows"]))
+        .map(|branch| {
+            let id = branch["id"].as_integer().unwrap();
+            format!("B{id}[{}]", outline(&branch["rows"]))
         })
         .collect();
     outlined.join(" ")
@@ -114,11 +114,11 @@ fn assert_round_trips(layout: &Layout) {
 
 #[test]
 fn a_set_of_branches_is_an_item_among_the_rows() {
-    let layout = grouped();
+    let layout = branched();
     assert_round_trips(&layout);
     let toml = layout.to_toml();
     let value: toml::Value = toml::from_str(&toml).unwrap();
-    assert_eq!(outline(&value["rows"]), "1 {G2[2 4 3] G3[5 6 7]}");
+    assert_eq!(outline(&value["rows"]), "1 {B2[2 4 3] B3[5 6 7]}");
     let keys = |value: &toml::Value| -> Vec<String> {
         value.as_table().unwrap().keys().cloned().collect()
     };
@@ -145,9 +145,9 @@ fn a_set_of_branches_is_an_item_among_the_rows() {
 
 #[test]
 fn groups_from_before_branches_read_as_branches() {
-    let toml = grouped().to_toml().replace("branches", "groups");
+    let toml = branched().to_toml().replace("branches", "groups");
     assert!(toml.contains("[[rows.groups]]\nid = 2\n"), "{toml}");
-    assert_eq!(Layout::parse(&toml), Ok(grouped()));
+    assert_eq!(Layout::parse(&toml), Ok(branched()));
     // Named as new groups were, they are named as new branches are; named
     // otherwise, they keep their names.
     let toml = toml
@@ -156,56 +156,56 @@ fn groups_from_before_branches_read_as_branches() {
     let layout = Layout::parse(&toml).unwrap();
     let names: Vec<_> = layout
         .tree
-        .groups()
+        .branches()
         .iter()
-        .map(|group| group.name.to_string())
+        .map(|branch| branch.name.to_string())
         .collect();
     assert_eq!(names, ["Branch 1", "Branch 2", "Group 2"]);
     // So is a top level of them, which is written as `branches`.
     let mut layout = sample();
-    layout.tree.top.groups[0].name = "Group 1".into();
-    let copy = Group::new(
+    layout.tree.top.branches[0].name = "Group 1".into();
+    let copy = Branch::new(
         2,
         vec![
             Item::Row(row(9, Some(LevelKind::DataSources), &[])),
             Item::Row(row(8, None, &[])),
         ],
     );
-    layout.tree.top.groups.push(copy);
+    layout.tree.top.branches.push(copy);
     let toml = layout.to_toml();
     assert!(
         toml.starts_with("[[branches]]\nid = 1\nname = \"Group 1\"\n"),
         "{toml}"
     );
     let read = Layout::parse(&toml.replace("branches", "groups")).unwrap();
-    assert_eq!(read.tree.top.groups[0].name.as_ref(), "Branch 1");
+    assert_eq!(read.tree.top.branches[0].name.as_ref(), "Branch 1");
     assert!(
         read.to_toml()
             .starts_with("[[branches]]\nid = 1\nname = \"Branch 1\"\n")
     );
-    // The default group alone, renamed so, is the default branch alone
+    // The default branch alone, renamed so, is the default branch alone
     // again, its `rows`.
     let mut layout = sample();
-    layout.tree.top.groups[0].name = "Group 1".into();
+    layout.tree.top.branches[0].name = "Group 1".into();
     let read = Layout::parse(&layout.to_toml().replace("branches", "groups")).unwrap();
     assert_eq!(read, sample());
     assert!(read.to_toml().starts_with("[[rows]]"));
 }
 
 #[test]
-fn the_top_level_is_the_default_group_or_its_set() {
-    // As it starts, its rows, as before there were groups.
+fn the_top_level_is_the_default_branch_or_its_set() {
+    // As it starts, its rows, as before there were branches.
     let toml = sample().to_toml();
     assert!(!toml.contains("branches"), "{toml}");
     let layout =
         Layout::parse("[[rows]]\nid = 1\nkind = \"data_sources\"\n\n[[rows]]\nid = 2\n").unwrap();
-    assert_eq!(layout.tree.top.groups.len(), 1);
-    assert_eq!(layout.tree.top.groups[0].id, 1);
-    assert_eq!(layout.tree.top.groups[0].name.as_ref(), "Branch 1");
+    assert_eq!(layout.tree.top.branches.len(), 1);
+    assert_eq!(layout.tree.top.branches[0].id, 1);
+    assert_eq!(layout.tree.top.branches[0].name.as_ref(), "Branch 1");
     // In a set of tabs, the set, Branch 1 first, its id and name kept.
     let mut layout = sample();
-    let copy = Group::new(2, rows().into_iter().map(Item::Row).collect());
-    layout.tree.top.groups.push(copy);
+    let copy = Branch::new(2, rows().into_iter().map(Item::Row).collect());
+    layout.tree.top.branches.push(copy);
     let toml = layout.to_toml();
     assert!(
         toml.starts_with(
@@ -214,11 +214,11 @@ fn the_top_level_is_the_default_group_or_its_set() {
         "{toml}"
     );
     let value: toml::Value = toml::from_str(&toml).unwrap();
-    assert_eq!(tabs(&value["branches"]), "G1[1 2 4 3] G2[1 2 4 3]");
+    assert_eq!(tabs(&value["branches"]), "B1[1 2 4 3] B2[1 2 4 3]");
     assert!(Layout::parse(&toml).is_err_and(|error| error.contains("two rows have the id 1")));
     // Renamed, alone, likewise.
     let mut layout = sample();
-    layout.tree.top.groups[0].name = "Everything".into();
+    layout.tree.top.branches[0].name = "Everything".into();
     let toml = layout.to_toml();
     assert!(
         toml.starts_with("[[branches]]\nid = 1\nname = \"Everything\"\n\n"),
@@ -240,9 +240,9 @@ fn the_module_docs_example_is_a_layout_written_as_it_is() {
     assert_eq!(layout.to_toml(), example);
     let names: Vec<_> = layout
         .tree
-        .groups()
+        .branches()
         .iter()
-        .map(|group| group.name.to_string())
+        .map(|branch| branch.name.to_string())
         .collect();
     assert_eq!(names, ["Branch 1", "Screening", "Branch 3"]);
     assert_eq!(layout.tree.paths().len(), 2);
@@ -274,12 +274,12 @@ fn a_projects_name_comes_first_and_reads_back() {
     assert_eq!(Layout::parse(&sample().to_toml()).unwrap().name, None);
     assert!(sample().to_toml().starts_with("[[rows]]"));
 
-    // Grouped, the name comes before the groups.
-    let grouped = Layout {
-        name: Some("Grouped".into()),
-        ..grouped()
+    // Branched, the name comes before the branches.
+    let branched = Layout {
+        name: Some("Branched".into()),
+        ..branched()
     };
-    assert_round_trips(&grouped);
+    assert_round_trips(&branched);
 
     // Any text but a blank one.
     for blank in ["", "   "] {
@@ -371,7 +371,7 @@ fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
     assert!(!toml.contains("null"), "{toml}");
 
     // Absent lists stay absent, empty ones empty.
-    for item in &mut layout.tree.top.groups[0].items {
+    for item in &mut layout.tree.top.branches[0].items {
         if let Item::Row(row) = item {
             (row.data_sources, row.prompts) = (None, None);
         }
@@ -380,16 +380,16 @@ fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
     assert!(!layout.to_toml().contains("data_sources ="));
 
     // So does every set of branches, nested, and named branches.
-    let mut layout = grouped();
-    if let Item::Set(set) = &mut layout.tree.top.groups[0].items[1] {
-        set.groups[0].name = "Screening".into();
-        let inner = GroupSet {
-            groups: vec![
-                Group::new(4, vec![Item::Row(row(8, None, &[]))]),
-                Group::new(5, vec![Item::Row(row(9, None, &[]))]),
+    let mut layout = branched();
+    if let Item::Set(set) = &mut layout.tree.top.branches[0].items[1] {
+        set.branches[0].name = "Screening".into();
+        let inner = BranchSet {
+            branches: vec![
+                Branch::new(4, vec![Item::Row(row(8, None, &[]))]),
+                Branch::new(5, vec![Item::Row(row(9, None, &[]))]),
             ],
         };
-        set.groups[1].items.push(Item::Set(inner));
+        set.branches[1].items.push(Item::Set(inner));
     }
     assert_round_trips(&layout);
     let toml = layout.to_toml();
@@ -521,7 +521,7 @@ fn sets_of_branches_that_dont_fit_the_schema_are_no_layout() {
         );
     }
     // A set whose tabs each start with a data sources row, at the top
-    // or not, and a group and a row with the same id, are a layout.
+    // or not, and a branch and a row with the same id, are a layout.
     for toml in [
         format!(
             "rows = [{}, {{ id = 9 }}]",
@@ -587,7 +587,7 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
         (None, false)
     );
     let mut layout = sample();
-    if let Item::Row(row) = &mut layout.tree.top.groups[0].items[3] {
+    if let Item::Row(row) = &mut layout.tree.top.branches[0].items[3] {
         row.analysis = Some(Analysis::AiFilter);
     }
     let toml = layout.to_toml();
@@ -596,7 +596,7 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
     assert_round_trips(&layout);
 
     // Running the AI filter, it lists the answers it keeps.
-    if let Item::Row(row) = &mut layout.tree.top.groups[0].items[3] {
+    if let Item::Row(row) = &mut layout.tree.top.branches[0].items[3] {
         row.keep = Some(vec![
             Kept {
                 row: 2,
@@ -805,21 +805,21 @@ fn a_layout_runs_with_boxes_on_its_first_two_rows_on_some_way() {
     };
     assert!(!layout.can_run(), "a row without boxes under the sources");
     // A tab with the AI Classifiers row under the sources runs.
-    let tab = Group::new(
+    let tab = Branch::new(
         2,
         vec![Item::Row(LayoutRow {
             id: 9,
             ..rows[2].clone()
         })],
     );
-    let lone = Group::new(3, vec![Item::Row(rows.remove(1))]);
-    let group = &mut layout.tree.top.groups[0];
-    group.items[1] = Item::Set(GroupSet {
-        groups: vec![lone, tab],
+    let lone = Branch::new(3, vec![Item::Row(rows.remove(1))]);
+    let branch = &mut layout.tree.top.branches[0];
+    branch.items[1] = Item::Set(BranchSet {
+        branches: vec![lone, tab],
     });
     assert!(layout.can_run(), "{}", layout.to_toml());
     let mut layout = sample();
-    if let Item::Row(sources) = &mut layout.tree.top.groups[0].items[0] {
+    if let Item::Row(sources) = &mut layout.tree.top.branches[0].items[0] {
         sources.data_sources = Some(Vec::new());
     }
     assert!(!layout.can_run(), "no source on");

@@ -1,4 +1,4 @@
-//! Where the arrows and group borders go, and painting them, the row bands and the dot grid.
+//! Where the arrows and branch borders go, and painting them, the row bands and the dot grid.
 
 use super::*;
 
@@ -51,7 +51,7 @@ impl Anchors {
 /// While there are sets of tabs, what the page shows of them: a border
 /// around the rows of each set's tab shown, with the set's tabs on its top
 /// edge.
-pub(super) struct GroupView {
+pub(super) struct BranchView {
     /// The sets of two or more tabs, from the outside in and the top down.
     pub(super) sets: Vec<ShownSet>,
     /// How many rows are shown.
@@ -60,8 +60,8 @@ pub(super) struct GroupView {
     /// innermost border.
     pub(super) inset: Rems,
     /// Under the first row, the padding between an edge and the bands of
-    /// the rows next to it, and between edges: [`GROUP_PADDING`], or while
-    /// editing rows [`EDIT_GROUP_PADDING`].
+    /// the rows next to it, and between edges: [`BRANCH_PADDING`], or while
+    /// editing rows [`EDIT_BRANCH_PADDING`].
     pub(super) padding: Rems,
     /// How much further apart, past the padding, the bottom edges of sets
     /// that end on the same row are: none, or while editing rows a tab's
@@ -69,20 +69,20 @@ pub(super) struct GroupView {
     closing_step: Rems,
 }
 
-impl GroupView {
+impl BranchView {
     /// What the page shows of the sets of `shown`, while `editing` rows or
     /// not: none without one.
     pub(super) fn new(shown: &Shown<Level>, editing: bool) -> Option<Self> {
         let depth = shown.sets.iter().map(|set| set.depth).max()?;
         let (padding, closing_step) = if editing {
-            (EDIT_GROUP_PADDING, GROUP_TAB_HEIGHT)
+            (EDIT_BRANCH_PADDING, BRANCH_TAB_HEIGHT)
         } else {
-            (GROUP_PADDING, Rems::ZERO)
+            (BRANCH_PADDING, Rems::ZERO)
         };
         Some(Self {
             sets: shown.sets.clone(),
             rows: shown.rows.len(),
-            inset: GROUP_INSET + GROUP_NEST_INSET * depth as f32 + GROUP_PADDING,
+            inset: BRANCH_INSET + BRANCH_NEST_INSET * depth as f32 + BRANCH_PADDING,
             padding,
             closing_step,
         })
@@ -116,7 +116,7 @@ impl GroupView {
     }
 
     /// The room made between two rows, past what rows have between them,
-    /// for the bottom edges of `ending` groups, then the tabs and top edges
+    /// for the bottom edges of `ending` branches, then the tabs and top edges
     /// of `starting` ones, with a padding between each two and at either
     /// end, and the closing step between each two bottom edges.
     fn room(&self, ending: usize, starting: usize) -> Rems {
@@ -124,7 +124,7 @@ impl GroupView {
             return Rems::ZERO;
         }
         self.padding * (ending + starting + 1) as f32
-            + GROUP_TAB_HEIGHT * starting as f32
+            + BRANCH_TAB_HEIGHT * starting as f32
             + self.closing_step * ending.saturating_sub(1) as f32
     }
 
@@ -149,7 +149,7 @@ impl GroupView {
         let above = set.starting - set.stair;
         // Over the first row, there is nothing to insert.
         let top_padding = if start == 0 {
-            GROUP_PADDING
+            BRANCH_PADDING
         } else {
             self.padding
         };
@@ -157,13 +157,13 @@ impl GroupView {
             top_padding.to_pixels(rem_size),
             self.padding.to_pixels(rem_size),
             self.closing_step.to_pixels(rem_size),
-            GROUP_TAB_HEIGHT.to_pixels(rem_size),
+            BRANCH_TAB_HEIGHT.to_pixels(rem_size),
         );
         let top = top.top() - top_padding * above as f32 - tab * (above - 1) as f32;
         let bottom = bottom.bottom()
             + padding * (set.closing + 1) as f32
             + closing_step * set.closing as f32;
-        let side = (GROUP_INSET + GROUP_NEST_INSET * set.depth as f32).to_pixels(rem_size);
+        let side = (BRANCH_INSET + BRANCH_NEST_INSET * set.depth as f32).to_pixels(rem_size);
         Some(Bounds::from_corners(
             point(page.left() + side, top),
             point(page.right() - side, bottom),
@@ -173,8 +173,8 @@ impl GroupView {
 
 /// The page above the row at `ix` of `levels`, under another row shown: a
 /// gap, of which an inserted row's band makes up half next to it, and the
-/// room made for the groups' edges and tabs.
-pub(super) fn gap_above(ix: usize, levels: &[Level], view: Option<&GroupView>) -> Rems {
+/// room made for the branches' edges and tabs.
+pub(super) fn gap_above(ix: usize, levels: &[Level], view: Option<&BranchView>) -> Rems {
     let gap = if levels[ix].kind.is_none() || levels[ix - 1].kind.is_none() {
         INSERTED_ROW_MARGIN
     } else {
@@ -209,7 +209,7 @@ pub(super) struct InsertSlot {
 pub(super) fn insert_slots(
     ix: usize,
     levels: &[Level],
-    view: Option<&GroupView>,
+    view: Option<&BranchView>,
 ) -> Vec<InsertSlot> {
     let upper = &levels[ix - 1];
     let lower = levels.get(ix);
@@ -218,7 +218,7 @@ pub(super) fn insert_slots(
         (Some(view), Some(_)) => view.starting(ix).collect(),
         _ => Vec::new(),
     };
-    let (padding, closing_step) = view.map_or((GROUP_PADDING, Rems::ZERO), |view| {
+    let (padding, closing_step) = view.map_or((BRANCH_PADDING, Rems::ZERO), |view| {
         (view.padding, view.closing_step)
     });
     // From the bottom of the upper row's band: the bottom of its boxes,
@@ -233,7 +233,7 @@ pub(super) fn insert_slots(
             let between =
                 gap_above(ix, levels, view) - row_band_margin(upper) - row_band_margin(lower);
             for k in (1..=starting.len()).rev() {
-                lines.push(between - padding * k as f32 - GROUP_TAB_HEIGHT * (k - 1) as f32);
+                lines.push(between - padding * k as f32 - BRANCH_TAB_HEIGHT * (k - 1) as f32);
             }
             lines.push(between + INSERTED_ROW_MARGIN);
         }
@@ -242,7 +242,7 @@ pub(super) fn insert_slots(
             let room = if ending.is_empty() {
                 LEVEL_GAP
             } else {
-                padding + GROUP_TAB_HEIGHT
+                padding + BRANCH_TAB_HEIGHT
             };
             lines.push(last + room);
         }

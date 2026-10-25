@@ -141,14 +141,14 @@ impl Render for TreeItem {
         // The rows of the tabs shown, and the sets they are in, with room
         // for the insert buttons on each side of their edges while editing
         // rows.
-        let view = GroupView::new(&shown, self.editing_rows);
+        let view = BranchView::new(&shown, self.editing_rows);
         let levels: Vec<_> = (0..rows.len())
             .map(|ix| self.render_level(ix, &rows, counts[ix], &anchors, view.as_ref(), cx))
             .collect();
-        // The groups' borders, painted over the rows' bands and under the
+        // The branches' borders, painted over the rows' bands and under the
         // arrows, from where the rows shown were laid out.
         let inserted: Vec<bool> = rows.iter().map(|level| level.kind.is_none()).collect();
-        let group_borders = self.group_borders.clone();
+        let branch_borders = self.branch_borders.clone();
         // The bands of the inserted rows that are new, as strongly as they
         // show, and half that for a row being dragged, which is dimmed.
         let new_bands: Vec<(usize, usize, f32)> = (0..rows.len())
@@ -236,7 +236,7 @@ impl Render for TreeItem {
                     .flex_col()
                     .child(
                         // The arrows, under the boxes, hidden while editing
-                        // rows, over the group's border, and it over the
+                        // rows, over the branch's border, and it over the
                         // rows' bands, which span the page. In the scrolling
                         // levels, so that the page's edge clips them as it
                         // does the boxes.
@@ -283,14 +283,14 @@ impl Render for TreeItem {
                                 for &(id, bounds) in &borders {
                                     window.paint_quad(quad(
                                         bounds,
-                                        GROUP_RADIUS.to_pixels(rem_size),
+                                        BRANCH_RADIUS.to_pixels(rem_size),
                                         transparent_black(),
-                                        GROUP_BORDER.to_pixels(rem_size),
-                                        theme::group_color(id),
+                                        BRANCH_BORDER.to_pixels(rem_size),
+                                        theme::branch_color(id),
                                         BorderStyle::Solid,
                                     ));
                                 }
-                                *group_borders.borrow_mut() = borders;
+                                *branch_borders.borrow_mut() = borders;
                                 let edges = if show_edges {
                                     anchors.borrow().edges()
                                 } else {
@@ -319,7 +319,7 @@ impl Render for TreeItem {
                             .flex_none()
                             .w_full()
                             .pt(if tabs.is_some() {
-                                TOP_BAR_HEIGHT + GROUP_PADDING
+                                TOP_BAR_HEIGHT + BRANCH_PADDING
                             } else {
                                 LEVELS_TOP
                             })

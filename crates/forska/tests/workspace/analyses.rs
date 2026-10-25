@@ -267,7 +267,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_above_the_row_in_one_lis
     // Branched from the AI Classifier row, it and the filter are on Branch
     // 2's tab, and copies of them on Branch 3's: the filter's page lists the
     // AI Classifier on its own tab alone.
-    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_from_here_down(classifiers, cx)));
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.branch_from_here(classifiers, cx)));
     h.draw();
     assert_eq!(listed(&mut h), two);
     // An AI Classifier row above the set, with a prompt of its own, comes
@@ -294,7 +294,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_above_the_row_in_one_lis
     // over it.
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    let original = h.bounds("tree-group-2-tab".into()).center();
+    let original = h.bounds("tree-branch-2-tab".into()).center();
     h.click(original, MouseButton::Left);
     let settings = h.bounds("tree-level-3-node-0-settings".into()).center();
     h.click(settings, MouseButton::Left);
@@ -362,7 +362,7 @@ fn the_ai_filter_pages_list_only_the_ai_classifiers_that_feed_their_row(cx: &mut
     });
     // "Branch From Here" on the AI Classifier: it and the filter on Branch
     // 2's tab, a copy of each on Branch 3's.
-    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_from_here_down(classifier, cx)));
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.branch_from_here(classifier, cx)));
     h.draw();
     let of_kind = |h: &mut Harness, kind: LevelKind| -> Vec<usize> {
         h.cx.read(|cx| {
