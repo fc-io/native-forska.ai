@@ -285,6 +285,35 @@ impl<R: TreeRow> Tree<R> {
         Some(self.group(&path))
     }
 
+    /// The groups around the row `id`, from the top set's in to the one
+    /// whose sequence holds it: none if there is no such row.
+    pub fn groups_around_row(&self, id: usize) -> Vec<&Group<R>> {
+        self.find_row(id)
+            .map_or_else(Vec::new, |(path, _)| self.groups_along(&path))
+    }
+
+    /// The group `id` and the groups around it, from the top set's in:
+    /// none if there is no such group.
+    pub fn groups_around_group(&self, id: usize) -> Vec<&Group<R>> {
+        self.find_group(id)
+            .map_or_else(Vec::new, |path| self.groups_along(&path))
+    }
+
+    /// The groups `path` goes through, from the top set's in, the one at
+    /// its end last.
+    fn groups_along(&self, path: &GroupPath) -> Vec<&Group<R>> {
+        let mut group = &self.top.groups[path.top];
+        let mut groups = vec![group];
+        for &(item, tab) in &path.steps {
+            let Item::Set(set) = &group.items[item] else {
+                unreachable!("a path goes through sets")
+            };
+            group = &set.groups[tab];
+            groups.push(group);
+        }
+        groups
+    }
+
     /// The group `id`, if it is still there.
     pub fn group_by_id(&self, id: usize) -> Option<&Group<R>> {
         Some(self.group(&self.find_group(id)?))

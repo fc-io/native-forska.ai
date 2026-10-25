@@ -2,9 +2,11 @@
 //! wheel on its box on an AI analysis row shows, as does the "…" menu's
 //! item of the same name: the AI Classifiers added on the 🔬 page, the
 //! prompts its AI Classifier rows include, each named by its heading. They
-//! are listed by the group whose tab their row is on, under the group's
-//! name, in the order of the groups and of the rows; with only the default
-//! group, they are listed without a name.
+//! are listed by the group whose tab their row is on, under the names of
+//! the groups from the outermost in to that one, such as "Group 1 » Group
+//! 4", in the order of the groups and of the rows; with only the default
+//! group, they are listed without a name. Beside the row's name at the
+//! top, the page says the same of the analysis's own row.
 //!
 //! Under each heading, one to a line, is what the AI filter keeps of its
 //! answers: a checkbox for each answer its prompt allows, which picks it.
@@ -35,7 +37,8 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     analyses::{Analysis, ClassifierId, KeepOptions, TextKeep, regex_error},
-    level::LevelKind,
+    groups::Group,
+    level::{Level, LevelKind},
     setup::ProjectSetup,
 };
 
@@ -111,7 +114,17 @@ impl Classifier {
 pub struct ClassifierGroup {
     pub id: usize,
     pub name: SharedString,
+    /// The names of the groups from the outermost in to it, joined: "Group
+    /// 1 » Group 4".
+    pub path: SharedString,
     pub classifiers: Vec<Classifier>,
+}
+
+/// The names of `groups`, from the outermost in, as one: "Group 1 » Group
+/// 4".
+pub fn group_path_label(groups: &[&Group<Level>]) -> SharedString {
+    let names: Vec<&str> = groups.iter().map(|group| group.name.as_ref()).collect();
+    names.join(" \u{bb} ").into()
 }
 
 /// The AI Classifiers added on the 🔬 page, by the group whose tab their
@@ -126,6 +139,7 @@ pub fn classifiers_by_group(setup: &ProjectSetup, cx: &App) -> Vec<ClassifierGro
         .map(|group| ClassifierGroup {
             id: group.id,
             name: group.name.clone(),
+            path: group_path_label(&tree.groups_around_group(group.id)),
             classifiers: Vec::new(),
         })
         .collect();
@@ -379,15 +393,25 @@ impl AnalysisSettingsPage {
         }
     }
 
-    /// The row's name, while it is there and runs the analysis.
-    fn row_name(&self, cx: &App) -> Option<SharedString> {
+    /// What the page says at the top, beside its title, while the row is
+    /// there and runs the analysis: the row's name, and while there are
+    /// groups besides the default, the names of those around it, from the
+    /// outermost in: "Row Name: 4 Phylloquinone Sydney · Group 1 » Group 4".
+    pub fn summary(&self, cx: &App) -> Option<String> {
         let runs = self.setup.analyses.read(cx).analysis(self.row) == Some(self.analysis);
-        let level = self.setup.levels.read(cx).level_by_id(self.row)?;
-        runs.then(|| level.name.clone())
+        let levels = self.setup.levels.read(cx);
+        let level = levels.level_by_id(self.row)?;
+        let mut summary = format!("Row Name: {}", level.name);
+        if levels.group_count() > 1 {
+            let groups = levels.tree().groups_around_row(self.row);
+            summary.push_str(&format!(" \u{b7} {}", group_path_label(&groups)));
+        }
+        runs.then_some(summary)
     }
 
     /// What the answers are for, then the AI Classifiers, a list for each
-    /// group, its name over it while there are groups besides the default.
+    /// group, the names of the groups around it from the outermost in over
+    /// it, while there are groups besides the default.
     fn render_classifiers(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
         let groups = classifiers_by_group(&self.setup, cx);
@@ -411,7 +435,7 @@ impl AnalysisSettingsPage {
             .into_any_element();
         let lists = groups.into_iter().enumerate().map(|(gx, group)| {
             let label: SharedString = if named {
-                format!("{CLASSIFIERS_LABEL} in {}", group.name).into()
+                format!("{CLASSIFIERS_LABEL} in {}", group.path).into()
             } else {
                 CLASSIFIERS_LABEL.into()
             };
@@ -453,7 +477,7 @@ impl AnalysisSettingsPage {
                 .gap_2()
                 .when(named, |section| {
                     section.child(
-                        list_page::group_label(group.name, colors)
+                        list_page::group_label(group.path, colors)
                             .debug_selector(move || format!("analysis-settings-group-{gx}-name")),
                     )
                 })
@@ -731,11 +755,8 @@ impl Render for AnalysisSettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.analysis.settings_title();
-        let (summary, sections) = match self.row_name(cx) {
-            Some(row) => (
-                Some(format!("Row Name: {row}")),
-                self.render_classifiers(cx),
-            ),
+        let (summary, sections) = match self.summary(cx) {
+            Some(summary) => (Some(summary), self.render_classifiers(cx)),
             None => (
                 None,
                 vec![
