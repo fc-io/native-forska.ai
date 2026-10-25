@@ -7,8 +7,8 @@ mod analyses;
 mod analysis_page;
 mod app_folders;
 mod boxes;
-mod group_rows;
-mod groups;
+mod branch_rows;
+mod branches;
 mod menus;
 mod pages;
 mod panes;
@@ -33,13 +33,13 @@ use project::{
         Analysis, AnalysisPage, AnalysisSettingsPage, ClassifierId, Missing, TextKeep,
         classifiers_above,
     },
+    branches::{
+        GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSet, GroupSettingsPage, Item,
+        REMOVE_GROUP_LABEL,
+    },
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
         EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
-    },
-    groups::{
-        GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSet, GroupSettingsPage, Item,
-        REMOVE_GROUP_LABEL,
     },
     layout::{Kept, Layout, LayoutRow, TomlView, TreeLayout},
     level::{Level, LevelKind},

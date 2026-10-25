@@ -3,7 +3,7 @@ use core::prelude::v1::test;
 
 use super::*;
 use project::{
-    groups::{Group, Item, Tree},
+    branches::{Group, Item, Tree},
     layout::{Kept, LayoutRow},
 };
 

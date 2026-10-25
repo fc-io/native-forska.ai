@@ -4,7 +4,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    groups::{DEFAULT_GROUP_ID, Group, Next, Tree, TreeRow},
+    branches::{DEFAULT_GROUP_ID, Group, Next, Tree, TreeRow},
     rows::names,
 };
 

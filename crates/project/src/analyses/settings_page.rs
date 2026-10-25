@@ -37,7 +37,7 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     analyses::{Analysis, ClassifierId, KeepOptions, TextKeep, regex_error},
-    groups::Group,
+    branches::Group,
     level::{Level, LevelKind},
     setup::ProjectSetup,
 };

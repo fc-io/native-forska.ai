@@ -120,7 +120,7 @@
 //!
 //! The rows can fork into branches, tabbed alternatives, each tab holding
 //! rows of its own, which never merge again: nothing follows a set of
-//! branches (see [`crate::groups`]). A row's "…" menu's "Branch From Here"
+//! branches (see [`crate::branches`]). A row's "…" menu's "Branch From Here"
 //! puts the row and the rows after it in its sequence into a set of two
 //! tabs, the first holding them and the second a copy, or where they are
 //! all their sequence holds, gives its group another tab, a copy of
@@ -133,7 +133,7 @@
 //! The page then shows the copy, and in it the tabs it showed in the
 //! original. With two or more groups, the menu's "Branch Settings" shows
 //! the Branch Settings page of the group whose tab the row is on (see
-//! [`crate::groups`]). On a row that starts a tab, the menu's first item,
+//! [`crate::branches`]). On a row that starts a tab, the menu's first item,
 //! "Add Row Above Outside the Branch", adds a row above the tab's set, in
 //! the sequence that holds it; no item adds one under a set.
 //!
@@ -215,9 +215,9 @@ use crate::{
     analyses::{
         self, Analyses, Analysis, REMOVE_ANALYSIS_LABEL, open_analysis_page, open_analysis_settings,
     },
+    branches::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
     data_sources::{self, DataSources, DataSourcesPageEvent},
     file::ProjectState,
-    groups::{GROUP_SETTINGS_TITLE, GroupSet, Next, Shown, ShownSet, Tree, open_group_settings},
     layout::{TomlView, TreeLayout},
     level::{GroupRemoved, Level, LevelKind, Levels},
     records::{RecordCounts, format_count, record_counts},
