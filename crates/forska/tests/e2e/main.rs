@@ -7,8 +7,7 @@
 //! launch after the app was killed brings back. The agent panel answers from a script
 //! (`FORSKA_AGENT_BACKEND=scripted`), not the Claude Code CLI. Each launch
 //! has its own data directory (`FORSKA_DATA_DIR`) under
-//! `target/forska-e2e/data/`, and its user folder (`FORSKA_USER_DIR`) in
-//! it.
+//! `target/forska-e2e/data/`, with its project and prompt files.
 //!
 //! ```sh
 //! cargo test -p forska --test e2e -- --ignored --test-threads=1

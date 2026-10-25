@@ -89,7 +89,7 @@ has and starting at Yes, No or Maybe, and the prompt; "Add Prompt", right
 of the "New prompt" heading and dimmed while there is no prompt text,
 adds it first among the saved prompts, dated today, switched on in the
 row whose page added it, its group opened to show it, writes it to a file
-of its own (see "The user folder"), and empties the fields for the next),
+of its own (see "The app folders"), and empties the fields for the next),
 then the saved prompts in groups that
 open and close, "Prompts" (open at first) and "Prompts for Systematic reviews",
 each with a switch to include it. A row shows
@@ -114,14 +114,14 @@ shows as itself, with nothing picked, and stays as it is until one is.
 The prompt's text shows whole as the page opens, however long it is, so
 the page scrolls rather than its textarea. Edits apply as they are typed,
 with nothing to save and no dot on the tab, and write the prompt's file
-(see "The user folder"), so every window shows them and a crash
+(see "The app folders"), so every window shows them and a crash
 mid-typing loses at most the last half second; the fields stay
 as typed (a range's bounds out of order, a repeated answer), and the
 prompt's type has them sorted out. A split's clone shows the other
 page's edits. A button top right takes the prompt out of the row, keeping
 it among the prompts, or puts it back. The
 prompts are the app's, one library every window and project shows, kept
-in the user folder and first filled from a local copy of the server's
+in the app folders and first filled from a local copy of the server's
 `/api/prompts`; which a row includes is the project's. The AI analysis
 page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
 Classifier page lists its prompts, under "Analyses": so far the AI filter,
@@ -351,7 +351,7 @@ they are, though no box shows them. There is nothing to save.
 A project is the 🔬 tab's layout kept in a TOML file: the text the `{}`
 view shows (`crates/project/src/file/`). File > Create New Project… asks
 where in the save dialog, suggesting "Untitled Project.toml", or "Untitled
-Project 2.toml" and so on while that is taken, in the user folder's
+Project 2.toml" and so on while that is taken, in the app folders'
 `projects/`, writes the layout a fresh 🔬 tab starts with there, `.toml`
 added to a name typed without it, and opens it. File > Open Project… asks
 for one file, in the open dialog, which starts in `projects/` too (on macOS;
@@ -422,17 +422,32 @@ gone, with nothing of it in the journal, or no longer a layout, stays
 closed, and one whose file was a JSON one opens on the `.toml` it was
 converted to, with its tabs.
 
-### The user folder
+### The app folders
 
-What the user makes is kept as files to see, back up and share, in the
-user folder (`crates/project/src/user_folder.rs`): `forska.ai` in the
-Documents directory, `~/Documents/forska.ai` (the home directory where
-there is none), or the directory `FORSKA_USER_DIR` names, as the
-end-to-end tests' app does. The database stays in the hidden app data
-directory (see "Saving"). It holds two folders, both made at launch:
-`projects/`, the project files (see "Projects"), and
-`classification_prompts/`, the AI Classifier prompts, a TOML file each.
-Save on an untitled editor starts in the user folder itself.
+The project files and the AI Classifier prompts are the app's state, kept
+as files for agents to read and write and for debugging to reproduce, not
+documents the user manages. They are in the app folders
+(`crates/project/src/app_folders.rs`), beside the database in the app data
+directory (see "Saving"): `~/Library/Application Support/forska.ai` on
+macOS, `~/.local/share/forska.ai` on Linux, `%LOCALAPPDATA%\forska.ai` on
+Windows, or the directory `FORSKA_DATA_DIR` names, as the end-to-end
+tests' app does. Two folders, both made at launch: `projects/`, the
+project files (see "Projects"), and `classification_prompts/`, the AI
+Classifier prompts, a TOML file each. Save on an untitled editor starts in
+Documents.
+
+Builds before kept both in `~/Documents/forska.ai` (the home directory's
+`forska.ai` where there is no Documents). At launch, before the prompts
+and projects load, and unless `FORSKA_DATA_DIR` is set, each file in them
+moves into the folder of the same name in the app folders: renamed, or
+across volumes copied, its modification time with it, and removed. None
+goes over a file there already: that one stays where it is, the reason
+logged. The folders left empty go, Finder's `.DS_Store` aside, and
+`~/Documents/forska.ai` too if it is. Each project moved keeps what the
+database holds of it under its new file (`crates/forska/src/projects.rs`):
+its text in the journal, with what wasn't written yet, its layout and
+revision, its window's session and its place among the windows open, so
+it opens again as it was.
 
 Both held JSON files before they were TOML. At launch, each `.json` file
 in them without a `.toml` of its name is converted to one, once
@@ -513,7 +528,7 @@ and YAML by file extension; other files are plain text.
   trailing-whitespace and final-newline edits, which would change the text
   under the cursor while typing. CRLF files keep their line endings.
 - File > Save and Save As… (`⌘S`, `⇧⌘S`) apply only to an untitled
-  buffer, and do the same: the save dialog, starting in the user folder,
+  buffer, and do the same: the save dialog, starting in Documents,
   gives it its first file, and the tab is that file's, saving itself, from
   then on. On an editor with a file they are greyed out and their keys do
   nothing. On the untitled 🔬 tab they save the project (see "Projects").
@@ -685,7 +700,7 @@ cut in the middle of typing, losing at most the last 150 ms or so.
 - A project's text is journaled and its file written as an editor's are,
   under an id named for the file, or `project:untitled` for the untitled
   project, its layout and revision kept beside it (see "Projects"); a
-  prompt's file is written as the prompt changes (see "The user folder");
+  prompt's file is written as the prompt changes (see "The app folders");
   and each window keeps its own session: the untitled window's, and each
   project window's under a key named for its file.
 - Launching brings back the panes and tabs (the session, kept as they
@@ -758,7 +773,7 @@ The shell is tested in three tiers:
    buffer, opening files and the
    Linux and Windows keys; Create New Project… and Open Project… from the
    File menu and `⌘N` and `⌘O`, with the dialogs' answers simulated: the
-   user folder's `projects/` the dialogs start in, the file a new project
+   app folders' `projects/` the dialogs start in, the file a new project
    writes, the window each opens on its 🔬 tab and the file's layout, a
    project already open coming to the front, a file that isn't a layout
    refused with an alert, the file written again as the rows change and as
@@ -797,8 +812,9 @@ The shell is tested in three tiers:
    file's layout applying in full, changes written back at most every half
    second and never while the TOML doesn't parse, files that aren't
    layouts refused, and a project keeping the prompt ids and routes the app
-   doesn't know), the user folder (`FORSKA_USER_DIR`, Documents, `projects/`
-   made as needed), the prompt files (each kind of answers round-tripping
+   doesn't know), the app folders (in the data directory, `projects/` made
+   as needed, the files of `~/Documents/forska.ai` moved in, none over
+   one there, with the projects' records), the prompt files (each kind of answers round-tripping
    through the format, the first launch filling the folder from the sample
    and the outbox, an empty folder left empty, a folder's valid, invalid
    and id-less files, edits and new prompts writing their files, one
@@ -922,8 +938,8 @@ not `settings`.)
   files, and `convert.rs`, which converts the JSON files from before they
   were TOML), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
   prompt library, `library/`, and its files' format, `prompt_file.rs`),
-  `analyses/` and `reviews/`. `user_folder.rs` says where the user folder
-  is.
+  `analyses/` and `reviews/`. `app_folders.rs` says where the app folders
+  are, and moves those of builds before out of Documents.
 - `agent`: the agent panel, its snapshot of the app, its backend trait and
   the Claude Code backend.
 - `forska`: the app: `lib.rs` runs each crate's `init` in order,
@@ -932,7 +948,7 @@ not `settings`.)
   New Project… and Open Project…, keeps track of the windows open and opens
   them again at launch,
   `open_panel.rs` is Open Project…'s dialog, and `main.rs` sets the app up,
-  with the database and the user folder, and opens the windows. Its
+  with the database and the app folders, and opens the windows. Its
   `tests/` hold the
   tests that need the whole app, with the snapshot baselines. It is the
   only crate with `[package.metadata.packager]`.

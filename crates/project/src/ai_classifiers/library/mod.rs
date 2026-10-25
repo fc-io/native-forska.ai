@@ -3,8 +3,8 @@
 //! and every 🔬 tab shows, so an edit in one shows in all. Which prompts
 //! each AI Classifier row includes is the project's (see [`super::Prompts`]).
 //!
-//! The library is the user folder's `classification_prompts/` (see
-//! [`crate::user_folder`]), a TOML file per prompt (see
+//! The library is the app folders' `classification_prompts/` (see
+//! [`crate::app_folders`]), a TOML file per prompt (see
 //! [`super::prompt_file`]): the prompts load from it, and every change is
 //! written to it.
 //!
@@ -33,7 +33,7 @@
 //! - The prompts are newest first, as `created` has them, those made at the
 //!   same time by their files' names.
 //!
-//! Without a user folder, as in tests, the library is the sample prompts,
+//! Without app folders, as in tests, the library is the sample prompts,
 //! in memory. The outbox no longer gets the prompts' changes: the files are
 //! their source of truth, which a server sync will compare with the
 //! server's.

@@ -9,8 +9,8 @@
 //! file whose text isn't a layout, of a project the journal holds nothing
 //! of, opens nothing, and the reason says why.
 //!
-//! New projects go in the user folder's `projects/` (see
-//! [`crate::user_folder`]), where the save dialog suggests "Untitled
+//! New projects go in the app folders' `projects/`, in the app data
+//! directory (see [`crate::app_folders`]), where the save dialog suggests "Untitled
 //! Project.toml", or "Untitled Project 2.toml" while that is taken
 //! ([`untitled_project_name`]). A project file from before they were TOML,
 //! a `.json` one, opens as the `.toml` beside it, converted from it first
@@ -59,7 +59,7 @@ use editor::atomic_write;
 
 pub use state::{
     ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, UNPARSED_MESSAGE, UNSAVED_LABEL,
-    forget_project, is_project_document, read_project,
+    forget_project, is_project_document, move_project, read_project,
 };
 pub use writer::{FileWriter, WRITE_INTERVAL};
 

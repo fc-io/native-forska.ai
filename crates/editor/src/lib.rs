@@ -10,7 +10,7 @@
 //!
 //! A buffer with a file journals each edit and writes its file by itself
 //! (see [`Buffer`]), so it has nothing to save. Save and Save As apply only
-//! to an untitled buffer: the save dialog, starting in the user folder
+//! to an untitled buffer: the save dialog, starting in Documents
 //! ([`set_save_directory`]), gives it its first file, and the tab is that
 //! file's from then on. An untitled editor's tab shows Zed's unsaved dot;
 //! one with a file shows a dot only when the file can't be written, or
@@ -81,7 +81,7 @@ struct SaveDirectory(PathBuf);
 impl Global for SaveDirectory {}
 
 /// Makes `directory` where the save dialog starts for an untitled buffer:
-/// the user folder, which the project crate sets. Without one it starts in
+/// Documents, which the app sets. Without one it starts in
 /// the home directory, as Zed's does without a project.
 pub fn set_save_directory(directory: PathBuf, cx: &mut App) {
     cx.set_global(SaveDirectory(directory));
@@ -475,7 +475,7 @@ impl Item for Editor {
         self.buffer.read(cx).path().is_none()
     }
 
-    /// Asks where in the save dialog, starting in the user folder, and
+    /// Asks where in the save dialog, starting in Documents, and
     /// gives the untitled buffer its first file there. A failed write says
     /// why.
     fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -643,8 +643,8 @@ fn path_tail(path: &Path, count: usize) -> String {
         .join(std::path::MAIN_SEPARATOR_STR)
 }
 
-/// The home directory, where Save starts for an untitled buffer without a
-/// user folder, as Zed's save dialog does without a project.
+/// The home directory, where Save starts for an untitled buffer while the
+/// app sets no directory, as Zed's save dialog does without a project.
 fn home_dir() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)

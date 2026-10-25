@@ -4,7 +4,7 @@
 //! each included or not.
 //!
 //! The prompts are the app's, one [`PromptLibrary`] that every window and
-//! every 🔬 tab shows, kept as a JSON file each in the user folder's
+//! every 🔬 tab shows, kept as a TOML file each in the app folders'
 //! `classification_prompts/` ([`library`], [`prompt_file`]), and first
 //! filled from [`SAMPLE_PROMPTS`], a copy of the server's `/api/prompts`.
 //! Which are included is each project's: a [`Prompts`] entity that the 🔬

@@ -8,7 +8,7 @@
 //! its TOML, [`file`] the project files that TOML is kept in, [`groups`]
 //! the tabbed groups of rows, [`rows`] a row's name and settings, and
 //! [`data_sources`], [`ai_classifiers`], [`analyses`] and [`reviews`] what
-//! a row draws on, screens with, runs and judged. [`user_folder`] is where
+//! a row draws on, screens with, runs and judged. [`app_folders`] is where
 //! the project files and the AI Classifier prompts are kept.
 //!
 //! It depends on `ui`, `workspace` and `editor`, whose code editor shows
@@ -16,6 +16,7 @@
 
 pub mod ai_classifiers;
 pub mod analyses;
+pub mod app_folders;
 pub mod data_sources;
 pub mod file;
 pub mod groups;
@@ -26,4 +27,3 @@ pub mod reviews;
 pub mod rows;
 pub mod setup;
 pub mod tree;
-pub mod user_folder;

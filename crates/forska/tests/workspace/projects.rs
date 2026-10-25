@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use db::Db;
 use gpui_kit::{Action, AnyWindowHandle, Window, base::Root};
-use project::{file::UNTITLED_PROJECT_NAME, user_folder::UserFolder};
+use project::{app_folders::AppFolders, file::UNTITLED_PROJECT_NAME};
 use workspace::workspace_actions::{CloseWindow, NewFile, NewProject, OpenProject};
 
 use super::*;
@@ -82,7 +82,7 @@ impl ProjectWindow {
     }
 
     /// The labels of the panes' tabs, pane by pane.
-    fn tabs(&mut self) -> Vec<Vec<String>> {
+    pub(super) fn tabs(&mut self) -> Vec<Vec<String>> {
         let panes = self
             .workspace
             .read_with(&self.cx, |workspace, _| workspace.panes().to_vec());
@@ -177,7 +177,7 @@ pub(super) fn activate(cx: &mut VisualTestContext) {
 fn cmd_n_and_cmd_o_create_and_open_projects(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let (_dir, dir) = temp_dir();
-    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
     let pane = h.active_pane();
     let tabs = h.labels(&pane);
 
@@ -200,7 +200,7 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     let (_dir, dir) = temp_dir();
     let path = dir.join("Trial.toml");
     let projects = dir.join("forska.ai").join("projects");
-    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
 
     // The save dialog, suggesting "Untitled Project.toml", in the user
     // folder's projects/, made for it.
@@ -310,10 +310,10 @@ fn open_project_opens_a_file_in_a_window_once_and_refuses_what_isnt_a_layout(
     let path = dir.join("Review.toml");
     std::fs::write(&path, &text).unwrap();
     let layout = Layout::parse(&text).unwrap();
-    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
 
     // The open dialog, for one file, then a window on it. On macOS the app
-    // shows its own, in the user folder's projects/, made for it; tests
+    // shows its own, in the app folders' projects/, made for it; tests
     // answer GPUI's, which takes no directory.
     choose(&mut h, &*open);
     assert!(h.cx.did_prompt_for_paths());

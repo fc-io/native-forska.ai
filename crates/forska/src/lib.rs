@@ -1,7 +1,7 @@
 //! The forska.ai app: the init of each of its crates, in order, the menu
 //! bar, the windows ([`window`]) and the project files they open
 //! ([`projects`], [`open_panel`]). `main.rs` sets the app up, with the
-//! database and the user folder, and opens the windows.
+//! database and the app folders, and opens the windows.
 //!
 //! The crates depend one way: `db`, `ui` ← `workspace` ← `editor` and
 //! `settings` ← `project` ← `agent` ← `forska`, as `docs/development.md`
@@ -13,7 +13,7 @@ pub mod projects;
 pub mod window;
 
 pub use menus::{APP_NAME, app_menus};
-pub use projects::{project_windows, reopen_windows, untitled_window};
+pub use projects::{adopt_documents_folder, project_windows, reopen_windows, untitled_window};
 
 /// Loads the fonts and theme, binds this platform's keys, plugs the editor
 /// and the settings pages into the workspace, and handles Create New

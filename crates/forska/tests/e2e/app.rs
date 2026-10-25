@@ -62,10 +62,10 @@ impl App {
             None => command.env_remove("FORSKA_WORKSPACE_DEMO"),
         };
         command.env("FORSKA_AGENT_BACKEND", "scripted");
-        // Its own database, demo file and user folder, so no launch sees
-        // another's, or the user's own projects and prompts.
+        // Its own database, demo file and app folders, so no launch sees
+        // another's, or the user's own projects and prompts, and none
+        // moves those out of Documents.
         command.env("FORSKA_DATA_DIR", data);
-        command.env("FORSKA_USER_DIR", data.join("user"));
         let child = command
             .spawn()
             .unwrap_or_else(|err| panic!("launch {}: {err}", binary.display()));
