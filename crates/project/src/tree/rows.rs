@@ -298,7 +298,7 @@ impl TreeItem {
             color
         };
         // Named after the tab, as a pane tab's close button is, since a row
-        // of buttons all called "Remove Group" is ambiguous out of context.
+        // of buttons all called "Remove Branch" is ambiguous out of context.
         let close = div()
             .id(ElementId::NamedInteger(
                 "tree-group-tab-close".into(),
@@ -628,20 +628,18 @@ impl TreeItem {
     /// menu of the row's actions, opening under it towards the page: "Add
     /// Row Above" and "Add Row Below", which add a row to the row's sequence,
     /// on a row that starts a group of a set of tabs "Add Row Above Outside
-    /// the Group" before them, and on one that ends it "Add Row Below
-    /// Outside the Group" after them, which add a row next to the group's
-    /// set, in the sequence that holds it (see [`Levels::insert_beside`]),
-    /// those adding above disabled on a data sources row, then "Row Settings",
-    /// which shows the Row Settings page, then "Group Row" and "Group From
-    /// Here Down", which group the row, or it and the rows after it in its
-    /// sequence (see [`Levels::add_group`]), "Group From Here Down" disabled
-    /// where there is nothing under the row to group, as on the last row,
-    /// and with two or more groups
-    /// "Group Settings", which shows the Group Settings page of the group
-    /// whose tab the row is on, and last "Remove Row", disabled where every
-    /// way through the tabs wouldn't keep a data sources row and a row after
-    /// it, and left out on a data sources row that can't go. While the
-    /// pointer is over it or its menu is open, its row is highlighted.
+    /// the Branch" before them, which adds a row above the group's set, in
+    /// the sequence that holds it (see [`Levels::insert_beside`]), those
+    /// adding above disabled on a data sources row, then "Row Settings",
+    /// which shows the Row Settings page, then "Branch From Here", which
+    /// groups the row and the rows after it in its sequence (see
+    /// [`Levels::add_group`]), "Add Branch" where that gives a set of two
+    /// or more tabs another, and with two or more groups "Branch Settings",
+    /// which shows the Branch Settings page of the group whose tab the row
+    /// is on, and last "Remove Row", disabled where every way through the
+    /// tabs wouldn't keep a data sources row and a row after it, and left
+    /// out on a data sources row that can't go. While the pointer is over
+    /// it or its menu is open, its row is highlighted.
     fn render_row_actions_button(
         &self,
         ix: usize,
@@ -692,8 +690,8 @@ impl TreeItem {
         // under it.
         let rows = setup.levels.read(cx);
         let (removable, grouped) = (rows.can_remove(id), rows.group_count() > 1);
-        let down = rows.can_group_from_here_down(id);
-        let edges = (rows.at_group_edge(id, false), rows.at_group_edge(id, true));
+        let branch = self.branch_label(id, cx);
+        let starts_group = rows.at_group_edge(id, false);
         let sources = level.kind == Some(LevelKind::DataSources);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
@@ -713,17 +711,11 @@ impl TreeItem {
                             .ok();
                         })
                 };
-                let group = |label, down: bool| {
+                let group = {
                     let tree = tree.clone();
-                    menu_entry(label, None, focus.clone()).on_click(move |_, _, cx| {
-                        tree.update(cx, |tree, cx| {
-                            if down {
-                                tree.group_from_here_down(id, cx)
-                            } else {
-                                tree.group_row(id, cx)
-                            }
-                        })
-                        .ok();
+                    menu_entry(branch, None, focus.clone()).on_click(move |_, _, cx| {
+                        tree.update(cx, |tree, cx| tree.group_from_here_down(id, cx))
+                            .ok();
                     })
                 };
                 let group_settings = {
@@ -755,14 +747,11 @@ impl TreeItem {
                             .ok();
                         })
                 };
-                menu.when(edges.0, |menu| {
+                menu.when(starts_group, |menu| {
                     menu.item(add(ADD_ROW_ABOVE_OUTSIDE_LABEL, false, true))
                 })
                 .item(add("Add Row Above", false, false))
                 .item(add("Add Row Below", true, false))
-                .when(edges.1, |menu| {
-                    menu.item(add(ADD_ROW_BELOW_OUTSIDE_LABEL, true, true))
-                })
                 .separator()
                 .item(
                     menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(
@@ -779,8 +768,7 @@ impl TreeItem {
                     ),
                 )
                 .separator()
-                .item(group(GROUP_ROW_LABEL, false))
-                .item(group(GROUP_FROM_HERE_DOWN_LABEL, true).disabled(!down))
+                .item(group)
                 .when(grouped, |menu| menu.item(group_settings))
                 .when(removable || !sources, |menu| menu.separator().item(remove))
             })

@@ -20,8 +20,8 @@ use crate::{
 const PROMPT: &str = "4530d7df-19f1-42ad-8d60-7d2e6498c29a";
 
 /// A layout with everything a project file holds: named rows, a set of
-/// two tabs, data sources on, a prompt included and an AI filter keeping
-/// some of its answers.
+/// two branches, data sources on, a prompt included and an AI filter, in
+/// the first branch, keeping some of its answers.
 fn full_layout() -> Layout {
     let route = |ix: usize| SAMPLE_IMPORT_ROUTES[ix].1;
     assert!(SAMPLE_PROMPTS.contains(PROMPT));
@@ -33,22 +33,18 @@ kind = "data_sources"
 data_sources = ["{}", "{}"]
 
 [[rows]]
-[[rows.groups]]
+[[rows.branches]]
 id = 2
 name = "Screening"
-rows = [{{ id = 2, name = "Screen", kind = "ai_classifier", prompts = ["{PROMPT}"] }}]
+rows = [
+    {{ id = 2, name = "Screen", kind = "ai_classifier", prompts = ["{PROMPT}"] }},
+    {{ id = 9, name = "Filter", kind = "ai_analysis", analysis = "ai_filter", keep = [{{ row = 2, prompt = "{PROMPT}", answers = ["yes", "maybe"] }}] }},
+]
 
-[[rows.groups]]
+[[rows.branches]]
 id = 3
-name = "Group 3"
+name = "Branch 3"
 rows = [{{ id = 7, name = "Undecided" }}]
-
-[[rows]]
-id = 9
-name = "Filter"
-kind = "ai_analysis"
-analysis = "ai_filter"
-keep = [{{ row = 2, prompt = "{PROMPT}", answers = ["yes", "maybe"] }}]
 "#,
         route(0),
         route(2),
@@ -162,8 +158,8 @@ fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
             [
                 (1, "Sources".into(), false),
                 (2, "Screen".into(), false),
-                (7, "Undecided".into(), false),
                 (9, "Filter".into(), false),
+                (7, "Undecided".into(), false),
             ]
         );
         assert_eq!(levels.group_count(), 3);
@@ -183,6 +179,80 @@ fn a_project_files_layout_applies_in_full(cx: &mut TestAppContext) {
         levels.update(cx, |levels, cx| levels.insert_next_to(9, true, cx))
     });
     assert_eq!(id, Some(10));
+}
+
+#[gpui_kit::test]
+fn a_project_file_from_before_branches_opens_with_its_rows_in_branches(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("groups.toml");
+    // Its sets are `groups`, a group named as new groups were, and a row
+    // after a set, on every way through its tabs.
+    let text = format!(
+        r#"[[rows]]
+id = 1
+name = "Sources"
+kind = "data_sources"
+
+[[rows]]
+[[rows.groups]]
+id = 2
+name = "Group 2"
+rows = [{{ id = 2, name = "Screen", kind = "ai_classifier", prompts = ["{PROMPT}"] }}]
+
+[[rows.groups]]
+id = 3
+name = "Undecided"
+rows = [{{ id = 3, name = "Unsure" }}]
+
+[[rows]]
+id = 9
+name = "Filter"
+kind = "ai_analysis"
+analysis = "ai_filter"
+keep = [{{ row = 2, prompt = "{PROMPT}", answers = ["yes"] }}]
+"#
+    );
+    std::fs::write(&path, &text).unwrap();
+    let source = read_project(ProjectKey::file(&path), None).unwrap();
+    let item = cx.new(|cx| TreeItem::for_project(source, cx));
+    cx.run_until_parked();
+    cx.read(|cx| {
+        let item = item.read(cx);
+        let levels = item.setup().levels.read(cx);
+        // The filter goes into each branch, the first's itself and the
+        // second's a copy, numbered on from the highest id.
+        let rows: Vec<_> = levels
+            .rows()
+            .iter()
+            .map(|level| (level.id, level.name.to_string()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (1, "Sources".into()),
+                (2, "Screen".into()),
+                (9, "Filter".into()),
+                (3, "Unsure".into()),
+                (10, "Filter".into()),
+            ]
+        );
+        let names: Vec<String> = levels
+            .tree()
+            .groups()
+            .iter()
+            .map(|group| group.name.to_string())
+            .collect();
+        assert_eq!(names, ["Branch 1", "Branch 2", "Undecided"]);
+        assert!(levels.tree().never_merges());
+        let analyses = item.setup().analyses.read(cx);
+        assert_eq!(analyses.analysis(10), Some(Analysis::AiFilter));
+        // Its layout is written with `branches`.
+        let toml = item.layout().read(cx).layout().to_toml();
+        assert!(
+            toml.contains("[[rows.branches]]") && !toml.contains("groups"),
+            "{toml}"
+        );
+    });
 }
 
 #[gpui_kit::test]

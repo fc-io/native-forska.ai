@@ -4,8 +4,8 @@
 //! its file is named for, then the rows from the top, each
 //! with its id, name and kind, and its boxes, the data sources switched on
 //! on a data sources row, the prompts an AI Classifier row includes and the
-//! analysis an AI analysis row runs; and the sets of groups the rows are
-//! in, each where it is, its groups' own rows in it.
+//! analysis an AI analysis row runs; and the sets of branches the rows
+//! fork into, each where it is, its branches' own rows in it.
 //!
 //! ```toml
 //! name = "Vitamins and outcomes"
@@ -18,37 +18,37 @@
 //!
 //! [[rows]]
 //!
-//! [[rows.groups]]
+//! [[rows.branches]]
 //! id = 2
 //! name = "Screening"
 //!
-//! [[rows.groups.rows]]
+//! [[rows.branches.rows]]
 //! id = 2
 //! name = "2 Retinol Uppsala"
 //! kind = "ai_classifier"
 //! prompts = ["4530d7df-19f1-42ad-8d60-7d2e6498c29a"]
 //!
-//! [[rows.groups]]
-//! id = 3
-//! name = "Group 3"
-//!
-//! [[rows.groups.rows]]
-//! id = 4
-//! name = "4 Thiamine Sorbonne"
-//!
-//! [[rows]]
+//! [[rows.branches.rows]]
 //! id = 5
 //! name = "5 Niacin Oxford"
 //! kind = "ai_analysis"
 //! analysis = "ai_filter"
 //!
-//! [[rows.keep]]
+//! [[rows.branches.rows.keep]]
 //! row = 2
 //! prompt = "4530d7df-19f1-42ad-8d60-7d2e6498c29a"
 //! answers = [
 //!     "yes",
 //!     "maybe",
 //! ]
+//!
+//! [[rows.branches]]
+//! id = 3
+//! name = "Branch 3"
+//!
+//! [[rows.branches.rows]]
+//! id = 4
+//! name = "4 Thiamine Sorbonne"
 //! ```
 //!
 //! The text is as `toml` writes it: `name` first, any text but a blank one,
@@ -85,20 +85,27 @@
 //! keeps the rest. For a prompt the library doesn't have, it holds what is
 //! set, as it is.
 //!
-//! A set of groups (see [`crate::groups`]) is an item among the rows, in its
-//! place, which has `groups` and nothing else: its tabs, two or more,
-//! `[[rows.groups]]` tables, each with its id, name and `rows`, which hold
-//! its rows and the sets in them, and aren't empty. Every way through the
+//! A set of branches (see [`crate::groups`]) is an item among the rows, in
+//! its place, which has `branches` and nothing else: its tabs, two or
+//! more, `[[rows.branches]]` tables, each with its id, name and `rows`,
+//! which hold its rows and the sets in them, and aren't empty. A set is the
+//! last item of its `rows`: branches never merge. Every way through the
 //! tabs, from the top, starts with a data sources row, has no other, and
-//! has a row after it. Each group's id is its own among the groups, up to
-//! [`MAX_GROUP_ID`]; rows have ids of their own, so a row and a group may
-//! share one. A group whose id is new is a new group, and a group left out
-//! is removed. The top level is the default group, "Group 1", as its
-//! `rows`. Once it is in a set of tabs, or named otherwise, the top level
-//! is that set instead, its `[[groups]]`, Group 1 first. A row added under
-//! that set's tabs, outside them, puts the set and the row in a new group,
-//! which is then the top level's only one. A layout without sets of groups
-//! has the default group alone.
+//! has a row after it. Each branch's id is its own among the branches, up
+//! to [`MAX_GROUP_ID`]; rows have ids of their own, so a row and a branch
+//! may share one. A branch whose id is new is a new branch, and a branch
+//! left out is removed. The top level is the default branch, "Branch 1",
+//! as its `rows`. Once it is in a set of tabs, or named otherwise, the top
+//! level is that set instead, its `[[branches]]`, Branch 1 first. A layout
+//! without sets of branches has the default branch alone.
+//!
+//! Files from before branches call them `groups`, which reads as
+//! `branches`, and a group named "Group <its id>", as new groups were, is
+//! "Branch <its id>". In them, and in TOML typed in, items may follow a
+//! set; they are not refused but pushed into every tab of the set, those
+//! of the first tab the items themselves and those of the others copies,
+//! and so on into the sets in the tabs (see [`Layout::parse`]). Each way
+//! through the tabs then holds the rows it held, but rows of its own.
 //!
 //! The rows, the data sources, the prompts and the analyses are the
 //! layout's source of truth. A change on the 🔬 page, or on a level's or a row's page, writes
@@ -116,6 +123,7 @@
 //! files from before they were TOML hold the layout as JSON
 //! ([`Layout::parse_json`]), and are converted once.
 
+mod normalize;
 mod toml_view;
 mod tree_layout;
 
@@ -183,7 +191,7 @@ impl TreeRow for LayoutRow {
 
 /// The TOML's top level: the project's `name`, then the default group's
 /// `rows`, or once it is in a set of tabs or named otherwise, that set's
-/// `groups`.
+/// `branches`, which files from before branches call `groups`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TopToml {
@@ -191,15 +199,14 @@ struct TopToml {
     name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rows: Option<Vec<ItemToml>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    groups: Option<Vec<GroupToml>>,
+    #[serde(default, alias = "groups", skip_serializing_if = "Option::is_none")]
+    branches: Option<Vec<GroupToml>>,
 }
 
-/// A set of groups, as an item of the `rows` it is in: its `groups`.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A set of groups, as an item of the `rows` it is in: its `branches`.
+#[derive(Serialize)]
 struct SetToml {
-    groups: Vec<GroupToml>,
+    branches: Vec<GroupToml>,
 }
 
 /// A group of a set, a tab: its id and name, then its `rows`.
@@ -213,7 +220,7 @@ struct GroupToml {
 }
 
 /// An item of a group's `rows`: a row, or a set of groups, which has
-/// `groups`.
+/// `branches`.
 #[derive(Serialize)]
 #[serde(untagged)]
 enum ItemToml {
@@ -222,7 +229,7 @@ enum ItemToml {
 }
 
 /// What an item of a group's `rows` may have: a row's fields, or a set's
-/// `groups`.
+/// `branches`, which files from before branches call `groups`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ItemFields {
@@ -233,12 +240,13 @@ struct ItemFields {
     prompts: Option<Vec<String>>,
     analysis: Option<Analysis>,
     keep: Option<Vec<Kept>>,
-    groups: Option<Vec<GroupToml>>,
+    #[serde(alias = "groups")]
+    branches: Option<Vec<GroupToml>>,
 }
 
 impl<'de> Deserialize<'de> for ItemToml {
-    /// A set if it has `groups`, and nothing else, else a row. Read as the
-    /// map it is, so that `toml` tells a mistake at its line and column.
+    /// A set if it has `branches`, and nothing else, else a row. Read as
+    /// the map it is, so that `toml` tells a mistake at its line and column.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_map(ItemVisitor)
     }
@@ -250,12 +258,12 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
     type Value = ItemToml;
 
     fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-        formatter.write_str("a row or a set of groups")
+        formatter.write_str("a row or a set of branches")
     }
 
     fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<ItemToml, A::Error> {
         let fields = ItemFields::deserialize(de::value::MapAccessDeserializer::new(map))?;
-        if let Some(groups) = fields.groups {
+        if let Some(branches) = fields.branches {
             let row_fields = [
                 ("id", fields.id.is_some()),
                 ("name", fields.name.is_some()),
@@ -266,8 +274,8 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
                 ("keep", fields.keep.is_some()),
             ];
             return match row_fields.into_iter().find(|(_, set)| *set) {
-                Some((field, _)) => Err(de::Error::unknown_field(field, &["groups"])),
-                None => Ok(ItemToml::Set(SetToml { groups })),
+                Some((field, _)) => Err(de::Error::unknown_field(field, &["branches"])),
+                None => Ok(ItemToml::Set(SetToml { branches })),
             };
         }
         Ok(ItemToml::Row(LayoutRow {
@@ -288,7 +296,7 @@ fn items_toml(items: &[Item<LayoutRow>]) -> Vec<ItemToml> {
         .map(|item| match item {
             Item::Row(row) => ItemToml::Row(row.clone()),
             Item::Set(set) => ItemToml::Set(SetToml {
-                groups: groups_toml(set),
+                branches: groups_toml(set),
             }),
         })
         .collect()
@@ -309,18 +317,25 @@ fn items_of(rows: Vec<ItemToml>) -> Vec<Item<LayoutRow>> {
     rows.into_iter()
         .map(|item| match item {
             ItemToml::Row(row) => Item::Row(row),
-            ItemToml::Set(set) => Item::Set(set_of(set.groups)),
+            ItemToml::Set(set) => Item::Set(set_of(set.branches)),
         })
         .collect()
 }
 
+/// The set of `groups`, each named as it is, but one named as new groups
+/// were before they were branches, "Group <its id>", which is "Branch <its
+/// id>".
 fn set_of(groups: Vec<GroupToml>) -> GroupSet<LayoutRow> {
     GroupSet {
         groups: groups
             .into_iter()
             .map(|group| Group {
                 id: group.id,
-                name: group.name.into(),
+                name: if group.name == format!("Group {}", group.id) {
+                    group_name(group.id)
+                } else {
+                    group.name.into()
+                },
                 items: items_of(group.rows),
             })
             .collect(),
@@ -340,12 +355,12 @@ impl Serialize for Layout {
             Some(group) => TopToml {
                 name: self.name.clone(),
                 rows: Some(items_toml(&group.items)),
-                groups: None,
+                branches: None,
             },
             None => TopToml {
                 name: self.name.clone(),
                 rows: None,
-                groups: Some(groups_toml(top)),
+                branches: Some(groups_toml(top)),
             },
         };
         toml.serialize(serializer)
@@ -356,14 +371,14 @@ impl<'de> Deserialize<'de> for Layout {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let top = TopToml::deserialize(deserializer)?;
         let top_name = top.name;
-        let top = match (top.rows, top.groups) {
+        let top = match (top.rows, top.branches) {
             (Some(rows), None) => GroupSet {
                 groups: vec![Group::new(DEFAULT_GROUP_ID, items_of(rows))],
             },
             (None, Some(groups)) => set_of(groups),
             (Some(_), Some(_)) => {
                 return Err(de::Error::custom(
-                    "the top level has `rows` or `groups`, not both",
+                    "the top level has `rows` or `branches`, not both",
                 ));
             }
             (None, None) => return Err(de::Error::missing_field("rows")),
@@ -448,11 +463,12 @@ impl LayoutRow {
 impl Layout {
     /// The layout in `text`, or why there is none: the TOML doesn't parse,
     /// or doesn't fit the schema. A mistake in the TOML is told at its line
-    /// and column.
+    /// and column. Items after a set go into its tabs (see
+    /// [`Layout::normalized`]).
     pub fn parse(text: &str) -> Result<Self, String> {
         let layout: Self = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
         layout.check()?;
-        Ok(layout)
+        layout.normalized()
     }
 
     /// The layout in the JSON of a project file from before they were
@@ -464,7 +480,7 @@ impl Layout {
         drop_nulls(&mut json);
         let layout = Self::deserialize(json).map_err(|error| error.to_string())?;
         layout.check()?;
-        Ok(layout)
+        layout.normalized()
     }
 
     /// What the schema asks beyond the types: a name that isn't blank, of
@@ -545,22 +561,22 @@ impl Layout {
     fn check_groups(&self) -> Result<(), String> {
         let top = &self.tree.top.groups;
         if top.is_empty() {
-            return Err("there are no groups".into());
+            return Err("there are no branches".into());
         }
         let mut ids = HashSet::new();
         for group in self.tree.groups() {
             let id = group.id;
             if id > MAX_GROUP_ID {
-                return Err(format!("group {id}: an id is at most {MAX_GROUP_ID}"));
+                return Err(format!("branch {id}: an id is at most {MAX_GROUP_ID}"));
             }
             if !ids.insert(id) {
-                return Err(format!("two groups have the id {id}"));
+                return Err(format!("two branches have the id {id}"));
             }
             // The default group alone holding none is a layout with no
             // rows.
             let alone = top.len() == 1 && std::ptr::eq(group, &top[0]);
             if group.items.is_empty() && !alone {
-                return Err(format!("group {id}: holds no rows"));
+                return Err(format!("branch {id}: holds no rows"));
             }
             for item in &group.items {
                 if let Item::Set(set) = item
@@ -568,7 +584,7 @@ impl Layout {
                 {
                     let lone = set.groups.first().map_or(id, |group| group.id);
                     return Err(format!(
-                        "group {lone}: a set of groups has two or more, as tabs"
+                        "branch {lone}: a set of branches has two or more, as tabs"
                     ));
                 }
             }

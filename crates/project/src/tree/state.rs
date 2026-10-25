@@ -364,8 +364,8 @@ impl TreeItem {
     /// Inserts a row above or below the row `id`, in its sequence or `out`
     /// sets out from it (see [`Levels::insert_beside`]), as its "…" menu's
     /// "Add Row Above" and "Add Row Below" do with none, "Add Row Above
-    /// Outside the Group" and "Add Row Below Outside the Group" with one,
-    /// and the insert buttons on each side of the sets' edges in a gap.
+    /// Outside the Branch" with one, and the insert buttons on each side of
+    /// the sets' edges in a gap.
     pub fn insert_level_beside(
         &mut self,
         id: usize,
@@ -380,25 +380,16 @@ impl TreeItem {
         self.mark_new(id, cx);
     }
 
-    /// Groups the row `id` alone, as its "…" menu's "Group Row" does.
-    pub fn group_row(&mut self, id: usize, cx: &mut Context<Self>) {
-        self.add_group(id, false, cx)
-    }
-
     /// Groups the row `id` and those after it in its sequence, as its "…"
-    /// menu's "Group From Here Down" does.
+    /// menu's "Branch From Here", or "Add Branch", does (see
+    /// [`Levels::add_group`]): the rows copied give their copies their data
+    /// sources, prompts and analyses, and the page shows the new tab, with
+    /// the tabs in it that it showed in the original.
     pub fn group_from_here_down(&mut self, id: usize, cx: &mut Context<Self>) {
-        self.add_group(id, true, cx)
-    }
-
-    /// Groups rows (see [`Levels::add_group`]): the rows copied give their
-    /// copies their data sources, prompts and analyses, and the page shows
-    /// the new tab, with the tabs in it that it showed in the original.
-    fn add_group(&mut self, id: usize, down: bool, cx: &mut Context<Self>) {
         let added = self
             .setup
             .levels
-            .update(cx, |levels, cx| levels.add_group(id, down, cx));
+            .update(cx, |levels, cx| levels.add_group(id, cx));
         let Some((shown, copies)) = added else {
             return;
         };
@@ -431,8 +422,19 @@ impl TreeItem {
         self.show_group(shown, cx);
     }
 
-    /// Shows the Group Settings page of the group `group`, as a row's "…"
-    /// menu's "Group Settings" does for the group whose tab the row is on.
+    /// What the row `id`'s "…" menu calls its item that branches from it:
+    /// "Add Branch" where that gives a set of two or more tabs another,
+    /// else "Branch From Here" (see [`Levels::adds_a_tab`]).
+    pub fn branch_label(&self, id: usize, cx: &App) -> &'static str {
+        if self.setup.levels.read(cx).adds_a_tab(id) {
+            ADD_BRANCH_LABEL
+        } else {
+            GROUP_FROM_HERE_DOWN_LABEL
+        }
+    }
+
+    /// Shows the Branch Settings page of the group `group`, as a row's "…"
+    /// menu's "Branch Settings" does for the group whose tab the row is on.
     pub fn show_group_settings(
         &mut self,
         group: usize,
@@ -480,10 +482,10 @@ impl TreeItem {
     /// While a row is dragged, takes it a step up or down when the pointer
     /// passes what is next to it that way in its sequence, where the last
     /// frame drew it: another row's middle, and the row goes next to it; a
-    /// set's top edge from above, or its bottom edge from below, and the
-    /// row goes into its tab shown, first or last; or the edge of its own
-    /// group, and it goes out of it, next to its set (see
-    /// [`Levels::move_out`]). A step at a time, each from where the rows
+    /// set's top edge from above, and the row goes into its tab shown,
+    /// first; or the top edge of its own group, and it goes out of it,
+    /// above its set (see [`Levels::move_out`]), but never below the set,
+    /// which nothing follows. A step at a time, each from where the rows
     /// were drawn after the last, so that it can't skip past an edge.
     pub(super) fn drag_row(&mut self, event: &DragMoveEvent<DraggedRow>, cx: &mut Context<Self>) {
         let dragged = event.drag(cx).clone();

@@ -402,33 +402,38 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
         let layout = h.tree_layout();
         h.cx.read(|cx| layout.read(cx).error().map(|error| error.to_string()))
     };
-    // With the default group alone, as before there were groups.
-    assert!(!h.toml_text(&right).contains("groups"));
-    // A set made on the 🔬 page shows as an item of the rows.
+    // With the default branch alone, as before there were branches.
+    assert!(!h.toml_text(&right).contains("branches"));
+    // A set made on the 🔬 page shows as an item of the rows, the last.
     let classifiers = row_ids(&mut h)[1];
-    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(classifiers, cx));
+    tree.update_in(&mut h.cx, |tree, _, cx| {
+        tree.group_from_here_down(classifiers, cx)
+    });
     h.draw();
     let text = h.toml_text(&right);
     assert_eq!(text, h.layout().to_toml());
     assert!(
-        text.contains("\n\n[[rows]]\n\n[[rows.groups]]\nid = 2\n"),
+        text.contains("\n\n[[rows]]\n\n[[rows.branches]]\nid = 2\nname = \"Branch 2\"\n"),
         "{text}"
     );
-    let Item::Set(set) = &h.layout().tree.top.groups[0].items[1] else {
-        panic!("a set of groups second: {text}");
+    let layout = h.layout();
+    let [Item::Row(_), Item::Set(set)] = &layout.tree.top.groups[0].items[..] else {
+        panic!("a row, then a set of branches: {text}");
     };
     assert_eq!(set.groups[0].id, 2);
     assert!(matches!(&set.groups[1].items[0], Item::Row(row) if row.id == 4));
 
-    // An edit applies at once: Group 3 renamed and a third tab typed in.
+    // An edit applies at once: Branch 3 renamed and a third tab typed in.
     let mut edited = h.layout();
     if let Item::Set(set) = &mut edited.tree.top.groups[0].items[1] {
         set.groups[1].name = "Extraction".into();
         let mut third = set.groups[1].clone();
         third.id = 9;
-        third.name = "Group 9".into();
-        if let Item::Row(row) = &mut third.items[0] {
-            row.id = 20;
+        third.name = "Branch 9".into();
+        for (item, id) in third.items.iter_mut().zip(20..) {
+            if let Item::Row(row) = item {
+                row.id = id;
+            }
         }
         set.groups.push(third);
     }
@@ -446,12 +451,47 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     assert_eq!(
         tabs,
         [
-            (1, "Group 1".into()),
-            (2, "Group 2".into()),
+            (1, "Branch 1".into()),
+            (2, "Branch 2".into()),
             (3, "Extraction".into()),
-            (9, "Group 9".into())
+            (9, "Branch 9".into())
         ]
     );
+
+    // A row typed after the set isn't refused: it goes into every tab of
+    // it, the first the row itself and the others copies, numbered on from
+    // the highest id. The text stays as typed.
+    let mut merged = edited.clone();
+    let after = LayoutRow {
+        id: 30,
+        name: "After".into(),
+        kind: Some(LevelKind::AiAnalysis),
+        data_sources: None,
+        prompts: None,
+        analysis: None,
+        keep: None,
+    };
+    merged.tree.top.groups[0].items.push(Item::Row(after));
+    let typed = merged.to_toml();
+    h.replace_toml(&typed);
+    assert_eq!(error(&mut h), None);
+    assert_eq!(h.toml_text(&right), typed);
+    assert_eq!(
+        super::groups::outline(&mut h),
+        "G1: 1 {G2: 2 3 30 | G3: 4 5 31 | G9: 20 21 32}"
+    );
+    let names: Vec<String> = h.cx.read(|cx| {
+        let tree = tree.read(cx).tree(cx);
+        [30, 31, 32]
+            .map(|id| tree.row(id).expect("a row").name.to_string())
+            .into()
+    });
+    assert_eq!(names, ["After", "After", "After"]);
+    // The layout written from it has them in the tabs, and reads back so.
+    let layout = h.layout();
+    assert!(layout.tree.never_merges());
+    assert_eq!(Layout::parse(&layout.to_toml()), Ok(layout));
+
     // A set of one group applies nothing, and says why under the text.
     let mut lone = edited.clone();
     if let Item::Set(set) = &mut lone.tree.top.groups[0].items[1] {
@@ -464,16 +504,11 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
         error(&mut h)
     );
     assert!(h.drawn("tree-toml-error".into()));
-    // Without sets, as before there were groups, the tree is as it was.
+    // Without sets, as before there were branches, the tree is as it was.
     let mut old = h.layout();
-    old.tree = project::groups::Tree::new(
-        old.first_tabs()
-            .into_iter()
-            .filter(|row| row.id != 4 && row.id != 20)
-            .collect(),
-    );
+    old.tree = project::groups::Tree::new(old.first_tabs());
     let text = old.to_toml();
-    assert!(!text.contains("groups"), "{text}");
+    assert!(!text.contains("branches"), "{text}");
     h.replace_toml(&text);
     assert_eq!(error(&mut h), None);
     assert!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)).is_empty());

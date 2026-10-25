@@ -137,13 +137,14 @@ tab for the row, or shows the open one (`crates/project/src/analyses/settings_pa
 a "…" button whose menu has "Show AI filter analysis", "Show AI filter
 settings" and "Remove Analysis". The AI filter settings page lists the AI
 Classifiers that feed the row, each prompt an AI Classifier row above it
-on a way through the tabs that holds it includes (those on other tabs, or
-under it, never send it records), by its heading, under the names of the
-groups from the outermost in to the one whose tab the row is on ("Group 1
-» Group 4"), in the order of the groups and rows; the same path follows
-the filter row's name at the top. With only the default group there are
-no group names, and with no AI Classifier above the row it says so; the
-AI filter analysis page's answer filters are of the same AI Classifiers.
+on its way through the tabs includes (those on other tabs, or under it,
+never send it records), by its heading, in one list from the top: as
+branches never merge, the rows above a row are those of one way through
+the tabs. The names of the branches around the filter's row, from the
+outermost in ("Branch 1 » Branch 4"), follow its name at the top, while
+there are branches besides the default. With no AI Classifier above the
+row it says so; the AI filter analysis page's answer filters are of the
+same AI Classifiers, in the same order.
 Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer
@@ -245,82 +246,78 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI Classifiers leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
-The rows can be grouped into tabbed alternatives (`crates/project/src/groups/`), each tab
-holding rows of its own. The rows are a tree: a sequence holds rows and sets
-of groups, and each group of a set, a tab, holds a sequence of its own, so
-sets nest. The top is the default group, "Group 1". A row's "…" menu, after
-"Row Settings", groups rows of the sequence that holds it: "Group Row" the
-row alone, and "Group From Here Down" the row and those after it in its
-sequence, never the rows above it. If that is all the sequence holds, its
-group gets another tab, a copy of itself, after it: on the first row,
-"Group From Here Down" puts every row in a set with tabs Group 1 and Group
-2. Otherwise the rows go into a new set in their place, its first tab
-holding them and its second a copy: "Group Row" on the first of several
-rows makes a set around it alone, with tabs Group 2 and Group 3, each with a
-data sources row, and no set around the rest. From here down, a row alone
-in its tab takes the tab's set with it, every tab of it, and on out while
-that set is all its own tab holds: on the first row, alone in its tab,
-"Group From Here Down" copies the whole tree, every set in it, and puts it
-in a set with tabs Group 1 and the copy. Where that leaves the last of
-several items, as on the page's last row or the last row of a tab of
-several, nothing is under it to group, and "Group From Here Down" is
-disabled, as "Remove Row" is where the row can't go, the keys passing over
-it; it stays on a tab's top row, where it gives the set a tab. A copy is
-deep and its own: new
-rows, named as new rows are, with their kinds, data sources and prompts,
-and new groups. New groups are "Group 2", "Group 3" and so on, a number
-never used twice, and the page shows the copy, and in it the copies of the
-tabs it showed. Every way through the tabs
-starts with a data sources row, has no other, and has a row after it; edits
-that would break that are refused. A row added next to another goes in its
-sequence, as does one from an insert button, under the row above. On a row
-that starts a tab, the "…" menu's first item, "Add Row Above Outside the
-Group", adds one above the tab's set instead, in the sequence that holds
-it, disabled on a data sources row as "Add Row Above" is; on a row that
-ends a tab, "Add Row Below Outside the Group", after "Add Row Below", adds
-one under the set. Under the top set's tabs, the set and the new row go into
-a new group, the top's only one, so the row shows under every tab. Every
-row but the data sources' has a handle, and a dragged row goes a step at a
-time: past another row's middle, next to it, in its sequence; past a set's
-top edge from above or bottom edge from below, into its tab shown; past its
-own group's edge, out of it, next to the set, even with no row beyond. It
-never leaves a tab empty, so a row alone in its tab stays. Removing a tab's last row
-removes the tab, and a set left with one tab gives way to that tab's rows.
+The rows can fork into branches (`crates/project/src/groups/`, where a
+branch is a group), tabbed alternatives, each tab holding rows of its own,
+which never merge again. The rows are a tree: a sequence holds rows and
+sets of branches, and each branch of a set, a tab, holds a sequence of its
+own, so sets nest. The top is the default branch, "Branch 1". In every
+sequence a set is the last item: nothing follows a set, so each row is on
+one way through the tabs, and the rows above it are that way's alone. A
+row's "…" menu, after "Row Settings", has "Branch From Here", which
+branches the row and those after it in its sequence, never the rows above
+it. If that is all the sequence holds, its branch gets another tab, a copy
+of itself, after it: on the first row, it puts every row in a set with tabs
+Branch 1 and Branch 2. Where that gives a set of two or more tabs another,
+as on a row that starts its tab, the item reads "Add Branch". Otherwise the
+rows go into a new set in their place, its first tab holding them and its
+second a copy; on the last row of several, that is the row alone, with tabs
+Branch 2 and Branch 3. A row alone in its tab takes the tab's set with it,
+every tab of it, and on out while that set is all its own tab holds: on the
+first row, alone in its tab, it copies the whole tree, every set in it, and
+puts it in a set with tabs Branch 1 and the copy. A copy is deep and its
+own: new rows, named as new rows are, with their kinds, data sources and
+prompts, and new branches. New branches are "Branch 2", "Branch 3" and so
+on, a number never used twice, and the page shows the copy, and in it the
+copies of the tabs it showed. Every way through the tabs starts with a data
+sources row, has no other, and has a row after it; edits that would break
+that, or put anything after a set, are refused. A row added next to another
+goes in its sequence, as does one from an insert button, under the row
+above. On a row that starts a tab, the "…" menu's first item, "Add Row
+Above Outside the Branch", adds one above the tab's set instead, in the
+sequence that holds it, disabled on a data sources row as "Add Row Above"
+is; no item adds one under a set. Every row but the data sources' has a
+handle, and a dragged row goes a step at a time: past another row's
+middle, next to it, in its sequence; past a set's top edge from above,
+into its tab shown, first; up past its own branch's top edge, out of it,
+above the set. It never goes under a set, and never leaves a tab empty, so
+a row alone in its tab stays. Removing a tab's last row removes the tab,
+and a set left with one tab gives way to that tab's rows.
 
 The 🔬 page shows one tab of each set at a time, its first until another is
 picked, then the one picked last, and its rows are those of the tabs shown;
 arrows run between them, across the sets' edges. Which tabs show is the
 page's own, as whether it shows the TOML is, and a split's clone starts with
 them. Each set has a
-rounded border around its shown tab's rows, in that group's colour (One
-Dark's accents by the group's number, then hues a golden angle apart), inset
+rounded border around its shown tab's rows, in that branch's colour (One
+Dark's accents by the branch's number, then hues a golden angle apart), inset
 from the page's sides and further for each set that holds it, so that it
 stretches with the page. Its tabs stand along its top edge: the one shown
 in its colour, joining the border, the others tinted with theirs, and a
 click on one shows its rows. As on a pane's tabs, a close button (×) shows
 on a tab while the pointer is over it, in room the tab keeps after its name
 so that the name stays put; screen readers call it "Remove <name>", as
-"Remove Group 3". A click on it removes the group, as "Remove Group" on its
-Group Settings page does, without showing it first, and a set left with one
-tab gives way to its rows. A page that showed the group removed shows the
+"Remove Branch 3". A click on it removes the branch, as "Remove Branch" on
+its Branch Settings page does, without showing it first, and a set left
+with one tab gives way to its rows. A page that showed the branch removed
+shows the
 tab of its set it showed last, or else the one left of it, or right: Zed's
 `activate_on_close: history`, as a pane picks its next tab. The tabs of sets
 that start on the same row go
 side by side, each a step down on its own border. While editing rows, the
 edges in a gap move apart to make room for an insert button on each side
-of every edge, under the last row too: the first adds a row under the row
-above, in its sequence, and the others outside each set that ends on it,
-from the innermost out, then inside each that starts on the row below,
-from the outermost in. A new row's band and a
-highlighted row's span the page, under the borders. With one group there
+of every edge: the first adds a row under the row above, in its sequence,
+and the others inside each set that starts on the row below, from the
+outermost in. Sets end on the last row only, and under it one button adds
+a row under it, in its sequence, inside every set. A new row's band and a
+highlighted row's span the page, under the borders. With one branch there
 are no tabs or borders, and the page is as it was. The menu then also has
-"Group Settings", which shows the Group Settings page
-(`crates/project/src/groups/settings_page.rs`) of the group whose tab the row is on, Group 1 for
-a row in no set: "Group Settings: <name>", with the group's name to change
-under "Group Name" and its rows, and while its set has another tab, a "Remove Group" button top
-right, after which the page says "Group Settings: removed". The groups
-belong to the layout: a split's clone shows the same ones, and a change to
-them pauses the run.
+"Branch Settings", which shows the Branch Settings page
+(`crates/project/src/groups/settings_page.rs`) of the branch whose tab the
+row is on, Branch 1 for a row in no set: "Branch Settings: <name>", with
+the branch's name to change under "Branch Name" and its rows, and while its
+set has another tab, a "Remove Branch" button top right, after which the
+page says "Branch Settings: removed". The branches belong to the layout: a
+split's clone shows the same ones, and a change to them pauses the run.
 
 Left of the button that edits the rows, a `{}` button ("Show TOML") switches
 the 🔬 page from the rows to the tree's layout as TOML (`crates/project/src/layout/`),
@@ -332,14 +329,24 @@ its id, name and kind (`data_sources`, `ai_classifier`, `ai_analysis`, or no
 `kind` for a new row), the routes of the data sources that are on, the ids of
 the prompts each AI Classifier row includes and the analysis each AI analysis
 row runs (`analysis = "ai_filter"`, or none). TOML has no null: what is none
-is left out. A set of groups is an item among the rows, in its place, a
-`[[rows]]` table with `[[rows.groups]]` tables and nothing else, each group
-with its id, name and its own `[[rows.groups.rows]]`. The top level is Group
-1's `rows`, or once Group 1 is in a set of tabs, or named otherwise, that
-set's `[[groups]]`, Group 1 first; so TOML without sets reads as it did
-before there were groups. A set needs two or more groups, a group rows, the
-ids their own, and every way through the tabs its data sources row first and
-alone, or the TOML doesn't fit the schema. A change to the rows writes it
+is left out. A set of branches is an item among the rows, the last of its
+sequence, a `[[rows]]` table with `[[rows.branches]]` tables and nothing
+else, each branch with its id, name and its own `[[rows.branches.rows]]`.
+The top level is Branch 1's `rows`, or once Branch 1 is in a set of tabs,
+or named otherwise, that set's `[[branches]]`, Branch 1 first; so TOML
+without sets reads as it did before there were branches. A set needs two
+or more branches, a branch rows, the ids their own, and every way through
+the tabs its data sources row first and alone, or the TOML doesn't fit the
+schema. Files from before branches call them `groups`, which still reads,
+and a group named "Group <its id>" reads as "Branch <its id>"; what is
+written is `branches`. Items after a set, in such a file, in the journal or
+typed in, aren't refused: they go into every tab of the set, the first
+tab's the items themselves and the others' deep copies, new rows and
+branches numbered on from the highest ids, an AI filter in a copy keeping
+of the copies of the AI Classifiers copied with it, and so on into the
+sets in the tabs (`crates/project/src/layout/normalize.rs`). Each way
+through the tabs then holds the rows it held, but rows of its own. A
+change to the rows writes it
 anew on every page that shows it, as `toml` writes it, keeping each cursor on
 its text. Editing the TOML edits the rows: each edit that leaves a layout
 applies at once, and the text stays as typed; one that doesn't, TOML that
@@ -388,7 +395,7 @@ A project file from before projects were TOML is converted at launch (see
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
 open dock, and the 🔬 tab pinned first, active and focused, its rows,
-groups, data sources, prompts, analyses and what the AI filters keep the
+branches, data sources, prompts, analyses and what the AI filters keep the
 file's. The title bar shows the project's name, or a file without one its
 stem. A project already open isn't opened again: its window comes to the
 front, as Zed's does for a folder.
@@ -637,13 +644,15 @@ The shell is tested in three tiers:
    the layout makes, the TOML that the `{}` button shows in the rows' place,
    which follows the rows across a split and whose edits apply, or with TOML
    that isn't a layout, change nothing and leave nothing to run, each AI Classifier row's own
-   prompts, the sets of tabs the rows' menus make, around one row, from a
-   row down or adding a tab, their copies, which keep what was set and are
-   their own, each data sources row's sources, the tabs that switch the
-   rows shown, their borders and stacked tabs, the rows' bands across them,
-   adding, dragging and removing rows in their sequences, the tabs and sets
-   that go with their last rows, their Group Settings pages that rename and
-   remove them, and the TOML that mirrors the tree, and
+   prompts, the sets of branches the rows' menus make, from a row down, the
+   last row alone, or adding a tab, "Add Branch", their copies, which keep
+   what was set and are their own, each data sources row's sources, the
+   tabs that switch the rows shown, their borders and stacked tabs, the
+   rows' bands across them, adding, dragging and removing rows in their
+   sequences, never under a set, the tabs and sets that go with their last
+   rows, their Branch Settings pages that rename and remove them, and the
+   TOML that mirrors the tree, rows typed after a set going into its tabs,
+   and
    the AI Classifier page's prompts, and the AI analysis page's analyses,
    one to a row, whose box's eye, cog wheel and "…" menu show the Filter
    analysis and AI analysis pages or take the analysis out, and the Filter
@@ -748,15 +757,15 @@ The shell is tested in three tiers:
    Source page's "Add Data Source" menu; a 🔬 page showing the TOML
    beside one showing the rows, as it opens and with TOML that doesn't apply;
    the agent panel's empty thread, and a conversation with Markdown answers;
-   and "Group Row" and "Group From Here Down" on the first row and on the
-   second, a third tab, sets nested in a tab with their tabs stacked, tabs
-   switched after a copy was edited, the last row's "…" menu with "Add Row
-   Below Outside the Group" and "Group From
-   Here Down" disabled, editing rows with a
-   row inserted, a group's Group Settings page, the TOML beside them,
-   "Group From Here Down" on a data sources row alone in its tab, copying
-   the whole tree; the agent panel's empty thread at its narrowest, its
-   placeholder wrapped; a group's tab under the pointer with its close
+   and "Branch From Here" on the last row, on the first and on the second,
+   "Add Branch" on the second's copy, a third tab, sets nested in a tab
+   with their tabs stacked, tabs switched after a copy was edited, a tab's
+   first row's "…" menu with "Add Row Above Outside the Branch" and "Add
+   Branch", editing rows with a row inserted, a branch's Branch Settings
+   page, the TOML beside them, "Branch From Here" on a data sources row
+   alone in its tab, copying the whole tree; the agent panel's empty
+   thread at its narrowest, its placeholder wrapped; a branch's tab under
+   the pointer with its close
    button; zoomed in three steps, the 🔬 page with its arrows, the
    agent panel answering with a table, and an editor; and the AI analysis
    page, as it opens and with the AI filter on, the AI filter's box with its
@@ -765,8 +774,8 @@ The shell is tested in three tiers:
    with no source on and no prompt, with its calendar open on the upload
    days picked, and with an answer filter's list open on two answers
    picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
-   Custom text picked; and the AI filter settings page, as it opens, with
-   groups, with answers picked to keep, a range slider and an LLM
+   Custom text picked; and the AI filter settings page, as it opens, in a
+   branch, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one) are
    rendered
    offscreen with GPUI's Metal

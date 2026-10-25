@@ -118,26 +118,24 @@
 //! its label goes first, then its value is cut short with an ellipsis; with
 //! too little room, none shows.
 //!
-//! The rows can be grouped into tabbed alternatives, each tab holding rows
-//! of its own (see [`crate::groups`]). A row's "…" menu's "Group Row" and
-//! "Group From Here Down" group the row, or it and the rows after it in its
-//! sequence: the rows go into a set of two tabs, the first holding them and
-//! the second a copy, or where they are all their sequence holds, its group
-//! gets another tab, a copy of itself. From here down, a row alone in its
-//! tab takes the tab's set with it, every tab of it, and on out while that
-//! set is all its own tab holds; on the first row, that wraps the whole
-//! tree. Where that leaves the last of several items, as on the page's last
-//! row or the last row of a tab of several, there is nothing under it, and
-//! "Group From Here Down" is disabled, as "Remove Row" is where the row
-//! can't go, and the keys pass over it. A copy takes what was set on its
-//! rows: their kinds, their data sources and their prompts. The page then
-//! shows the copy, and in it the tabs it showed in the original. With two
-//! or more groups, the menu's "Group Settings" shows the Group Settings
-//! page of the group whose tab the row is on (see
+//! The rows can fork into branches, tabbed alternatives, each tab holding
+//! rows of its own, which never merge again: nothing follows a set of
+//! branches (see [`crate::groups`]). A row's "…" menu's "Branch From Here"
+//! puts the row and the rows after it in its sequence into a set of two
+//! tabs, the first holding them and the second a copy, or where they are
+//! all their sequence holds, gives its group another tab, a copy of
+//! itself; on the last row of several, the row goes alone. A row alone in
+//! its tab takes the tab's set with it, every tab of it, and on out while
+//! that set is all its own tab holds; on the first row, that wraps the
+//! whole tree. Where it gives a set of two or more tabs another, as on a
+//! row that starts its tab, the item says "Add Branch". A copy takes what
+//! was set on its rows: their kinds, their data sources and their prompts.
+//! The page then shows the copy, and in it the tabs it showed in the
+//! original. With two or more groups, the menu's "Branch Settings" shows
+//! the Branch Settings page of the group whose tab the row is on (see
 //! [`crate::groups`]). On a row that starts a tab, the menu's first item,
-//! "Add Row Above Outside the Group", adds a row above the tab's set, in
-//! the sequence that holds it, and on one that ends a tab, "Add Row Below
-//! Outside the Group", after "Add Row Below", a row under it.
+//! "Add Row Above Outside the Branch", adds a row above the tab's set, in
+//! the sequence that holds it; no item adds one under a set.
 //!
 //! The page shows one tab of each set at a time, its first until another is
 //! picked, then the one picked last, and its rows are those of the tabs
@@ -152,8 +150,8 @@
 //! shown in its colour, joining the border, and the others tinted with
 //! theirs; a click on one shows its rows. While the pointer is over a tab,
 //! a close button shows after its name, in room the tab keeps for it, as on
-//! a pane's tabs; a click on it removes the group, as its Group Settings
-//! page's "Remove Group" does, without showing it first. A page that showed
+//! a pane's tabs; a click on it removes the group, as its Branch Settings
+//! page's "Remove Branch" does, without showing it first. A page that showed
 //! a group removed shows the tab of its set it showed last, or else the one
 //! left of it, or right, as a pane picks the tab to activate when its active
 //! tab closes. The tabs of sets that start on the same row go side by side,
@@ -163,15 +161,15 @@
 //! editing rows, the edges in a gap move apart, under the first row, to
 //! make room for an insert button on each side of every edge (see
 //! [`EDIT_GROUP_PADDING`]): the first adds a row under the row above, in
-//! its sequence, and the others outside each set that ends on it, from the
-//! innermost out, then inside each that starts on the row below, from the
-//! outermost in, the last above that row, in its sequence; under the last
-//! row, outside each set that ends on it. A row dragged goes a step at a
-//! time: past another row's middle, next to it, in its sequence; past the
-//! top edge of a set under it, or the bottom edge of one above, into its
-//! tab shown; and past its own group's edge, out of it, next to its set,
-//! whether or not there is a row beyond. It never leaves a tab empty: a
-//! row alone in its tab stays. A row's bands, the new row's and the highlighted
+//! its sequence, and the others inside each set that starts on the row
+//! below, from the outermost in, the last above that row, in its sequence.
+//! Sets end on the last row only, and under it one button adds a row under
+//! it, in its sequence, as no row goes under a set. A row dragged goes a
+//! step at a time: past another row's middle, next to it, in its sequence;
+//! past the top edge of a set under it, into its tab shown, first; and up
+//! past its own group's top edge, out of it, above its set. It never goes
+//! below a set, and never leaves a tab empty: a row alone in its tab stays.
+//! A row's bands, the new row's and the highlighted
 //! row's, span the page, under the borders. With the default group alone,
 //! none of this shows, and the page is as it was.
 //!
@@ -353,14 +351,14 @@ pub const EDGE_DASH: Rems = rems(0.3125);
 pub const EDGE_FLOW_SPEED: Rems = rems(1.25);
 /// Between a label and its value, as the revision's.
 const ROW_INFO_LABEL_GAP: Rems = rems(0.25);
-/// The items of a row's "…" menu that make a group of it, and of it and the
-/// rows under it.
-pub const GROUP_ROW_LABEL: &str = "Group Row";
-pub const GROUP_FROM_HERE_DOWN_LABEL: &str = "Group From Here Down";
-/// The items of the "…" menu of a row that starts or ends its group that add
-/// a row above or below the group, outside it.
-pub const ADD_ROW_ABOVE_OUTSIDE_LABEL: &str = "Add Row Above Outside the Group";
-pub const ADD_ROW_BELOW_OUTSIDE_LABEL: &str = "Add Row Below Outside the Group";
+/// The item of a row's "…" menu that branches from it, the row and the
+/// rows under it, and what it says where that gives a set of two or more
+/// tabs another.
+pub const GROUP_FROM_HERE_DOWN_LABEL: &str = "Branch From Here";
+pub const ADD_BRANCH_LABEL: &str = "Add Branch";
+/// The item of the "…" menu of a row that starts its group that adds a row
+/// above the group, outside it.
+pub const ADD_ROW_ABOVE_OUTSIDE_LABEL: &str = "Add Row Above Outside the Branch";
 /// With two or more groups, how far in from the page's sides the border of
 /// the group shown is, and how much further in each group's inside it is
 /// than that of the group that holds it.
@@ -409,8 +407,8 @@ const GROUP_TAB_CLOSE_ACTIVE: f32 = 0.25;
 const GROUP_TAB_HOVER_GROUP: &str = "tree-group-tab";
 /// What screen readers call the tabs, and the tab of a group whose name is
 /// empty.
-pub const GROUP_TABS_LABEL: &str = "Groups";
-const UNNAMED_GROUP_LABEL: &str = "Unnamed group";
+pub const GROUP_TABS_LABEL: &str = "Branches";
+const UNNAMED_GROUP_LABEL: &str = "Unnamed branch";
 /// How strongly a row being dragged by its handle shows, band and all.
 const DRAGGED_ROW_OPACITY: f32 = 0.5;
 /// How long a new row's band takes to fade away, easing in and out.
