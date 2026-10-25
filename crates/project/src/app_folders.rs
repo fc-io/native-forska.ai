@@ -7,8 +7,8 @@
 //! end-to-end tests' app do. A folder for each kind of file, both made at
 //! launch, and again as they are needed if they went meanwhile:
 //!
-//! - `projects/`: the project files ([`crate::file`]), where File > Create
-//!   New Project… suggests a new one and Open Project… starts.
+//! - `projects/`: the project files ([`crate::file`]), each named for its
+//!   project, which Create New Project… adds to and Open Project… lists.
 //! - `classification_prompts/`: the AI Classifier prompts, a TOML file each
 //!   ([`crate::ai_classifiers::library`]).
 //!
@@ -22,8 +22,8 @@
 //!
 //! The app resolves them once, at launch ([`AppFolders::open_global`]), and
 //! keeps them as a GPUI Global. Without them, as in tests that set none,
-//! Create New Project… starts in Documents and the prompts are the
-//! sample's, in memory.
+//! new projects go in Documents and the prompts are the sample's, in
+//! memory.
 
 use std::{
     ffi::OsString,
@@ -121,9 +121,9 @@ impl AppFolders {
     }
 }
 
-/// Where Create New Project… and Save on the untitled project suggest a
-/// file and Open Project… starts: the app folders' `projects/`, made if
-/// need be, or without app folders, Documents.
+/// Where Create New Project… and Save on the untitled project put a new
+/// project's file and what Open Project… lists: the app folders'
+/// `projects/`, made if need be, or without app folders, Documents.
 pub fn projects_directory(cx: &App) -> PathBuf {
     if let Some(folders) = AppFolders::global(cx) {
         match folders.ensure_projects() {

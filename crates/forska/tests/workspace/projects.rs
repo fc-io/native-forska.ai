@@ -1,10 +1,12 @@
-//! File > Create New Project… and Open Project…: each opens a window of its
-//! own on a project file, whose 🔬 tab shows the file's layout, and keeps
-//! its tabs in a session of its own.
+//! File > Create New Project… and Open Project…: the name dialog and the
+//! projects' list, each then a window of its own on a project file, whose
+//! 🔬 tab shows the file's layout, and which keeps its tabs in a session of
+//! its own.
 
 use std::path::{Path, PathBuf};
 
 use db::Db;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{Action, AnyWindowHandle, Window, base::Root};
 use project::{app_folders::AppFolders, file::UNTITLED_PROJECT_NAME};
 use workspace::workspace_actions::{CloseWindow, NewFile, NewProject, OpenProject};
@@ -171,8 +173,104 @@ pub(super) fn activate(cx: &mut VisualTestContext) {
     cx.update(|window: &mut Window, _| window.activate_window());
 }
 
+/// How long a dialog takes to close, and give the focus back.
+const DIALOG_CLOSE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The window in front, drawn, as a test drives its dialogs.
+pub(super) fn front(h: &mut Harness) -> VisualTestContext {
+    let handle = active_window(h).expect("a window in front");
+    let mut cx = VisualTestContext::from_window(handle, &h.cx);
+    draw(&mut cx);
+    cx
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    cx.run_until_parked();
+}
+
+/// Whether the window in front shows a dialog.
+pub(super) fn dialog_open(h: &mut Harness) -> bool {
+    front(h).update(|window, cx| window.has_active_dialog(cx))
+}
+
+/// Types `text` over what the dialog in front's field holds selected, if
+/// any, then `keystrokes`, and lets a dialog they close close.
+pub(super) fn answer(h: &mut Harness, text: &str, keystrokes: &str) {
+    let mut front = front(h);
+    if !text.is_empty() {
+        front.simulate_input(text);
+        draw(&mut front);
+    }
+    if !keystrokes.is_empty() {
+        front.simulate_keystrokes(keystrokes);
+    }
+    // A dialog that closes gives the focus back once it has faded out.
+    front.executor().advance_clock(DIALOG_CLOSE);
+    draw(&mut front);
+    h.draw();
+}
+
+/// File > Create New Project… from the launch window, named `name`, or the
+/// name offered when `name` is empty. Returns the window it opened in.
+pub(super) fn create(h: &mut Harness, name: &str) -> ProjectWindow {
+    activate(&mut h.cx);
+    choose(h, &NewProject);
+    assert!(dialog_open(h));
+    answer(h, name, "enter");
+    let (handle, _) =
+        h.cx.read(forska::project_windows)
+            .last()
+            .cloned()
+            .expect("the new window");
+    ProjectWindow::from_handle(h, handle)
+}
+
+/// File > Open Project… from the launch window: the projects listed, and
+/// how many there are, by the rows drawn.
+pub(super) fn picker_rows(h: &mut Harness) -> usize {
+    let mut front = front(h);
+    (0..)
+        .take_while(|ix| {
+            let selector = Box::leak(format!("project-picker-row-{ix}").into_boxed_str());
+            front.debug_bounds(selector).is_some()
+        })
+        .count()
+}
+
+/// Shows Open Project…'s list over the launch window.
+pub(super) fn open_picker(h: &mut Harness) {
+    activate(&mut h.cx);
+    choose(h, &OpenProject);
+    assert!(dialog_open(h));
+}
+
+/// A project file named `name` in `dir`, holding a fresh layout named
+/// `name`, or none.
+pub(super) fn write_project(dir: &Path, file: &str, name: Option<&str>) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join(file);
+    let layout = Layout {
+        name: name.map(String::from),
+        ..project::file::new_project_layout()
+    };
+    std::fs::write(&path, layout.to_toml()).unwrap();
+    path
+}
+
+fn title(window: &mut ProjectWindow) -> Option<String> {
+    window.workspace.read_with(&window.cx, |workspace, _| {
+        workspace.title().map(|title| title.to_string())
+    })
+}
+
 /// cmd-n and cmd-o, Zed's New File and Open… keys, ask for a project, not
-/// a file: Create New Project…'s save dialog and Open Project…'s open one.
+/// a file: Create New Project…'s name and Open Project…'s pick, in dialogs
+/// that Escape closes, asking where in no file dialog.
 #[gpui_kit::test]
 fn cmd_n_and_cmd_o_create_and_open_projects(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
@@ -182,42 +280,52 @@ fn cmd_n_and_cmd_o_create_and_open_projects(cx: &mut TestAppContext) {
     let tabs = h.labels(&pane);
 
     h.keys("cmd-n");
-    assert!(h.cx.did_prompt_for_new_path());
-    h.cx.simulate_new_path_selection(|_| None);
-    h.draw();
+    assert!(dialog_open(&mut h));
+    answer(&mut h, "", "escape");
+    assert!(!dialog_open(&mut h));
     h.keys("cmd-o");
-    assert!(h.cx.did_prompt_for_paths());
-    h.cx.simulate_path_prompt_response(|_| None);
-    h.draw();
+    assert!(dialog_open(&mut h));
+    answer(&mut h, "", "escape");
+    assert!(!dialog_open(&mut h));
+    assert!(!h.cx.did_prompt_for_new_path() && !h.cx.did_prompt_for_paths());
     assert_eq!(h.labels(&pane), tabs, "no new file");
     assert_eq!(window_count(&mut h), 1);
+    let projects = dir.join("forska.ai").join("projects");
+    assert_eq!(
+        std::fs::read_dir(&projects).map_or(0, |files| files.count()),
+        0
+    );
 }
 
 #[gpui_kit::test]
-fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut TestAppContext) {
+fn create_new_project_names_a_fresh_project_and_opens_it_in_a_window(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
-    let (create, _) = project_items(&mut h);
+    let (create_item, _) = project_items(&mut h);
     let (_dir, dir) = temp_dir();
-    let path = dir.join("Trial.toml");
     let projects = dir.join("forska.ai").join("projects");
     h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
 
-    // The save dialog, suggesting "Untitled Project.toml", in the user
-    // folder's projects/, made for it.
-    choose(&mut h, &*create);
-    assert!(h.cx.did_prompt_for_new_path());
-    assert!(projects.is_dir());
-    h.cx.simulate_new_path_selection(|directory| {
-        assert_eq!(directory, projects.as_path());
-        Some(path.clone())
-    });
-    h.draw();
-    assert_eq!(UNTITLED_PROJECT_NAME, "Untitled Project.toml");
+    // The name dialog; a blank name creates nothing, and Escape closes it.
+    choose(&mut h, &*create_item);
+    assert!(dialog_open(&mut h));
+    answer(&mut h, "", "cmd-a backspace enter");
+    assert!(dialog_open(&mut h), "a blank name can't be created");
+    answer(&mut h, "", "escape");
+    assert!(!dialog_open(&mut h));
+    assert_eq!(window_count(&mut h), 1);
+    assert_eq!(
+        std::fs::read_dir(&projects).map_or(0, |files| files.count()),
+        0
+    );
 
-    // The file holds a fresh 🔬 tab's layout: its three rows, nothing on
-    // them.
+    // The name typed over the one offered names the project, and its file,
+    // in the user folder's projects/.
+    let mut project = create(&mut h, "Åsa's Ögon-studie");
+    let path = projects.join("asas-ogon-studie.toml");
     let text = std::fs::read_to_string(&path).expect("the project file");
     let layout = Layout::parse(&text).expect("a layout");
+    assert_eq!(layout.name.as_deref(), Some("Åsa's Ögon-studie"));
+    // It holds a fresh 🔬 tab's layout: its three rows, nothing on them.
     let kinds: Vec<_> = layout.rows().iter().map(|row| row.kind).collect();
     assert_eq!(
         kinds,
@@ -230,32 +338,24 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
 
     // A second window shows it: the 🔬 tab, pinned, permanent, active and
     // focused, on the file's layout, the agent panel in the open dock, and
-    // the file's name for a title.
+    // the project's name for a title.
     assert_eq!(window_count(&mut h), 2);
-    let mut project = ProjectWindow::of(&mut h, &path);
+    assert_eq!(h.cx.read(forska::project_windows)[0].1, path);
     assert_eq!(project.tabs(), [[TREE_TITLE]]);
     let (tree, pinned) = project.tree();
     assert!(pinned);
-    assert!(
-        project
-            .cx
-            .read(|cx| tree.read(cx).project_state().is_some())
-    );
     assert_eq!(project.layout(), layout);
     activate(&mut project.cx);
     let focused = project
         .cx
         .update(|window, cx| tree.read(cx).focus_handle(cx).contains_focused(window, cx));
     assert!(focused);
-    let (dock_open, title) = project.workspace.read_with(&project.cx, |workspace, cx| {
-        let dock = workspace.left_dock().read(cx);
-        (dock.is_open(), workspace.title().cloned())
+    let dock_open = project.workspace.read_with(&project.cx, |workspace, cx| {
+        workspace.left_dock().read(cx).is_open()
     });
     assert!(dock_open);
-    assert_eq!(title.as_deref(), Some("Trial.toml"));
+    assert_eq!(title(&mut project).as_deref(), Some("Åsa's Ögon-studie"));
     assert!(project.cx.debug_bounds("title-bar-title").is_some());
-    let panel = project.cx.debug_bounds("left-dock").expect("the dock");
-    assert!(panel.size.width > px(0.));
 
     // The launch window keeps its own 🔬 tab, and no title.
     let pane = h.active_pane();
@@ -274,166 +374,109 @@ fn create_new_project_writes_a_fresh_project_and_opens_it_in_a_window(cx: &mut T
     assert_eq!(Layout::parse(&text), Ok(project.layout()));
     assert!(text.contains("name = \"Sources\""));
 
-    // A second project is suggested in projects/ too, wherever the first
-    // went.
-    choose(&mut h, &*create);
-    let second = projects.join(UNTITLED_PROJECT_NAME);
-    h.cx.simulate_new_path_selection(|directory| {
-        assert_eq!(directory, projects.as_path());
-        Some(second.clone())
-    });
-    h.draw();
-    assert_eq!(window_count(&mut h), 3);
-    assert!(second.exists());
+    // The name offered is "Untitled Project", then "Untitled Project 2"
+    // while a project has that name.
+    create(&mut h, "");
+    let untitled = projects.join("untitled-project.toml");
+    let named = |path: &Path| {
+        Layout::parse(&std::fs::read_to_string(path).unwrap())
+            .unwrap()
+            .name
+    };
+    assert_eq!(named(&untitled).as_deref(), Some(UNTITLED_PROJECT_NAME));
+    create(&mut h, "");
+    let second = projects.join("untitled-project-2.toml");
+    assert_eq!(named(&second).as_deref(), Some("Untitled Project 2"));
+    assert_eq!(window_count(&mut h), 4);
 }
 
 #[gpui_kit::test]
-fn open_project_opens_a_file_in_a_window_once_and_refuses_what_isnt_a_layout(
-    cx: &mut TestAppContext,
-) {
+fn open_project_lists_the_projects_by_name_and_opens_the_one_picked(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let (_, open) = project_items(&mut h);
     let (_dir, dir) = temp_dir();
-
-    // A project with its rows named, a data source on and a prompt
-    // included.
-    let route = project::data_sources::SAMPLE_IMPORT_ROUTES[0].1;
-    let prompt = "4530d7df-19f1-42ad-8d60-7d2e6498c29a";
-    let text = format!(
-        r#"rows = [
-    {{ id = 1, name = "Sources", kind = "data_sources", data_sources = ["{route}"] }},
-    {{ id = 2, name = "Screen", kind = "ai_classifier", prompts = ["{prompt}"] }},
-    {{ id = 5, name = "Filter", kind = "ai_analysis", analysis = "ai_filter" }},
-]
-"#
-    );
-    let path = dir.join("Review.toml");
-    std::fs::write(&path, &text).unwrap();
-    let layout = Layout::parse(&text).unwrap();
+    let projects = dir.join("forska.ai").join("projects");
     h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
 
-    // The open dialog, for one file, then a window on it. On macOS the app
-    // shows its own, in the app folders' projects/, made for it; tests
-    // answer GPUI's, which takes no directory.
+    // With none, the list says so.
     choose(&mut h, &*open);
-    assert!(h.cx.did_prompt_for_paths());
-    assert!(dir.join("forska.ai").join("projects").is_dir());
-    h.cx.simulate_path_prompt_response(|options| {
-        assert!(options.files && !options.directories && !options.multiple);
-        Some(vec![path.clone()])
-    });
-    h.draw();
+    assert!(dialog_open(&mut h));
+    assert_eq!(picker_rows(&mut h), 0);
+    assert!(front(&mut h).debug_bounds("project-picker-empty").is_some());
+    answer(&mut h, "", "escape");
+
+    // Three projects, the newest first, and a file that isn't one.
+    let old = write_project(&projects, "first.toml", Some("Vitamin Trial"));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let stem = write_project(&projects, "Stem Only.toml", None);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let broken = projects.join("broken.toml");
+    std::fs::write(&broken, "rows = [").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let newest = write_project(&projects, "newest.toml", Some("Screening"));
+    open_picker(&mut h);
+    assert_eq!(picker_rows(&mut h), 4);
+
+    // The newest is picked first, and Enter opens it.
+    answer(&mut h, "", "enter");
+
+    assert!(!dialog_open(&mut h));
     assert_eq!(window_count(&mut h), 2);
-    let mut project = ProjectWindow::of(&mut h, &path);
-    assert_eq!(project.layout(), layout);
-    let shown = {
-        let (tree, _) = project.tree();
-        project.cx.read(|cx| {
-            let levels = tree.read(cx).levels(cx);
-            levels
-                .iter()
-                .map(|level| level.name.to_string())
-                .collect::<Vec<_>>()
-        })
-    };
-    assert_eq!(shown, ["Sources", "Screen", "Filter"]);
+    let mut project = ProjectWindow::of(&mut h, &newest);
+    assert_eq!(title(&mut project).as_deref(), Some("Screening"));
     // Opening it changes nothing, so writes nothing.
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
-
-    // Opened again from the launch window, it opens no other window: its
-    // own comes to the front.
-    activate(&mut h.cx);
-    assert_ne!(active_window(&mut h), Some(project.handle));
-    choose(&mut h, &*open);
-    h.cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
-    h.draw();
-    assert_eq!(window_count(&mut h), 2);
-    assert_eq!(active_window(&mut h), Some(project.handle));
-
-    // A file that isn't a layout opens nothing, and an alert says why.
-    let broken = dir.join("Broken.toml");
-    std::fs::write(
-        &broken,
-        r#"rows = [{ id = 1, kind = "ai_classifier" }, { id = 2 }]"#,
-    )
-    .unwrap();
-    activate(&mut h.cx);
-    choose(&mut h, &*open);
-    h.cx.simulate_path_prompt_response(|_| Some(vec![broken.clone()]));
-    h.draw();
-    assert!(h.cx.has_pending_prompt());
-    h.cx.simulate_prompt_answer("OK");
-    h.draw();
-    assert_eq!(window_count(&mut h), 2);
-    assert_eq!(h.cx.read(forska::project_windows).len(), 1);
-    // The file stays as it was.
     assert!(
-        std::fs::read_to_string(&broken)
+        std::fs::read_to_string(&newest)
             .unwrap()
-            .contains("ai_classifier")
+            .starts_with("name = \"Screening\"")
     );
+
+    // Typed in, the list keeps the names that match: by name, not file.
+    open_picker(&mut h);
+    answer(&mut h, "vit", "");
+    assert_eq!(picker_rows(&mut h), 1);
+    answer(&mut h, "", "enter");
+    assert_eq!(window_count(&mut h), 3);
+    let mut trial = ProjectWindow::of(&mut h, &old);
+    assert_eq!(title(&mut trial).as_deref(), Some("Vitamin Trial"));
+
+    // Down picks the next, newest first: the file that isn't a project,
+    // listed but not opening, then one without a name, by its stem.
+    open_picker(&mut h);
+    answer(&mut h, "", "down enter");
+    assert!(dialog_open(&mut h), "the broken file doesn't open");
+    assert_eq!(window_count(&mut h), 3);
+    answer(&mut h, "", "down enter");
+    assert!(!dialog_open(&mut h));
+    let mut by_stem = ProjectWindow::of(&mut h, &stem);
+    assert_eq!(title(&mut by_stem).as_deref(), Some("Stem Only"));
+    assert_eq!(window_count(&mut h), 4);
+    assert_eq!(std::fs::read_to_string(&broken).unwrap(), "rows = [");
+
+    // A project open already opens no other window: its own comes to the
+    // front.
+    open_picker(&mut h);
+    answer(&mut h, "screening", "enter");
+    assert_eq!(window_count(&mut h), 4);
+    assert_eq!(active_window(&mut h), Some(project.handle));
 
     // Closing the project window writes what changed at once, and it is
     // no longer open.
     let (tree, _) = project.tree();
     let levels = project.cx.read(|cx| tree.read(cx).setup().levels.clone());
+    let last = project.layout().rows()[2].id;
     project
         .cx
-        .update(|_, cx| levels.update(cx, |levels, cx| levels.rename(5, "Kept".into(), cx)));
+        .update(|_, cx| levels.update(cx, |levels, cx| levels.rename(last, "Kept".into(), cx)));
     project.dispatch(Box::new(CloseWindow));
     h.draw();
     assert!(
-        std::fs::read_to_string(&path)
+        std::fs::read_to_string(&newest)
             .unwrap()
             .contains("name = \"Kept\"")
     );
-    assert_eq!(window_count(&mut h), 1);
-    assert!(h.cx.read(forska::project_windows).is_empty());
-}
-
-#[gpui_kit::test]
-fn open_project_opens_a_json_project_as_the_toml_beside_it(cx: &mut TestAppContext) {
-    let mut h = Harness::with_tree(cx, &["A"]);
-    let (_, open) = project_items(&mut h);
-    let (_dir, dir) = temp_dir();
-    // A project file from before they were TOML.
-    let json = dir.join("Old.json");
-    let text = r#"{"rows": [
-        {"id": 1, "name": "Sources", "kind": "data_sources", "data_sources": []},
-        {"id": 2, "name": "New", "kind": null},
-        {"id": 3, "name": "Analysis", "kind": "ai_analysis", "analysis": null}
-    ]}"#;
-    std::fs::write(&json, text).unwrap();
-    let toml = dir.join("Old.toml");
-
-    // It is converted to the .toml beside it, which opens; the JSON file
-    // stays as it was.
-    let open_json = |h: &mut Harness| {
-        activate(&mut h.cx);
-        choose(h, &*open);
-        h.cx.simulate_path_prompt_response(|_| Some(vec![json.clone()]));
-        h.draw();
-    };
-    open_json(&mut h);
-    assert_eq!(window_count(&mut h), 2);
-    let mut project = ProjectWindow::of(&mut h, &toml);
-    assert_eq!(project.layout(), Layout::parse_json(text).unwrap());
-    assert_eq!(
-        Layout::parse(&std::fs::read_to_string(&toml).unwrap()),
-        Ok(project.layout())
-    );
-    assert_eq!(std::fs::read_to_string(&json).unwrap(), text);
-    let title = project
-        .workspace
-        .read_with(&project.cx, |workspace, _| workspace.title().cloned());
-    assert_eq!(title.as_deref(), Some("Old.toml"));
-
-    // Opened again, its window comes to the front, and the TOML is
-    // kept as it is.
-    open_json(&mut h);
-    assert_eq!(window_count(&mut h), 2);
-    assert_eq!(active_window(&mut h), Some(project.handle));
-    assert_eq!(h.cx.read(forska::project_windows).len(), 1);
+    assert_eq!(window_count(&mut h), 3);
+    assert_eq!(h.cx.read(forska::project_windows).len(), 2);
 }
 
 #[gpui_kit::test]
@@ -449,15 +492,17 @@ fn project_windows_keep_sessions_of_their_own_and_open_again_on_launch(cx: &mut 
         })
         .detach();
     h.draw();
-    let (_, open) = project_items(&mut h);
-    let path = dir.join("Session.toml");
-    project::file::create_project_file(&path).unwrap();
+    h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
+    let path = write_project(
+        &dir.join("forska.ai").join("projects"),
+        "session.toml",
+        Some("Session"),
+    );
     let key = forska::window::project_session_key(&path);
 
     let open_project = |h: &mut Harness| {
-        choose(h, &*open);
-        h.cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
-        h.draw();
+        open_picker(h);
+        answer(h, "", "enter");
         ProjectWindow::of(h, &path)
     };
     let saved_open = |db: &Db| -> serde_json::Value {

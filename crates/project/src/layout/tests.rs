@@ -37,6 +37,7 @@ fn rows() -> Vec<LayoutRow> {
 
 fn sample() -> Layout {
     Layout {
+        name: None,
         tree: Tree::new(rows()),
     }
 }
@@ -68,6 +69,7 @@ fn grouped() -> Layout {
         ],
     };
     Layout {
+        name: None,
         tree: Tree {
             top: GroupSet {
                 groups: vec![Group::new(
@@ -198,6 +200,49 @@ fn the_module_docs_example_is_a_layout_written_as_it_is() {
         .collect();
     assert_eq!(names, ["Group 1", "Screening", "Group 3"]);
     assert_eq!(layout.tree.paths().len(), 2);
+    assert_eq!(layout.name.as_deref(), Some("Vitamins and outcomes"));
+}
+
+#[test]
+fn a_projects_name_comes_first_and_reads_back() {
+    let layout = Layout {
+        name: Some("Åsa's \"Ögon\" study".into()),
+        ..sample()
+    };
+    assert_round_trips(&layout);
+    let plain = Layout {
+        name: Some("Vitamin trial".into()),
+        ..sample()
+    };
+    let toml = plain.to_toml();
+    assert!(
+        toml.starts_with("name = \"Vitamin trial\"\n\n[[rows]]\nid = 1\n"),
+        "{toml}"
+    );
+    // Written the same again, the name stays first.
+    let again = Layout::parse(&toml).unwrap().to_toml();
+    assert_eq!(again, toml);
+
+    // Without a name, as the untitled project and files from before names
+    // are, there is none.
+    assert_eq!(Layout::parse(&sample().to_toml()).unwrap().name, None);
+    assert!(sample().to_toml().starts_with("[[rows]]"));
+
+    // Grouped, the name comes before the groups.
+    let grouped = Layout {
+        name: Some("Grouped".into()),
+        ..grouped()
+    };
+    assert_round_trips(&grouped);
+
+    // Any text but a blank one.
+    for blank in ["", "   "] {
+        let text = format!("name = \"{blank}\"\n{}", sample().to_toml());
+        let err = Layout::parse(&text).unwrap_err();
+        assert!(err.contains("`name` is empty"), "{err}");
+    }
+    let text = format!("name = 3\n{}", sample().to_toml());
+    assert!(Layout::parse(&text).is_err());
 }
 
 #[test]
@@ -254,6 +299,7 @@ fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
         ..row(7, Some(LevelKind::AiAnalysis), &[])
     };
     let mut layout = Layout {
+        name: None,
         tree: Tree::new([rows, vec![filter]].concat()),
     };
     assert_round_trips(&layout);
@@ -695,6 +741,7 @@ fn a_layout_runs_with_boxes_on_its_first_two_rows_on_some_way() {
     let mut rows = rows();
     rows.swap(1, 2);
     let mut layout = Layout {
+        name: None,
         tree: Tree::new(rows.clone()),
     };
     assert!(!layout.can_run(), "a row without boxes under the sources");

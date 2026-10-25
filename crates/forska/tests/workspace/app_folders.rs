@@ -4,10 +4,13 @@
 
 use db::Db;
 use gpui_kit::component::input::Rope;
-use project::{app_folders, file::ProjectKey};
-use workspace::workspace_actions::{CloseWindow, NewFile, OpenProject};
+use project::{
+    app_folders::{self, AppFolders},
+    file::ProjectKey,
+};
+use workspace::workspace_actions::{CloseWindow, NewFile};
 
-use super::projects::{ProjectWindow, activate, choose, temp_dir};
+use super::projects::{ProjectWindow, activate, answer, open_picker, temp_dir};
 use super::*;
 
 #[gpui_kit::test]
@@ -25,11 +28,12 @@ fn a_project_moved_out_of_documents_opens_again_on_its_new_file(cx: &mut TestApp
     project::file::create_project_file(&from).unwrap();
     let file = std::fs::read_to_string(&from).unwrap();
 
-    // Open in Documents, with a tab of its own and, in its TOML, text that
-    // doesn't parse, which the journal keeps and the file doesn't.
-    choose(&mut h, &OpenProject);
-    h.cx.simulate_path_prompt_response(|_| Some(vec![from.clone()]));
-    h.draw();
+    // Open in Documents, where the app folders were, with a tab of its own
+    // and, in its TOML, text that doesn't parse, which the journal keeps and
+    // the file doesn't.
+    h.cx.update(|_, cx| AppFolders::new(old.clone()).set_global(cx));
+    open_picker(&mut h);
+    answer(&mut h, "", "enter");
     let mut project = ProjectWindow::of(&mut h, &from);
     activate(&mut project.cx);
     project.cx.dispatch_action(NewFile);

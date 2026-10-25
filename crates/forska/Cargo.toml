@@ -26,8 +26,6 @@ db.workspace = true
 # untitled editor's Save starts there.
 dirs = "6.0"
 editor.workspace = true
-# The open panel's answer.
-futures.workspace = true
 gpui-kit.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 project.workspace = true
@@ -37,15 +35,6 @@ serde_json.workspace = true
 settings.workspace = true
 ui.workspace = true
 workspace.workspace = true
-
-# Open Project…'s own open panel on macOS, which starts in projects/ (see
-# src/open_panel.rs), with the features GPUI's macOS platform builds them
-# with.
-[target.'cfg(target_os = "macos")'.dependencies]
-block2 = "0.6"
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSApplication", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSWindow"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSURL"] }
 
 [dev-dependencies]
 chrono.workspace = true

@@ -349,28 +349,59 @@ they are, though no box shows them. There is nothing to save.
 ### Projects
 
 A project is the 🔬 tab's layout kept in a TOML file: the text the `{}`
-view shows (`crates/project/src/file/`). File > Create New Project… asks
-where in the save dialog, suggesting "Untitled Project.toml", or "Untitled
-Project 2.toml" and so on while that is taken, in the app folders'
-`projects/`, writes the layout a fresh 🔬 tab starts with there, `.toml`
-added to a name typed without it, and opens it. File > Open Project… asks
-for one file, in the open dialog, which starts in `projects/` too (on macOS;
-GPUI's open dialog takes no directory, so there the app shows its own,
-`crates/forska/src/open_panel.rs`, which offers `.toml` and `.json` files),
-and opens it, unless its text isn't a layout: then an alert says why, the
-TOML's syntax error at its line and column or the part of the schema it
-breaks, and nothing opens. A JSON project file, from before projects were
-TOML, opens as the `.toml` beside it, converted from it first while there
-is none; the JSON file stays. Both work with no window open, and have
-Zed's New File and Open… keys: `⌘N` (`Ctrl+N`), bound in the workspace so
-the agent panel keeps it for New Thread, and `⌘O` (`Ctrl+O`).
+view shows (`crates/project/src/file/`), which starts with the project's
+`name`. No dialog asks where a project goes: each is kept in the app
+folders' `projects/`, in a file named for it, the slug of its name
+(`crates/project/src/slug.rs`): lowercase ASCII letters, digits and single
+hyphens, the rest transliterated (`deunicode`: "Åsa's Ögon-studie" is
+`asas-ogon-studie.toml`), at most 80 characters, "project" when nothing is
+left, never a name Windows keeps for a device (`con`, `nul`, `com1` and so
+on, which get `-project` after them), and numbered on, `-2`, `-3`…, while
+another file has the name in any case. The AI Classifier prompts' files are
+named by the same slug of their headings.
+
+File > Create New Project… asks for the project's name in a dialog over
+the window in front, titled "New Project"
+(`crates/project/src/file/name_dialog.rs`, gpui-component's dialog): its
+"Name" field holds "Untitled Project", or "Untitled Project 2" and so on
+while a project has that name, selected; Create, or Enter, takes it, and is
+off while the name is blank; Cancel, or Escape, closes the dialog and
+writes nothing. It writes the layout a fresh 🔬 tab starts with, named, to
+the file named for the name, and opens it. File > Open Project… lists
+every project in `projects/` in a dialog
+(`crates/project/src/file/picker.rs`): each by its name, or a file without
+one by its stem, the most recently changed first, under a field that
+filters them as it is typed in, by the letters of the name in order. Up
+and Down pick one, Enter or a click opens it, or brings its window to the
+front, and Escape closes the dialog. A file that isn't a project is listed
+with why, greyed out, and doesn't open; with none, the list says so. Both
+work with no window open, when the untitled window opens for the dialog,
+and have Zed's New File and Open… keys: `⌘N` (`Ctrl+N`), bound in the
+workspace so the agent panel keeps it for New Thread, and `⌘O` (`Ctrl+O`).
+A project file from before projects were TOML is converted at launch (see
+"The app folders").
 
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
 open dock, and the 🔬 tab pinned first, active and focused, its rows,
 groups, data sources, prompts, analyses and what the AI filters keep the
-file's. The title bar shows the file's name. A project already open isn't
-opened again: its window comes to the front, as Zed's does for a folder.
+file's. The title bar shows the project's name, or a file without one its
+stem. A project already open isn't opened again: its window comes to the
+front, as Zed's does for a folder.
+
+The file follows the name. File > Rename Project… (no key), on only in a
+project window, asks for a new name in the same dialog, titled "Rename
+Project", holding the name; a `name` typed in the TOML view renames the
+project too. The title follows at once, and at the file's next write, a
+second after changes stop, the project moves to the file named for the new
+name: written there, then gone from the old one, the window's session, its
+place among the windows kept and what the journal keeps of it, its
+`project:<path>` text and its layout, moving with it. A name of the same
+slug keeps the file. At launch, before the windows open again, a file in
+`projects/` without a `name` is given its stem, written back, and one whose
+stem isn't its name's slug, or the slug numbered on, is renamed to the
+slug, if no other file has it; a window kept on it opens on the file it
+went to. A file the journal holds edits for that it doesn't is left alone.
 
 A project with a file saves itself. Its text, the TOML, is an editor buffer
 on its file (`crates/project/src/file/state.rs`), kept as an editor's text
@@ -400,15 +431,14 @@ untitled project, which has no file: the journal alone keeps it, and it
 comes back as it was left. Its 🔬 tab shows Zed's unsaved dot, in the
 accent colour, said to screen readers as "Not saved to a file"; a click on
 it is File > Save. Save and Save As… (`⌘S`, `⇧⌘S`) on that tab do the same:
-the save dialog, suggesting "Untitled Project.toml", or "Untitled Project
-2.toml" and so on while that is taken, in `projects/`, `.toml` added to a
-name typed without it, gives the untitled project its first file. The
-untitled window then becomes the project's window: its title, its session
-and its place among the windows kept are the file's, and the untitled
-project, with the untitled window's tabs, starts anew the next time it
-opens. A file a project is open in brings that project's window to the
-front and writes nothing, and while the TOML isn't a layout an alert says
-why, as the `{}` view does, and nothing is saved. A project with a file
+the name dialog, titled "Save Project", holding "Untitled Project" or the
+next name free, and its Save button give the untitled project its name and
+its first file, named for it in `projects/`. The untitled window then
+becomes the project's window: its title is the name, its session and its
+place among the windows kept are the file's, it handles Rename Project…,
+and the untitled project, with the untitled window's tabs, starts anew the
+next time it opens. While the TOML isn't a layout an alert says why, as
+the `{}` view does, and nothing is saved. A project with a file
 has nothing to save: on its 🔬 tab Save and Save As are greyed out and
 their keys do nothing.
 
@@ -479,9 +509,10 @@ launch, and every change is written to it.
   "Allowed Answers" select doesn't offer, kept as it is. Only `text` is
   needed; a file written by hand without an `id`, or with another file's,
   gets one, written back.
-- A new prompt's file is named by a slug of its heading
-  (`study-design-criteria.toml`, then `study-design-criteria-2.toml`), and
-  keeps that name when the heading changes.
+- A new prompt's file is named by a slug of its heading, as a project's
+  is by its name (see "Projects"): `study-design-criteria.toml`, then
+  `study-design-criteria-2.toml`. It keeps that name when the heading
+  changes.
 - On the first launch, while there is no `classification_prompts/`, it is
   made and filled with the sample prompts, with the prompts added and the
   edits made before there were files applied once, those the outbox still
@@ -594,7 +625,7 @@ each opening its page or showing the open one; File, with Create New
 Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… keys
 (see "Projects"), then Save (`⌘S`) and Save As… (`⇧⌘S`), on only while
 the active tab of the window in front has never been saved to a file,
-and Close Window, and no New File or Open…: a new untitled editor comes
+Rename Project…, on only in a project window, and Close Window, and no New File or Open…: a new untitled editor comes
 from a pane's "+" menu or a double-click on its tab bar, as in Zed; and
 View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
@@ -772,12 +803,16 @@ The shell is tested in three tiers:
    `⇧⌘T`), Save giving an untitled buffer its file, split views of one
    buffer, opening files and the
    Linux and Windows keys; Create New Project… and Open Project… from the
-   File menu and `⌘N` and `⌘O`, with the dialogs' answers simulated: the
-   app folders' `projects/` the dialogs start in, the file a new project
-   writes, the window each opens on its 🔬 tab and the file's layout, a
-   project already open coming to the front, a file that isn't a layout
-   refused with an alert, the file written again as the rows change and as
-   the window closes, and each project window's own session, kept apart
+   File menu and `⌘N` and `⌘O`, typed into: the name dialog, a blank name
+   and Escape writing nothing, the file named for the name a new project
+   writes in the app folders' `projects/`, the names offered, the window
+   each opens on its 🔬 tab, titled by the name, and the file's layout, the
+   projects' list by name, newest first, filtered, picked with Down, a
+   file that isn't a project listed but not opening, a project already
+   open coming to the front, the file written again as the rows change and
+   as the window closes; Rename Project…, on only in a project window, and
+   a `name` typed in the TOML moving the file, the window's title, session
+   and record with it, and a launch naming and renaming the files; and each project window's own session, kept apart
    from the launch window's, coming back with the project and on the next
    launch; the projects' state after a relaunch (the untitled project's
    layout, revision and unparsed TOML as typed, a journal ahead of its file
@@ -785,9 +820,9 @@ The shell is tested in three tiers:
    open at quit opening again, the untitled one left out once closed, Save
    and Save As on only for the untitled 🔬 tab and untitled editors (as
    GPUI reports them to the menu bar, and off with no window open), `⌘S`
-   making the untitled window a project's, saving onto an open project's
-   file showing its window, TOML that isn't a layout refused with an
-   alert, and the unsaved dot on the untitled 🔬 tab and untitled editors
+   asking the name and making the untitled window a project's, a name
+   another project has numbered on, TOML that isn't a layout refused with
+   an alert, and the unsaved dot on the untitled 🔬 tab and untitled editors
    only; the prompt page's edits applying without `⌘S`,
    writing the prompt's file and coming back on the next launch, as does a
    prompt "Add Prompt" adds, in a file named after its heading; the database's
@@ -944,11 +979,11 @@ not `settings`.)
   the Claude Code backend.
 - `forska`: the app: `lib.rs` runs each crate's `init` in order,
   `menus.rs` builds the menu bar, `window.rs` builds the windows, the
-  untitled window and the project windows, `projects.rs` handles Create
-  New Project… and Open Project…, keeps track of the windows open and opens
-  them again at launch,
-  `open_panel.rs` is Open Project…'s dialog, and `main.rs` sets the app up,
-  with the database and the app folders, and opens the windows. Its
+  untitled window and the project windows, which handle Rename Project…,
+  `projects.rs` handles Create New Project… and Open Project…, keeps track
+  of the windows open and opens them again at launch, and `main.rs` sets
+  the app up, with the database and the app folders, and opens the
+  windows. Its
   `tests/` hold the
   tests that need the whole app, with the snapshot baselines. It is the
   only crate with `[package.metadata.packager]`.

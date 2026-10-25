@@ -1,7 +1,8 @@
 //! Where a project is kept ([`ProjectState`]): its text, an editor buffer
-//! journaled as it changes and written to its file, while it is a layout;
-//! its layout and its revision, beside the text in the journal; and how a
-//! project opens on them again ([`read_project`], [`TreeItem::for_project`]).
+//! journaled as it changes and written to its file, while it is a layout,
+//! the file named for the project's name and following it; its layout and
+//! its revision, beside the text in the journal; and how a project opens
+//! on them again ([`read_project`], [`TreeItem::for_project`]).
 
 use std::{
     io,
@@ -10,13 +11,17 @@ use std::{
 };
 
 use db::Db;
-use editor::{Buffer, BufferEvent, Document, WriteGuard};
+use editor::{AUTOSAVE_DELAY, Buffer, BufferEvent, Document, WriteGuard};
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 pub use workspace::UNSAVED_LABEL;
 use workspace::{Severity, TabIndicator, normalize_path};
 
-use super::{new_project_layout, untitled_project_name, with_toml_extension};
+use super::{
+    folder::{is_named, new_project_path},
+    name_dialog::open_name_dialog,
+    new_project_layout, untitled_project_name,
+};
 use crate::{
     app_folders::projects_directory,
     layout::{Layout, LayoutRow, TreeLayout, TreeLayoutEvent},
@@ -228,15 +233,15 @@ impl TreeItem {
         item
     }
 
-    /// Save and Save As on the untitled project's 🔬 tab: asks where in the
-    /// save dialog, suggesting "Untitled Project.toml" in the app folders'
-    /// `projects/` ([`untitled_project_name`]), with `.toml` added to a name
-    /// typed without it, and gives the project its first file there. Only
+    /// Save and Save As on the untitled project's 🔬 tab: asks for its
+    /// name in the name dialog, titled "Save Project", offering the name
+    /// its TOML has, or else "Untitled Project", or "Untitled Project 2" and
+    /// so on while a project in the app folders' `projects/` has that
+    /// name, and gives the project its
+    /// first file there, named for it ([`ProjectState::save_named`]). Only
     /// a layout goes to a file: while the text isn't one, an alert says
-    /// why, as the TOML view does, and nothing is written. A file another
-    /// open project is kept in brings that project's window to the front
-    /// instead ([`ProjectStateEvent::OpenElsewhere`]); a file the name typed
-    /// doesn't name is refused, and a failed write says why.
+    /// why, as the TOML view does, and nothing is written. A failed write
+    /// says why.
     pub fn save_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(state) = self.project_state().cloned() else {
             return;
@@ -244,73 +249,44 @@ impl TreeItem {
         if state.read(cx).path(cx).is_some() {
             return;
         }
-        let picked = match state.read(cx).error(cx) {
-            Some(error) => Err(error),
-            None => {
-                let directory = projects_directory(cx);
-                let name = untitled_project_name(&directory);
-                Ok(cx.prompt_for_new_path(&directory, Some(&name)))
-            }
-        };
-        cx.spawn_in(window, async move |_, cx| {
-            let failed = match picked {
-                Err(error) => Some((UNPARSED_MESSAGE.to_string(), error.to_string())),
-                Ok(picked) => {
-                    let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
-                        return;
-                    };
-                    save_untitled(&state, path, cx).await
-                }
-            };
-            let Some((message, detail)) = failed else {
+        if let Some(error) = state.read(cx).error(cx) {
+            alert(UNPARSED_MESSAGE, &error, window, cx);
+            return;
+        }
+        // A name typed in the TOML, or the next untitled one free.
+        let name = state
+            .read(cx)
+            .name(cx)
+            .unwrap_or_else(|| untitled_project_name(&projects_directory(cx)));
+        let on_save = move |name: String, window: &mut Window, cx: &mut App| {
+            let saved = state.update(cx, |state, cx| state.save_named(name, cx));
+            let Some((saved, path)) = saved else {
                 return;
             };
-            let answer = cx.update(|window, cx| {
-                window.prompt(PromptLevel::Critical, &message, Some(&detail), &["OK"], cx)
-            });
-            if let Ok(answer) = answer {
-                answer.await.ok();
-            }
-        })
-        .detach();
+            window
+                .spawn(cx, async move |cx| {
+                    let Err(err) = saved.await else {
+                        return;
+                    };
+                    let message = format!("Couldn't save the project to “{}”", file_name(&path));
+                    cx.update(|window, cx| alert(&message, &err.to_string(), window, cx))
+                        .ok();
+                })
+                .detach();
+        };
+        open_name_dialog("Save Project", "Save", &name, on_save, window, cx);
     }
 }
 
 /// What the alert says when Save meets a project whose text isn't a layout.
 pub const UNPARSED_MESSAGE: &str = "Couldn't save the project";
 
-/// Gives the untitled project `state` its first file, at `path`, as picked
-/// in the save dialog (see [`TreeItem::save_project`]). Returns what to tell
-/// the user when it doesn't.
-async fn save_untitled(
-    state: &Entity<ProjectState>,
-    path: PathBuf,
-    cx: &mut AsyncWindowContext,
-) -> Option<(String, String)> {
-    let typed = normalize_path(&path);
-    let path = with_toml_extension(typed.clone());
-    let name = file_name(&path);
-    let open_elsewhere = cx
-        .update(|_, cx| is_open_elsewhere(&path, state, cx))
-        .unwrap_or(false);
-    if open_elsewhere {
-        state.update(cx, |_, cx| cx.emit(ProjectStateEvent::OpenElsewhere(path)));
-        return None;
-    }
-    if path != typed && path.exists() {
-        // The dialog asked to replace the name typed, not this one.
-        return Some((
-            format!("“{name}” already exists"),
-            "Choose another name for the project.".to_string(),
-        ));
-    }
-    let saved = state.update(cx, |state, cx| state.save_as(path, cx));
-    saved.await.err().map(|err| {
-        (
-            format!("Couldn't save the project to “{name}”"),
-            err.to_string(),
-        )
-    })
+/// Shows `message` and `detail` in an alert over `window`.
+fn alert(message: &str, detail: &str, window: &mut Window, cx: &mut App) {
+    let answer = window.prompt(PromptLevel::Critical, message, Some(detail), &["OK"], cx);
+    cx.background_executor()
+        .spawn(async move { answer.await.ok() })
+        .detach();
 }
 
 /// The name of the file at `path`.
@@ -321,44 +297,30 @@ fn file_name(path: &Path) -> String {
         .into_owned()
 }
 
-/// The projects open, so that Save gives none the file of another.
-#[derive(Default)]
-struct OpenProjects(Vec<WeakEntity<ProjectState>>);
-
-impl Global for OpenProjects {}
-
-/// Whether an open project other than `project` is kept in the file at
-/// `path`.
-fn is_open_elsewhere(path: &Path, project: &Entity<ProjectState>, cx: &App) -> bool {
-    let Some(open) = cx.try_global::<OpenProjects>() else {
-        return false;
-    };
-    open.0
-        .iter()
-        .filter_map(WeakEntity::upgrade)
-        .filter(|open| open != project)
-        .any(|open| open.read(cx).path(cx).as_deref() == Some(path))
-}
-
 /// Where a project is kept, as an app window's 🔬 tab shows it: its text,
 /// its layout and its revision go to the journal as they change, and its
 /// text to its file, if it has one, while it is a layout (see the module's
-/// docs). The tab shows its dot ([`Self::indicator`]).
+/// docs). The file is named for the project's name, and follows it
+/// ([`Self::follow_name`]). The tab shows its dot ([`Self::indicator`]).
 pub struct ProjectState {
     key: ProjectKey,
     layout: Entity<TreeLayout>,
     revision: Entity<Revision>,
+    /// The project's name, as last reported.
+    name: Option<String>,
+    /// The move to the file named for a new name, once changes stop.
+    follow: Option<Task<()>>,
     _subscriptions: [Subscription; 4],
 }
 
 /// What a [`ProjectState`] reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectStateEvent {
-    /// The project has a file, after Save or Save As: it was `from`.
+    /// The project is kept in another file: its first, after Save or Save
+    /// As, or the one named for its new name. It was `from`.
     Saved { from: ProjectKey },
-    /// Save picked the file of a project open in another window, whose
-    /// window comes to the front instead; nothing was written.
-    OpenElsewhere(PathBuf),
+    /// The project's name changed.
+    Named,
 }
 
 impl EventEmitter<ProjectStateEvent> for ProjectState {}
@@ -376,7 +338,10 @@ impl ProjectState {
         // A buffer an editor had open on the file goes on as the project's.
         text.update(cx, |text, cx| text.set_id(key.document_id(), cx));
         let subscriptions = [
-            cx.subscribe(&layout, |this, _, _: &TreeLayoutEvent, cx| this.save(cx)),
+            cx.subscribe(&layout, |this, _, _: &TreeLayoutEvent, cx| {
+                this.save(cx);
+                this.take_name(cx);
+            }),
             cx.observe(&revision, |this, _, cx| this.save(cx)),
             cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
                 if let BufferEvent::FileChanged = event {
@@ -386,14 +351,13 @@ impl ProjectState {
             // The dot follows the file's state.
             cx.observe(&text, |_, _, cx| cx.notify()),
         ];
-        let this = cx.weak_entity();
-        let open = &mut cx.default_global::<OpenProjects>().0;
-        open.retain(|project| project.upgrade().is_some());
-        open.push(this);
+        let name = layout.read(cx).name().map(String::from);
         let state = Self {
             key,
             layout,
             revision,
+            name,
+            follow: None,
             _subscriptions: subscriptions,
         };
         state.save(cx);
@@ -474,6 +438,86 @@ impl ProjectState {
         self.text(cx)
             .clone()
             .update(cx, |text, cx| text.save_as(path, cx))
+    }
+
+    /// The project's name: its layout's, while it has one.
+    pub fn name(&self, cx: &App) -> Option<String> {
+        self.layout.read(cx).name().map(String::from)
+    }
+
+    /// Names the project `name`, as Rename Project… does: the TOML's `name`
+    /// is it, and the file follows ([`Self::follow_name`]).
+    pub fn rename(&mut self, name: String, cx: &mut Context<Self>) {
+        self.layout
+            .update(cx, |layout, cx| layout.set_name(name, cx));
+    }
+
+    /// Save on the untitled project, once its name is picked: names it
+    /// `name` and gives it its first file, named for it in the user
+    /// folder's `projects/`. Returns the write and the file, unless the
+    /// project has one.
+    pub fn save_named(
+        &mut self,
+        name: String,
+        cx: &mut Context<Self>,
+    ) -> Option<(Task<io::Result<()>>, PathBuf)> {
+        if self.path(cx).is_some() {
+            return None;
+        }
+        let path = new_project_path(&projects_directory(cx), &name, None);
+        self.rename(name, cx);
+        Some((self.save_as(path.clone(), cx), path))
+    }
+
+    /// Takes in a change to the layout: a new name is reported, and the
+    /// file follows it once changes stop.
+    fn take_name(&mut self, cx: &mut Context<Self>) {
+        let name = self.name(cx);
+        if name == self.name {
+            return;
+        }
+        self.name = name;
+        cx.emit(ProjectStateEvent::Named);
+        self.follow = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(AUTOSAVE_DELAY).await;
+            this.update(cx, |this, cx| this.follow_name(cx)).ok();
+        }));
+    }
+
+    /// Moves the project to the file named for its name, in its file's
+    /// folder, if the one it is in isn't: writes it there, numbered on
+    /// while another file has the name, then removes the old one. What the
+    /// journal keeps of it moves with it ([`Self::took_file`]).
+    pub fn follow_name(&mut self, cx: &mut Context<Self>) {
+        self.follow = None;
+        let (Some(name), Some(from)) = (self.name(cx), self.path(cx)) else {
+            return;
+        };
+        if is_named(&from, &name) || self.error(cx).is_some() {
+            return;
+        }
+        let dir = from.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let to = new_project_path(&dir, &name, Some(&from));
+        // Only the case differs: one file, renamed, on systems that don't
+        // tell cases apart.
+        let same_file = to.as_os_str().eq_ignore_ascii_case(from.as_os_str());
+        if same_file && let Err(err) = std::fs::rename(&from, &to) {
+            eprintln!("forska: couldn't rename {}: {err}", from.display());
+            return;
+        }
+        let written = self.save_as(to, cx);
+        cx.background_spawn(async move {
+            match written.await {
+                Ok(()) if !same_file => {
+                    if let Err(err) = std::fs::remove_file(&from) {
+                        eprintln!("forska: couldn't remove {}: {err}", from.display());
+                    }
+                }
+                Ok(()) => {}
+                Err(err) => eprintln!("forska: couldn't move {}: {err}", from.display()),
+            }
+        })
+        .detach();
     }
 
     /// Writes the file now if it doesn't hold the text, and it is a

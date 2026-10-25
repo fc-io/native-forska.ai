@@ -113,20 +113,25 @@ pub mod workspace {
             ToggleLeftDock,
             /// Closes the dock that has focus.
             CloseActiveDock,
-            /// Asks where in the save dialog to make a new project file, a
-            /// new 🔬 project's layout as JSON, and opens it in a window of
-            /// its own. The app handles it, with or without a window open.
+            /// Asks for a name, then makes a new project of that name, a
+            /// new 🔬 project's layout in a file named for it, and opens it
+            /// in a window of its own. The app handles it, with or without
+            /// a window open.
             NewProject,
-            /// Opens a project file, picked in the open dialog, in a window
-            /// of its own, or shows the window it is open in. The app
+            /// Opens a project, picked from those the app keeps, in a
+            /// window of its own, or shows the window it is open in. The app
             /// handles it.
             OpenProject,
+            /// Asks for a new name for the project of the window in front,
+            /// whose file follows it. Only a project window handles it.
+            RenameProject,
             /// Creates a new item in the active pane: the "+" menu's New
             /// File, or a double-click on the tab bar, as in Zed. No key
             /// binds it: cmd-n makes a project.
             NewFile,
             /// Gives the active item, while it has never been saved to a
-            /// file, its first, picked in the save dialog. What has a file
+            /// file, its first: picked in the save dialog, or for the
+            /// untitled project named for the name asked. What has a file
             /// writes it by itself, so it has nothing to save; the workspace
             /// handles the action only while the active item has none (see
             /// [`crate::Item::can_save_as`]). Zed's `workspace::Save`.

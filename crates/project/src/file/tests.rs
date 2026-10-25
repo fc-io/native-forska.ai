@@ -8,8 +8,8 @@ use workspace::Severity;
 use editor::AUTOSAVE_DELAY;
 
 use super::{
-    Layout, ProjectKey, ProjectState, ProjectStateEvent, UNTITLED_PROJECT_NAME,
-    create_project_file, read_project, read_project_file,
+    Layout, ProjectKey, ProjectState, ProjectStateEvent, create_project_file, read_project,
+    read_project_file,
 };
 use crate::{
     ai_classifiers::SAMPLE_PROMPTS, analyses::Analysis, data_sources::SAMPLE_IMPORT_ROUTES,
@@ -63,7 +63,7 @@ fn file_text(path: &Path) -> String {
 #[test]
 fn a_new_project_file_holds_a_fresh_trees_layout_and_reads_back() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(UNTITLED_PROJECT_NAME);
+    let path = dir.path().join("untitled-project.toml");
     let layout = create_project_file(&path).unwrap();
     assert_eq!(file_text(&path), layout.to_toml());
     assert_eq!(read_project_file(&path), Ok(layout.clone()));
@@ -469,4 +469,75 @@ fn save_as_gives_the_untitled_project_a_file(cx: &mut TestAppContext) {
     assert!(is_fresh(&layout_of(cx, &untitled)));
     let saved = open_key(cx, ProjectKey::File(path));
     assert_eq!(layout_of(cx, &saved), full_layout());
+}
+
+#[gpui_kit::test]
+fn a_projects_file_follows_its_name(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = std::fs::canonicalize(dir.path()).unwrap();
+    let _db = launch(cx, &dir);
+    let path = dir.join("trial.toml");
+    let named = Layout {
+        name: Some("Trial".into()),
+        ..full_layout()
+    };
+    std::fs::write(&path, named.to_toml()).unwrap();
+    let item = open_key(cx, ProjectKey::file(&path));
+    let state = state(cx, &item);
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let _events = cx.update(|cx| {
+        let events = events.clone();
+        cx.subscribe(&state, move |_, event: &ProjectStateEvent, _| {
+            events.borrow_mut().push(event.clone())
+        })
+    });
+    let key = |cx: &mut TestAppContext| state.read_with(cx, |state, _| state.key().clone());
+    let document = |cx: &mut TestAppContext| {
+        state.read_with(cx, |state, cx| state.text(cx).read(cx).id().clone())
+    };
+
+    // Renamed, the project says so at once, and its file stays until its
+    // next write.
+    state.update(cx, |state, cx| state.rename("Vitamin Trial".into(), cx));
+    cx.run_until_parked();
+    assert_eq!(*events.borrow(), [ProjectStateEvent::Named]);
+    assert!(path.exists());
+
+    // Then it moves to the file named for the name: written there, and gone
+    // from the old one, its journal id the new file's.
+    cx.executor().advance_clock(AUTOSAVE_DELAY);
+    cx.run_until_parked();
+    let moved = dir.join("vitamin-trial.toml");
+    assert!(!path.exists());
+    let text = file_text(&moved);
+    assert!(text.starts_with("name = \"Vitamin Trial\"\n"), "{text}");
+    assert_eq!(key(cx), ProjectKey::File(moved.clone()));
+    assert_eq!(document(cx), ProjectKey::File(moved.clone()).document_id());
+    assert_eq!(
+        events.borrow()[1..],
+        [ProjectStateEvent::Saved {
+            from: ProjectKey::File(path.clone())
+        }]
+    );
+
+    // A `name` typed in the TOML moves it too, numbered on while another
+    // file has the name, in any case.
+    std::fs::write(dir.join("Screening.toml"), "").unwrap();
+    let text = typed(cx, &item).replace("\"Vitamin Trial\"", "\"Screening\"");
+    type_over(cx, &item, &text);
+    cx.executor().advance_clock(AUTOSAVE_DELAY);
+    cx.run_until_parked();
+    let second = dir.join("screening-2.toml");
+    assert!(second.exists() && !moved.exists());
+    assert_eq!(key(cx), ProjectKey::File(second.clone()));
+    assert_eq!(Layout::parse(&file_text(&second)), Ok(layout_of(cx, &item)));
+
+    // A name of the same slug keeps the file it is in.
+    events.borrow_mut().clear();
+    state.update(cx, |state, cx| state.rename("SCREENING".into(), cx));
+    cx.executor().advance_clock(AUTOSAVE_DELAY);
+    cx.run_until_parked();
+    assert_eq!(*events.borrow(), [ProjectStateEvent::Named]);
+    assert_eq!(key(cx), ProjectKey::File(second.clone()));
+    assert!(file_text(&second).starts_with("name = \"SCREENING\"\n"));
 }

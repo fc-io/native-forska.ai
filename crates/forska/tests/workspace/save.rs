@@ -1,21 +1,22 @@
 //! File > Save and Save As: only for what has never been saved to a file,
-//! the untitled window's 🔬 project and untitled editors, to which they give
-//! a first file. What has a file saves itself, and they are off for it.
+//! the untitled window's 🔬 project, which they ask the name of, and
+//! untitled editors, to which they give a first file. What has a file saves
+//! itself, and they are off for it.
 
 use std::path::PathBuf;
 
 use db::Db;
-use gpui_kit::component::input::Rope;
+use gpui_kit::component::{WindowExt as _, input::Rope};
 use project::{
     app_folders::AppFolders,
     file::{UNPARSED_MESSAGE, UNSAVED_LABEL},
 };
 use workspace::{
     Item as _, Severity,
-    workspace_actions::{NewFile, NewProject, Save, SaveAs},
+    workspace_actions::{NewFile, NewProject, RenameProject, Save, SaveAs},
 };
 
-use super::projects::{ProjectWindow, activate, active_window, choose, temp_dir};
+use super::projects::{ProjectWindow, activate, answer, create, dialog_open, temp_dir};
 use super::*;
 
 /// The untitled window, as a launch opens it, with the app folders in a
@@ -46,6 +47,11 @@ fn can_save(cx: &mut VisualTestContext) -> [bool; 2] {
             window.is_action_available(&SaveAs, cx),
         ]
     })
+}
+
+/// Whether File > Rename Project… is on in the window.
+fn rename_on(cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| window.is_action_available(&RenameProject, cx))
 }
 
 fn keys(window: &mut ProjectWindow, keystrokes: &str) {
@@ -113,11 +119,8 @@ fn save_and_save_as_are_on_only_for_what_has_never_been_saved(cx: &mut TestAppCo
     assert!(!cx.update(|cx| cx.is_action_available(&Save)));
 
     // Nor has a project window's 🔬 tab, and the keys do nothing.
-    choose(&mut h, &NewProject);
-    let projects = dir.join("forska.ai").join("projects");
-    h.cx.simulate_new_path_selection(|_| Some(projects.join("Kept")));
-    h.draw();
-    let mut kept = ProjectWindow::of(&mut h, &projects.join("Kept.toml"));
+    let _ = dir;
+    let mut kept = create(&mut h, "Kept");
     activate(&mut kept.cx);
     kept.draw();
     assert_eq!(active_label(&mut kept).as_deref(), Some(TREE_TITLE));
@@ -125,6 +128,7 @@ fn save_and_save_as_are_on_only_for_what_has_never_been_saved(cx: &mut TestAppCo
     keys(&mut kept, "cmd-s");
     keys(&mut kept, "cmd-shift-s");
     assert!(!kept.cx.did_prompt_for_new_path());
+    assert!(!kept.cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 #[gpui_kit::test]
@@ -144,22 +148,27 @@ fn cmd_s_on_the_untitled_tab_saves_its_project_and_makes_the_window_the_projects
     assert!(unsaved.tooltip.starts_with(UNSAVED_LABEL));
     assert!(has_dot(&mut untitled, TREE_TITLE));
 
-    // ⌘S asks where in the app folders' projects/, suggesting "Untitled
-    // Project.toml", and adds .toml to the name typed.
-    keys(&mut untitled, "cmd-s");
-    assert!(untitled.cx.did_prompt_for_new_path());
-    untitled.cx.simulate_new_path_selection(|directory| {
-        assert_eq!(directory, projects.as_path());
-        Some(projects.join("Saved"))
-    });
-    untitled.draw();
-    h.draw();
+    // Rename Project… is off in the untitled window.
+    assert!(!rename_on(&mut untitled.cx));
 
-    // The window is now the project's: its file holds the layout, it is
-    // titled by it, keeps its session under it and opens again as it.
-    let path = projects.join("Saved.toml");
+    // ⌘S asks for the project's name, in no file dialog, offering
+    // "Untitled Project"; Escape saves nothing.
+    keys(&mut untitled, "cmd-s");
+    assert!(!untitled.cx.did_prompt_for_new_path());
+    assert!(dialog_open(&mut h));
+    answer(&mut h, "", "escape");
+    assert!(!projects.exists() || std::fs::read_dir(&projects).unwrap().count() == 0);
+    keys(&mut untitled, "cmd-s");
+    answer(&mut h, "Saved Review", "enter");
+    untitled.draw();
+
+    // The window is now the project's: its file, named for the name,
+    // holds the layout and the name, it is titled by the name, keeps its
+    // session under the file and opens again as it, and renames it.
+    let path = projects.join("saved-review.toml");
     let text = std::fs::read_to_string(&path).expect("the project file");
     assert_eq!(Layout::parse(&text), Ok(untitled.layout()));
+    assert_eq!(untitled.layout().name.as_deref(), Some("Saved Review"));
     assert_eq!(h.cx.read(forska::untitled_window), None);
     assert_eq!(h.cx.read(forska::project_windows), [(handle, path.clone())]);
     let (title, key) = untitled.workspace.read_with(&untitled.cx, |workspace, _| {
@@ -168,7 +177,7 @@ fn cmd_s_on_the_untitled_tab_saves_its_project_and_makes_the_window_the_projects
             workspace.session_key().to_string(),
         )
     });
-    assert_eq!(title.as_deref(), Some("Saved.toml"));
+    assert_eq!(title.as_deref(), Some("Saved Review"));
     assert_eq!(key, forska::window::project_session_key(&path));
     let db = h.cx.read(|cx| Db::global(cx).expect("the database"));
     assert!(db.session(&key).is_some());
@@ -176,6 +185,7 @@ fn cmd_s_on_the_untitled_tab_saves_its_project_and_makes_the_window_the_projects
         serde_json::from_str::<serde_json::Value>(&db.session("projects").unwrap()).unwrap(),
         serde_json::json!({ "untitled": false, "open": [path] })
     );
+    assert!(rename_on(&mut untitled.cx));
 
     // It saves itself from now on: no dot, and nothing to save.
     assert_eq!(dot(&mut untitled), None);
@@ -185,34 +195,29 @@ fn cmd_s_on_the_untitled_tab_saves_its_project_and_makes_the_window_the_projects
 }
 
 #[gpui_kit::test]
-fn saving_onto_an_open_projects_file_brings_its_window_to_the_front(cx: &mut TestAppContext) {
+fn saving_with_a_projects_name_numbers_the_file_on(cx: &mut TestAppContext) {
     let (_temp, dir, mut h, mut untitled) = open_untitled(cx);
     let projects = dir.join("forska.ai").join("projects");
-    choose(&mut h, &NewProject);
-    h.cx.simulate_new_path_selection(|_| Some(projects.join("Open")));
-    h.draw();
-    let path = projects.join("Open.toml");
-    let mut open = ProjectWindow::of(&mut h, &path);
+    let mut open = create(&mut h, "Open");
+    let path = projects.join("open.toml");
     let text = std::fs::read_to_string(&path).unwrap();
 
-    // Save As on the untitled 🔬 tab, onto the open project's file, shows
-    // that project's window and writes nothing.
+    // Save As on the untitled 🔬 tab, named as the open project is, gives
+    // it a file of its own, numbered on; the open project's stays as it was.
     activate(&mut untitled.cx);
     untitled.draw();
     keys(&mut untitled, "cmd-shift-s");
-    untitled
-        .cx
-        .simulate_new_path_selection(|_| Some(projects.join("Open")));
+    answer(&mut h, "open", "enter");
     untitled.draw();
-    h.draw();
-    let open_handle = open.cx.update(|window, _| window.window_handle());
-    assert_eq!(active_window(&mut h), Some(open_handle));
-    assert_eq!(untitled.cx.pending_prompt(), None);
+    let second = projects.join("open-2.toml");
+    assert!(second.exists());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    let open_handle = open.cx.update(|window, _| window.window_handle());
     let handle = untitled.cx.update(|window, _| window.window_handle());
-    assert_eq!(h.cx.read(forska::untitled_window), Some(handle));
-    assert!(has_dot(&mut untitled, TREE_TITLE));
-    assert_eq!(can_save(&mut untitled.cx), [true, true]);
+    assert_eq!(
+        h.cx.read(forska::project_windows),
+        [(open_handle, path), (handle, second)]
+    );
 }
 
 #[gpui_kit::test]
@@ -252,16 +257,13 @@ fn a_project_whose_toml_isnt_a_layout_cant_be_saved(cx: &mut TestAppContext) {
     assert_eq!(written, 0);
     assert!(h.cx.read(forska::untitled_window).is_some());
 
-    // Once it is a layout again, Save As saves it.
+    // Once it is a layout again, Save As saves it, named.
     type_over(&mut untitled, &layout);
     keys(&mut untitled, "cmd-shift-s");
-    untitled
-        .cx
-        .simulate_new_path_selection(|_| Some(projects.join("Fixed.toml")));
+    answer(&mut h, "Fixed", "enter");
     untitled.draw();
-    h.draw();
-    let text = std::fs::read_to_string(projects.join("Fixed.toml")).expect("the project file");
-    assert_eq!(text, layout);
+    let text = std::fs::read_to_string(projects.join("fixed.toml")).expect("the project file");
+    assert_eq!(text, format!("name = \"Fixed\"\n\n{layout}"));
     assert_eq!(h.cx.read(forska::untitled_window), None);
 }
 
