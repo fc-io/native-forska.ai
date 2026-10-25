@@ -350,8 +350,8 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
             .count()
             + usize::from(row.analysis.is_some())
     };
-    // With sets of groups, the rows of each set's first tab: the TOML
-    // below has every tab.
+    // With branches, the rows of each set's first branch: the TOML below
+    // has every branch.
     let rows = layout.first_tabs();
     let counts = record_counts(
         &rows
@@ -368,6 +368,14 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         format_count(RECORDS_PER_SOURCE),
         format_count(CLASSIFIER_RATIO),
     ));
+    if layout.tree.groups().len() > 1 {
+        out.push_str(
+            "The rows fork into branches, shown as tabs on the 🔬 page, one at a time; \
+             each branch has rows of its own, and branches never merge again. Below are \
+             the rows of each set of branches' first branch, as the TOML at the end of \
+             this section has every branch (its `branches`).\n\n",
+        );
+    }
     for (ix, (row, counts)) in rows.iter().zip(&counts).enumerate() {
         let kind = match row.kind {
             Some(LevelKind::DataSources) => "data sources",

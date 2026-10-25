@@ -1,4 +1,4 @@
-//! Groups of rows: grouping, group tabs, nested sets and copies edited apart.
+//! Branches of rows: branching, branch tabs, nested sets and copies edited apart.
 
 use super::*;
 
@@ -52,8 +52,14 @@ fn row_bounds(h: &mut Harness) -> Vec<Bounds<Pixels>> {
         .collect()
 }
 
+/// What the "…" menu of the row `id` calls its item that branches from it.
+fn branch_label(h: &mut Harness, id: usize) -> &'static str {
+    let tree = h.tree();
+    h.cx.read(|cx| tree.read(cx).branch_label(id, cx))
+}
+
 #[gpui_kit::test]
-fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &mut TestAppContext) {
+fn branch_from_here_on_the_last_row_gives_it_two_tabs_of_its_own(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -63,21 +69,20 @@ fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &m
     assert!(group_borders(&mut h).is_empty());
     assert!(!h.drawn("tree-group-tabs".into()));
 
-    // "Group Row", after "Row Settings", on the data sources row: a set of
-    // two tabs, Group 2 holding the row and Group 3 a copy, which shows.
-    assert_eq!(GROUP_ROW_LABEL, "Group Row");
-    row_menu(&mut h, 0, 4);
-    assert_eq!(outline(&mut h), "G1: {G2: 1 | G3: 4} 2 3");
+    // "Branch From Here", after "Row Settings", on the last row, which has
+    // nothing under it: a set of two tabs, Branch 2 holding the row and
+    // Branch 3 a copy, which shows.
+    assert_eq!(GROUP_FROM_HERE_DOWN_LABEL, "Branch From Here");
+    assert_eq!(branch_label(&mut h, 3), GROUP_FROM_HERE_DOWN_LABEL);
+    row_menu(&mut h, 2, 4);
+    assert_eq!(outline(&mut h), "G1: 1 2 {G2: 3 | G3: 4}");
     assert_eq!(shown_groups(&mut h), [3]);
-    assert_eq!(row_ids(&mut h), [4, 2, 3]);
-    // Each tab holds a data sources row with its add box.
-    assert!(h.drawn("tree-level-0-add".into()));
+    assert_eq!(row_ids(&mut h), [1, 2, 4]);
     click_group_tab(&mut h, 2);
     assert_eq!(row_ids(&mut h), [1, 2, 3]);
-    assert!(h.drawn("tree-level-0-add".into()));
 
-    // One border, around the first row only, in from the page's sides, with
-    // the set's two tabs on its top edge, and none for Group 1.
+    // One border, around the last row only, in from the page's sides, with
+    // the set's two tabs on its top edge, and none for Branch 1.
     let rows = row_bounds(&mut h);
     let borders = group_borders(&mut h);
     let [(id, border)] = borders[..] else {
@@ -87,9 +92,9 @@ fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &m
     assert_eq!(border.left(), page.left() + unzoomed(GROUP_INSET));
     assert_eq!(border.right(), page.right() - unzoomed(GROUP_INSET));
     let band = unzoomed(INSERTED_ROW_MARGIN) + unzoomed(GROUP_PADDING);
-    assert_eq!(border.top(), rows[0].top() - band);
-    assert_eq!(border.bottom(), rows[0].bottom() + band);
-    assert!(border.bottom() < rows[1].top());
+    assert_eq!(border.top(), rows[2].top() - band);
+    assert_eq!(border.bottom(), rows[2].bottom() + band);
+    assert!(border.top() > rows[1].bottom());
     assert!(!h.drawn("tree-group-1-tab".into()));
     let (tab2, tab3) = (
         h.bounds("tree-group-2-tab".into()),
@@ -97,14 +102,13 @@ fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &m
     );
     assert_eq!(tab2.left(), border.left() + unzoomed(GROUP_TAB_INSET));
     assert_eq!(tab3.left(), tab2.right() + unzoomed(GROUP_TAB_GAP));
-    // The tab shown covers the border's edge; the other stops at it.
+    // The tab shown covers the border's edge; the other stops at it. They
+    // stand over the row, not in a strip over the first.
     assert_eq!(tab2.bottom(), border.top() + unzoomed(GROUP_BORDER));
     assert_eq!(tab3.bottom(), border.top());
-    assert_eq!(
-        tab2.top(),
-        page.top() + unzoomed(TOP_BAR_HEIGHT) + unzoomed(GROUP_PADDING)
-    );
-    // The rows are in from the border, and the first lower by the tabs.
+    assert!(tab2.top() > rows[1].bottom());
+    assert!(!h.drawn("tree-group-tabs".into()));
+    // Every row is in from the border, and the last lower by the tabs.
     for (ix, row) in rows.iter().enumerate() {
         assert_eq!(
             row.left(),
@@ -112,22 +116,15 @@ fn group_row_on_the_first_row_gives_two_tabs_each_with_a_data_sources_row(cx: &m
             "row {ix}"
         );
     }
+    assert_eq!(rows[1].top(), ungrouped[1].top());
     assert_eq!(
-        rows[0].top(),
-        ungrouped[0].top() + unzoomed(GROUP_PADDING) * 2. + unzoomed(GROUP_TAB_HEIGHT)
+        rows[2].top(),
+        ungrouped[2].top() + unzoomed(GROUP_PADDING) * 2. + unzoomed(GROUP_TAB_HEIGHT)
     );
-    // The arrows run between the rows shown: from the first tab's sources.
-    h.switch_on(&[0]);
-    let existing = h.existing_prompts();
-    h.include_prompts(&existing[..1]);
-    let tree = h.tree();
-    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
-    click_group_tab(&mut h, 3);
-    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 0);
 }
 
 #[gpui_kit::test]
-fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &mut TestAppContext) {
+fn branch_from_here_on_the_first_row_outlines_every_row_with_two_tabs(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -138,8 +135,7 @@ fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &m
     h.include_prompts(&existing[..1]);
     let (sources, classifiers) = (h.data_sources(), h.ai_classifiers());
 
-    assert_eq!(GROUP_FROM_HERE_DOWN_LABEL, "Group From Here Down");
-    row_menu(&mut h, 0, 5);
+    row_menu(&mut h, 0, 4);
     assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6");
     assert_eq!(shown_groups(&mut h), [2]);
     let tabs = h.bounds("tree-group-tabs".into());
@@ -150,7 +146,7 @@ fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &m
     let rows = row_bounds(&mut h);
     let borders = group_borders(&mut h);
     let [(2, border)] = borders[..] else {
-        panic!("one border, Group 2's: {borders:?}");
+        panic!("one border, Branch 2's: {borders:?}");
     };
     assert_eq!(border.left(), page.left() + unzoomed(GROUP_INSET));
     assert!(border.top() < rows[0].top() && border.bottom() > rows[2].bottom());
@@ -163,109 +159,90 @@ fn group_from_here_down_on_the_first_row_outlines_every_row_with_two_tabs(cx: &m
         let prompt = classifiers.read(cx).prompts()[existing[0]].id.clone();
         assert!(classifiers.read(cx).is_included(5, &prompt));
     });
+    // The arrows run between the rows shown: in each tab, its own.
+    let tree = h.tree();
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
 
-    // Copies are their own: a second source on in Group 2's tab leaves
-    // Group 1's as it was.
+    // Copies are their own: a second source on in Branch 2's tab leaves
+    // Branch 1's as it was.
     h.switch_on(&[1]);
     assert!(h.drawn("tree-level-0-node-1".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 2);
     click_group_tab(&mut h, 1);
     assert_eq!(row_ids(&mut h), [1, 2, 3]);
     assert!(h.drawn("tree-level-0-node-0".into()));
     assert!(!h.drawn("tree-level-0-node-1".into()));
+    assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
     assert_eq!(group_borders(&mut h)[0].0, 1);
 
-    // "Group From Here Down" on a tab's top row adds a third tab, a copy of
-    // that tab, after it, which shows.
+    // On a tab's top row, the item says "Add Branch": it adds a third tab,
+    // a copy of that tab, after it, which shows.
+    assert_eq!(ADD_BRANCH_LABEL, "Add Branch");
+    assert_eq!(branch_label(&mut h, 4), ADD_BRANCH_LABEL);
+    assert_eq!(branch_label(&mut h, 1), ADD_BRANCH_LABEL);
+    assert_eq!(branch_label(&mut h, 5), GROUP_FROM_HERE_DOWN_LABEL);
     click_group_tab(&mut h, 2);
-    row_menu(&mut h, 0, 5);
+    row_menu(&mut h, 0, 4);
     assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6 | G3: 7 8 9");
     assert_eq!(shown_groups(&mut h), [3]);
     assert!(h.drawn("tree-level-0-node-1".into()));
 }
 
 #[gpui_kit::test]
-fn grouping_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
-    let mut h = Harness::with_tree(cx, &["A"]);
-    let tab = h.tab(TREE_TITLE).center();
-    h.click(tab, MouseButton::Left);
-
-    // "Group Row": a border around the AI Classifiers row alone, the data
-    // sources row above it and the AI analysis row under it outside.
-    row_menu(&mut h, 1, 4);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
-    let rows = row_bounds(&mut h);
-    let [(3, border)] = group_borders(&mut h)[..] else {
-        panic!("one border");
-    };
-    assert!(border.top() > rows[0].bottom() && border.top() < rows[1].top());
-    assert!(border.bottom() > rows[1].bottom() && border.bottom() < rows[2].top());
-    // Its tabs over its row, not in a strip over the first.
-    assert!(!h.drawn("tree-group-tabs".into()));
-    assert!(h.bounds("tree-group-2-tab".into()).top() > rows[0].bottom());
-
-    // "Group Row" on the row under it, the AI analysis row: a set around it
-    // alone, beside the first.
-    row_menu(&mut h, 2, 4);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} {G4: 3 | G5: 5}");
-}
-
-#[gpui_kit::test]
-fn group_from_here_down_is_disabled_with_nothing_under_the_row(cx: &mut TestAppContext) {
+fn branch_from_here_is_on_every_row_and_adds_a_branch_where_a_row_starts_its_tab(
+    cx: &mut TestAppContext,
+) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    let tree = h.tree();
-    let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
-    let offered = |h: &mut Harness, id: usize| {
-        h.cx.read(|cx| setup.levels.read(cx).can_group_from_here_down(id))
-    };
-    let pick = |h: &mut Harness, ix: usize, keys: &str| {
-        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
-        h.click(actions, MouseButton::Left);
-        h.keys(keys);
-    };
-
-    // On the page's last row it would group the row alone, as "Group Row"
-    // does: it is disabled, and the keys pass over it, as over a disabled
-    // "Remove Row". Up from the bottom, past "Remove Row", is "Group Row".
-    assert!(offered(&mut h, 1) && offered(&mut h, 2));
-    assert!(!offered(&mut h, 3));
-    pick(&mut h, 2, "up up enter");
+    // On every row of the default group alone, and the last too.
+    for id in [1, 2, 3] {
+        assert_eq!(branch_label(&mut h, id), GROUP_FROM_HERE_DOWN_LABEL);
+    }
+    row_menu(&mut h, 2, 4);
     assert_eq!(outline(&mut h), "G1: 1 2 {G2: 3 | G3: 4}");
 
-    // A bottom row alone in its tab stands for its set, the last item too:
-    // down past "Group Row", the keys go to "Group Settings".
-    assert!(!offered(&mut h, 3) && !offered(&mut h, 4));
-    row_menu(&mut h, 2, 7);
+    // A last row alone in its tab stands for its set, the last item too,
+    // which it branches whole: "Branch From Here" still. After it, the keys
+    // go to "Branch Settings".
+    assert_eq!(branch_label(&mut h, 4), GROUP_FROM_HERE_DOWN_LABEL);
+    row_menu(&mut h, 2, 6);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Group Settings: Group 3")
+        Some("Branch Settings: Branch 3")
     );
     assert_eq!(outline(&mut h), "G1: 1 2 {G2: 3 | G3: 4}");
     h.click(tab, MouseButton::Left);
     close_group_tab(&mut h, 3);
     assert_eq!(outline(&mut h), "G1: 1 2 3");
 
-    // The last row of a tab of several, likewise; the tab's top row takes
-    // the whole tab, and gives its set a third tab.
-    row_menu(&mut h, 1, 5);
+    // The last row of a tab of several goes alone; the tab's top row takes
+    // the whole tab, and gives its set a third tab: "Add Branch".
+    row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G4: 2 3 | G5: 5 6}");
     assert_eq!(row_ids(&mut h), [1, 5, 6]);
-    assert!(!offered(&mut h, 6) && !offered(&mut h, 3));
-    assert!(offered(&mut h, 5));
-    row_menu(&mut h, 1, 6);
-    assert_eq!(outline(&mut h), "G1: 1 {G4: 2 3 | G5: 5 6 | G6: 7 8}");
+    assert_eq!(branch_label(&mut h, 5), ADD_BRANCH_LABEL);
+    assert_eq!(branch_label(&mut h, 6), GROUP_FROM_HERE_DOWN_LABEL);
+    row_menu(&mut h, 2, 4);
+    assert_eq!(outline(&mut h), "G1: 1 {G4: 2 3 | G5: 5 {G6: 6 | G7: 7}}");
+    row_menu(&mut h, 1, 5);
+    assert_eq!(
+        outline(&mut h),
+        "G1: 1 {G4: 2 3 | G5: 5 {G6: 6 | G7: 7} | G8: 8 {G9: 9 | G10: 10}}"
+    );
+    // The copy shows, and in it the copy of the tab that showed.
+    assert_eq!(shown_groups(&mut h), [8, 10]);
 }
 
 #[gpui_kit::test]
-fn group_from_here_down_on_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
+fn branch_from_here_on_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     // From the AI Classifiers row down: a set around it and the AI analysis
     // row, the data sources row above outside.
-    row_menu(&mut h, 1, 5);
+    row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
     let rows = row_bounds(&mut h);
     let [(3, border)] = group_borders(&mut h)[..] else {
@@ -276,72 +253,58 @@ fn group_from_here_down_on_the_second_row_leaves_the_rows_above_it(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn group_from_here_down_on_a_row_alone_in_its_tab_groups_its_set_with_every_tab(
+fn branch_from_here_on_a_row_alone_in_its_tab_branches_its_set_with_every_tab(
     cx: &mut TestAppContext,
 ) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
-    // The AI Classifiers row alone in Group 3's tab, shown: "Group From Here
-    // Down" on it groups its set and the row under it, every tab with them.
-    row_menu(&mut h, 1, 4);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
-    row_menu(&mut h, 1, 7);
+    // The AI analysis row's copy alone in Branch 3's tab, shown: "Branch
+    // From Here" on it branches its set, every tab with it.
+    row_menu(&mut h, 2, 4);
+    assert_eq!(outline(&mut h), "G1: 1 2 {G2: 3 | G3: 4}");
+    row_menu(&mut h, 2, 5);
     assert_eq!(
         outline(&mut h),
-        "G1: 1 {G4: {G2: 2 | G3: 4} 3 | G5: {G6: 5 | G7: 6} 7}"
+        "G1: 1 2 {G4: {G2: 3 | G3: 4} | G5: {G6: 5 | G7: 6}}"
     );
     // The copy shows, and in it the copy of the tab that showed.
     assert_eq!(shown_groups(&mut h), [5, 7]);
-    assert_eq!(row_ids(&mut h), [1, 6, 7]);
+    assert_eq!(row_ids(&mut h), [1, 2, 6]);
 
-    // The data sources row alone in its tab too: on the first row, the
-    // whole tree, Group 1 given a tab, a copy of it with every set in it.
-    row_menu(&mut h, 0, 4);
-    assert_eq!(shown_groups(&mut h), [9, 5, 7]);
-    assert_eq!(row_ids(&mut h), [8, 6, 7]);
+    // On the first row, the whole tree: Branch 1 given a tab, a copy of it
+    // with every set in it.
     h.switch_on(&[0]);
-    row_menu(&mut h, 0, 6);
+    row_menu(&mut h, 0, 4);
     assert_eq!(
         outline(&mut h),
-        "G1: {G8: 1 | G9: 8} {G4: {G2: 2 | G3: 4} 3 | G5: {G6: 5 | G7: 6} 7} \
-         | G10: {G11: 9 | G12: 10} {G13: {G14: 11 | G15: 12} 13 | G16: {G17: 14 | G18: 15} 16}"
+        "G1: 1 2 {G4: {G2: 3 | G3: 4} | G5: {G6: 5 | G7: 6}} \
+         | G8: 7 8 {G9: {G10: 9 | G11: 10} | G12: {G13: 11 | G14: 12}}"
     );
     // The copies of the rows that showed, the source on in its copy.
-    assert_eq!(shown_groups(&mut h), [10, 12, 16, 18]);
-    assert_eq!(row_ids(&mut h), [10, 15, 16]);
+    assert_eq!(shown_groups(&mut h), [8, 12, 14]);
+    assert_eq!(row_ids(&mut h), [7, 8, 12]);
     assert!(h.drawn("tree-level-0-node-0".into()));
-    // An outer border with Group 1's and Group 10's tabs, around every row,
-    // and the sets inside it a step in.
+    // An outer border with Branch 1's and Branch 8's tabs, around every row,
+    // and the sets inside it a step in each.
     let tabs = h.bounds("tree-group-tabs".into());
-    for id in [1, 10] {
+    for id in [1, 8] {
         assert!(tabs.contains(&h.bounds(format!("tree-group-{id}-tab")).center()));
     }
     let rows = row_bounds(&mut h);
     let borders = group_borders(&mut h);
-    let [(10, outer), (12, first), (16, second), (18, third)] = borders[..] else {
-        panic!("four borders: {borders:?}");
+    let [(8, outer), (12, first), (14, second)] = borders[..] else {
+        panic!("three borders: {borders:?}");
     };
     assert_eq!(outer.left(), page.left() + unzoomed(GROUP_INSET));
     assert!(outer.top() < rows[0].top() && outer.bottom() > rows[2].bottom());
     assert_eq!(first.left(), outer.left() + unzoomed(GROUP_NEST_INSET));
-    assert_eq!(second.left(), first.left());
-    assert_eq!(third.left(), second.left() + unzoomed(GROUP_NEST_INSET));
-    // Group 1's tab shows the original as it was.
+    assert_eq!(second.left(), first.left() + unzoomed(GROUP_NEST_INSET));
+    // Branch 1's tab shows the original as it was.
     click_group_tab(&mut h, 1);
-    assert_eq!(shown_groups(&mut h), [1, 9, 5, 7]);
-    assert_eq!(row_ids(&mut h), [8, 6, 7]);
-
-    // "Group Row" on a row alone in its tab still gives its set a tab.
-    click_group_tab(&mut h, 10);
-    row_menu(&mut h, 0, 5);
-    let tree = h.tree();
-    assert_eq!(
-        h.cx.read(|cx| tree.read(cx).tree(cx).tabs_of(12)),
-        [11, 12, 19]
-    );
-    assert_eq!(shown_groups(&mut h), [10, 19, 16, 18]);
+    assert_eq!(shown_groups(&mut h), [1, 5, 7]);
+    assert_eq!(row_ids(&mut h), [1, 2, 6]);
 }
 
 /// Clicks the close button on the tab of the group `id`, the pointer over
@@ -367,10 +330,10 @@ fn a_group_tabs_close_button_shows_while_the_pointer_is_over_the_tab_and_removes
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
-    // Four tabs around every row: "Group From Here Down" on the first row,
-    // then on each copy's.
+    // Four tabs around every row: "Branch From Here" on the first row,
+    // then "Add Branch" on each copy's.
     for _ in 0..3 {
-        row_menu(&mut h, 0, 5);
+        row_menu(&mut h, 0, 4);
     }
     let four = "G1: 1 2 3 | G2: 4 5 6 | G3: 7 8 9 | G4: 10 11 12";
     assert_eq!(outline(&mut h), four);
@@ -428,8 +391,8 @@ fn a_group_tabs_close_button_shows_while_the_pointer_is_over_the_tab_and_removes
     assert_eq!(shown_groups(&mut h), [3]);
 
     // The tab shown goes for the one shown before it, as a pane's active
-    // tab goes for the tab active before it: Group 1, picked after
-    // Group 3, rather than Group 3 beside it.
+    // tab goes for the tab active before it: Branch 1, picked after
+    // Branch 3, rather than Branch 3 beside it.
     click_group_tab(&mut h, 1);
     click_group_tab(&mut h, 4);
     close_group_tab(&mut h, 4);
@@ -444,10 +407,10 @@ fn a_group_tabs_close_button_shows_while_the_pointer_is_over_the_tab_and_removes
     assert!(group_borders(&mut h).is_empty());
 
     // A set in the rows left with one tab gives way to its rows: the AI
-    // Classifiers row grouped, and the copy, shown, closed, the original row
-    // shows in its place.
+    // Classifiers row branched, and the copy, shown, closed, the original
+    // rows show in its place.
     row_menu(&mut h, 1, 4);
-    assert_eq!(outline(&mut h), "G1: 1 {G5: 2 | G6: 13} 3");
+    assert_eq!(outline(&mut h), "G1: 1 {G5: 2 3 | G6: 13 14}");
     assert_eq!(shown_groups(&mut h), [6]);
     close_group_tab(&mut h, 6);
     assert_eq!(outline(&mut h), "G1: 1 2 3");
@@ -462,7 +425,7 @@ fn a_page_that_showed_a_removed_tab_shows_the_one_left_of_it_or_else_right(
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // Two splits before there are groups: their clones have picked no tab.
+    // Two splits before there are branches: their clones have picked no tab.
     h.keys("cmd-k right");
     h.keys("cmd-k right");
     let pages: Vec<Entity<TreeItem>> = {
@@ -498,15 +461,15 @@ fn a_page_that_showed_a_removed_tab_shows_the_one_left_of_it_or_else_right(
     h.draw();
     assert_eq!(shown_on(&mut h), [[4], [1], [1]]);
 
-    // On the second page, Group 3 shown, then closed: with no other tab
-    // shown there before, the one left of it, Group 2, rather than the
+    // On the second page, Branch 3 shown, then closed: with no other tab
+    // shown there before, the one left of it, Branch 2, rather than the
     // first. The other pages keep theirs.
     second.update_in(&mut h.cx, |page, _, cx| page.show_group(3, cx));
     second.update_in(&mut h.cx, |page, _, cx| page.remove_group(3, cx));
     h.draw();
     assert_eq!(shown_on(&mut h), [[4], [2], [1]]);
 
-    // Group 1 removed, as its Group Settings page does: the third page,
+    // Branch 1 removed, as its Branch Settings page does: the third page,
     // which showed it as the first tab, shows the one right of it.
     let setup = h.cx.read(|cx| first.read(cx).setup().clone());
     h.cx.update(|_, cx| {
@@ -524,31 +487,32 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
-    // Group 1 and Group 2 around every row, then in Group 2's tab, the AI
-    // Classifiers row grouped: a set inside the tab.
-    row_menu(&mut h, 0, 5);
-    row_menu(&mut h, 1, 4);
-    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 {G3: 5 | G4: 7} 6");
+    // Branch 1 and Branch 2 around every row, then in Branch 2's tab, the
+    // AI analysis row branched: a set inside the tab.
+    row_menu(&mut h, 0, 4);
+    row_menu(&mut h, 2, 4);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 {G3: 6 | G4: 7}");
     assert_eq!(shown_groups(&mut h), [2, 4]);
     let (outer, inner) = (group_borders(&mut h)[0].1, group_borders(&mut h)[1].1);
     assert_eq!(outer.left(), page.left() + unzoomed(GROUP_INSET));
     assert_eq!(inner.left(), outer.left() + unzoomed(GROUP_NEST_INSET));
-    let row = h.bounds("tree-level-1".into());
+    let row = h.bounds("tree-level-2".into());
     assert!(inner.top() < row.top() && inner.bottom() > row.bottom());
     // Every row is a padding in from the innermost border.
     assert_eq!(row.left(), inner.left() + unzoomed(GROUP_PADDING));
 
-    // Grouped again on the tab's first row, a set there starts with
-    // Group 2's: its tabs beside the outer set's, a step down, on its own
-    // border.
-    row_menu(&mut h, 0, 4);
+    // Branched again on the inner tab's row, alone in it, the inner set
+    // goes into a set of its own: two sets start on the row, the inner's
+    // tabs beside the outer's, a step down, on its own border.
+    row_menu(&mut h, 2, 5);
     assert_eq!(
         outline(&mut h),
-        "G1: 1 2 3 | G2: {G5: 4 | G6: 8} {G3: 5 | G4: 7} 6"
+        "G1: 1 2 3 | G2: 4 5 {G5: {G3: 6 | G4: 7} | G6: {G7: 8 | G8: 9}}"
     );
+    assert_eq!(shown_groups(&mut h), [2, 6, 8]);
     let (outer_tabs, inner_tab) = (
-        h.bounds("tree-group-set-1".into()),
-        h.bounds("tree-group-5-tab".into()),
+        h.bounds("tree-group-set-5".into()),
+        h.bounds("tree-group-7-tab".into()),
     );
     assert_eq!(
         inner_tab.left(),
@@ -558,11 +522,10 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
         inner_tab.top(),
         outer_tabs.top() + unzoomed(GROUP_TAB_HEIGHT) + unzoomed(GROUP_PADDING)
     );
-    let first = h.bounds("tree-level-0".into());
-    let (_, nested) = group_borders(&mut h)[1];
+    let row = h.bounds("tree-level-2".into());
+    let (_, nested) = group_borders(&mut h)[2];
     assert_eq!(inner_tab.bottom(), nested.top());
-    assert!(nested.bottom() < h.bounds("tree-level-1".into()).top());
-    assert!(nested.top() < first.top());
+    assert!(nested.top() < row.top() && nested.bottom() > row.bottom());
 
     // A split's clone shows the same tabs, then each page its own.
     h.click(tab, MouseButton::Left);
@@ -584,7 +547,7 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     right.update_in(&mut h.cx, |page, _, cx| page.show_group(1, cx));
     h.draw();
     assert_eq!(shown(&mut h, &right), [1]);
-    assert_eq!(shown(&mut h, &tree), [2, 6, 4]);
+    assert_eq!(shown(&mut h, &tree), [2, 6, 8]);
 }
 
 #[gpui_kit::test]
@@ -598,9 +561,10 @@ fn tabs_switch_between_copies_edited_apart(cx: &mut TestAppContext) {
     h.include_prompts(&existing[..1]);
     let classifiers = h.ai_classifiers();
 
-    // "Group Row" on the AI Classifiers row: the copy shows, with the prompt.
+    // "Branch From Here" on the AI Classifiers row: the copy shows, with the
+    // prompt.
     row_menu(&mut h, 1, 4);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
     assert!(h.drawn("tree-level-1-node-0".into()));
     // Another prompt in the copy, by its row's AI Classifier page.
     let copy = row_ids(&mut h)[1];
@@ -612,7 +576,7 @@ fn tabs_switch_between_copies_edited_apart(cx: &mut TestAppContext) {
     });
     h.draw();
     assert!(h.drawn("tree-level-1-node-1".into()));
-    // Made an AI analysis row, the copy shows its add box; Group 2's tab
+    // Made an AI analysis row, the copy shows its add box; Branch 2's tab
     // shows the AI Classifiers row with its one prompt.
     let tree = h.tree();
     tree.update_in(&mut h.cx, |tree, _, cx| {
@@ -646,9 +610,9 @@ fn each_data_sources_row_has_its_own_sources(cx: &mut TestAppContext) {
     h.click(switch, MouseButton::Left);
     h.click(tab, MouseButton::Left);
     assert!(h.drawn("tree-level-0-node-0".into()));
-    click_group_tab(&mut h, 2);
+    click_group_tab(&mut h, 1);
     assert!(h.drawn("tree-level-0-add".into()));
-    // Group 2's row opens a Data Source page of its own, all off.
+    // Branch 1's row opens a Data Source page of its own, all off.
     let add = h.bounds("tree-level-0-add".into()).center();
     h.click(add, MouseButton::Left);
     let pages = h.labels(&pane);
@@ -673,45 +637,39 @@ fn removing_a_tabs_last_row_removes_it_and_a_lone_tab_dissolves(cx: &mut TestApp
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let ungrouped = row_bounds(&mut h);
-    let tree = h.tree();
-    // The AI Classifiers row in tabs of three, the third showing.
+    // The AI Classifiers row and the row under it in tabs of three, the
+    // third showing.
     row_menu(&mut h, 1, 4);
-    row_menu(&mut h, 1, 6);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 | G4: 5} 3");
+    row_menu(&mut h, 1, 5);
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5 | G4: 6 7}");
     assert_eq!(shown_groups(&mut h), [4]);
 
-    // "Group Settings" opens the page of the group whose tab the row is on;
-    // for a row in no set, Group 1's, which can't be removed. Its name's
-    // field is under "Group Name".
-    assert_eq!(GROUP_SETTINGS_TITLE, "Group Settings");
-    assert_eq!(GROUP_NAME_FIELD_LABEL, "Group Name");
-    row_menu(&mut h, 1, 8);
+    // "Branch Settings" opens the page of the group whose tab the row is
+    // on; for a row in no set, Branch 1's, which can't be removed. Its
+    // name's field is under "Branch Name".
+    assert_eq!(GROUP_SETTINGS_TITLE, "Branch Settings");
+    assert_eq!(GROUP_NAME_FIELD_LABEL, "Branch Name");
+    row_menu(&mut h, 1, 6);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Group Settings: Group 4")
+        Some("Branch Settings: Branch 4")
     );
     assert!(h.drawn("group-settings-remove".into()));
     h.click(tab, MouseButton::Left);
-    row_menu(&mut h, 0, 6);
+    row_menu(&mut h, 0, 5);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Group Settings: Group 1")
+        Some("Branch Settings: Branch 1")
     );
     assert!(!h.drawn("group-settings-remove".into()));
     // Renamed there, the tab follows.
-    let page = h.cx.read(|cx| {
-        pane.read(cx)
-            .active_item()
-            .and_then(|item| item.to_any_view().downcast::<GroupSettingsPage>().ok())
-            .expect("a Group Settings page")
-    });
     h.click(tab, MouseButton::Left);
-    row_menu(&mut h, 1, 8);
+    row_menu(&mut h, 1, 6);
     let page4 = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<GroupSettingsPage>().ok())
-            .expect("a Group Settings page")
+            .expect("a Branch Settings page")
     });
     let input = h.cx.read(|cx| page4.read(cx).name().clone());
     h.cx.update(|window, cx| {
@@ -723,32 +681,32 @@ fn removing_a_tabs_last_row_removes_it_and_a_lone_tab_dissolves(cx: &mut TestApp
     h.draw();
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Group Settings: Extraction")
+        Some("Branch Settings: Extraction")
     );
-    let _ = page;
 
-    // "Remove Group" removes the tab and its row; the page shows the first
-    // tab of the set.
-    assert_eq!(REMOVE_GROUP_LABEL, "Remove Group");
+    // "Remove Branch" removes the tab and its rows; the page shows the
+    // first tab of the set.
+    assert_eq!(REMOVE_GROUP_LABEL, "Remove Branch");
     let remove = h.bounds("group-settings-remove".into()).center();
     h.click(remove, MouseButton::Left);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Group Settings: removed")
+        Some("Branch Settings: removed")
     );
     h.click(tab, MouseButton::Left);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
     // Removing a tab's last row removes the tab, and the set, left with
     // one, gives way to its rows.
     click_group_tab(&mut h, 3);
-    let last = h.bounds("tree-level-1-actions".into()).center();
-    h.click(last, MouseButton::Left);
-    h.keys("up enter");
+    for ix in [2, 1] {
+        let actions = h.bounds(format!("tree-level-{ix}-actions")).center();
+        h.click(actions, MouseButton::Left);
+        h.keys("up enter");
+    }
     assert_eq!(outline(&mut h), "G1: 1 2 3");
     assert!(group_borders(&mut h).is_empty());
     assert!(!h.drawn("tree-group-2-tab".into()));
     assert_eq!(row_bounds(&mut h), ungrouped);
-    let _ = tree;
 }
 
 #[gpui_kit::test]
@@ -756,63 +714,37 @@ fn rows_are_added_and_dragged_within_their_sequence(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // The AI Classifiers row in a set; "Add Row Below" on it adds to its tab.
+    // The AI Classifiers row in a set; "Add Row Below" on its copy adds to
+    // its tab.
     row_menu(&mut h, 1, 4);
     row_menu(&mut h, 1, 3);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5} 3");
-    // In edit mode, the first insert button under the tab's last row adds
-    // to the tab too.
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 6 5}");
+    // In edit mode, the insert button under the tab's last row adds to the
+    // tab too.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
-    let insert = h.bounds("tree-level-2-insert-below".into()).center();
+    let insert = h.bounds("tree-level-3-insert-below".into()).center();
     h.click(insert, MouseButton::Left);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4 5 6} 3");
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 6 5 7}");
     // A row dragged past another in its tab trades places with it.
     let handle = h.bounds("tree-level-1-drag-handle".into()).center();
     let target = h.bounds("tree-level-2".into()).center().y + px(10.);
     h.drag(handle, point(handle.x, target));
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 5 4 6} 3");
-    // The first under the data sources row adds to Group 1.
+    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 6 4 5 7}");
+    // The first under the data sources row adds to Branch 1.
     let insert = h.bounds("tree-level-0-insert-below".into()).center();
     h.click(insert, MouseButton::Left);
-    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 | G3: 5 4 6} 3");
+    assert_eq!(outline(&mut h), "G1: 1 8 {G2: 2 3 | G3: 6 4 5 7}");
 }
 
 #[gpui_kit::test]
-fn a_row_that_starts_or_ends_its_group_adds_a_row_outside_it(cx: &mut TestAppContext) {
+fn a_row_that_starts_its_group_adds_a_row_above_it_outside_and_none_adds_one_below(
+    cx: &mut TestAppContext,
+) {
     assert_eq!(
         ADD_ROW_ABOVE_OUTSIDE_LABEL,
-        "Add Row Above Outside the Group"
+        "Add Row Above Outside the Branch"
     );
-    assert_eq!(
-        ADD_ROW_BELOW_OUTSIDE_LABEL,
-        "Add Row Below Outside the Group"
-    );
-    let mut h = Harness::with_tree(cx, &["A"]);
-    let tab = h.tab(TREE_TITLE).center();
-    h.click(tab, MouseButton::Left);
-    // The AI Classifiers row alone in its tab, which it starts and ends: the
-    // menu's first item adds a row above the set, in Group 1, and the one
-    // after "Add Row Below" a row below it.
-    row_menu(&mut h, 1, 4);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 | G3: 4} 3");
-    row_menu(&mut h, 1, 1);
-    assert_eq!(outline(&mut h), "G1: 1 5 {G2: 2 | G3: 4} 3");
-    row_menu(&mut h, 2, 4);
-    assert_eq!(outline(&mut h), "G1: 1 5 {G2: 2 | G3: 4} 6 3");
-    let tree = h.tree();
-    let inserted = h.cx.read(|cx| {
-        let levels = tree.read(cx).levels(cx);
-        levels
-            .iter()
-            .map(|level| level.inserted)
-            .collect::<Vec<_>>()
-    });
-    assert_eq!(inserted, [false, true, false, true, false]);
-}
-
-#[gpui_kit::test]
-fn a_tabs_first_row_adds_a_row_above_it_and_its_last_below(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -822,46 +754,55 @@ fn a_tabs_first_row_adds_a_row_above_it_and_its_last_below(cx: &mut TestAppConte
         assert!(label.starts_with(ROW_SETTINGS_TITLE), "{label}");
         h.click(tab, MouseButton::Left);
     };
-    row_menu(&mut h, 1, 5);
+    row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
-    // The tab's first row starts it only: after "Add Row Below" comes "Row
-    // Settings". Its last row ends it only: "Add Row Above" comes first.
+    // The tab's first row starts it: the menu's first item adds a row above
+    // the set, in Branch 1, and after "Add Row Below" comes "Row Settings".
     row_menu(&mut h, 1, 4);
     row_settings(&mut h);
-    row_menu(&mut h, 2, 4);
-    row_settings(&mut h);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5}");
-    row_menu(&mut h, 2, 3);
-    assert_eq!(outline(&mut h), "G1: 1 {G2: 2 3 | G3: 4 5} 6");
     row_menu(&mut h, 1, 1);
-    assert_eq!(outline(&mut h), "G1: 1 7 {G2: 2 3 | G3: 4 5} 6");
-    assert_eq!(row_ids(&mut h), [1, 7, 4, 5, 6]);
+    assert_eq!(outline(&mut h), "G1: 1 6 {G2: 2 3 | G3: 4 5}");
+    // Its last row ends it, but no item adds a row under the set: after
+    // "Add Row Below", which adds one in the tab, comes "Row Settings".
+    row_menu(&mut h, 3, 3);
+    row_settings(&mut h);
+    assert_eq!(outline(&mut h), "G1: 1 6 {G2: 2 3 | G3: 4 5}");
+    row_menu(&mut h, 3, 2);
+    assert_eq!(outline(&mut h), "G1: 1 6 {G2: 2 3 | G3: 4 5 7}");
+    assert_eq!(row_ids(&mut h), [1, 6, 4, 5, 7]);
+    let tree = h.tree();
+    let inserted = h.cx.read(|cx| {
+        let levels = tree.read(cx).levels(cx);
+        levels
+            .iter()
+            .map(|level| level.inserted)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(inserted, [false, true, false, false, true]);
 }
 
 #[gpui_kit::test]
-fn a_row_below_the_top_tabs_goes_under_every_tab(cx: &mut TestAppContext) {
+fn no_row_goes_under_the_top_tabs(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    row_menu(&mut h, 0, 5);
+    row_menu(&mut h, 0, 4);
     assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6");
     // Above a tab's data sources row, outside its group, the item is there
     // but disabled, as "Add Row Above" is.
     row_menu(&mut h, 0, 1);
     assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6");
-    // Below the last row, the set and the row go into a group of their own,
-    // the top's only one: the row shows under every tab, outside the border.
-    row_menu(&mut h, 2, 3);
-    assert_eq!(outline(&mut h), "G3: {G1: 1 2 3 | G2: 4 5 6} 7");
-    assert_eq!(row_ids(&mut h), [4, 5, 6, 7]);
-    let rows = row_bounds(&mut h);
-    let [(2, border)] = group_borders(&mut h)[..] else {
-        panic!("one border");
-    };
-    assert!(border.bottom() > rows[2].bottom() && border.bottom() < rows[3].top());
-    click_group_tab(&mut h, 1);
-    assert_eq!(row_ids(&mut h), [1, 2, 3, 7]);
-    // The TOML keeps the group around the set, and reads back as it was.
+    // Below the last row, a row goes in its tab only, from the menu and
+    // from the one insert button under it.
+    row_menu(&mut h, 2, 2);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6 7");
+    let edit = h.bounds("tree-edit-rows".into()).center();
+    h.click(edit, MouseButton::Left);
+    assert!(!h.drawn("tree-level-3-insert-below-1".into()));
+    let insert = h.bounds("tree-level-3-insert-below".into()).center();
+    h.click(insert, MouseButton::Left);
+    assert_eq!(outline(&mut h), "G1: 1 2 3 | G2: 4 5 6 7 8");
+    // The TOML reads back as it was.
     let layout = h.layout();
     assert_eq!(Layout::parse(&layout.to_toml()), Ok(layout));
 }

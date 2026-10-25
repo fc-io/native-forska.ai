@@ -37,9 +37,9 @@ use crate::{
 pub use analysis_page::{AnalysisPage, answer_filters, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
-    AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, ClassifierGroup,
-    INCLUDES_LABEL, KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, REGEX_LABEL,
-    classifiers_by_group, open_analysis_settings,
+    AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,
+    KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, REGEX_LABEL, classifiers_above,
+    open_analysis_settings,
 };
 
 /// The heading of the AI analysis page's list, and what screen readers call

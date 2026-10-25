@@ -654,9 +654,9 @@ fn a_change_to_the_layout_pauses_the_run(cx: &mut TestAppContext) {
     assert!(!h.running());
     assert!(h.drawn("tree-run".into()));
 
-    // So does a group made.
+    // So does a branch made.
     h.play();
-    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_row(id, cx));
+    tree.update_in(&mut h.cx, |tree, _, cx| tree.group_from_here_down(id, cx));
     h.draw();
     assert!(!h.running());
     assert!(h.drawn("tree-run".into()));

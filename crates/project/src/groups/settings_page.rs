@@ -1,14 +1,13 @@
-//! A 🔬 group's Group Settings page, which the "Group Settings" item of a
-//! row's "…" menu opens for the group whose tab the row is on, or Group 1
-//! for a row in no set of tabs, or shows where it is open: "Group Settings:
-//! <name>", with the group's name to change, under "Group Name", and the
-//! rows it holds. While
-//! its set has another tab, it has a "Remove Group" button top right, which
-//! removes the tab and its rows, as the close button on the tab does; a set
-//! left with one tab gives way to that tab's rows. Changes are the group's
-//! at once, and the tab's title follows its name. Once the group is
-//! removed, either way, the page is "Group Settings: removed", with nothing
-//! to change.
+//! A 🔬 branch's Branch Settings page, which the "Branch Settings" item of
+//! a row's "…" menu opens for the group whose tab the row is on, or Branch
+//! 1 for a row in no set of tabs, or shows where it is open: "Branch
+//! Settings: <name>", with the group's name to change, under "Branch Name",
+//! and the rows it holds. While its set has another tab, it has a "Remove
+//! Branch" button top right, which removes the tab and its rows, as the
+//! close button on the tab does; a set left with one tab gives way to that
+//! tab's rows. Changes are the group's at once, and the tab's title follows
+//! its name. Once the group is removed, either way, the page is "Branch
+//! Settings: removed", with nothing to change.
 
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::*;
@@ -22,12 +21,12 @@ use crate::{
 };
 
 /// The menu item that opens the page, and its title's prefix.
-pub const GROUP_SETTINGS_TITLE: &str = "Group Settings";
+pub const GROUP_SETTINGS_TITLE: &str = "Branch Settings";
 /// The group's name field: its heading, what screen readers call it, and
 /// what it shows while empty.
-pub const GROUP_NAME_FIELD_LABEL: &str = "Group Name";
+pub const GROUP_NAME_FIELD_LABEL: &str = "Branch Name";
 /// The button that removes the group.
-pub const REMOVE_GROUP_LABEL: &str = "Remove Group";
+pub const REMOVE_GROUP_LABEL: &str = "Remove Branch";
 
 pub struct GroupSettingsPage {
     setup: ProjectSetup,
@@ -112,7 +111,7 @@ impl GroupSettingsPage {
             .can_remove_group(self.group)
     }
 
-    /// Removes the group, as its "Remove Group" button does.
+    /// Removes the group, as its "Remove Branch" button does.
     pub fn remove_group(&mut self, cx: &mut Context<Self>) {
         let group = self.group;
         self.setup
@@ -191,7 +190,7 @@ fn section(
         )
 }
 
-/// Shows the Group Settings page of the group `group`: the open one, in the
+/// Shows the Branch Settings page of the group `group`: the open one, in the
 /// active pane first, else a new one after the active pane's active tab.
 pub fn open_group_settings(
     workspace: &mut Workspace,

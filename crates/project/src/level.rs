@@ -226,28 +226,26 @@ impl Levels {
         self.tree.groups().len()
     }
 
-    /// The group whose tab the row `id` is on, whose Group Settings its
+    /// The group whose tab the row `id` is on, whose Branch Settings its
     /// "…" menu shows.
     pub fn group_of_row(&self, id: usize) -> Option<&Group<Level>> {
         self.tree.group_of_row(id)
     }
 
-    /// Whether the row `id`'s "Group From Here Down" has rows under it to
-    /// group, so that its "…" menu offers it (see
-    /// [`Tree::can_group_from_here_down`]).
-    pub fn can_group_from_here_down(&self, id: usize) -> bool {
-        self.tree.can_group_from_here_down(id)
+    /// Whether the row `id`'s "Branch From Here" gives a set of two or more
+    /// tabs another, so that its "…" menu calls it "Add Branch" (see
+    /// [`Tree::adds_a_tab`]).
+    pub fn adds_a_tab(&self, id: usize) -> bool {
+        self.tree.adds_a_tab(id)
     }
 
-    /// Groups the row `id` alone, as its "…" menu's "Group Row" does, or
-    /// with `down` the row and those after it in its sequence, as "Group
-    /// From Here Down" does (see [`Tree::add_group`]). Returns the id of the
-    /// new tab, a copy, and the ids of the rows copied with those of their
-    /// copies, which take what was set on them.
+    /// Groups the row `id` and those after it in its sequence, as its "…"
+    /// menu's "Branch From Here" does (see [`Tree::add_group`]). Returns the
+    /// id of the new tab, a copy, and the ids of the rows copied with those
+    /// of their copies, which take what was set on them.
     pub fn add_group(
         &mut self,
         id: usize,
-        down: bool,
         cx: &mut Context<Self>,
     ) -> Option<(usize, Vec<(usize, usize)>)> {
         let mut copies = Vec::new();
@@ -261,15 +259,13 @@ impl Levels {
                 ..level.clone()
             }
         };
-        let shown = self
-            .tree
-            .add_group(id, down, &mut self.next_group, &mut copy)?;
+        let shown = self.tree.add_group(id, &mut self.next_group, &mut copy)?;
         self.next_id = next_id;
         cx.notify();
         Some((shown, copies))
     }
 
-    /// Names the group `id` `name`, as its Group Settings page does.
+    /// Names the group `id` `name`, as its Branch Settings page does.
     pub fn rename_group(&mut self, id: usize, name: SharedString, cx: &mut Context<Self>) {
         if self.tree.rename_group(id, name) {
             cx.notify();
@@ -277,7 +273,7 @@ impl Levels {
     }
 
     /// Removes the group `id`, a tab of a set with another, as its tab's
-    /// close button and its Group Settings page's "Remove Group" do: a set
+    /// close button and its Branch Settings page's "Remove Branch" do: a set
     /// left with one tab is dissolved.
     pub fn remove_group(&mut self, id: usize, cx: &mut Context<Self>) {
         let tabs = self.tree.tabs_of(id);
@@ -323,16 +319,16 @@ impl Levels {
     }
 
     /// Whether the row `id` starts its group, or with `below` ends it, in a
-    /// set of tabs, so that its "…" menu offers to add a row outside the
-    /// group (see [`Tree::at_group_edge`]).
+    /// set of tabs, so that its "…" menu offers to add a row above the
+    /// group, outside it (see [`Tree::at_group_edge`]).
     pub fn at_group_edge(&self, id: usize, below: bool) -> bool {
         self.tree.at_group_edge(id, below)
     }
 
     /// Inserts a row, with no kind yet, above or below the row `id`, or `out`
-    /// sets out from it, outside the groups it starts or ends, as its "…"
-    /// menu and the insert buttons do: anywhere but above a data sources row
-    /// (see [`Tree::insert_beside`]). Returns its id.
+    /// sets out from it, above the groups it starts, as its "…" menu and the
+    /// insert buttons do: anywhere but above a data sources row or below a
+    /// set (see [`Tree::insert_beside`]). Returns its id.
     pub fn insert_beside(
         &mut self,
         id: usize,
@@ -345,8 +341,7 @@ impl Levels {
         }
         let level = self.level(None, true);
         let new = level.id;
-        let tree = &mut self.tree;
-        if !tree.insert_beside(id, below, out, level, &mut self.next_group) {
+        if !self.tree.insert_beside(id, below, out, level) {
             return None;
         }
         cx.notify();
@@ -441,10 +436,10 @@ impl Levels {
         }
     }
 
-    /// Moves the row `id` out of its group, above its set or `below` it
-    /// (see [`Tree::move_row_out`]).
+    /// Moves the row `id` out of its group, above its set (see
+    /// [`Tree::move_row_out`]); never below it, which nothing follows.
     pub fn move_out(&mut self, id: usize, below: bool, cx: &mut Context<Self>) {
-        if self.tree.move_row_out(id, below, &mut self.next_group) {
+        if self.tree.move_row_out(id, below) {
             cx.notify();
         }
     }

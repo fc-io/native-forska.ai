@@ -38,9 +38,8 @@ fn classifier_filters(
     row: usize,
     cx: &App,
 ) -> Vec<(ClassifierId, AnswerFilter)> {
-    classifiers_by_group(setup, row, cx)
+    classifiers_above(setup, row, cx)
         .into_iter()
-        .flat_map(|group| group.classifiers)
         .filter_map(|classifier| {
             let id = classifier.id();
             match classifier.options {

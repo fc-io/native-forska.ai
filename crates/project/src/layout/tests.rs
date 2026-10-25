@@ -46,25 +46,20 @@ fn rows_of(layout: &Layout) -> Vec<&LayoutRow> {
     layout.rows()
 }
 
-/// [`sample`]'s rows, the AI Classifiers row and the new row under it in a
-/// set of two tabs, Group 2 holding them, and Group 3 a copy, rows 5 and
-/// 6.
+/// [`sample`]'s rows, the AI Classifiers row and the rows under it in a
+/// set of two tabs, Branch 2 holding them, and Branch 3 a copy, rows 5, 6
+/// and 7.
 fn grouped() -> Layout {
     let rows = rows();
     let items = |rows: &[LayoutRow]| rows.iter().cloned().map(Item::Row).collect();
-    let copies = [
-        LayoutRow {
-            id: 5,
-            ..rows[1].clone()
-        },
-        LayoutRow {
-            id: 6,
-            ..rows[2].clone()
-        },
-    ];
+    let copies: Vec<LayoutRow> = rows[1..]
+        .iter()
+        .zip(5..)
+        .map(|(row, id)| LayoutRow { id, ..row.clone() })
+        .collect();
     let set = GroupSet {
         groups: vec![
-            Group::new(2, items(&rows[1..3])),
+            Group::new(2, items(&rows[1..])),
             Group::new(3, items(&copies)),
         ],
     };
@@ -74,24 +69,20 @@ fn grouped() -> Layout {
             top: GroupSet {
                 groups: vec![Group::new(
                     1,
-                    vec![
-                        Item::Row(rows[0].clone()),
-                        Item::Set(set),
-                        Item::Row(rows[3].clone()),
-                    ],
+                    vec![Item::Row(rows[0].clone()), Item::Set(set)],
                 )],
             },
         },
     }
 }
 
-/// The items of a TOML `rows` by their ids, a set's as its groups,
-/// "G<id>[…]", in braces: "1 {G2[2 4] G3[5 6]} 3".
+/// The items of a TOML `rows` by their ids, a set's as its branches,
+/// "G<id>[…]", in braces: "1 {G2[2 4 3] G3[5 6 7]}".
 fn outline(items: &toml::Value) -> String {
     let items = items.as_array().expect("a list of rows");
     let outlined: Vec<String> = items
         .iter()
-        .map(|item| match item.get("groups") {
+        .map(|item| match item.get("branches") {
             Some(groups) => format!("{{{}}}", tabs(groups)),
             None => item["id"].as_integer().unwrap().to_string(),
         })
@@ -100,7 +91,7 @@ fn outline(items: &toml::Value) -> String {
 }
 
 fn tabs(groups: &toml::Value) -> String {
-    let groups = groups.as_array().expect("a list of groups");
+    let groups = groups.as_array().expect("a list of branches");
     let outlined: Vec<String> = groups
         .iter()
         .map(|group| {
@@ -122,60 +113,115 @@ fn assert_round_trips(layout: &Layout) {
 }
 
 #[test]
-fn a_set_of_groups_is_an_item_among_the_rows() {
+fn a_set_of_branches_is_an_item_among_the_rows() {
     let layout = grouped();
     assert_round_trips(&layout);
     let toml = layout.to_toml();
     let value: toml::Value = toml::from_str(&toml).unwrap();
-    assert_eq!(outline(&value["rows"]), "1 {G2[2 4] G3[5 6]} 3");
+    assert_eq!(outline(&value["rows"]), "1 {G2[2 4 3] G3[5 6 7]}");
     let keys = |value: &toml::Value| -> Vec<String> {
         value.as_table().unwrap().keys().cloned().collect()
     };
     assert_eq!(keys(&value), ["rows"]);
-    assert_eq!(keys(&value["rows"][1]), ["groups"]);
-    assert_eq!(keys(&value["rows"][1]["groups"][0]), ["id", "name", "rows"]);
+    assert_eq!(keys(&value["rows"][1]), ["branches"]);
+    assert_eq!(
+        keys(&value["rows"][1]["branches"][0]),
+        ["id", "name", "rows"]
+    );
     assert!(
         toml.contains(
-            "\n\n[[rows]]\n\n[[rows.groups]]\nid = 2\nname = \"Group 2\"\n\n\
-             [[rows.groups.rows]]\nid = 2\n"
+            "\n\n[[rows]]\n\n[[rows.branches]]\nid = 2\nname = \"Branch 2\"\n\n\
+             [[rows.branches.rows]]\nid = 2\n"
         ),
         "{toml}"
     );
+    assert!(!toml.contains("groups"), "{toml}");
     // Every tab's rows, and the rows of the first tabs.
     let ids: Vec<usize> = rows_of(&layout).iter().map(|row| row.id).collect();
-    assert_eq!(ids, [1, 2, 4, 5, 6, 3]);
+    assert_eq!(ids, [1, 2, 4, 3, 5, 6, 7]);
     let first: Vec<usize> = layout.first_tabs().iter().map(|row| row.id).collect();
     assert_eq!(first, [1, 2, 4, 3]);
+}
+
+#[test]
+fn groups_from_before_branches_read_as_branches() {
+    let toml = grouped().to_toml().replace("branches", "groups");
+    assert!(toml.contains("[[rows.groups]]\nid = 2\n"), "{toml}");
+    assert_eq!(Layout::parse(&toml), Ok(grouped()));
+    // Named as new groups were, they are named as new branches are; named
+    // otherwise, they keep their names.
+    let toml = toml
+        .replace("name = \"Branch 2\"", "name = \"Group 2\"")
+        .replace("name = \"Branch 3\"", "name = \"Group 2\"");
+    let layout = Layout::parse(&toml).unwrap();
+    let names: Vec<_> = layout
+        .tree
+        .groups()
+        .iter()
+        .map(|group| group.name.to_string())
+        .collect();
+    assert_eq!(names, ["Branch 1", "Branch 2", "Group 2"]);
+    // So is a top level of them, which is written as `branches`.
+    let mut layout = sample();
+    layout.tree.top.groups[0].name = "Group 1".into();
+    let copy = Group::new(
+        2,
+        vec![
+            Item::Row(row(9, Some(LevelKind::DataSources), &[])),
+            Item::Row(row(8, None, &[])),
+        ],
+    );
+    layout.tree.top.groups.push(copy);
+    let toml = layout.to_toml();
+    assert!(
+        toml.starts_with("[[branches]]\nid = 1\nname = \"Group 1\"\n"),
+        "{toml}"
+    );
+    let read = Layout::parse(&toml.replace("branches", "groups")).unwrap();
+    assert_eq!(read.tree.top.groups[0].name.as_ref(), "Branch 1");
+    assert!(
+        read.to_toml()
+            .starts_with("[[branches]]\nid = 1\nname = \"Branch 1\"\n")
+    );
+    // The default group alone, renamed so, is the default branch alone
+    // again, its `rows`.
+    let mut layout = sample();
+    layout.tree.top.groups[0].name = "Group 1".into();
+    let read = Layout::parse(&layout.to_toml().replace("branches", "groups")).unwrap();
+    assert_eq!(read, sample());
+    assert!(read.to_toml().starts_with("[[rows]]"));
 }
 
 #[test]
 fn the_top_level_is_the_default_group_or_its_set() {
     // As it starts, its rows, as before there were groups.
     let toml = sample().to_toml();
-    assert!(!toml.contains("groups"), "{toml}");
+    assert!(!toml.contains("branches"), "{toml}");
     let layout =
         Layout::parse("[[rows]]\nid = 1\nkind = \"data_sources\"\n\n[[rows]]\nid = 2\n").unwrap();
     assert_eq!(layout.tree.top.groups.len(), 1);
     assert_eq!(layout.tree.top.groups[0].id, 1);
-    assert_eq!(layout.tree.top.groups[0].name.as_ref(), "Group 1");
-    // In a set of tabs, the set, Group 1 first, its id and name kept.
+    assert_eq!(layout.tree.top.groups[0].name.as_ref(), "Branch 1");
+    // In a set of tabs, the set, Branch 1 first, its id and name kept.
     let mut layout = sample();
     let copy = Group::new(2, rows().into_iter().map(Item::Row).collect());
     layout.tree.top.groups.push(copy);
     let toml = layout.to_toml();
     assert!(
-        toml.starts_with("[[groups]]\nid = 1\nname = \"Group 1\"\n\n[[groups.rows]]\nid = 1\n"),
+        toml.starts_with(
+            "[[branches]]\nid = 1\nname = \"Branch 1\"\n\n[[branches.rows]]\nid = 1\n"
+        ),
         "{toml}"
     );
     let value: toml::Value = toml::from_str(&toml).unwrap();
-    assert_eq!(tabs(&value["groups"]), "G1[1 2 4 3] G2[1 2 4 3]");
+    assert_eq!(tabs(&value["branches"]), "G1[1 2 4 3] G2[1 2 4 3]");
     assert!(Layout::parse(&toml).is_err_and(|error| error.contains("two rows have the id 1")));
     // Renamed, alone, likewise.
     let mut layout = sample();
     layout.tree.top.groups[0].name = "Everything".into();
     let toml = layout.to_toml();
     assert!(
-        toml.starts_with("[[groups]]\nid = 1\nname = \"Everything\"\n\n"),
+        toml.starts_with("[[branches]]\nid = 1\nname = \"Everything\"\n\n"),
         "{toml}"
     );
     assert_round_trips(&layout);
@@ -198,7 +244,7 @@ fn the_module_docs_example_is_a_layout_written_as_it_is() {
         .iter()
         .map(|group| group.name.to_string())
         .collect();
-    assert_eq!(names, ["Group 1", "Screening", "Group 3"]);
+    assert_eq!(names, ["Branch 1", "Screening", "Branch 3"]);
     assert_eq!(layout.tree.paths().len(), 2);
     assert_eq!(layout.name.as_deref(), Some("Vitamins and outcomes"));
 }
@@ -333,7 +379,7 @@ fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
     assert_round_trips(&layout);
     assert!(!layout.to_toml().contains("data_sources ="));
 
-    // So does every set of groups, nested, and named groups.
+    // So does every set of branches, nested, and named branches.
     let mut layout = grouped();
     if let Item::Set(set) = &mut layout.tree.top.groups[0].items[1] {
         set.groups[0].name = "Screening".into();
@@ -348,48 +394,48 @@ fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
     assert_round_trips(&layout);
     let toml = layout.to_toml();
     assert!(
-        toml.contains("[[rows.groups.rows]]\n\n[[rows.groups.rows.groups]]\nid = 4\n"),
+        toml.contains("[[rows.branches.rows]]\n\n[[rows.branches.rows.branches]]\nid = 4\n"),
         "{toml}"
     );
 }
 
 #[test]
-fn sets_of_groups_that_dont_fit_the_schema_are_no_layout() {
+fn sets_of_branches_that_dont_fit_the_schema_are_no_layout() {
     let first = r#"{ id = 1, kind = "data_sources" }"#;
     let tab = |id: usize, rows: &str| format!("{{ id = {id}, rows = [{rows}] }}");
-    let set = |tabs: &[String]| format!("{{ groups = [{}] }}", tabs.join(", "));
+    let set = |tabs: &[String]| format!("{{ branches = [{}] }}", tabs.join(", "));
     let cases = [
         (
             format!("rows = [{first}, {}]", set(&[tab(2, "{ id = 2 }")])),
-            "group 2: a set of groups has two or more",
+            "branch 2: a set of branches has two or more",
         ),
         (
             format!(
                 "rows = [{first}, {}]",
                 set(&[tab(2, "{ id = 2 }"), tab(3, "")])
             ),
-            "group 3: holds no rows",
+            "branch 3: holds no rows",
         ),
         (
             format!(
                 "rows = [{first}, {}]",
                 set(&[tab(2, "{ id = 2 }"), tab(2, "{ id = 3 }")])
             ),
-            "two groups have the id 2",
+            "two branches have the id 2",
         ),
         (
             format!(
                 "rows = [{first}, {}]",
                 set(&[tab(1, "{ id = 2 }"), tab(3, "{ id = 3 }")])
             ),
-            "two groups have the id 1",
+            "two branches have the id 1",
         ),
         (
             format!(
                 "rows = [{first}, {}]",
                 set(&[tab(4294967296, "{ id = 2 }"), tab(3, "{ id = 3 }")])
             ),
-            "group 4294967296: an id is at most 4294967295",
+            "branch 4294967296: an id is at most 4294967295",
         ),
         // On every way through the tabs, a data sources row first,
         // alone, and a row after it.
@@ -428,30 +474,43 @@ fn sets_of_groups_that_dont_fit_the_schema_are_no_layout() {
             "two rows have the id 2",
         ),
         (
-            format!("rows = [{first}, {{ groups = [{{ id = 2 }}] }}]"),
+            format!("rows = [{first}, {{ branches = [{{ id = 2 }}] }}]"),
             "missing field `rows` at line 1 column",
         ),
         (
-            format!("rows = [{first}, {{ groups = [{{ id = 2, rows = [], colour = 1 }}] }}]"),
+            format!("rows = [{first}, {{ branches = [{{ id = 2, rows = [], colour = 1 }}] }}]"),
             "unknown field `colour`",
         ),
-        // A set has its groups alone.
+        // A set has its branches alone, by either name, but not both.
         (
             format!(
-                "rows = [{first}, {{ id = 5, groups = [{}, {}] }}]",
+                "rows = [{first}, {{ id = 5, branches = [{}, {}] }}]",
                 tab(2, "{ id = 2 }"),
                 tab(3, "{ id = 3 }")
             ),
-            "unknown field `id`, expected `groups`",
+            "unknown field `id`, expected `branches`",
+        ),
+        (
+            format!(
+                "rows = [{first}, {{ groups = [{}, {}], branches = [] }}]",
+                tab(2, "{ id = 2 }"),
+                tab(3, "{ id = 3 }")
+            ),
+            "duplicate field `branches`",
+        ),
+        (
+            format!("rows = [{first}, {{ id = 2 }}]\nbranches = []"),
+            "the top level has `rows` or `branches`, not both",
         ),
         (
             format!("rows = [{first}, {{ id = 2 }}]\ngroups = []"),
-            "the top level has `rows` or `groups`, not both",
+            "the top level has `rows` or `branches`, not both",
         ),
-        ("groups = []".into(), "there are no groups"),
+        ("branches = []".into(), "there are no branches"),
+        ("groups = []".into(), "there are no branches"),
         (
-            format!("groups = [{}, {}]", tab(1, first), tab(2, "")),
-            "group 2: holds no rows",
+            format!("branches = [{}, {}]", tab(1, first), tab(2, "")),
+            "branch 2: holds no rows",
         ),
     ];
     for (toml, error) in cases {
@@ -472,7 +531,7 @@ fn sets_of_groups_that_dont_fit_the_schema_are_no_layout() {
             ])
         ),
         format!(
-            "groups = [{}, {}]",
+            "branches = [{}, {}]",
             tab(1, &format!("{first}, {{ id = 2 }}")),
             tab(7, r#"{ id = 3, kind = "data_sources" }, { id = 4 }"#)
         ),
@@ -693,7 +752,7 @@ fn a_mistake_in_the_toml_is_told_at_its_line_and_column() {
         (
             format!("{sources}id = 2\ncolour = \"red\"\n"),
             "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, \
-             `prompts`, `analysis`, `keep`, `groups` at line 7 column 1",
+             `prompts`, `analysis`, `keep`, `branches`, `groups` at line 7 column 1",
         ),
         (
             format!("{sources}id = 2\n\n[[rows.keep]]\nrow = 1\n"),

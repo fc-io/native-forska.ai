@@ -1,14 +1,13 @@
 //! An analysis's settings page, such as "AI filter settings", which the cog
 //! wheel on its box on an AI analysis row shows, as does the "…" menu's
 //! item of the same name: the AI Classifiers that feed its row, the
-//! prompts of the AI Classifier rows above it on a way through the tabs
-//! that holds it, each named by its heading; those of rows on other tabs,
-//! or under it, never send it records, and are left out. They are listed
-//! by the group whose tab their row is on, under the names of
-//! the groups from the outermost in to that one, such as "Group 1 » Group
-//! 4", in the order of the groups and of the rows; with only the default
-//! group, they are listed without a name. Beside the row's name at the
-//! top, the page says the same of the analysis's own row.
+//! prompts of the AI Classifier rows above it on its way through the tabs,
+//! each named by its heading, in one list from the top; those of rows on
+//! other tabs, or under it, never send it records, and are left out. As
+//! branches never merge, the rows above a row are those of one way through
+//! the tabs. Beside the row's name at the top, the page names the branches
+//! around the row, from the outermost in, such as "Branch 1 » Branch 4",
+//! while there are branches besides the default.
 //!
 //! Under each heading, one to a line, is what the AI filter keeps of its
 //! answers: a checkbox for each answer its prompt allows, which picks it.
@@ -27,11 +26,10 @@
 //! longer runs the analysis, the page says so. Nothing here talks to the
 //! API.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use ui::{list_page, textarea, theme};
 use workspace::{Item, Workspace};
@@ -44,7 +42,7 @@ use crate::{
     setup::ProjectSetup,
 };
 
-/// What screen readers call the page's list, or each group's list in it.
+/// What screen readers call the page's list.
 pub const CLASSIFIERS_LABEL: &str = "AI Classifiers";
 /// What the page says while no AI Classifier feeds the row.
 pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers above this row yet.";
@@ -111,73 +109,43 @@ impl Classifier {
     }
 }
 
-/// The AI Classifiers whose rows are on one group's tab.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClassifierGroup {
-    pub id: usize,
-    pub name: SharedString,
-    /// The names of the groups from the outermost in to it, joined: "Group
-    /// 1 » Group 4".
-    pub path: SharedString,
-    pub classifiers: Vec<Classifier>,
-}
-
-/// The names of `groups`, from the outermost in, as one: "Group 1 » Group
-/// 4".
+/// The names of `groups`, from the outermost in, as one: "Branch 1 »
+/// Branch 4".
 pub fn group_path_label(groups: &[&Group<Level>]) -> SharedString {
     let names: Vec<&str> = groups.iter().map(|group| group.name.as_ref()).collect();
     names.join(" \u{bb} ").into()
 }
 
 /// The AI Classifiers that feed the row `row`, those of the AI Classifier
-/// rows above it on a way through the tabs that holds it, by the group
-/// whose tab their row is on: the groups in their order, each holding any,
-/// and in each the rows from the top, each row's in the AI Classifier
-/// page's order.
-pub fn classifiers_by_group(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ClassifierGroup> {
+/// rows above it on its way through the tabs, from the top, each row's in
+/// the AI Classifier page's order: none if there is no such row. Branches
+/// never merge, so every way through the row has the same rows above it.
+pub fn classifiers_above(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<Classifier> {
     let tree = setup.levels.read(cx).tree();
     let prompts = setup.ai_classifiers.read(cx);
-    let above: HashSet<usize> = tree
+    let above: Vec<&Level> = tree
         .paths()
         .into_iter()
-        .filter_map(|path| {
+        .find_map(|path| {
             let at = path.iter().position(|level| level.id == row)?;
-            Some(path[..at].iter().map(|level| level.id).collect::<Vec<_>>())
+            Some(path[..at].to_vec())
         })
-        .flatten()
-        .collect();
-    let mut groups: Vec<ClassifierGroup> = tree
-        .groups()
+        .unwrap_or_default();
+    above
         .into_iter()
-        .map(|group| ClassifierGroup {
-            id: group.id,
-            name: group.name.clone(),
-            path: group_path_label(&tree.groups_around_group(group.id)),
-            classifiers: Vec::new(),
+        .filter(|level| level.kind == Some(LevelKind::AiClassifiers))
+        .flat_map(|level| {
+            prompts
+                .included_prompts(level.id)
+                .map(move |prompt| Classifier {
+                    row: level.id,
+                    prompt: prompt.id.clone(),
+                    title: prompt.title(),
+                    answer_type: prompt.answer_type.clone(),
+                    options: KeepOptions::of(prompt.answer_type.as_deref()),
+                })
         })
-        .collect();
-    for level in tree.rows() {
-        if level.kind != Some(LevelKind::AiClassifiers) || !above.contains(&level.id) {
-            continue;
-        }
-        let Some(id) = tree.group_of_row(level.id).map(|group| group.id) else {
-            continue;
-        };
-        let Some(group) = groups.iter_mut().find(|group| group.id == id) else {
-            continue;
-        };
-        group
-            .classifiers
-            .extend(prompts.included_prompts(level.id).map(|prompt| Classifier {
-                row: level.id,
-                prompt: prompt.id.clone(),
-                title: prompt.title(),
-                answer_type: prompt.answer_type.clone(),
-                options: KeepOptions::of(prompt.answer_type.as_deref()),
-            }));
-    }
-    groups.retain(|group| !group.classifiers.is_empty());
-    groups
+        .collect()
 }
 
 /// The settings page of the analysis an AI analysis row runs.
@@ -281,9 +249,8 @@ impl AnalysisSettingsPage {
     /// slider the numbers kept, if they differ, as when the TOML sets them.
     /// Moving an end of one sets them.
     fn sync_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_by_group(&self.setup, self.row, cx)
+        let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_above(&self.setup, self.row, cx)
             .into_iter()
-            .flat_map(|group| group.classifiers)
             .filter_map(|classifier| match classifier.options {
                 KeepOptions::Range { low, high } => Some((classifier.id(), low, high)),
                 _ => None,
@@ -334,9 +301,8 @@ impl AnalysisSettingsPage {
     /// the text set, if it differs, as when the TOML sets it. Typing in one
     /// sets it.
     fn sync_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let classifiers: Vec<ClassifierId> = classifiers_by_group(&self.setup, self.row, cx)
+        let classifiers: Vec<ClassifierId> = classifiers_above(&self.setup, self.row, cx)
             .into_iter()
-            .flat_map(|group| group.classifiers)
             .filter(|classifier| classifier.options == KeepOptions::AnyText)
             .map(|classifier| classifier.id())
             .collect();
@@ -409,7 +375,8 @@ impl AnalysisSettingsPage {
     /// What the page says at the top, beside its title, while the row is
     /// there and runs the analysis: the row's name, and while there are
     /// groups besides the default, the names of those around it, from the
-    /// outermost in: "Row Name: 4 Phylloquinone Sydney · Group 1 » Group 4".
+    /// outermost in: "Row Name: 4 Phylloquinone Sydney · Branch 1 » Branch
+    /// 4".
     pub fn summary(&self, cx: &App) -> Option<String> {
         let runs = self.setup.analyses.read(cx).analysis(self.row) == Some(self.analysis);
         let levels = self.setup.levels.read(cx);
@@ -422,13 +389,12 @@ impl AnalysisSettingsPage {
         runs.then_some(summary)
     }
 
-    /// What the answers are for, then the AI Classifiers, a list for each
-    /// group, the names of the groups around it from the outermost in over
-    /// it, while there are groups besides the default.
+    /// What the answers are for, then the AI Classifiers above the row, in
+    /// one list, from the top.
     fn render_classifiers(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
-        let groups = classifiers_by_group(&self.setup, self.row, cx);
-        if groups.is_empty() {
+        let classifiers = classifiers_above(&self.setup, self.row, cx);
+        if classifiers.is_empty() {
             return vec![
                 div()
                     .debug_selector(|| "analysis-settings-empty".into())
@@ -438,7 +404,6 @@ impl AnalysisSettingsPage {
                     .into_any_element(),
             ];
         }
-        let named = self.setup.levels.read(cx).group_count() > 1;
         let description = div()
             .debug_selector(|| "analysis-settings-description".into())
             .px_1()
@@ -446,65 +411,39 @@ impl AnalysisSettingsPage {
             .text_color(colors.text_muted)
             .child(KEEP_DESCRIPTION)
             .into_any_element();
-        let lists = groups.into_iter().enumerate().map(|(gx, group)| {
-            let label: SharedString = if named {
-                format!("{CLASSIFIERS_LABEL} in {}", group.path).into()
-            } else {
-                CLASSIFIERS_LABEL.into()
-            };
-            let last = group.classifiers.len() - 1;
-            let rows = group
-                .classifiers
-                .into_iter()
-                .enumerate()
-                .map(|(ix, classifier)| {
-                    let selector = format!("analysis-settings-group-{gx}-classifier-{ix}");
-                    let options = self.render_options(&selector, &classifier, colors, cx);
-                    list_page::list_row(
-                        ElementId::NamedInteger(
-                            format!("analysis-settings-{gx}").into(),
-                            ix as u64,
-                        ),
-                        classifier.title.clone(),
-                        ix == last,
-                        colors,
-                    )
-                    .debug_selector({
-                        let selector = selector.clone();
-                        move || selector
-                    })
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .debug_selector(move || format!("{selector}-title"))
-                            .text_color(colors.text)
-                            .child(classifier.title),
-                    )
-                    .child(options)
-                });
-            div()
-                .debug_selector(move || format!("analysis-settings-group-{gx}"))
-                .flex()
-                .flex_col()
-                .gap_2()
-                .when(named, |section| {
-                    section.child(
-                        list_page::group_label(group.path, colors)
-                            .debug_selector(move || format!("analysis-settings-group-{gx}-name")),
-                    )
-                })
-                .child(
-                    list_page::group_rows(
-                        format!("analysis-settings-group-{gx}-list").into(),
-                        label,
-                        colors,
-                    )
-                    .children(rows),
-                )
-                .into_any_element()
+        let last = classifiers.len() - 1;
+        let rows = classifiers.into_iter().enumerate().map(|(ix, classifier)| {
+            let selector = format!("analysis-settings-classifier-{ix}");
+            let options = self.render_options(&selector, &classifier, colors, cx);
+            list_page::list_row(
+                ElementId::NamedInteger("analysis-settings-classifier".into(), ix as u64),
+                classifier.title.clone(),
+                ix == last,
+                colors,
+            )
+            .debug_selector({
+                let selector = selector.clone();
+                move || selector
+            })
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .debug_selector(move || format!("{selector}-title"))
+                    .text_color(colors.text)
+                    .child(classifier.title),
+            )
+            .child(options)
         });
-        std::iter::once(description).chain(lists).collect()
+        let list = list_page::group_rows(
+            "analysis-settings-classifiers".into(),
+            CLASSIFIERS_LABEL,
+            colors,
+        )
+        .debug_selector(|| "analysis-settings-classifiers".into())
+        .children(rows)
+        .into_any_element();
+        vec![description, list]
     }
 
     /// What the AI filter keeps of an AI Classifier's answers, under its

@@ -465,149 +465,149 @@ pub fn trials() -> Vec<Trial> {
             shot.ask("How many data sources are on and what are their record counts?");
             shot.ask("Which AI Classifier prompts does the tree use?");
         }),
-        // "Group Row" on the data sources row: a border around it
-        // alone, with two tabs, Group 2 and Group 3, each holding a data
-        // sources row with its add box, Group 3, the copy, shown, and no
-        // border around the rows under it.
-        tree_snapshot("49-tree-group-row", false, |shot| {
-            shot.group_rows(&[(0, false)]);
+        // "Branch From Here" on the AI analysis row, the last: a border
+        // around it alone, with two tabs, Branch 2 and Branch 3, each
+        // holding an AI analysis row with its add box, Branch 3, the copy,
+        // shown, and no border around the rows above it.
+        tree_snapshot("49-tree-branch-last-row", false, |shot| {
+            shot.group_rows(&[2]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // Two sources on and two prompts included, then "Group From Here
-        // Down" on the data sources row: one border around every row,
-        // Group 1's set, with tabs Group 1 and Group 2, Group 2's copy
-        // shown, with the same sources and prompts.
+        // Two sources on and two prompts included, then "Branch From Here"
+        // on the data sources row: one border around every row, Branch 1's
+        // set, with tabs Branch 1 and Branch 2, Branch 2's copy shown, with
+        // the same sources and prompts.
         tree_snapshot("50-tree-group-from-here-down", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true)]);
+            shot.group_rows(&[0]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // The sources and prompts of "50-tree-group-from-here-down",
-        // "Group Row" on the AI Classifiers row: a border around it alone,
-        // its tabs over it, the data sources row above and the AI
-        // analysis row under it outside, the arrows running across the
-        // border's edges.
-        tree_snapshot("51-tree-group-row-second", false, |shot| {
+        // "Branch From Here" on the AI Classifiers row, then "Add Branch"
+        // on its copy, which starts its tab: a set of three tabs from the
+        // AI Classifiers row down, the third shown, the data sources row
+        // above outside, the arrows running across the border's top edge.
+        tree_snapshot("51-tree-add-branch-second", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(1, false)]);
+            shot.group_rows(&[1, 1]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // "Group From Here Down" on the AI Classifiers row: a border around
-        // it and the AI analysis row, the data sources row above it
-        // outside.
+        // "Branch From Here" on the AI Classifiers row: a border around it
+        // and the AI analysis row, the data sources row above it outside.
         tree_snapshot("52-tree-group-from-here-down-second", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(1, true)]);
+            shot.group_rows(&[1]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // "Group From Here Down" on the data sources row, then again on
-        // Group 2's top row: a third tab, a copy of Group 2, after it,
+        // "Branch From Here" on the data sources row, then "Add Branch" on
+        // Branch 2's top row: a third tab, a copy of Branch 2, after it,
         // shown.
         tree_snapshot("53-tree-group-third-tab", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
-            shot.group_rows(&[(0, true), (0, true)]);
+            shot.group_rows(&[0, 0]);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // Group 1 and Group 2 around every row, then in Group 2's tab
-        // the AI Classifiers row grouped, and the data sources row: two
-        // sets inside the tab, each with its border further in, the data
-        // sources row's tabs beside the outer set's, a step down.
+        // Branch 1 and Branch 2 around every row, then in Branch 2's tab
+        // the AI analysis row branched, and its copy, alone in its tab:
+        // a set in the tab, and a set in that, each with its border
+        // further in, the inner set's tabs beside the outer's, a step down.
         tree_snapshot("54-tree-group-nested", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true), (1, false), (0, false)]);
+            shot.group_rows(&[0, 2, 2]);
             shot.move_to(point(px(100.), px(780.)), None);
             for _ in 0..3 {
                 shot.settle();
             }
         }),
-        // The AI Classifiers row grouped, then its copy, shown, made an AI
-        // analysis row and Group 2's tab clicked: the AI Classifiers row
-        // with its two prompts, while Group 3 holds the AI analysis
-        // row.
+        // The AI Classifiers row branched, then its copy, shown, made an AI
+        // analysis row and Branch 2's tab clicked: the AI Classifiers row
+        // with its two prompts, while Branch 3 holds AI analysis rows.
         tree_snapshot("55-tree-group-tabs-switched", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(1, false)]);
+            shot.group_rows(&[1]);
             shot.make_analysis(1);
             shot.click(point(px(294.), px(289.)));
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // The groups of "54-tree-group-nested", the AI analysis row's
-        // "…" button clicked: the row highlighted across the page,
-        // under the borders, and its menu, with "Group Settings" now
-        // that there are groups, and, the row the last of its tab's,
-        // "Add Row Below Outside the Group" and "Group From Here Down"
-        // disabled.
+        // The branches of "54-tree-group-nested", the data sources row's
+        // "…" button clicked: the row highlighted across the page, under
+        // the borders, and its menu, with the row first in its tab "Add
+        // Row Above Outside the Branch" first, disabled as "Add Row
+        // Above" is, "Add Branch" and "Branch Settings" now that there are
+        // branches, and no item that adds a row under the tab.
         tree_snapshot("56-tree-groups-row-actions-menu", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true), (1, false), (0, false)]);
-            shot.click(point(px(1216.), px(628.)));
+            shot.group_rows(&[0, 2, 2]);
+            shot.click(point(px(1203.), px(228.)));
             shot.move_to(point(px(100.), px(780.)), None);
             shot.settle();
         }),
-        // The groups of "54-tree-group-nested" while editing rows, with
+        // The branches of "54-tree-group-nested" while editing rows, with
         // a row inserted under the AI Classifiers row, in its tab: the new
         // row's band across the page, under the borders, and the edges
-        // moved apart for an insert button on each side of every edge.
+        // moved apart for an insert button on each side of every edge,
+        // and one under the last row, inside every set.
         tree_snapshot("57-tree-groups-edit-rows", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true), (1, false), (0, false)]);
+            shot.group_rows(&[0, 2, 2]);
             shot.click(point(px(1248.), px(90.)));
             shot.insert_row_below(1);
             shot.move_to(point(px(100.), px(780.)), None);
         }),
-        // The Group Settings page of the AI Classifiers row's tab, Group 4,
-        // with its name to change, its row, and "Remove Group" top right.
+        // The Branch Settings page of the AI Classifiers row's tab, Branch
+        // 4, with its name to change, its rows, and "Remove Branch" top
+        // right.
         tree_snapshot("58-group-settings", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true), (1, false)]);
+            shot.group_rows(&[0, 1]);
             shot.show_group_settings(4);
             shot.move_to(point(px(640.), px(30.)), None);
             shot.settle();
         }),
-        // The groups of "54-tree-group-nested" on the 🔬 page split
+        // The branches of "54-tree-group-nested" on the 🔬 page split
         // right, and the page on the right showing the TOML, its cursor
-        // gone down to the first set in a tab: Group 1's set is the top
-        // level, its `[[groups]]`, and each set an item of a tab's rows,
-        // its `[[groups.rows.groups]]`.
+        // gone down to the first set in a tab: Branch 1's set is the top
+        // level, its `[[branches]]`, and each set the last item of a tab's
+        // rows, its `[[branches.rows.branches]]`.
         tree_snapshot("59-tree-groups-toml", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true), (1, false), (0, false)]);
+            shot.group_rows(&[0, 2, 2]);
             shot.key("cmd-k");
             shot.key("right");
             shot.click(point(px(1222.), px(90.)));
-            for _ in 0..33 {
+            for _ in 0..51 {
                 shot.key("down");
             }
             shot.move_to(point(px(100.), px(780.)), None);
             shot.hide_scrollbars();
         }),
-        // The AI Classifiers row and the data sources row grouped, then
-        // "Group From Here Down" on the data sources row, alone in its
-        // tab: the whole tree copied, a border around every row with
-        // tabs Group 1 and Group 6, the copy, shown, and in it copies of
-        // both sets, each showing the copy of the tab that showed.
+        // The AI analysis row branched, and its copy, alone in its tab,
+        // then "Branch From Here" on the data sources row: the whole tree
+        // copied, a border around every row with tabs Branch 1 and Branch
+        // 8, the copy, shown, and in it copies of both sets, each showing
+        // the copy of the tab that showed.
         tree_snapshot("60-tree-group-from-here-down-wraps-sets", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(1, false), (0, false), (0, true)]);
+            shot.group_rows(&[2, 2, 0]);
             shot.move_to(point(px(100.), px(780.)), None);
             for _ in 0..3 {
                 shot.settle();
@@ -619,15 +619,15 @@ pub fn trials() -> Vec<Trial> {
         agent_snapshot("61-agent-panel-narrow", |shot| {
             shot.resize_left_dock(AGENT_PANEL_MIN_WIDTH);
         }),
-        // Group 1 and Group 2 around every row, Group 2 shown, and the
-        // AI Classifiers row grouped, the pointer over Group 1's tab: its
-        // close button shows after its name, in the room the tab keeps
-        // for it, and no other tab's does.
+        // Branch 1 and Branch 2 around every row, Branch 2 shown, and the
+        // AI Classifiers row branched, the pointer over Branch 1's tab: its
+        // close button shows after its name, in the room the tab keeps for
+        // it, and no other tab's does.
         tree_snapshot("62-tree-group-tab-close", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
             shot.include_prompts(2);
-            shot.group_rows(&[(0, true), (1, false)]);
+            shot.group_rows(&[0, 1]);
             shot.move_to(point(px(290.), px(132.)), None);
         }),
         // "26-tree-arrows" zoomed in three steps with cmd-=, to an 18px
@@ -781,8 +781,8 @@ pub fn trials() -> Vec<Trial> {
         }),
         // The AI filter's cog wheel clicked: the "AI filter settings"
         // page, after the 🔬 tab, listing the AI Classifier row's two
-        // prompts, with no group's name, as there is only the default
-        // group.
+        // prompts, with no branch's name, as there is only the default
+        // branch.
         tree_snapshot("76-ai-filter-settings", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(2);
@@ -791,13 +791,15 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(721.), px(520.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // The AI Classifier row grouped, "Group Row": the page lists its
-        // prompts under "Group 2" and its copy's under "Group 3".
-        tree_snapshot("77-ai-filter-settings-groups", false, |shot| {
+        // "Branch From Here" on the AI Classifier row: the copy of the AI
+        // filter's page lists the prompts of the copy of the AI Classifier
+        // row, above it in its branch, in one list, and at the top the
+        // branches around it, "Branch 1 » Branch 3".
+        tree_snapshot("77-ai-filter-settings-branches", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(2);
             shot.run_ai_filter(2);
-            shot.group_rows(&[(1, false)]);
+            shot.group_rows(&[1]);
             shot.show_analysis_settings(2);
             shot.move_to(point(px(120.), px(400.)), None);
         }),

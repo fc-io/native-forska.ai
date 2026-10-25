@@ -98,9 +98,8 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter analysis"));
 
     // The cog wheel shows the "AI filter settings" page after the active
-    // tab, which lists the AI Classifier the row above includes, without a
-    // group's name while there is only the default group; and shows it
-    // again rather than opening another.
+    // tab, which lists the AI Classifier the row above includes, in one
+    // list; and shows it again rather than opening another.
     h.click(tab, MouseButton::Left);
     h.click(buttons[1].center(), MouseButton::Left);
     assert_eq!(
@@ -129,11 +128,10 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         );
     });
     assert!(h.drawn("analysis-settings-summary".into()));
-    assert!(h.drawn("analysis-settings-group-0-classifier-0-title".into()));
-    assert!(!h.drawn("analysis-settings-group-0-classifier-0-row".into()));
-    assert!(!h.drawn("analysis-settings-group-0-name".into()));
-    assert!(!h.drawn("analysis-settings-group-0-classifier-1".into()));
-    assert!(!h.drawn("analysis-settings-group-1".into()));
+    assert!(h.drawn("analysis-settings-classifiers".into()));
+    assert!(h.drawn("analysis-settings-classifier-0-title".into()));
+    assert!(!h.drawn("analysis-settings-classifier-0-row".into()));
+    assert!(!h.drawn("analysis-settings-classifier-1".into()));
     h.click(tab, MouseButton::Left);
     h.click(buttons[1].center(), MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), 5);
@@ -172,7 +170,7 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     h.click(settings_page, MouseButton::Left);
     assert!(!h.drawn("analysis-settings-summary".into()));
     assert!(h.drawn("analysis-settings-removed".into()));
-    assert!(!h.drawn("analysis-settings-group-0".into()));
+    assert!(!h.drawn("analysis-settings-classifiers".into()));
 
     // Run again, the box's remove button takes it out too.
     h.click(tab, MouseButton::Left);
@@ -210,7 +208,8 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert_eq!(runs(&mut h), None);
     h.click(filter, MouseButton::Left);
 
-    // A copy of the row, as "Group Row" makes, runs what it runs.
+    // A copy of the row, as "Branch From Here" on it makes, runs what it
+    // runs.
     h.click(tab, MouseButton::Left);
     row_menu(&mut h, 2, 4);
     let copy = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
@@ -222,7 +221,9 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAppContext) {
+fn the_ai_filter_settings_page_lists_the_ai_classifiers_above_the_row_in_one_list(
+    cx: &mut TestAppContext,
+) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -240,50 +241,79 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
         })
     });
     h.draw();
-    let groups = h.cx.read(|cx| classifiers_by_group(&setup, row, cx));
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0].name.as_ref(), "Group 1");
-    assert_eq!(groups[0].path.as_ref(), "Group 1");
-    assert_eq!(groups[0].classifiers.len(), 2);
-    assert!(groups[0].classifiers.iter().all(|c| c.row == classifiers));
+    // By their rows, and the prompts each includes, in the AI Classifier
+    // page's order.
+    let listed = |h: &mut Harness| -> Vec<(usize, String)> {
+        h.cx.read(|cx| {
+            classifiers_above(&setup, row, cx)
+                .into_iter()
+                .map(|classifier| (classifier.row, classifier.prompt.to_string()))
+                .collect()
+        })
+    };
+    let included = |h: &mut Harness, row: usize| -> Vec<(usize, String)> {
+        h.cx.read(|cx| {
+            let prompts = setup.ai_classifiers.read(cx);
+            let included = prompts.included_prompts(row);
+            included
+                .map(|prompt| (row, prompt.id.to_string()))
+                .collect()
+        })
+    };
+    let two = included(&mut h, classifiers);
+    assert_eq!(two.len(), 2);
+    assert_eq!(listed(&mut h), two);
 
-    // Grouping the AI Classifier row puts it and a copy, with its prompts,
-    // on tabs of their own, Group 2 and Group 3; the default group, holding
-    // no AI Classifier row, is left out.
-    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_row(classifiers, cx)));
+    // Branched from the AI Classifier row, it and the filter are on Branch
+    // 2's tab, and copies of them on Branch 3's: the filter's page lists the
+    // AI Classifier on its own tab alone.
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_from_here_down(classifiers, cx)));
     h.draw();
-    let groups = h.cx.read(|cx| classifiers_by_group(&setup, row, cx));
-    let names: Vec<&str> = groups.iter().map(|group| group.name.as_ref()).collect();
-    assert_eq!(names, ["Group 2", "Group 3"]);
-    // Their tabs are in the default group, which every row is in: each is
-    // named after the groups around it, from the outermost in.
-    let paths: Vec<&str> = groups.iter().map(|group| group.path.as_ref()).collect();
-    assert_eq!(paths, ["Group 1 \u{bb} Group 2", "Group 1 \u{bb} Group 3"]);
-    assert!(groups.iter().all(|group| group.classifiers.len() == 2));
-    assert_eq!(groups[0].classifiers[0].row, classifiers);
-    assert_ne!(groups[1].classifiers[0].row, classifiers);
-    assert_eq!(
-        groups[0].classifiers[0].prompt,
-        groups[1].classifiers[0].prompt
-    );
+    assert_eq!(listed(&mut h), two);
+    // An AI Classifier row above the set, with a prompt of its own, comes
+    // first: the list runs from the top down the filter's way through the
+    // tabs, whatever branch each row is in.
+    let above = h.cx.update(|_, cx| {
+        setup.levels.update(cx, |levels, cx| {
+            let id = levels.insert_beside(classifiers, false, 1, cx)?;
+            levels.set_kind(id, LevelKind::AiClassifiers, cx);
+            Some(id)
+        })
+    });
+    let above = above.expect("a row above the set");
+    h.cx.update(|_, cx| {
+        setup.ai_classifiers.update(cx, |prompts, cx| {
+            let id = prompts.prompts()[2].id.clone();
+            prompts.toggle(above, &id, cx)
+        })
+    });
+    h.draw();
+    assert_eq!(listed(&mut h), [included(&mut h, above), two].concat());
 
-    // The cog wheel's page shows each group's name over its list.
+    // The cog wheel's page lists them in one list, with no branch names
+    // over it.
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
+    let original = h.bounds("tree-group-2-tab".into()).center();
+    h.click(original, MouseButton::Left);
+    let settings = h.bounds("tree-level-3-node-0-settings".into()).center();
     h.click(settings, MouseButton::Left);
     let pane = h.active_pane();
     assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter settings"));
-    for gx in 0..2 {
-        assert!(h.drawn(format!("analysis-settings-group-{gx}-name")));
-        assert!(h.drawn(format!("analysis-settings-group-{gx}-classifier-1")));
-        assert!(!h.drawn(format!("analysis-settings-group-{gx}-classifier-2")));
+    assert!(h.drawn("analysis-settings-classifiers".into()));
+    for ix in 0..3 {
+        assert!(h.drawn(format!("analysis-settings-classifier-{ix}")));
     }
-    assert!(!h.drawn("analysis-settings-group-2".into()));
+    assert!(!h.drawn("analysis-settings-classifier-3".into()));
+    let titles: Vec<Bounds<Pixels>> = (0..3)
+        .map(|ix| h.bounds(format!("analysis-settings-classifier-{ix}-title")))
+        .collect();
+    assert!(titles[0].bottom() < titles[1].top() && titles[1].bottom() < titles[2].top());
+    assert!(!h.drawn("analysis-settings-group-0-name".into()));
     assert!(!h.drawn("analysis-settings-empty".into()));
 
-    // At the top, beside the row's name, the groups around the AI filter's
-    // row: the default one, and once it is grouped, the tab it is on in it.
+    // At the top, beside the row's name, the branches around the AI
+    // filter's row, from the outermost in.
     let page = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
@@ -294,28 +324,11 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     let summary = |h: &mut Harness| h.cx.read(|cx| page.read(cx).summary(cx));
     assert_eq!(
         summary(&mut h),
-        Some(format!("Row Name: {name} \u{b7} Group 1"))
+        Some(format!("Row Name: {name} \u{b7} Branch 1 \u{bb} Branch 2"))
     );
-    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_row(row, cx)));
-    h.draw();
-    assert_eq!(
-        summary(&mut h),
-        Some(format!("Row Name: {name} \u{b7} Group 1 \u{bb} Group 4"))
-    );
-    // The AI Classifiers' groups are as they were.
-    let paths: Vec<String> = h.cx.read(|cx| {
-        classifiers_by_group(&setup, row, cx)
-            .into_iter()
-            .map(|group| group.path.to_string())
-            .collect()
-    });
-    assert_eq!(paths, ["Group 1 \u{bb} Group 2", "Group 1 \u{bb} Group 3"]);
 
     // With no prompt included anywhere, it says none is added.
-    let rows: Vec<usize> = groups
-        .iter()
-        .map(|group| group.classifiers[0].row)
-        .collect();
+    let rows = [above, classifiers];
     h.cx.update(|_, cx| {
         setup.ai_classifiers.update(cx, |prompts, cx| {
             for &row in &rows {
@@ -325,7 +338,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     });
     h.draw();
     assert!(h.drawn("analysis-settings-empty".into()));
-    assert!(!h.drawn("analysis-settings-group-0".into()));
+    assert!(!h.drawn("analysis-settings-classifiers".into()));
     assert!(!h.drawn("analysis-settings-description".into()));
 }
 
@@ -347,8 +360,8 @@ fn the_ai_filter_pages_list_only_the_ai_classifiers_that_feed_their_row(cx: &mut
             analyses.set(row, Some(Analysis::AiFilter), cx)
         })
     });
-    // "Group From Here Down" on the AI Classifier: it and the filter on
-    // Group 2's tab, a copy of each on Group 3's.
+    // "Branch From Here" on the AI Classifier: it and the filter on Branch
+    // 2's tab, a copy of each on Branch 3's.
     h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_from_here_down(classifier, cx)));
     h.draw();
     let of_kind = |h: &mut Harness, kind: LevelKind| -> Vec<usize> {
@@ -367,25 +380,16 @@ fn the_ai_filter_pages_list_only_the_ai_classifiers_that_feed_their_row(cx: &mut
 
     // Each filter's pages list the AI Classifier on its own tab, the one
     // its records come through, and not the other.
-    let listed = |h: &mut Harness, row: usize| -> Vec<(String, Vec<usize>)> {
+    let listed = |h: &mut Harness, row: usize| -> Vec<usize> {
         h.cx.read(|cx| {
-            classifiers_by_group(&setup, row, cx)
+            classifiers_above(&setup, row, cx)
                 .into_iter()
-                .map(|group| {
-                    let rows = group.classifiers.iter().map(|c| c.row).collect();
-                    (group.path.to_string(), rows)
-                })
+                .map(|classifier| classifier.row)
                 .collect()
         })
     };
-    assert_eq!(
-        listed(&mut h, row),
-        [("Group 1 \u{bb} Group 2".to_string(), vec![classifier])]
-    );
-    assert_eq!(
-        listed(&mut h, copy),
-        [("Group 1 \u{bb} Group 3".to_string(), vec![classifier_copy])]
-    );
+    assert_eq!(listed(&mut h, row), [classifier]);
+    assert_eq!(listed(&mut h, copy), [classifier_copy]);
     let keys = |h: &mut Harness, row: usize| -> Vec<String> {
         h.cx.read(|cx| {
             project::analyses::answer_filters(&setup, row, cx)
@@ -419,8 +423,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     });
     h.draw();
     let classifiers: Vec<ClassifierId> = h.cx.read(|cx| {
-        classifiers_by_group(&setup, row, cx)[0]
-            .classifiers
+        classifiers_above(&setup, row, cx)
             .iter()
             .map(|classifier| classifier.id())
             .collect()
@@ -459,8 +462,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         from: None,
         to: None,
     };
-    let selector =
-        |c: usize, name: &str| format!("analysis-settings-group-0-classifier-{c}-{name}");
+    let selector = |c: usize, name: &str| format!("analysis-settings-classifier-{c}-{name}");
     let answer = |c: usize, a: usize| selector(c, &format!("answers-{a}"));
 
     // The cog wheel's page says what the answers are for, and gives each
@@ -523,7 +525,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
             })
         });
         h.draw();
-        h.cx.read(|cx| classifiers_by_group(&setup, row, cx)[0].classifiers[0].every_answer_text())
+        h.cx.read(|cx| classifiers_above(&setup, row, cx)[0].every_answer_text())
     };
     let text_keep = |h: &mut Harness| {
         h.cx.read(|cx| {

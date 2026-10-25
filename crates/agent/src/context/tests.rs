@@ -3,7 +3,7 @@ use core::prelude::v1::test;
 
 use super::*;
 use project::{
-    groups::{Item, Tree},
+    groups::{Group, Item, Tree},
     layout::{Kept, LayoutRow},
 };
 
@@ -281,4 +281,21 @@ fn excerpts_cut_on_characters() {
     assert_eq!(excerpt("short", 10), "short");
     assert_eq!(excerpt("åäö and more", 3), "åäö…");
     assert_eq!(excerpt("two words", 4), "two…");
+}
+
+#[test]
+fn with_branches_the_tree_says_they_fork_and_never_merge() {
+    assert!(!render_context(&snapshot()).contains("into branches"));
+    let mut snapshot = snapshot();
+    let layout = snapshot.layout.as_mut().unwrap();
+    let copy = Group::new(2, layout.tree.top.groups[0].items.clone());
+    layout.tree.top.groups.push(copy);
+    let context = render_context(&snapshot);
+    assert!(context.contains(
+        "The rows fork into branches, shown as tabs on the 🔬 page, one at a time; each \
+         branch has rows of its own, and branches never merge again."
+    ));
+    // The first branch's rows, and every branch in the TOML.
+    assert!(context.contains("1. Row \"1 Ascorbic Karolinska\" (id 1, data sources)"));
+    assert!(context.contains("[[branches]]\nid = 2\nname = \"Branch 2\"\n"));
 }

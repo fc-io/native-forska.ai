@@ -194,7 +194,7 @@ pub(super) struct InsertSlot {
     /// is: between the edges on either side of it, or the boxes of the rows
     /// next to them.
     pub(super) middle: Rems,
-    /// What its button says it does: "Insert row below Group 3".
+    /// What its button says it does: "Insert row below Branch 3".
     pub(super) label: SharedString,
 }
 
@@ -202,9 +202,10 @@ pub(super) struct InsertSlot {
 /// above the row at `ix` of `levels`, or with `ix` past the last row under
 /// it, from the top: one on each side of every edge in it, so inside each
 /// set that ends on the row above, from the innermost out, and then inside
-/// each that starts on the row below, from the outermost in. A place under
-/// the last row's last edge, or the last row itself, is as far under it as
-/// a place between two edges is, or as a gap between rows.
+/// each that starts on the row below, from the outermost in. Under the last
+/// row, the one inside every set that ends on it alone: a row outside one
+/// would follow it, and nothing follows a set. A place under the last row
+/// itself is as far under it as a gap between rows.
 pub(super) fn insert_slots(
     ix: usize,
     levels: &[Level],
@@ -253,7 +254,8 @@ pub(super) fn insert_slots(
             .map_or_else(SharedString::default, |(_, name)| name.clone())
     };
     let (e, s) = (ending.len(), starting.len());
-    (0..=e + s)
+    let places = if lower.is_some() { e + s } else { 0 };
+    (0..=places)
         .map(|n| {
             let (id, below, out, label) = if n <= e {
                 let next = if n == 0 {

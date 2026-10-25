@@ -207,9 +207,9 @@ fn a_rows_actions_menu_removes_it_but_not_the_data_sources_row(cx: &mut TestAppC
     };
 
     // The data sources' row has no "Remove Row": up from the top, the keys
-    // pick its menu's last item, "Group From Here Down", which gives Group 1
-    // a second tab, a copy of its rows, rather than removing one. Taken out
-    // again, Group 1 is alone.
+    // pick its menu's last item, "Branch From Here", which gives Branch 1 a
+    // second tab, a copy of its rows, rather than removing one. Taken out
+    // again, Branch 1 is alone.
     pick(&mut h, 0, "up enter");
     assert_eq!(levels(&mut h), [sources, classifiers, analysis]);
     assert_eq!(h.cx.read(|cx| tree.read(cx).shown_groups(cx)), [2]);
