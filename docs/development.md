@@ -246,7 +246,7 @@ the same band. Arrows run from one row to the next only, so a row inserted
 between the data sources and the AI Classifiers leaves none. The levels are
 local state, not yet from the API. Screen readers call the tab "Tree".
 
-The rows can fork into branches (`crates/project/src/groups/`, where a
+The rows can fork into branches (`crates/project/src/branches/`, where a
 branch is a group), tabbed alternatives, each tab holding rows of its own,
 which never merge again. The rows are a tree: a sequence holds rows and
 sets of branches, and each branch of a set, a tab, holds a sequence of its
@@ -312,7 +312,7 @@ a row under it, in its sequence, inside every set. A new row's band and a
 highlighted row's span the page, under the borders. With one branch there
 are no tabs or borders, and the page is as it was. The menu then also has
 "Branch Settings", which shows the Branch Settings page
-(`crates/project/src/groups/settings_page.rs`) of the branch whose tab the
+(`crates/project/src/branches/settings_page.rs`) of the branch whose tab the
 row is on, Branch 1 for a row in no set: "Branch Settings: <name>", with
 the branch's name to change under "Branch Name" and its rows, and while its
 set has another tab, a "Remove Branch" button top right, after which the
@@ -845,7 +845,7 @@ not `settings`.)
   the TOML view), `file/` (the project files that TOML is kept in, the 🔬
   tab built from one, the `FileWriter` that writes them and the prompt
   files, and `convert.rs`, which converts the JSON files from before they
-  were TOML), `groups/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
+  were TOML), `branches/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
   prompt library, `library/`, and its files' format, `prompt_file.rs`),
   `analyses/` and `reviews/`. `app_folders.rs` says where the app folders
   are, and moves those of builds before out of Documents.

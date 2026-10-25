@@ -8,7 +8,7 @@
 //! `/api/import-routes`, and the selection lives in a [`DataSources`] entity
 //! that the 🔬 tab owns, so it outlives the Data Source page. Each data
 //! sources row has its own selection: a tab of a group of rows holds a row of
-//! its own (see [`crate::groups`]), and its Data Source page switches its
+//! its own (see [`crate::branches`]), and its Data Source page switches its
 //! sources.
 
 mod page;

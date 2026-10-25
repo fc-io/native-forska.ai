@@ -477,7 +477,7 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     assert_eq!(error(&mut h), None);
     assert_eq!(h.toml_text(&right), typed);
     assert_eq!(
-        super::groups::outline(&mut h),
+        super::branches::outline(&mut h),
         "G1: 1 {G2: 2 3 30 | G3: 4 5 31 | G9: 20 21 32}"
     );
     let names: Vec<String> = h.cx.read(|cx| {
@@ -506,7 +506,7 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
     assert!(h.drawn("tree-toml-error".into()));
     // Without sets, as before there were branches, the tree is as it was.
     let mut old = h.layout();
-    old.tree = project::groups::Tree::new(old.first_tabs());
+    old.tree = project::branches::Tree::new(old.first_tabs());
     let text = old.to_toml();
     assert!(!text.contains("branches"), "{text}");
     h.replace_toml(&text);

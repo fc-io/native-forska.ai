@@ -85,7 +85,7 @@
 //! keeps the rest. For a prompt the library doesn't have, it holds what is
 //! set, as it is.
 //!
-//! A set of branches (see [`crate::groups`]) is an item among the rows, in
+//! A set of branches (see [`crate::branches`]) is an item among the rows, in
 //! its place, which has `branches` and nothing else: its tabs, two or
 //! more, `[[rows.branches]]` tables, each with its id, name and `rows`,
 //! which hold its rows and the sets in them, and aren't empty. A set is the
@@ -140,9 +140,9 @@ use workspace::Workspace;
 use crate::{
     ai_classifiers::Prompts,
     analyses::{Analyses, Analysis},
+    branches::{DEFAULT_GROUP_ID, Group, GroupSet, Item, MAX_GROUP_ID, Tree, TreeRow, group_name},
     data_sources::DataSources,
     file::toml_error,
-    groups::{DEFAULT_GROUP_ID, Group, GroupSet, Item, MAX_GROUP_ID, Tree, TreeRow, group_name},
     level::{LevelKind, Levels},
 };
 

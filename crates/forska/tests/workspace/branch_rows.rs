@@ -2,7 +2,7 @@
 //! and rows dragged into groups and out of them above their set, but never
 //! under a set.
 
-use super::groups::{group_borders, outline};
+use super::branches::{group_borders, outline};
 use super::*;
 
 /// Clicks the 🔬 page's button that turns editing rows on or off.

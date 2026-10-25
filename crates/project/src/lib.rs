@@ -5,7 +5,7 @@
 //! ([`level`]), the setup with its run and revision ([`setup`]), and the
 //! record counts ([`records`]). Each feature's folder holds its model in
 //! `mod.rs` and its pages beside it: [`tree`] is the 🔬 page, [`layout`]
-//! its TOML, [`file`] the project files that TOML is kept in, [`groups`]
+//! its TOML, [`file`] the project files that TOML is kept in, [`branches`]
 //! the tabbed groups of rows, [`rows`] a row's name and settings, and
 //! [`data_sources`], [`ai_classifiers`], [`analyses`] and [`reviews`] what
 //! a row draws on, screens with, runs and judged. [`app_folders`] is where
@@ -18,9 +18,9 @@
 pub mod ai_classifiers;
 pub mod analyses;
 pub mod app_folders;
+pub mod branches;
 pub mod data_sources;
 pub mod file;
-pub mod groups;
 pub mod layout;
 pub mod level;
 pub mod records;

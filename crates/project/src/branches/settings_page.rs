@@ -15,7 +15,7 @@ use ui::{list_page, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
-    groups::Group,
+    branches::Group,
     level::{Level, Levels},
     setup::ProjectSetup,
 };
