@@ -2,10 +2,15 @@
 
 use super::*;
 use ui::list_page::checkbox;
+use ui::select;
 
 /// The table's heading, and what screen readers call the table.
 pub const TABLE_LABEL: &str = "Articles with Judgments";
 pub const SEARCH_LABEL: &str = "Search title";
+/// What screen readers call the answer filters' selects, together.
+pub const ANSWERS_LABEL: &str = "Prompt answer filters";
+/// What an answer filter's select reads with no answer picked.
+pub const ANSWERS_PLACEHOLDER: &str = "All";
 /// What screen readers and the tooltip call the calendar button, which
 /// picks the first and last upload days.
 pub const DATES_LABEL: &str = "Upload dates";
@@ -48,7 +53,23 @@ pub struct ReviewsView {
     /// The calendar under the calendar button, which picks a range of days.
     calendar: Entity<CalendarState>,
     calendar_open: bool,
+    /// The AI Classifiers whose answers the selects filter the articles by,
+    /// in their order, as the page that holds the view sets them.
+    filters: Vec<AnswerFilter>,
+    /// Their selects, by their keys.
+    answer_selects: HashMap<SharedString, AnswerSelect>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// An answer filter's select, which picks of the answers its prompt allows
+/// those to keep.
+struct AnswerSelect {
+    /// Its filter's place among them, which its debug selectors hold.
+    ix: usize,
+    /// Its options: the answers its prompt allows.
+    answers: Vec<SharedString>,
+    state: Entity<MultiSelectState>,
+    _subscription: Subscription,
 }
 
 impl ReviewsView {
@@ -90,7 +111,7 @@ impl ReviewsView {
             }),
         ];
         Self {
-            results: query.apply(&reviews.articles),
+            results: query.apply(&reviews.articles, &[]),
             reviews,
             query,
             pages: 1,
@@ -99,8 +120,82 @@ impl ReviewsView {
             search,
             calendar,
             calendar_open: false,
+            filters: Vec::new(),
+            answer_selects: HashMap::new(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Sets the AI Classifiers whose answers the selects filter the
+    /// articles by, a select for each, which picks the answers of the
+    /// query's that its prompt still allows. A filter whose answers change
+    /// gets a select anew, and one that is gone takes its answers along.
+    pub fn set_answer_filters(
+        &mut self,
+        filters: Vec<AnswerFilter>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if filters == self.filters {
+            return;
+        }
+        self.answer_selects.retain(|key, select| {
+            filters
+                .get(select.ix)
+                .is_some_and(|filter| &filter.key == key && filter.answers == select.answers)
+        });
+        let mut query = self.query.clone();
+        query.retain_answers(&filters);
+        for (ix, filter) in filters.iter().enumerate() {
+            if self.answer_selects.contains_key(&filter.key) {
+                continue;
+            }
+            let picked = query.answers.get(&filter.key).cloned().unwrap_or_default();
+            let selector = format!("reviews-answers-{ix}");
+            let state = multi_select::state(&filter.answers, &picked, &selector, window, cx);
+            let key = filter.key.clone();
+            let subscription =
+                cx.subscribe(&state, move |this, _, event: &MultiSelectEvent, cx| {
+                    let MultiSelectEvent::Change(picked) = event else {
+                        return;
+                    };
+                    let Some(filter) = this
+                        .filters
+                        .iter()
+                        .find(|filter| filter.key == key)
+                        .cloned()
+                    else {
+                        return;
+                    };
+                    this.update_query(|query| query.pick_answers(&filter, picked), cx);
+                });
+            let select = AnswerSelect {
+                ix,
+                answers: filter.answers.clone(),
+                state,
+                _subscription: subscription,
+            };
+            self.answer_selects.insert(filter.key.clone(), select);
+        }
+        self.filters = filters;
+        self.results = query.apply(&self.reviews.articles, &self.filters);
+        if query != self.query {
+            self.query = query;
+            self.pages = 1;
+            self.selected.clear();
+            self.all_matching = false;
+        }
+        cx.notify();
+    }
+
+    /// The AI Classifiers whose answers the selects filter the articles by.
+    pub fn answer_filters(&self) -> &[AnswerFilter] {
+        &self.filters
+    }
+
+    /// The select of the answer filter `key`.
+    pub fn answer_select(&self, key: &str) -> Option<&Entity<MultiSelectState>> {
+        self.answer_selects.get(key).map(|select| &select.state)
     }
 
     pub fn query(&self) -> &ReviewQuery {
@@ -150,7 +245,7 @@ impl ReviewsView {
         if query == self.query {
             return;
         }
-        self.results = query.apply(&self.reviews.articles);
+        self.results = query.apply(&self.reviews.articles, &self.filters);
         self.query = query;
         self.pages = 1;
         self.selected.clear();
@@ -318,6 +413,50 @@ impl ReviewsView {
                             })
                     }),
             )
+    }
+
+    /// The answer filters' selects, side by side as far as they fit, each
+    /// under its prompt's heading; none while no AI Classifier's prompt
+    /// allows a list of answers.
+    fn render_answers(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if self.answer_selects.is_empty() {
+            return None;
+        }
+        let colors = theme::colors(cx);
+        let selects: Vec<AnyElement> = self
+            .filters
+            .iter()
+            .filter_map(|filter| {
+                let select = self.answer_selects.get(&filter.key)?;
+                let selector = format!("reviews-answers-{}", select.ix);
+                let element = div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .w(select::WIDTH)
+                    .min_w_0()
+                    .child(label(filter.label.clone(), colors).truncate())
+                    .child(multi_select::render(
+                        &select.state,
+                        selector,
+                        filter.label.clone(),
+                        ANSWERS_PLACEHOLDER,
+                        colors,
+                    ));
+                Some(element.into_any_element())
+            })
+            .collect();
+        Some(
+            div()
+                .id("reviews-answers")
+                .debug_selector(|| "reviews-answers".into())
+                .role(Role::Group)
+                .aria_label(ANSWERS_LABEL)
+                .flex()
+                .flex_wrap()
+                .gap_4()
+                .children(selects),
+        )
     }
 
     /// The table's heading: how many articles show of how many.
@@ -640,6 +779,7 @@ impl Render for ReviewsView {
             .flex_col()
             .gap_4()
             .child(self.render_filters(cx))
+            .children(self.render_answers(cx))
             .child(self.render_heading(colors))
             .child(self.render_toolbar("top", cx))
             .children(self.render_selection_note(cx))
@@ -677,7 +817,8 @@ fn badge(label: SharedString, tone: Tone, colors: theme::ThemeColors) -> Div {
 }
 
 /// A filter's name.
-fn label(text: &'static str, colors: theme::ThemeColors) -> Div {
+fn label(text: impl Into<SharedString>, colors: theme::ThemeColors) -> Div {
+    let text: SharedString = text.into();
     div()
         .text_size(theme::TEXT_UI_SM_SIZE)
         .font_weight(FontWeight::SEMIBOLD)

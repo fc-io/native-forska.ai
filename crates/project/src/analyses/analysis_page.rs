@@ -21,13 +21,34 @@ pub fn open_analysis_page(
     );
 }
 
+/// The answer filters of the AI Classifiers added on the 🔬 page, those the
+/// AI filter settings page lists, in its order: one for each whose prompt
+/// allows a list of answers (see [`Classifications::answers`]), which its
+/// select offers.
+pub fn answer_filters(setup: &ProjectSetup, cx: &App) -> Vec<AnswerFilter> {
+    classifiers_by_group(setup, cx)
+        .into_iter()
+        .flat_map(|group| group.classifiers)
+        .filter_map(|classifier| match classifier.options {
+            KeepOptions::Answers(answers) => Some(AnswerFilter {
+                key: format!("{}/{}", classifier.row, classifier.prompt).into(),
+                prompt: classifier.prompt,
+                label: classifier.title,
+                answers,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
 /// An analysis's page, such as "AI filter analysis", which its box on an AI
 /// analysis row shows: what the analysis made of the records the row
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
-/// filters, then the table. Until a data source feeds the row through an AI
-/// Classifier, it says what is missing (see [`missing`]), and once the row
-/// no longer runs the analysis, it says so.
+/// filters, with a select of the answers of each AI Classifier added (see
+/// [`answer_filters`]), then the table. Until a data source feeds the row
+/// through an AI Classifier, it says what is missing (see [`missing`]), and
+/// once the row no longer runs the analysis, it says so.
 pub struct AnalysisPage {
     setup: ProjectSetup,
     /// The id of the row whose box opened the page.
@@ -47,7 +68,7 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let reviews = cx.new(|cx| ReviewsView::new(window, cx));
-        Self::with_reviews(setup, row, analysis, reviews, cx)
+        Self::with_reviews(setup, row, analysis, reviews, window, cx)
     }
 
     fn with_reviews(
@@ -55,21 +76,44 @@ impl AnalysisPage {
         row: usize,
         analysis: Analysis,
         reviews: Entity<ReviewsView>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self {
+        let changed = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.sync_answer_filters(window, cx);
+            cx.notify();
+        };
+        let page = Self {
             _observe: [
-                cx.observe(&setup.levels, |_, _, cx| cx.notify()),
-                cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
-                cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
-                cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+                cx.observe_in(&setup.levels, window, move |this, _, window, cx| {
+                    changed(this, window, cx)
+                }),
+                cx.observe_in(&setup.analyses, window, move |this, _, window, cx| {
+                    changed(this, window, cx)
+                }),
+                cx.observe_in(&setup.data_sources, window, move |this, _, window, cx| {
+                    changed(this, window, cx)
+                }),
+                cx.observe_in(&setup.ai_classifiers, window, move |this, _, window, cx| {
+                    changed(this, window, cx)
+                }),
             ],
             setup,
             row,
             analysis,
             reviews,
             focus_handle: cx.focus_handle(),
-        }
+        };
+        page.sync_answer_filters(window, cx);
+        page
+    }
+
+    /// Gives the list the answer filters of the AI Classifiers added.
+    fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let filters = answer_filters(&self.setup, cx);
+        self.reviews.update(cx, |reviews, cx| {
+            reviews.set_answer_filters(filters, window, cx)
+        });
     }
 
     /// The id of the row the page is for.
@@ -144,7 +188,7 @@ impl Item for AnalysisPage {
         let (setup, row, analysis) = (self.setup.clone(), self.row, self.analysis);
         let query = self.reviews.read(cx).query().clone();
         let reviews = cx.new(|cx| ReviewsView::with_query(query, window, cx));
-        Some(cx.new(|cx| Self::with_reviews(setup, row, analysis, reviews, cx)))
+        Some(cx.new(|cx| Self::with_reviews(setup, row, analysis, reviews, window, cx)))
     }
 }
 

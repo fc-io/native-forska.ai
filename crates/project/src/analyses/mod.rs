@@ -30,11 +30,11 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
-    reviews::ReviewsView,
+    reviews::{AnswerFilter, ReviewsView},
     setup::{ProjectSetup, box_count},
 };
 
-pub use analysis_page::{AnalysisPage, open_analysis_page};
+pub use analysis_page::{AnalysisPage, answer_filters, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, ClassifierGroup,
