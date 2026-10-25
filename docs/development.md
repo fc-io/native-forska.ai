@@ -136,10 +136,14 @@ cog wheel ("Show AI filter settings") that opens an "AI filter settings"
 tab for the row, or shows the open one (`crates/project/src/analyses/settings_page.rs`); and
 a "…" button whose menu has "Show AI filter analysis", "Show AI filter
 settings" and "Remove Analysis". The AI filter settings page lists the AI
-Classifiers added on the 🔬 page, each prompt an AI Classifier row includes,
-by its heading, under the name of the group whose tab
-the row is on, in the order of the groups and rows; with only the default
-group there are no group names, and with no AI Classifier it says so.
+Classifiers that feed the row, each prompt an AI Classifier row above it
+on a way through the tabs that holds it includes (those on other tabs, or
+under it, never send it records), by its heading, under the names of the
+groups from the outermost in to the one whose tab the row is on ("Group 1
+» Group 4"), in the order of the groups and rows; the same path follows
+the filter row's name at the top. With only the default group there are
+no group names, and with no AI Classifier above the row it says so; the
+AI filter analysis page's answer filters are of the same AI Classifiers.
 Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer

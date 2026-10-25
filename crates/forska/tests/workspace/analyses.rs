@@ -240,7 +240,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
         })
     });
     h.draw();
-    let groups = h.cx.read(|cx| classifiers_by_group(&setup, cx));
+    let groups = h.cx.read(|cx| classifiers_by_group(&setup, row, cx));
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].name.as_ref(), "Group 1");
     assert_eq!(groups[0].path.as_ref(), "Group 1");
@@ -252,7 +252,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     // no AI Classifier row, is left out.
     h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_row(classifiers, cx)));
     h.draw();
-    let groups = h.cx.read(|cx| classifiers_by_group(&setup, cx));
+    let groups = h.cx.read(|cx| classifiers_by_group(&setup, row, cx));
     let names: Vec<&str> = groups.iter().map(|group| group.name.as_ref()).collect();
     assert_eq!(names, ["Group 2", "Group 3"]);
     // Their tabs are in the default group, which every row is in: each is
@@ -304,7 +304,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
     );
     // The AI Classifiers' groups are as they were.
     let paths: Vec<String> = h.cx.read(|cx| {
-        classifiers_by_group(&setup, cx)
+        classifiers_by_group(&setup, row, cx)
             .into_iter()
             .map(|group| group.path.to_string())
             .collect()
@@ -330,6 +330,79 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_by_group(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn the_ai_filter_pages_list_only_the_ai_classifiers_that_feed_their_row(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.include_prompts(&[0]);
+    let tree = h.tree();
+    let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
+    let (sources, classifier, row) = h.cx.read(|cx| {
+        let levels = tree.read(cx).levels(cx);
+        (levels[0].id, levels[1].id, levels[2].id)
+    });
+    h.cx.update(|_, cx| {
+        setup.analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::AiFilter), cx)
+        })
+    });
+    // "Group From Here Down" on the AI Classifier: it and the filter on
+    // Group 2's tab, a copy of each on Group 3's.
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.group_from_here_down(classifier, cx)));
+    h.draw();
+    let of_kind = |h: &mut Harness, kind: LevelKind| -> Vec<usize> {
+        h.cx.read(|cx| {
+            let tree = tree.read(cx).tree(cx);
+            let rows = tree.rows().into_iter();
+            rows.filter(|level| level.kind == Some(kind))
+                .map(|level| level.id)
+                .collect()
+        })
+    };
+    let classifiers = of_kind(&mut h, LevelKind::AiClassifiers);
+    let filters = of_kind(&mut h, LevelKind::AiAnalysis);
+    assert_eq!((classifiers[0], filters[0]), (classifier, row));
+    let (classifier_copy, copy) = (classifiers[1], filters[1]);
+
+    // Each filter's pages list the AI Classifier on its own tab, the one
+    // its records come through, and not the other.
+    let listed = |h: &mut Harness, row: usize| -> Vec<(String, Vec<usize>)> {
+        h.cx.read(|cx| {
+            classifiers_by_group(&setup, row, cx)
+                .into_iter()
+                .map(|group| {
+                    let rows = group.classifiers.iter().map(|c| c.row).collect();
+                    (group.path.to_string(), rows)
+                })
+                .collect()
+        })
+    };
+    assert_eq!(
+        listed(&mut h, row),
+        [("Group 1 \u{bb} Group 2".to_string(), vec![classifier])]
+    );
+    assert_eq!(
+        listed(&mut h, copy),
+        [("Group 1 \u{bb} Group 3".to_string(), vec![classifier_copy])]
+    );
+    let keys = |h: &mut Harness, row: usize| -> Vec<String> {
+        h.cx.read(|cx| {
+            project::analyses::answer_filters(&setup, row, cx)
+                .into_iter()
+                .map(|filter| filter.key.to_string())
+                .collect()
+        })
+    };
+    let prompt =
+        h.cx.read(|cx| setup.ai_classifiers.read(cx).prompts()[0].id.clone());
+    assert_eq!(keys(&mut h, row), [format!("{classifier}/{prompt}")]);
+    assert_eq!(keys(&mut h, copy), [format!("{classifier_copy}/{prompt}")]);
+    // No AI Classifier is above the data sources row.
+    assert!(listed(&mut h, sources).is_empty());
+}
+
+#[gpui_kit::test]
 fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
@@ -346,7 +419,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
     });
     h.draw();
     let classifiers: Vec<ClassifierId> = h.cx.read(|cx| {
-        classifiers_by_group(&setup, cx)[0]
+        classifiers_by_group(&setup, row, cx)[0]
             .classifiers
             .iter()
             .map(|classifier| classifier.id())
@@ -450,7 +523,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
             })
         });
         h.draw();
-        h.cx.read(|cx| classifiers_by_group(&setup, cx)[0].classifiers[0].every_answer_text())
+        h.cx.read(|cx| classifiers_by_group(&setup, row, cx)[0].classifiers[0].every_answer_text())
     };
     let text_keep = |h: &mut Harness| {
         h.cx.read(|cx| {

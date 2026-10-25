@@ -1,8 +1,10 @@
 //! An analysis's settings page, such as "AI filter settings", which the cog
 //! wheel on its box on an AI analysis row shows, as does the "…" menu's
-//! item of the same name: the AI Classifiers added on the 🔬 page, the
-//! prompts its AI Classifier rows include, each named by its heading. They
-//! are listed by the group whose tab their row is on, under the names of
+//! item of the same name: the AI Classifiers that feed its row, the
+//! prompts of the AI Classifier rows above it on a way through the tabs
+//! that holds it, each named by its heading; those of rows on other tabs,
+//! or under it, never send it records, and are left out. They are listed
+//! by the group whose tab their row is on, under the names of
 //! the groups from the outermost in to that one, such as "Group 1 » Group
 //! 4", in the order of the groups and of the rows; with only the default
 //! group, they are listed without a name. Beside the row's name at the
@@ -25,7 +27,7 @@
 //! longer runs the analysis, the page says so. Nothing here talks to the
 //! API.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
@@ -44,8 +46,8 @@ use crate::{
 
 /// What screen readers call the page's list, or each group's list in it.
 pub const CLASSIFIERS_LABEL: &str = "AI Classifiers";
-/// What the page says while no AI Classifier is added.
-pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers added yet.";
+/// What the page says while no AI Classifier feeds the row.
+pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers above this row yet.";
 /// What screen readers call an AI Classifier's checkboxes or radio buttons.
 pub const KEEP_LABEL: &str = "Answers to keep";
 /// What the page says over the AI Classifiers.
@@ -127,12 +129,23 @@ pub fn group_path_label(groups: &[&Group<Level>]) -> SharedString {
     names.join(" \u{bb} ").into()
 }
 
-/// The AI Classifiers added on the 🔬 page, by the group whose tab their
-/// row is on: the groups in their order, each holding any, and in each the
-/// rows from the top, each row's in the AI Classifier page's order.
-pub fn classifiers_by_group(setup: &ProjectSetup, cx: &App) -> Vec<ClassifierGroup> {
+/// The AI Classifiers that feed the row `row`, those of the AI Classifier
+/// rows above it on a way through the tabs that holds it, by the group
+/// whose tab their row is on: the groups in their order, each holding any,
+/// and in each the rows from the top, each row's in the AI Classifier
+/// page's order.
+pub fn classifiers_by_group(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ClassifierGroup> {
     let tree = setup.levels.read(cx).tree();
     let prompts = setup.ai_classifiers.read(cx);
+    let above: HashSet<usize> = tree
+        .paths()
+        .into_iter()
+        .filter_map(|path| {
+            let at = path.iter().position(|level| level.id == row)?;
+            Some(path[..at].iter().map(|level| level.id).collect::<Vec<_>>())
+        })
+        .flatten()
+        .collect();
     let mut groups: Vec<ClassifierGroup> = tree
         .groups()
         .into_iter()
@@ -144,7 +157,7 @@ pub fn classifiers_by_group(setup: &ProjectSetup, cx: &App) -> Vec<ClassifierGro
         })
         .collect();
     for level in tree.rows() {
-        if level.kind != Some(LevelKind::AiClassifiers) {
+        if level.kind != Some(LevelKind::AiClassifiers) || !above.contains(&level.id) {
             continue;
         }
         let Some(id) = tree.group_of_row(level.id).map(|group| group.id) else {
@@ -268,7 +281,7 @@ impl AnalysisSettingsPage {
     /// slider the numbers kept, if they differ, as when the TOML sets them.
     /// Moving an end of one sets them.
     fn sync_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_by_group(&self.setup, cx)
+        let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_by_group(&self.setup, self.row, cx)
             .into_iter()
             .flat_map(|group| group.classifiers)
             .filter_map(|classifier| match classifier.options {
@@ -321,7 +334,7 @@ impl AnalysisSettingsPage {
     /// the text set, if it differs, as when the TOML sets it. Typing in one
     /// sets it.
     fn sync_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let classifiers: Vec<ClassifierId> = classifiers_by_group(&self.setup, cx)
+        let classifiers: Vec<ClassifierId> = classifiers_by_group(&self.setup, self.row, cx)
             .into_iter()
             .flat_map(|group| group.classifiers)
             .filter(|classifier| classifier.options == KeepOptions::AnyText)
@@ -414,7 +427,7 @@ impl AnalysisSettingsPage {
     /// it, while there are groups besides the default.
     fn render_classifiers(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
-        let groups = classifiers_by_group(&self.setup, cx);
+        let groups = classifiers_by_group(&self.setup, self.row, cx);
         if groups.is_empty() {
             return vec![
                 div()
