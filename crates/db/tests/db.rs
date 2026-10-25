@@ -289,6 +289,29 @@ fn killing_the_process_loses_at_most_the_last_commit_interval() {
 }
 
 #[test]
+fn the_data_directory_is_forska_data_dir_or_forska_ai_in_the_local_app_data() {
+    let local = Some(PathBuf::from("/Users/a/Library/Application Support"));
+    assert_eq!(
+        db::resolve_data_dir(Some("/tmp/forska-data".into()), local.clone()),
+        Some(PathBuf::from("/tmp/forska-data"))
+    );
+    // Empty, it counts as unset.
+    assert_eq!(
+        db::resolve_data_dir(Some("".into()), local.clone()),
+        Some(PathBuf::from(
+            "/Users/a/Library/Application Support/forska.ai"
+        ))
+    );
+    assert_eq!(
+        db::resolve_data_dir(None, local),
+        Some(PathBuf::from(
+            "/Users/a/Library/Application Support/forska.ai"
+        ))
+    );
+    assert_eq!(db::resolve_data_dir(None, None), None);
+}
+
+#[test]
 fn moves_a_database_with_its_wal_unless_one_is_there() {
     let root = tempfile::tempdir().unwrap();
     let (from, to) = (root.path().join("roaming"), root.path().join("local"));

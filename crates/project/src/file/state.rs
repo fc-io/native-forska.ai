@@ -18,11 +18,11 @@ use workspace::{Severity, TabIndicator, normalize_path};
 
 use super::{new_project_layout, untitled_project_name, with_toml_extension};
 use crate::{
+    app_folders::projects_directory,
     layout::{Layout, LayoutRow, TreeLayout, TreeLayoutEvent},
     level::Levels,
     setup::Revision,
     tree::TreeItem,
-    user_folder::projects_directory,
 };
 
 /// What the ids of the projects' texts in the journal start with.
@@ -140,6 +140,22 @@ pub fn forget_project(key: &ProjectKey, db: &Db) {
     db.delete_session(&key.state_key());
 }
 
+/// Keeps what the journal `db` holds of the project in the file at `from`
+/// under the file at `to`, where it has moved: its text, with the edits not
+/// yet written, its layout and its revision.
+pub fn move_project(from: &Path, to: &Path, db: &Db) {
+    let (from, to) = (ProjectKey::File(from.into()), ProjectKey::File(to.into()));
+    db.rename_document(&from.document_id(), &to.document_id());
+    db.set_document_path(&to.document_id(), to.path());
+    match db.session(&from.state_key()) {
+        Some(state) => {
+            db.put_session(&to.state_key(), state);
+            db.delete_session(&from.state_key());
+        }
+        None => db.delete_session(&to.state_key()),
+    }
+}
+
 impl ProjectSource {
     /// Whether it is the untitled project, and the journal holds nothing of
     /// it.
@@ -213,7 +229,7 @@ impl TreeItem {
     }
 
     /// Save and Save As on the untitled project's 🔬 tab: asks where in the
-    /// save dialog, suggesting "Untitled Project.toml" in the user folder's
+    /// save dialog, suggesting "Untitled Project.toml" in the app folders'
     /// `projects/` ([`untitled_project_name`]), with `.toml` added to a name
     /// typed without it, and gives the project its first file there. Only
     /// a layout goes to a file: while the text isn't one, an alert says

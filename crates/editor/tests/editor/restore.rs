@@ -199,7 +199,7 @@ fn save_gives_an_untitled_buffer_a_file_it_then_saves_itself(cx: &mut TestAppCon
     assert_eq!(h.active_label().as_deref(), Some("Hello"));
     assert_eq!(can_save(&mut h), [true, true]);
 
-    // ⌘S asks where, in the user folder, and writes the file there.
+    // ⌘S asks where, in the save directory, and writes the file there.
     h.keys("cmd-s");
     let target = folder.join("hello.md");
     h.cx.simulate_new_path_selection(|start| {

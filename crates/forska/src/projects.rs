@@ -3,8 +3,8 @@
 //!
 //! Create New Project… asks where in the save dialog, suggesting
 //! "Untitled Project.toml" (or "Untitled Project 2.toml" while that is
-//! taken) in the user folder's `projects/` (see [`project::user_folder`]),
-//! or without a user folder in Documents, writes a new project's layout
+//! taken) in the app folders' `projects/`, in the app data directory (see
+//! [`project::app_folders`]), or without app folders in Documents, writes a new project's layout
 //! there, the one a fresh 🔬 tab starts with, with `.toml` added to a name
 //! typed without it (unless a file has that name, when an alert says so),
 //! and opens it in a window of its own (see [`crate::window`]); what the
@@ -33,17 +33,22 @@
 //! to, with the tabs its window had. The untitled window whose project Save
 //! gives a file becomes that project's window, its title, its session
 //! and its place among the windows kept the file's ([`project_saved`]).
+//!
+//! The project files of builds that kept them in `~/Documents/forska.ai`
+//! move into the app folders as the app launches, and each project moved
+//! keeps what the database holds of it, its window among them, under its
+//! new file ([`adopt_documents_folder`]).
 
 use std::path::{Path, PathBuf};
 
 use db::Db;
 use gpui_kit::*;
 use project::{
+    app_folders::{self, AppFolders, projects_directory},
     file::{
         ProjectKey, create_project_file, forget_project, project_path, read_project,
         untitled_project_name, with_toml_extension,
     },
-    user_folder::projects_directory,
 };
 use serde::{Deserialize, Serialize};
 use workspace::{
@@ -163,6 +168,58 @@ fn carry_session(from: &Path, path: &Path, cx: &App) {
         && let Some(session) = db.session(&project_session_key(from))
     {
         db.put_session(&key, session);
+    }
+}
+
+/// Moves the project files and the AI Classifier prompts of builds that
+/// kept them in `~/Documents/forska.ai` into the app folders
+/// ([`app_folders::adopt_documents_folder`]), as the app launches, before
+/// they load, and keeps each project moved under its new file
+/// ([`projects_moved`]), so its window and what it hadn't written yet come
+/// back.
+pub fn adopt_documents_folder(cx: &App) {
+    let Some(folders) = AppFolders::resolve() else {
+        return;
+    };
+    let moved = app_folders::adopt_documents_folder(folders.root());
+    if let Some(db) = Db::global(cx) {
+        projects_moved(&moved, &db);
+    }
+}
+
+/// Keeps what `db` holds of each project `moved` from one file to another
+/// under its new file: its text, layout and revision in the journal, its
+/// window's session, and its place among the windows open.
+pub fn projects_moved(moved: &[(PathBuf, PathBuf)], db: &Db) {
+    if moved.is_empty() {
+        return;
+    }
+    for (from, to) in moved {
+        project::file::move_project(from, to, db);
+        let (from, to) = (project_session_key(from), project_session_key(to));
+        match db.session(&from) {
+            Some(session) => {
+                db.put_session(&to, session);
+                db.delete_session(&from);
+            }
+            None => db.delete_session(&to),
+        }
+    }
+    let Some(mut saved) = db
+        .session(PROJECTS_KEY)
+        .and_then(|json| serde_json::from_str::<SavedProjects>(&json).ok())
+    else {
+        return;
+    };
+    let mut changed = false;
+    for open in &mut saved.open {
+        if let Some((_, to)) = moved.iter().find(|(from, _)| from == open) {
+            *open = to.clone();
+            changed = true;
+        }
+    }
+    if changed && let Ok(json) = serde_json::to_string(&saved) {
+        db.put_session(PROJECTS_KEY, json);
     }
 }
 

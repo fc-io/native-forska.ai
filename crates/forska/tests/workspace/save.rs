@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use db::Db;
 use gpui_kit::component::input::Rope;
 use project::{
+    app_folders::AppFolders,
     file::{UNPARSED_MESSAGE, UNSAVED_LABEL},
-    user_folder::UserFolder,
 };
 use workspace::{
     Item as _, Severity,
@@ -18,14 +18,14 @@ use workspace::{
 use super::projects::{ProjectWindow, activate, active_window, choose, temp_dir};
 use super::*;
 
-/// The untitled window, as a launch opens it, with the user folder in a
+/// The untitled window, as a launch opens it, with the app folders in a
 /// temporary directory, whose path comes second.
 fn open_untitled(cx: &mut TestAppContext) -> (tempfile::TempDir, PathBuf, Harness, ProjectWindow) {
     let (temp, dir) = temp_dir();
     let db = Db::open(&dir.join("forska.db")).unwrap();
     cx.update(|cx| db.set_global(cx));
     let mut h = Harness::with_tree(cx, &["A"]);
-    h.cx.update(|_, cx| UserFolder::new(dir.join("forska.ai")).set_global(cx));
+    h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
     h.cx.update(|_, cx| forska::reopen_windows(cx));
     h.draw();
     let handle =
@@ -144,7 +144,7 @@ fn cmd_s_on_the_untitled_tab_saves_its_project_and_makes_the_window_the_projects
     assert!(unsaved.tooltip.starts_with(UNSAVED_LABEL));
     assert!(has_dot(&mut untitled, TREE_TITLE));
 
-    // ⌘S asks where in the user folder's projects/, suggesting "Untitled
+    // ⌘S asks where in the app folders' projects/, suggesting "Untitled
     // Project.toml", and adds .toml to the name typed.
     keys(&mut untitled, "cmd-s");
     assert!(untitled.cx.did_prompt_for_new_path());
@@ -266,11 +266,12 @@ fn a_project_whose_toml_isnt_a_layout_cant_be_saved(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn save_on_an_untitled_editor_starts_in_the_user_folder(cx: &mut TestAppContext) {
+fn save_on_an_untitled_editor_starts_in_documents(cx: &mut TestAppContext) {
     let (_temp, dir, mut h, mut untitled) = open_untitled(cx);
-    // The app makes the user folder at launch.
-    let folder = dir.join("forska.ai");
+    // The app has it start in Documents, not in the app folders.
+    let folder = dir.join("Documents");
     std::fs::create_dir_all(&folder).unwrap();
+    h.cx.update(|_, cx| editor::set_save_directory(folder.clone(), cx));
     untitled.dispatch(Box::new(NewFile));
     untitled.cx.simulate_input("Notes");
     untitled.draw();
@@ -279,7 +280,7 @@ fn save_on_an_untitled_editor_starts_in_the_user_folder(cx: &mut TestAppContext)
     assert_eq!(active_label(&mut untitled).as_deref(), Some("Notes"));
     assert!(has_dot(&mut untitled, "Notes"));
 
-    // ⌘S asks where, in the user folder, and the tab is the file's.
+    // ⌘S asks where, in Documents, and the tab is the file's.
     keys(&mut untitled, "cmd-s");
     untitled.cx.simulate_new_path_selection(|directory| {
         assert_eq!(directory, folder.as_path());

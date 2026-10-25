@@ -4,7 +4,7 @@
 //! the JSON did; a file that isn't a project or a prompt isn't converted,
 //! and stays.
 //!
-//! At launch, the user folder's `projects/` ([`crate::user_folder`]) and
+//! At launch, the app folders' `projects/` ([`crate::app_folders`]) and
 //! the prompt library's `classification_prompts/`
 //! ([`crate::ai_classifiers::library`]) are converted ([`convert_folder`]):
 //! each `.json` file without a `.toml` of its name, after which the JSON

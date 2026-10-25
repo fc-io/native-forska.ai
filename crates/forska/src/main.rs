@@ -2,10 +2,10 @@
 //! open when the app last quit, each on its project's latest state, with
 //! the agent panel, the 🔬 tab and the tabs it had open: the project
 //! windows, and the untitled window if it was open, or if none was, as on
-//! the first launch (see `forska::projects`). The database is in the app
-//! data directory (`FORSKA_DATA_DIR` overrides it), and the project files
-//! and the AI Classifier prompts in the user folder, `~/Documents/forska.ai`
-//! (`FORSKA_USER_DIR` overrides it; see `project::user_folder`).
+//! the first launch (see `forska::projects`). The database, the project
+//! files and the AI Classifier prompts are in the app data directory
+//! (`FORSKA_DATA_DIR` overrides it; see `project::app_folders`), the files
+//! moved there from `~/Documents/forska.ai`, where builds before kept them.
 //! `FORSKA_WORKSPACE_DEMO=placeholders` opens the end-to-end tests' layout
 //! instead, in the untitled window alone, with no session and its project
 //! kept in memory only. The agent panel asks the Claude Code CLI;
@@ -25,9 +25,17 @@ fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
         open_database(cx);
+        // After the database, whose records of the projects follow their
+        // files, and before the files load.
+        forska::adopt_documents_folder(cx);
         // After the database, whose outbox the first launch's prompts
         // take in.
-        project::user_folder::UserFolder::open_global(cx);
+        project::app_folders::AppFolders::open_global(cx);
+        // The app folders are the app's: an untitled editor's Save starts
+        // in Documents.
+        if let Some(documents) = dirs::document_dir() {
+            editor::set_save_directory(documents, cx);
+        }
         forska::open_panel::use_native_open_panel(cx);
         forska::init(cx);
         cx.on_action(|_: &Quit, cx| workspace::quit(cx));

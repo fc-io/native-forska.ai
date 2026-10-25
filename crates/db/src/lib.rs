@@ -23,6 +23,7 @@ mod schema;
 pub mod session;
 
 use std::{
+    ffi::OsString,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -75,18 +76,33 @@ struct GlobalDb(Db);
 
 impl Global for GlobalDb {}
 
+/// The environment variable that names the data directory in place of the
+/// platform's.
+pub const DATA_DIR_ENV: &str = "FORSKA_DATA_DIR";
+
 /// Where the app keeps its data: `FORSKA_DATA_DIR`, or `forska.ai` in the
 /// platform's local app data directory (`~/Library/Application Support` on
 /// macOS, `$XDG_DATA_HOME` or `~/.local/share` on Linux, `%LOCALAPPDATA%` on
 /// Windows). On Windows it is the local one, not `%APPDATA%`, as Zed's is:
 /// the database is written all the time and is this machine's, so it stays
-/// out of a roaming profile. The files the user works on are in the user
-/// folder, in Documents, instead (see `project::user_folder`).
+/// out of a roaming profile. Beside the database are the app folders, the
+/// project files and the AI Classifier prompts (see `project::app_folders`).
 pub fn data_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("FORSKA_DATA_DIR").filter(|dir| !dir.is_empty()) {
+    resolve_data_dir(std::env::var_os(DATA_DIR_ENV), dirs::data_local_dir())
+}
+
+/// [`data_dir`] from the value of `FORSKA_DATA_DIR` and the platform's local
+/// app data directory: an empty value counts as none.
+pub fn resolve_data_dir(env: Option<OsString>, local: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(dir) = env.filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    dirs::data_local_dir().map(|dir| dir.join("forska.ai"))
+    local.map(|dir| dir.join("forska.ai"))
+}
+
+/// Whether `FORSKA_DATA_DIR` names the data directory.
+pub fn data_dir_is_set() -> bool {
+    std::env::var_os(DATA_DIR_ENV).is_some_and(|dir| !dir.is_empty())
 }
 
 /// Moves the database of builds that kept it in `%APPDATA%\forska.ai` into
@@ -94,7 +110,7 @@ pub fn data_dir() -> Option<PathBuf> {
 /// it elsewhere, and only without `FORSKA_DATA_DIR`; elsewhere this does
 /// nothing.
 pub fn adopt_roaming_database(dir: &Path) {
-    if !cfg!(windows) || std::env::var_os("FORSKA_DATA_DIR").is_some_and(|dir| !dir.is_empty()) {
+    if !cfg!(windows) || data_dir_is_set() {
         return;
     }
     let Some(roaming) = dirs::data_dir().map(|dir| dir.join("forska.ai")) else {
