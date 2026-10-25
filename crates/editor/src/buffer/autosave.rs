@@ -137,10 +137,15 @@ impl Buffer {
             let next = this.update(cx, |this, _| this.next_write()).ok().flatten();
             if let Some((path, version, text, contents, expected)) = next {
                 let result = cx
-                    .background_spawn(async move { file::write(&path, &contents, expected) })
+                    .background_spawn({
+                        let path = path.clone();
+                        async move { file::write(&path, &contents, expected) }
+                    })
                     .await;
-                this.update(cx, |this, cx| this.finish_write(version, text, result, cx))
-                    .ok();
+                this.update(cx, |this, cx| {
+                    this.finish_write(&path, version, text, result, cx)
+                })
+                .ok();
             }
             this.update(cx, |this, _| this.autosave.finished += 1).ok();
         });
@@ -179,13 +184,20 @@ impl Buffer {
         Some((path, self.version, self.text.clone(), contents, expected))
     }
 
+    /// Takes in the write of `version` to `path`. A write to a file the
+    /// buffer has left since, as Save As moves it, says nothing of its
+    /// file.
     fn finish_write(
         &mut self,
+        path: &Path,
         version: u64,
         text: Rope,
         result: io::Result<Outcome>,
         cx: &mut Context<Self>,
     ) {
+        if self.path.as_deref() != Some(path) {
+            return;
+        }
         match result {
             Ok(Outcome::Written(stamp)) => {
                 self.autosave.error = None;
