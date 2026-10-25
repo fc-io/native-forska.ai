@@ -644,8 +644,10 @@ cut in the middle of typing, losing at most the last 150 ms or so.
   mode with `synchronous=FULL`, `fullfsync` and `checkpoint_fullfsync`
   (a plain fsync on macOS leaves data in the drive's cache), in
   `~/Library/Application Support/forska.ai` on macOS, `$XDG_DATA_HOME/forska.ai`
-  (`~/.local/share/forska.ai`) on Linux and `%APPDATA%\forska.ai` on Windows;
-  `FORSKA_DATA_DIR` names another directory. One background thread does
+  (`~/.local/share/forska.ai`) on Linux and `%LOCALAPPDATA%\forska.ai` on
+  Windows, out of a roaming profile as Zed's is (launch moves one earlier
+  builds left in `%APPDATA%\forska.ai`); `FORSKA_DATA_DIR` names another
+  directory. One background thread does
   every write, and commits what is queued at most every 150 ms while writes
   keep coming, and at once after a quiet spell: a throttle, not a wait for
   a pause.

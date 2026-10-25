@@ -73,6 +73,7 @@ fn open_database(cx: &mut gpui_kit::App) {
         eprintln!("forska: no app data directory, so no journal");
         return;
     };
+    db::adopt_roaming_database(&dir);
     match Db::open(&dir.join(db::FILE_NAME)) {
         Ok(db) => db.set_global(cx),
         Err(err) => eprintln!(
