@@ -76,13 +76,56 @@ struct GlobalDb(Db);
 impl Global for GlobalDb {}
 
 /// Where the app keeps its data: `FORSKA_DATA_DIR`, or `forska.ai` in the
-/// platform's app data directory (`~/Library/Application Support` on macOS,
-/// `$XDG_DATA_HOME` or `~/.local/share` on Linux, `%APPDATA%` on Windows).
+/// platform's local app data directory (`~/Library/Application Support` on
+/// macOS, `$XDG_DATA_HOME` or `~/.local/share` on Linux, `%LOCALAPPDATA%` on
+/// Windows). On Windows it is the local one, not `%APPDATA%`, as Zed's is:
+/// the database is written all the time and is this machine's, so it stays
+/// out of a roaming profile. The files the user works on are in the user
+/// folder, in Documents, instead (see `project::user_folder`).
 pub fn data_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("FORSKA_DATA_DIR").filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    dirs::data_dir().map(|dir| dir.join("forska.ai"))
+    dirs::data_local_dir().map(|dir| dir.join("forska.ai"))
+}
+
+/// Moves the database of builds that kept it in `%APPDATA%\forska.ai` into
+/// `dir`, [`data_dir`]'s, unless `dir` has one already. Only Windows had
+/// it elsewhere, and only without `FORSKA_DATA_DIR`; elsewhere this does
+/// nothing.
+pub fn adopt_roaming_database(dir: &Path) {
+    if !cfg!(windows) || std::env::var_os("FORSKA_DATA_DIR").is_some_and(|dir| !dir.is_empty()) {
+        return;
+    }
+    let Some(roaming) = dirs::data_dir().map(|dir| dir.join("forska.ai")) else {
+        return;
+    };
+    if let Err(err) = move_database(&roaming, dir) {
+        eprintln!(
+            "forska: couldn't move the database from {} to {}: {err}",
+            roaming.display(),
+            dir.display()
+        );
+    }
+}
+
+/// Moves the database in `from`, its WAL and shared-memory files with it,
+/// into `to`, unless `to` has a database already or `from` has none.
+/// Returns whether it moved one.
+pub fn move_database(from: &Path, to: &Path) -> std::io::Result<bool> {
+    if from == to || !from.join(FILE_NAME).exists() || to.join(FILE_NAME).exists() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(to)?;
+    // The WAL and shared-memory files first, so that the database never
+    // arrives without the commits its WAL holds.
+    for suffix in ["-wal", "-shm", ""] {
+        let name = format!("{FILE_NAME}{suffix}");
+        if from.join(&name).exists() {
+            std::fs::rename(from.join(&name), to.join(&name))?;
+        }
+    }
+    Ok(true)
 }
 
 /// Milliseconds since the Unix epoch, as the tables record times.

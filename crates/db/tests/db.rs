@@ -287,3 +287,29 @@ fn killing_the_process_loses_at_most_the_last_commit_interval() {
         "typed {typed_before_kill}, but only {version} survived"
     );
 }
+
+#[test]
+fn moves_a_database_with_its_wal_unless_one_is_there() {
+    let root = tempfile::tempdir().unwrap();
+    let (from, to) = (root.path().join("roaming"), root.path().join("local"));
+    std::fs::create_dir_all(&from).unwrap();
+    let path = from.join(db::FILE_NAME);
+    let db = Db::open(&path).unwrap();
+    db.put_session("workspace", "kept".into());
+    db.flush(Duration::from_secs(5));
+    drop(db);
+    std::fs::write(from.join(format!("{}-wal", db::FILE_NAME)), b"").unwrap();
+
+    assert!(db::move_database(&from, &to).unwrap());
+    assert!(!path.exists());
+    assert!(to.join(format!("{}-wal", db::FILE_NAME)).exists());
+    let moved = Db::open(&to.join(db::FILE_NAME)).unwrap();
+    assert_eq!(moved.session("workspace").as_deref(), Some("kept"));
+
+    // Not again, nor over a database that is there, nor from nothing.
+    assert!(!db::move_database(&from, &to).unwrap());
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::write(from.join(db::FILE_NAME), b"other").unwrap();
+    assert!(!db::move_database(&from, &to).unwrap());
+    assert!(from.join(db::FILE_NAME).exists());
+}
