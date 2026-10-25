@@ -4,6 +4,7 @@
 
 mod add_boxes;
 mod analyses;
+mod analysis_page;
 mod boxes;
 mod group_rows;
 mod groups;
