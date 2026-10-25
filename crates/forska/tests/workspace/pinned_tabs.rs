@@ -74,16 +74,16 @@ fn closing_leaves_pinned_tabs_open(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane), strings(&["A", "B", "D", "E"]));
     h.keys("ctrl-1 cmd-k t");
     assert_eq!(h.labels(&pane), strings(&["A", "B"]));
-    h.add_tabs(2);
+    h.new_files(2);
     h.keys("alt-cmd-t");
     assert_eq!(h.labels(&pane), strings(&["A", "B", "New"]));
-    h.add_tabs(1);
+    h.new_files(1);
     h.keys("cmd-k w");
     assert_eq!(h.labels(&pane), strings(&["A", "B"]));
 
     // cmd-w on a pinned tab activates the first unpinned one instead, which
     // the next cmd-w closes.
-    h.add_tabs(2);
+    h.new_files(2);
     h.keys("ctrl-1 cmd-w");
     assert_eq!(h.labels(&pane), strings(&["A", "B", "New", "New"]));
     assert_eq!(h.cx.read(|cx| pane.read(cx).active_item_index()), 2);
@@ -230,10 +230,10 @@ fn the_tree_tab_never_closes(cx: &mut TestAppContext) {
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE]));
 
     // Close All leaves it, and so does closing every item and pane.
-    h.add_tabs(2);
+    h.new_files(2);
     h.keys("cmd-k w");
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE]));
-    h.add_tabs(1);
+    h.new_files(1);
     h.keys("cmd-k cmd-w");
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE]));
     assert_eq!(h.panes(), vec![pane.clone()]);
@@ -372,7 +372,7 @@ fn pinned_tabs_stay_put_while_the_others_scroll(cx: &mut TestAppContext) {
     assert_eq!(h.pinned(&pane), 2);
     let content = h.content(&pane);
     for _ in 0..12 {
-        h.add_tabs(1);
+        h.new_files(1);
     }
     let buttons = h.bounds(format!("pane-{}-tab-bar-buttons", pane.entity_id()));
     let active = h.tab("New");

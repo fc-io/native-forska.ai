@@ -3,9 +3,8 @@
 //! (see [`crate::projects`]) and has no New File, Open…, Save or Save As
 //! but macOS's Move To…, and a View menu that starts, as Zed's does, with
 //! Zoom In, Zoom Out, Reset Zoom and Reset All Zoom, and after a separator
-//! for now holds only Toggle Left Dock. Nothing makes a new untitled file:
-//! a pane's "+" menu and a double-click on its tab bar, which make one in
-//! Zed, create a new project too.
+//! for now holds only Toggle Left Dock. A new untitled file comes from the
+//! pane's "+" menu or a double-click on its tab bar, as in Zed.
 //!
 //! macOS shows each item's shortcut beside it: GPUI picks the action's
 //! first binding with no context or one a workspace's editor matches, not
@@ -170,6 +169,14 @@ mod tests {
                 })
                 .collect();
             assert_eq!(labels, [Some("⌘N".to_string()), Some("⌘O".to_string())]);
+        }
+        // A new file has no key, as the "+" menu makes one.
+        for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {
+            let bound = keymap
+                .bindings()
+                .into_iter()
+                .any(|binding| binding.action().name() == "workspace::NewFile");
+            assert!(!bound, "{keymap:?} binds a new file");
         }
         // Nothing binds a key to saving any more.
         for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {

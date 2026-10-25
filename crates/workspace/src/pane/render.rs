@@ -271,7 +271,7 @@ impl Pane {
             }))
             .on_click(cx.listener(|_, event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {
-                    window.dispatch_action(Box::new(NewProject), cx);
+                    window.dispatch_action(Box::new(NewFile), cx);
                 }
             }))
     }
@@ -312,14 +312,9 @@ impl Pane {
                 TabBarButton::new("plus", icons::PLUS)
                     .role(Role::Button)
                     .aria_label("New…")
-                    .debug_selector(move || format!("pane-{pane_id}-new-button"))
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
                         menu.action_context(new_menu_focus.clone())
-                            .item(action_entry(
-                                "Create New Project…",
-                                Box::new(NewProject),
-                                &new_menu_focus,
-                            ))
+                            .item(action_entry("New File", Box::new(NewFile), &new_menu_focus))
                     })
                     .on_open_change(on_open_change.clone()),
             )
@@ -613,7 +608,7 @@ impl Render for Pane {
                         None => content.size_full().on_click(cx.listener(
                             |_, event: &ClickEvent, window, cx| {
                                 if event.click_count() == 2 {
-                                    window.dispatch_action(Box::new(NewProject), cx);
+                                    window.dispatch_action(Box::new(NewFile), cx);
                                 }
                             },
                         )),

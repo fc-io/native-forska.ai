@@ -56,33 +56,28 @@ fn what_was_typed_comes_back_after_the_app_is_killed() {
     let name = "what_was_typed_comes_back_after_the_app_is_killed";
     let data = app::data_dir(name);
     let mut app = App::launch_editors_in(name, &data);
-    // The Markdown file, typed into: its text is in the journal at once,
-    // and written to the file only a second after the last key.
-    input::click(app.ui().tab("Welcome.md").frame.center());
-    app.wait("the Markdown file", |ui| {
-        ui.editors.iter().any(|editor| editor.label == "Welcome.md")
-    });
-    input::key(input::KEY_DOWN, input::COMMAND);
+    // A new untitled buffer, which has no file, from a double-click on the
+    // tab bar after the last tab, as in Zed, typed into.
+    let last = app.ui().panes[0].tabs.last().unwrap().frame;
+    input::double_click(point(last.right() + 40., last.center().y));
+    app.wait("an untitled tab", |ui| ui.titles()[0].contains(&"untitled"));
     type_word("hello");
-    let typed = |ui: &Ui| {
-        ui.editors.iter().any(|editor| {
-            editor.label == "Welcome.md"
-                && editor
-                    .value
-                    .as_deref()
-                    .is_some_and(|text| text.ends_with("hello"))
-        })
-    };
-    app.wait("the typed text", typed);
+    app.wait("the typed text", |ui| {
+        ui.editors
+            .iter()
+            .any(|editor| editor.label == "hello" && editor.value.as_deref() == Some("hello"))
+    });
     // Killed a moment later, with no chance to write or flush anything.
     sleep(Duration::from_millis(400));
     drop(app);
 
-    let file = data.join("demo/Welcome.md");
-    let written = std::fs::read_to_string(&file).unwrap();
-    assert!(!written.ends_with("hello"), "the file was written already");
-
-    let mut app = App::relaunch_in(name, &data, |ui| ui.titles() == [EDITOR_TABS]);
-    input::click(app.ui().tab("Welcome.md").frame.center());
-    app.wait("the typed text, from the journal", typed);
+    let mut app = App::relaunch_in(name, &data, |ui| {
+        ui.titles()
+            .first()
+            .is_some_and(|tabs| tabs.contains(&TREE) && tabs.contains(&"hello"))
+    });
+    let ui = app.wait("the untitled buffer's text", |ui| {
+        ui.editors.iter().any(|editor| editor.label == "hello")
+    });
+    assert_eq!(ui.editor("hello").value.as_deref(), Some("hello"));
 }
