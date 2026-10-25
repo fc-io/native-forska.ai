@@ -21,20 +21,24 @@ pub fn open_analysis_page(
     );
 }
 
-/// The answer filters of the AI Classifiers added on the 🔬 page, those the
-/// AI filter settings page lists, in its order: one for each whose prompt
-/// allows a list of answers (see [`Classifications::answers`]), which its
-/// select offers.
-pub fn answer_filters(setup: &ProjectSetup, cx: &App) -> Vec<AnswerFilter> {
-    classifier_filters(setup, cx)
+/// The answer filters of the AI Classifiers that feed the row `row`, those
+/// its AI filter settings page lists, in its order: one for each whose
+/// prompt allows a list of answers (see [`Classifications::answers`]),
+/// which its select offers.
+pub fn answer_filters(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<AnswerFilter> {
+    classifier_filters(setup, row, cx)
         .into_iter()
         .map(|(_, filter)| filter)
         .collect()
 }
 
 /// [`answer_filters`], each beside its AI Classifier.
-fn classifier_filters(setup: &ProjectSetup, cx: &App) -> Vec<(ClassifierId, AnswerFilter)> {
-    classifiers_by_group(setup, cx)
+fn classifier_filters(
+    setup: &ProjectSetup,
+    row: usize,
+    cx: &App,
+) -> Vec<(ClassifierId, AnswerFilter)> {
+    classifiers_by_group(setup, row, cx)
         .into_iter()
         .flat_map(|group| group.classifiers)
         .filter_map(|classifier| {
@@ -59,8 +63,8 @@ fn classifier_filters(setup: &ProjectSetup, cx: &App) -> Vec<(ClassifierId, Answ
 /// analysis row shows: what the analysis made of the records the row
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
-/// filters, with a select of the answers of each AI Classifier added (see
-/// [`answer_filters`]), then the table. The selects open on the answers
+/// filters, with a select of the answers of each AI Classifier that feeds
+/// the row (see [`answer_filters`]), then the table. The selects open on the answers
 /// the row's AI filter keeps, and "Save Configuration" makes those picked
 /// the ones it keeps, as its settings page then shows. Until a data source
 /// feeds the row through an AI Classifier, it says what is missing (see
@@ -133,7 +137,7 @@ impl AnalysisPage {
     /// Gives the list the answer filters of the AI Classifiers added, and
     /// the answers the row's AI filter keeps of each.
     fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let pairs = classifier_filters(&self.setup, cx);
+        let pairs = classifier_filters(&self.setup, self.row, cx);
         let analyses = self.setup.analyses.read(cx);
         let saved: BTreeMap<SharedString, Vec<SharedString>> = pairs
             .iter()
@@ -159,7 +163,7 @@ impl AnalysisPage {
     /// filter keeps of each AI Classifier, as "Save Configuration" does.
     fn save_answers(&mut self, cx: &mut Context<Self>) {
         let picked = self.reviews.read(cx).query().answers.clone();
-        let answers = classifier_filters(&self.setup, cx)
+        let answers = classifier_filters(&self.setup, self.row, cx)
             .into_iter()
             .map(|(id, filter)| {
                 let kept = picked.get(&filter.key).into_iter().flatten().cloned();

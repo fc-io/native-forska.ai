@@ -438,7 +438,7 @@ impl Shot {
         self.cx.update(|cx| {
             let setup = tree.read(cx).setup().clone();
             let row = tree.read(cx).levels(cx)[ix].id;
-            let classifiers = classifiers_by_group(&setup, cx).remove(0).classifiers;
+            let classifiers = classifiers_by_group(&setup, row, cx).remove(0).classifiers;
             setup.analyses.update(cx, |analyses, cx| {
                 for &(c, answer) in picks {
                     analyses.toggle_kept(row, &classifiers[c].id(), &answer.into(), cx);
@@ -456,7 +456,7 @@ impl Shot {
         self.cx.update(|cx| {
             let setup = tree.read(cx).setup().clone();
             let row = tree.read(cx).levels(cx)[ix].id;
-            let id = classifiers_by_group(&setup, cx).remove(0).classifiers[classifier].id();
+            let id = classifiers_by_group(&setup, row, cx).remove(0).classifiers[classifier].id();
             setup
                 .analyses
                 .update(cx, |analyses, cx| analyses.set_range(row, &id, range, cx))
@@ -473,7 +473,7 @@ impl Shot {
         self.cx.update(|cx| {
             let setup = tree.read(cx).setup().clone();
             let row = tree.read(cx).levels(cx)[ix].id;
-            let id = classifiers_by_group(&setup, cx).remove(0).classifiers[classifier].id();
+            let id = classifiers_by_group(&setup, row, cx).remove(0).classifiers[classifier].id();
             setup.analyses.update(cx, |analyses, cx| {
                 analyses.set_text_keep(row, &id, way, cx);
                 analyses.set_text(row, &id, way, text.into(), cx);
