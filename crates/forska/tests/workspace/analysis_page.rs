@@ -1,6 +1,8 @@
 //! The AI filter analysis page: what a row lacks until it is fed, the
 //! judged articles and their filters, and a split keeping them.
 
+use project::reviews::{AnswerFilter, Reviews};
+
 use super::analyses::row_name_of;
 use super::*;
 
@@ -288,10 +290,163 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     assert!(!h.drawn("reviews-table".into()));
 }
 
+/// The answers picked in the answer filter `key`, which its select shows.
+fn picked(h: &mut Harness, reviews: &Entity<ReviewsView>, key: &str) -> Vec<String> {
+    h.cx.read(|cx| {
+        let view = reviews.read(cx);
+        let query = view.query().answers.get(key).cloned().unwrap_or_default();
+        let select = view.answer_select(key).expect("the select");
+        let mut shown = select.read(cx).selected_values();
+        shown.sort_by_key(|answer| query.iter().position(|picked| picked == answer));
+        assert_eq!(shown, query, "the select shows the answers picked");
+        query.iter().map(|answer| answer.to_string()).collect()
+    })
+}
+
+/// How many of the articles answer `filter`'s prompt with one of `answers`.
+fn given(filter: &AnswerFilter, answers: &[&str]) -> usize {
+    Reviews::sample()
+        .articles
+        .iter()
+        .filter(|article| {
+            article
+                .answer(filter)
+                .is_some_and(|answer| answers.contains(&answer.as_ref()))
+        })
+        .count()
+}
+
+#[gpui_kit::test]
+fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (_, reviews) = filter_analysis_page(&mut h);
+    let classifiers = h.ai_classifiers();
+    let row = h.classifiers_row();
+    let (first, second) = h.cx.read(|cx| {
+        let prompts = classifiers.read(cx).prompts();
+        (prompts[0].clone(), prompts[1].clone())
+    });
+    let key = format!("{row}/{}", first.id);
+    let filters = h.cx.read(|cx| reviews.read(cx).answer_filters().to_vec());
+    let count = |h: &mut Harness| h.cx.read(|cx| reviews.read(cx).results().len());
+    let option =
+        |h: &mut Harness, ix: usize| h.bounds(format!("reviews-answers-0-option-{ix}")).center();
+
+    // The AI Classifier's prompt allows yes, no or maybe: a select over the
+    // table, under the prompt's heading, offers them, none picked.
+    assert_eq!(filters.len(), 1);
+    assert_eq!(filters[0].key.as_ref(), key);
+    assert_eq!(filters[0].label, first.title());
+    assert_eq!(filters[0].answers, ["yes", "no", "maybe"]);
+    assert!(h.drawn("reviews-answers".into()));
+    assert!(!h.drawn("reviews-answers-1".into()));
+    assert!(!h.drawn("reviews-answers-0-option-0".into()));
+    assert!(!h.drawn("reviews-answers-0-clear".into()));
+    let select = h.bounds("reviews-answers-0".into());
+    assert!(select.bottom() < h.bounds("reviews-heading".into()).top());
+    let (yes, maybe) = (given(&filters[0], &["yes"]), given(&filters[0], &["maybe"]));
+    assert!(0 < yes && yes < 100 && 0 < maybe && maybe < 100);
+    assert_eq!(count(&mut h), 100);
+
+    // A click opens its list, where each answer clicked toggles, the list
+    // staying open, and the articles narrow to those that gave one picked,
+    // each a chip in the select.
+    h.click(select.center(), MouseButton::Left);
+    assert!(h.drawn("reviews-answers-0-option-2".into()));
+    let center = option(&mut h, 0);
+    h.click(center, MouseButton::Left);
+    assert_eq!(picked(&mut h, &reviews, &key), ["yes"]);
+    assert_eq!(count(&mut h), yes);
+    assert!(h.drawn("reviews-answers-0-chip-0".into()));
+    let center = option(&mut h, 2);
+    h.click(center, MouseButton::Left);
+    assert_eq!(picked(&mut h, &reviews, &key), ["yes", "maybe"]);
+    assert_eq!(count(&mut h), yes + maybe);
+    assert!(h.drawn("reviews-answers-0-chip-2".into()));
+    let center = option(&mut h, 0);
+    h.click(center, MouseButton::Left);
+    assert_eq!(picked(&mut h, &reviews, &key), ["maybe"]);
+    assert_eq!(count(&mut h), maybe);
+    assert!(!h.drawn("reviews-answers-0-chip-0".into()));
+    // Escape closes it.
+    h.keys("escape");
+    assert!(!h.drawn("reviews-answers-0-option-0".into()));
+    assert_eq!(picked(&mut h, &reviews, &key), ["maybe"]);
+
+    // A chip's cross unpicks its answer, and the list stays closed.
+    let remove = h.bounds("reviews-answers-0-chip-2-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(picked(&mut h, &reviews, &key), Vec::<String>::new());
+    assert_eq!(count(&mut h), 100);
+    assert!(!h.drawn("reviews-answers-0-option-0".into()));
+    assert!(!h.drawn("reviews-answers-0-chip-2".into()));
+    // The cross at its end unpicks them all.
+    h.click(select.center(), MouseButton::Left);
+    for ix in [1, 2] {
+        let center = option(&mut h, ix);
+        h.click(center, MouseButton::Left);
+    }
+    h.keys("escape");
+    assert_eq!(picked(&mut h, &reviews, &key), ["no", "maybe"]);
+    let clear = h.bounds("reviews-answers-0-clear".into()).center();
+    h.click(clear, MouseButton::Left);
+    assert_eq!(picked(&mut h, &reviews, &key), Vec::<String>::new());
+    assert!(!h.drawn("reviews-answers-0-option-0".into()));
+    assert!(!h.drawn("reviews-answers-0-clear".into()));
+
+    // Another prompt included adds its select. One whose answers become any
+    // text has none, and what was picked in it goes.
+    h.click(select.center(), MouseButton::Left);
+    let center = option(&mut h, 1);
+    h.click(center, MouseButton::Left);
+    h.keys("escape");
+    h.include_prompts(&[1]);
+    let second_key = format!("{row}/{}", second.id);
+    let keys = |h: &mut Harness| {
+        h.cx.read(|cx| {
+            let view = reviews.read(cx);
+            let filters = view.answer_filters().iter();
+            filters
+                .map(|filter| filter.key.to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(keys(&mut h), [key.clone(), second_key.clone()]);
+    assert!(h.drawn("reviews-answers-1".into()));
+    assert_eq!(picked(&mut h, &reviews, &key), ["no"]);
+    h.cx.update(|_, cx| {
+        classifiers.update(cx, |prompts, cx| {
+            let heading = first.heading.as_deref().unwrap_or_default();
+            prompts.edit_prompt(&first.id, heading, "string", &first.text, cx)
+        })
+    });
+    h.draw();
+    assert_eq!(keys(&mut h), [second_key]);
+    h.cx.read(|cx| {
+        let view = reviews.read(cx);
+        assert!(view.query().answers.is_empty());
+        assert!(view.answer_select(&key).is_none());
+    });
+    assert_eq!(count(&mut h), 100);
+    assert!(h.drawn("reviews-answers-0".into()));
+    assert!(!h.drawn("reviews-answers-1".into()));
+    // With no prompt that allows a list of answers, there are no selects.
+    h.include_prompts(&[1]);
+    assert!(!h.drawn("reviews-answers".into()));
+}
+
 #[gpui_kit::test]
 fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let (page, reviews) = filter_analysis_page(&mut h);
+    let select = h.bounds("reviews-answers-0".into()).center();
+    h.click(select, MouseButton::Left);
+    let maybe = h.bounds("reviews-answers-0-option-2".into()).center();
+    h.click(maybe, MouseButton::Left);
+    h.keys("escape");
+    let key =
+        h.cx.read(|cx| reviews.read(cx).answer_filters()[0].key.to_string());
+    assert_eq!(picked(&mut h, &reviews, &key), ["maybe"]);
     let calendar = h.cx.read(|cx| reviews.read(cx).calendar().clone());
     let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
     h.cx.update(|_, cx| {
@@ -320,4 +475,5 @@ fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
         assert_eq!(copy.read(cx).query(), reviews.read(cx).query());
         assert_eq!(copy.read(cx).results().len(), found);
     });
+    assert_eq!(picked(&mut h, &copy, &key), ["maybe"]);
 }

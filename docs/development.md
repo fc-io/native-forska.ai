@@ -739,7 +739,10 @@ The shell is tested in three tiers:
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
    page, "Load More", the calendar's upload days, the title search,
-   selecting rows, the
+   the AI Classifiers' answer filters (a select for each prompt that
+   allows a list of answers, its answers toggling in a list that stays
+   open, its chips' crosses and the cross that clears it, the selects
+   following the prompts), selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
    typing, the file written a second after typing stops and at once on a
@@ -808,7 +811,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-one states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -841,8 +844,9 @@ The shell is tested in three tiers:
    page, as it opens and with the AI filter on, the AI filter's box with its
    three buttons, its "…" menu, and the AI filter analysis page, as it opens
    and with the dock hidden and its rows scrolled to, saying what it lacks
-   with no source on and no prompt, and with its calendar open on the upload
-   days picked; an AI Classifier's page with Range picked, and with
+   with no source on and no prompt, with its calendar open on the upload
+   days picked, and with an answer filter's list open on two answers
+   picked; an AI Classifier's page with Range picked, and with
    Custom text picked; and the AI filter settings page, as it opens, with
    groups, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one) are

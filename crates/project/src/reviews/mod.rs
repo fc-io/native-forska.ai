@@ -1,18 +1,20 @@
 //! The records an analysis judged, listed after the web app's "Project
 //! Reviews" page for those the LLM assessed (`/projects/:id/reviews-llm`),
-//! cut down: a title search and a range of upload days over a table of
-//! articles, each with its title and journal and the day it was uploaded.
+//! cut down: a title search, a range of upload days and a select of each
+//! AI Classifier's answers over a table of articles, each with its title
+//! and journal and the day it was uploaded.
 //!
 //! The list is mock data for now: [`SAMPLE_REVIEWS`] holds 100 articles in
-//! the shape of the server's `/api/articles/reviews` rows. [`ReviewQuery`]
-//! narrows them as the server's review index does, and [`ReviewsView`] shows them
-//! [`PAGE_LIMIT`] at a time, the next page added by "Load More", as the web
-//! page's cursor pagination does. Its buttons for selected rows don't act
-//! yet.
+//! the shape of the server's `/api/articles/reviews` rows, and each
+//! article's answer to a prompt is made up from the two (see
+//! [`Article::answer`]). [`ReviewQuery`] narrows them as the server's review
+//! index does, and [`ReviewsView`] shows them [`PAGE_LIMIT`] at a time, the
+//! next page added by "Load More", as the web page's cursor pagination
+//! does. Its buttons for selected rows don't act yet.
 
 mod view;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use chrono::NaiveDate;
@@ -24,11 +26,12 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use serde::Deserialize;
+use ui::multi_select::{self, MultiSelectEvent, MultiSelectState};
 use ui::{icons, theme};
 
 pub use view::{
-    ALL_LOADED_LABEL, CLEAR_DATES_LABEL, DATES_LABEL, LOAD_MORE_LABEL, ReviewsView, SEARCH_LABEL,
-    SELECT_ALL_LABEL, TABLE_LABEL,
+    ALL_LOADED_LABEL, ANSWERS_LABEL, ANSWERS_PLACEHOLDER, CLEAR_DATES_LABEL, DATES_LABEL,
+    LOAD_MORE_LABEL, ReviewsView, SEARCH_LABEL, SELECT_ALL_LABEL, TABLE_LABEL,
 };
 
 /// Mock reviews: 100 articles about antibiotic stewardship, the topic of
@@ -74,6 +77,21 @@ pub struct Covidence {
 #[derive(Deserialize)]
 struct SampleReviews {
     data: Vec<Article>,
+}
+
+/// The answers an AI Classifier gives the articles, which a select on the
+/// page filters them by: one whose prompt allows a list of answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnswerFilter {
+    /// What tells it from the others: the query keeps the answers picked
+    /// by it.
+    pub key: SharedString,
+    /// Its prompt's id, which an article's answer follows.
+    pub prompt: SharedString,
+    /// Its prompt's heading, over its select.
+    pub label: SharedString,
+    /// The answers its prompt allows, its select's options, in their order.
+    pub answers: Vec<SharedString>,
 }
 
 /// The articles an analysis judged.
@@ -148,6 +166,21 @@ impl Article {
         self.uploaded
     }
 
+    /// Its answer to `filter`'s prompt, one of those the prompt allows. It is
+    /// made up, as the articles are: the same for the article and the
+    /// prompt each time, until the prompt allows other answers.
+    pub fn answer<'a>(&self, filter: &'a AnswerFilter) -> Option<&'a SharedString> {
+        // FNV-1a, which unlike std's hasher never changes between builds.
+        let hash = [self.id.as_bytes(), &[0xff], filter.prompt.as_bytes()]
+            .concat()
+            .into_iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+        let len = filter.answers.len() as u64;
+        (len > 0).then(|| &filter.answers[(hash % len) as usize])
+    }
+
     fn covidence(&self) -> Option<&Covidence> {
         self.source_metadata.as_ref()?.covidence.as_ref()
     }
@@ -185,10 +218,16 @@ pub struct ReviewQuery {
     /// the calendar.
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
+    /// The answers picked in each answer filter's select, by its key, in
+    /// the order its prompt allows them: an article is kept when its answer
+    /// to each filter with any picked is one of them. A filter with none
+    /// picked keeps every answer, and is left out.
+    pub answers: BTreeMap<SharedString, Vec<SharedString>>,
 }
 
 impl ReviewQuery {
-    pub fn matches(&self, article: &Article) -> bool {
+    /// Whether it keeps `article`, its answers given by `filters`.
+    pub fn matches(&self, article: &Article, filters: &[AnswerFilter]) -> bool {
         let search = self.search.to_lowercase();
         if !search
             .split_whitespace()
@@ -197,19 +236,62 @@ impl ReviewQuery {
             return false;
         }
         let uploaded = article.uploaded;
-        !(self
+        if self
             .from
             .is_some_and(|from| uploaded.is_none_or(|day| day < from))
             || self
                 .to
-                .is_some_and(|to| uploaded.is_none_or(|day| day > to)))
+                .is_some_and(|to| uploaded.is_none_or(|day| day > to))
+        {
+            return false;
+        }
+        filters
+            .iter()
+            .all(|filter| match self.answers.get(&filter.key) {
+                Some(picked) => article
+                    .answer(filter)
+                    .is_some_and(|answer| picked.contains(answer)),
+                None => true,
+            })
     }
 
-    /// The indices of the articles it keeps, in their order.
-    pub fn apply(&self, articles: &[Article]) -> Vec<usize> {
+    /// The indices of the articles it keeps, in their order, their answers
+    /// given by `filters`.
+    pub fn apply(&self, articles: &[Article], filters: &[AnswerFilter]) -> Vec<usize> {
         (0..articles.len())
-            .filter(|&ix| self.matches(&articles[ix]))
+            .filter(|&ix| self.matches(&articles[ix], filters))
             .collect()
+    }
+
+    /// Picks `picked` in the select of `filter`, in the order its prompt
+    /// allows them, leaving out those it doesn't; with none, every answer
+    /// is kept.
+    pub fn pick_answers(&mut self, filter: &AnswerFilter, picked: &[SharedString]) {
+        let picked: Vec<SharedString> = filter
+            .answers
+            .iter()
+            .filter(|answer| picked.contains(answer))
+            .cloned()
+            .collect();
+        if picked.is_empty() {
+            self.answers.remove(&filter.key);
+        } else {
+            self.answers.insert(filter.key.clone(), picked);
+        }
+    }
+
+    /// Keeps of the answers picked those `filters` still offer, as the web
+    /// page does when a prompt's answers change: a filter that is gone, and
+    /// an answer its prompt no longer allows, are left out.
+    pub fn retain_answers(&mut self, filters: &[AnswerFilter]) {
+        let by_key: HashMap<&SharedString, &AnswerFilter> =
+            filters.iter().map(|filter| (&filter.key, filter)).collect();
+        let answers = std::mem::take(&mut self.answers);
+        for (key, picked) in answers {
+            if let Some(filter) = by_key.get(&key) {
+                self.pick_answers(filter, &picked);
+            }
+        }
     }
 
     /// The days picked, as the calendar button shows them: "2026-09-01 –
@@ -246,14 +328,91 @@ mod tests {
 
     use chrono::NaiveDate;
 
-    use super::{ReviewQuery, Reviews, Tone, thousands};
+    use super::{AnswerFilter, ReviewQuery, Reviews, Tone, thousands};
 
     fn sample() -> &'static Reviews {
         Reviews::sample()
     }
 
+    fn filter(key: &str, prompt: &str, answers: &[&str]) -> AnswerFilter {
+        AnswerFilter {
+            key: key.to_string().into(),
+            prompt: prompt.to_string().into(),
+            label: prompt.to_string().into(),
+            answers: answers
+                .iter()
+                .map(|answer| answer.to_string().into())
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_answers_picked_keep_the_articles_that_gave_one() {
+        let design = filter("2/design", "design", &["yes", "no", "maybe"]);
+        let adults = filter("2/adults", "adults", &["yes", "no"]);
+        let filters = [design.clone(), adults.clone()];
+        let articles = &sample().articles;
+        // Each article answers each prompt with an answer it allows, the
+        // same each time, and the answers are spread over them.
+        for article in articles {
+            let answer = article.answer(&design).expect("an answer");
+            assert!(design.answers.contains(answer));
+            assert_eq!(article.answer(&design), Some(answer));
+        }
+        let given = |answer: &str| {
+            articles
+                .iter()
+                .filter(|article| article.answer(&design).map(|a| a.as_ref()) == Some(answer))
+                .count()
+        };
+        assert!(
+            ["yes", "no", "maybe"]
+                .iter()
+                .all(|answer| given(answer) > 10)
+        );
+        assert_eq!(articles[0].answer(&filter("", "", &[])), None);
+
+        // Picking narrows; picking more widens; picking every answer keeps
+        // all, as picking none does.
+        let mut query = ReviewQuery::default();
+        let all = query.apply(articles, &filters).len();
+        assert_eq!(all, 100);
+        query.pick_answers(&design, &["yes".into()]);
+        assert_eq!(query.apply(articles, &filters).len(), given("yes"));
+        query.pick_answers(&design, &["maybe".into(), "yes".into(), "nope".into()]);
+        assert_eq!(query.answers[&design.key], ["yes", "maybe"]);
+        assert_eq!(
+            query.apply(articles, &filters).len(),
+            given("yes") + given("maybe")
+        );
+        query.pick_answers(&design, &["yes".into(), "no".into(), "maybe".into()]);
+        assert_eq!(query.apply(articles, &filters).len(), 100);
+        // Two filters' answers both have to be given.
+        query.pick_answers(&design, &["yes".into()]);
+        query.pick_answers(&adults, &["no".into()]);
+        let both = query.apply(articles, &filters);
+        assert!(!both.is_empty() && both.len() < given("yes"));
+        assert!(both.iter().all(|&ix| {
+            articles[ix].answer(&design).map(|a| a.as_ref()) == Some("yes")
+                && articles[ix].answer(&adults).map(|a| a.as_ref()) == Some("no")
+        }));
+        query.pick_answers(&adults, &[]);
+        assert!(!query.answers.contains_key(&adults.key));
+
+        // A prompt that no longer allows an answer picked drops it, and a
+        // filter that is gone drops its answers.
+        query.pick_answers(&adults, &["yes".into()]);
+        let unsure = filter("2/design", "design", &["yes", "no", "unsure"]);
+        query.pick_answers(&design, &["yes".into(), "no".into()]);
+        query.retain_answers(std::slice::from_ref(&unsure));
+        assert_eq!(query.answers.len(), 1);
+        assert_eq!(query.answers[&unsure.key], ["yes", "no"]);
+        query.retain_answers(&[filter("2/design", "design", &["maybe"])]);
+        assert!(query.answers.is_empty());
+    }
+
     fn count(query: &ReviewQuery) -> usize {
-        query.apply(&sample().articles).len()
+        query.apply(&sample().articles, &[]).len()
     }
 
     fn day(text: &str) -> NaiveDate {
@@ -276,7 +435,7 @@ mod tests {
             search: "PROCALCITONIN".into(),
             ..Default::default()
         };
-        let found = query.apply(&sample().articles);
+        let found = query.apply(&sample().articles, &[]);
         assert!(!found.is_empty() && found.len() < 100);
         for ix in &found {
             assert!(
@@ -298,7 +457,7 @@ mod tests {
             from: Some(day("2026-09-01")),
             ..Default::default()
         };
-        let since = query.apply(&sample().articles);
+        let since = query.apply(&sample().articles, &[]);
         assert!(!since.is_empty() && since.len() < 100);
         assert!(
             since
