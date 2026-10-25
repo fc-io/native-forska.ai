@@ -14,6 +14,7 @@ mod pages;
 mod panes;
 mod pinned_tabs;
 mod projects;
+mod rename;
 mod rows;
 mod run;
 mod save;

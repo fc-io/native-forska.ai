@@ -1,53 +1,60 @@
 //! File > Create New Project… and Open Project…, which the app handles
-//! with or without a window open, and the windows a launch opens again.
+//! with or without a window open, Rename Project…, which a project window
+//! handles, and the windows a launch opens again.
 //!
-//! Create New Project… asks where in the save dialog, suggesting
-//! "Untitled Project.toml" (or "Untitled Project 2.toml" while that is
-//! taken) in the app folders' `projects/`, in the app data directory (see
-//! [`project::app_folders`]), or without app folders in Documents, writes a new project's layout
-//! there, the one a fresh 🔬 tab starts with, with `.toml` added to a name
-//! typed without it (unless a file has that name, when an alert says so),
-//! and opens it in a window of its own (see [`crate::window`]); what the
-//! journal kept of a project in that file before is forgotten. Open
-//! Project… asks for one file in the open dialog, which starts in
-//! `projects/` too (on macOS: GPUI's open dialog takes no directory, so the
-//! app shows its own there, offering TOML and JSON files, see
-//! [`crate::open_panel`]), and opens it so, on its latest state, the
-//! journal's where it holds changes the file doesn't (see
-//! [`project::file`]), unless there is nothing to open, its text not a
-//! layout and the journal holding nothing of it, when an alert says why. A
-//! JSON project file, from before they were TOML, opens as the `.toml`
-//! beside it, converted from it while there is none
-//! ([`project::file::project_path`]). A project already open in a window
-//! isn't opened again, or replaced by a new one: its window comes to the
-//! front, as Zed's does for a folder.
+//! No dialog asks where a project goes: each is kept in the app folders'
+//! `projects/`, in the app data directory (see [`project::app_folders`]),
+//! or without app folders in Documents, in a file named for it (see
+//! [`project::file::folder`]). Create New Project… asks for a name in the
+//! name dialog over the window in front, offering "Untitled Project", or
+//! "Untitled Project 2" while a project has that name, writes a new
+//! project's layout, the one a fresh 🔬 tab starts with, named so, to the
+//! file named for it, and opens it in a window of its own (see
+//! [`crate::window`]); what the journal kept of a project in that file
+//! before is forgotten. Open Project… lists the projects by name, the most
+//! recently changed first, for one to be picked (see
+//! [`project::file::ProjectPicker`]), and opens it so, on its latest state,
+//! the journal's where it holds changes the file doesn't (see
+//! [`project::file`]). A file that isn't a project is listed with why, and
+//! can't be picked. A project already open in a window isn't opened again:
+//! its window comes to the front, as Zed's does for a folder. With no
+//! window open, the untitled window opens for the dialog to show over.
+//! Rename Project… asks for the project's new name in the name dialog; the
+//! window's title is the name, and the file follows it, the window's
+//! session and its place among the windows kept with it
+//! ([`project_saved`]).
 //!
 //! The windows open are kept in the database as they open and close, and
 //! the next launch opens them again ([`reopen_windows`]): those open at
 //! quit, as quitting closes none of them, each on its project's latest
-//! state and with its tabs. The untitled window opens again only if it was
-//! open, or if no window was, as on the first launch: closed while project
-//! windows stay open, it doesn't come back. A project file gone, with
-//! nothing of it in the journal, or no longer a layout, is left out. One
-//! that was a JSON file opens as its `.toml`, which the launch converted it
-//! to, with the tabs its window had. The untitled window whose project Save
-//! gives a file becomes that project's window, its title, its session
-//! and its place among the windows kept the file's ([`project_saved`]).
+//! state and with its tabs. First the launch names the files in
+//! `projects/` without a name, and renames those not named for their names
+//! ([`project::file::harmonize_projects`]); a window kept on a file renamed
+//! opens on the file it went to, with its tabs. The untitled window opens
+//! again only if it was open, or if no window was, as on the first launch:
+//! closed while project windows stay open, it doesn't come back. A project
+//! file gone, with nothing of it in the journal, or no longer a layout, is
+//! left out. One that was a JSON file opens as its `.toml`, which the
+//! launch converted it to, with the tabs its window had. The untitled
+//! window whose project Save gives a file becomes that project's window,
+//! its title, its session and its place among the windows kept the file's
+//! ([`project_saved`]).
 //!
 //! The project files of builds that kept them in `~/Documents/forska.ai`
 //! move into the app folders as the app launches, and each project moved
 //! keeps what the database holds of it, its window among them, under its
-//! new file ([`adopt_documents_folder`]).
+//! new file ([`adopt_documents_folder`]), as each renamed at launch does.
 
 use std::path::{Path, PathBuf};
 
 use db::Db;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use project::{
     app_folders::{self, AppFolders, projects_directory},
     file::{
-        ProjectKey, create_project_file, forget_project, project_path, read_project,
-        untitled_project_name, with_toml_extension,
+        ProjectKey, create_project, harmonize_projects, list_projects, open_name_dialog,
+        open_project_picker, project_path, read_project, untitled_project_name,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -57,7 +64,9 @@ use workspace::{
     workspace_actions::{NewProject, OpenProject},
 };
 
-use crate::window::{file_name, open_launch_window, open_project_window, project_session_key};
+use crate::window::{
+    file_name, open_launch_window, open_project_window, project_session_key, watch_rename,
+};
 
 /// The key the windows open are kept under, beside the windows' sessions.
 const PROJECTS_KEY: &str = "projects";
@@ -126,6 +135,7 @@ pub(crate) fn init(cx: &mut App) {
 /// returns the first. That one, once its tabs are back, opens the files the
 /// journal holds edits for that no tab shows.
 pub fn reopen_windows(cx: &mut App) -> AnyWindowHandle {
+    harmonize(cx);
     let saved = saved_projects(cx);
     let mut first = None;
     if saved.untitled || saved.open.is_empty() {
@@ -148,6 +158,20 @@ pub fn reopen_windows(cx: &mut App) -> AnyWindowHandle {
     let first = first.unwrap_or_else(|| open_untitled(true, cx));
     save(cx);
     first
+}
+
+/// Names and renames the files in the app folders' `projects/`, as a
+/// launch does (see the module's docs), and keeps each project renamed
+/// under its new file ([`projects_moved`]).
+fn harmonize(cx: &App) {
+    let Some(folders) = AppFolders::global(cx) else {
+        return;
+    };
+    let db = Db::global(cx);
+    let renamed = harmonize_projects(&folders.projects(), db.as_ref());
+    if let Some(db) = db {
+        projects_moved(&renamed, &db);
+    }
 }
 
 /// Opens the untitled window and keeps track of it.
@@ -272,20 +296,24 @@ fn save(cx: &App) {
 }
 
 /// Takes in that the project of `workspace`'s window, once `from`, is now
-/// kept in the file at `to`, after Save or Save As: the window is that project's,
-/// titled by the file's name, its session kept under the file's key and
-/// its place among the windows kept the file's. The untitled window's tabs
-/// start anew, as does the untitled project.
+/// kept in the file at `to`, after Save or Save As, or as its file followed
+/// its name: the window is that project's, titled `title`, its session
+/// kept under the file's key and its place among the windows kept the
+/// file's. The untitled window's tabs start anew, as does the untitled
+/// project, and the window handles Rename Project… from now on.
 pub(crate) fn project_saved(
     workspace: &mut Workspace,
     from: &ProjectKey,
     to: PathBuf,
+    title: String,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    let title = file_name(&to);
     window.set_window_title(&title);
     workspace.set_title(Some(title.into()), cx);
+    if *from == ProjectKey::Untitled {
+        watch_rename(workspace);
+    }
     workspace.move_session(project_session_key(&to), cx);
     if let Some(db) = Db::global(cx) {
         match from {
@@ -313,87 +341,85 @@ pub(crate) fn project_saved(
 
 /// Create New Project…: see the module's docs.
 fn new_project(cx: &mut App) {
-    let directory = projects_directory(cx);
-    let name = untitled_project_name(&directory);
-    let picked = cx.prompt_for_new_path(&directory, Some(&name));
-    cx.spawn(async move |cx| {
-        let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else {
-            return;
-        };
-        let typed = normalize_path(&path);
-        let path = with_toml_extension(typed.clone());
-        // A project open in a window keeps its file: that window shows.
-        if cx.update(|cx| activate(&path, cx)) {
-            return;
+    let dir = projects_directory(cx);
+    let name = untitled_project_name(&dir);
+    let on_create = move |name: String, _: &mut Window, cx: &mut App| {
+        let dir = dir.clone();
+        cx.defer(move |cx| create(&dir, &name, cx));
+    };
+    show_dialog(cx, move |window, cx| {
+        open_name_dialog("New Project", "Create", &name, on_create, window, cx)
+    });
+}
+
+/// Makes a new project named `name` in `dir` and opens it in a window of
+/// its own, or says why it couldn't.
+fn create(dir: &Path, name: &str, cx: &mut App) {
+    let db = Db::global(cx);
+    let created = create_project(dir, name, db.as_ref())
+        .map_err(|err| err.to_string())
+        .and_then(|path| Ok((read_project(ProjectKey::file(&path), db)?, path)));
+    match created {
+        Ok((source, path)) => {
+            open(path, source, true, false, cx);
         }
-        // The dialog asked to replace the name typed, not this one.
-        if path != typed && path.exists() {
-            let message = format!("“{}” already exists", file_name(&path));
-            cx.update(|cx| alert(&message, "Choose another name for the project.", cx));
-            return;
-        }
-        let db = cx.update(|cx| Db::global(cx));
-        let created = cx
-            .background_executor()
-            .spawn({
-                let path = path.clone();
-                async move {
-                    create_project_file(&path).map_err(|err| err.to_string())?;
-                    // A new project, whatever was kept of one there before.
-                    let key = ProjectKey::file(&path);
-                    if let Some(db) = &db {
-                        forget_project(&key, db);
-                    }
-                    read_project(key, db)
-                }
-            })
-            .await;
-        cx.update(|cx| match created {
-            Ok(source) => {
-                open(path, source, true, false, cx);
-            }
-            Err(err) => alert(&format!("Couldn't create “{}”", file_name(&path)), &err, cx),
-        });
-    })
-    .detach();
+        Err(err) => alert(&format!("Couldn't create “{name}”"), &err, cx),
+    }
 }
 
 /// Open Project…: see the module's docs.
 fn open_project(cx: &mut App) {
-    let picked = crate::open_panel::prompt_for_file_in(projects_directory(cx), cx);
-    cx.spawn(async move |cx| {
-        let Some(path) = picked.await else {
-            return;
-        };
-        let picked = normalize_path(&path);
-        if cx.update(|cx| activate(&picked, cx)) {
-            return;
+    let projects = list_projects(&projects_directory(cx));
+    let on_open = |path: PathBuf, _: &mut Window, cx: &mut App| {
+        cx.defer(move |cx| open_path(&path, cx));
+    };
+    show_dialog(cx, move |window, cx| {
+        open_project_picker(projects, on_open, window, cx)
+    });
+}
+
+/// Opens the project in the file at `path` in a window of its own, or
+/// brings the window it is open in to the front, or says why it can't.
+fn open_path(path: &Path, cx: &mut App) {
+    let picked = normalize_path(path);
+    if activate(&picked, cx) {
+        return;
+    }
+    let db = Db::global(cx);
+    let read = project_path(&picked)
+        .and_then(|path| Ok((read_project(ProjectKey::file(&path), db)?, path)));
+    match read {
+        Ok((source, path)) => {
+            if !activate(&path, cx) {
+                open(path, source, true, false, cx);
+            }
         }
-        let db = cx.update(|cx| Db::global(cx));
-        let read = cx
-            .background_executor()
-            .spawn({
-                let picked = picked.clone();
-                async move {
-                    let path = project_path(&picked)?;
-                    Ok::<_, String>((read_project(ProjectKey::file(&path), db)?, path))
+        Err(err) => alert(
+            &format!("Couldn't open “{}” as a project", file_name(&picked)),
+            &err,
+            cx,
+        ),
+    }
+}
+
+/// Shows the dialog `open` opens over the window in front, or any window,
+/// or with none open the untitled window, unless that window shows a
+/// dialog already. Once the action that asked for it is handled, as that
+/// window is busy with it until then.
+fn show_dialog(cx: &mut App, open: impl FnOnce(&mut Window, &mut App) + 'static) {
+    let window = cx
+        .active_window()
+        .or_else(|| cx.windows().into_iter().next())
+        .unwrap_or_else(|| open_untitled(false, cx));
+    cx.defer(move |cx| {
+        window
+            .update(cx, |_, window, cx| {
+                if !window.has_active_dialog(cx) {
+                    open(window, cx);
                 }
             })
-            .await;
-        cx.update(|cx| match read {
-            Ok((source, path)) => {
-                if !activate(&path, cx) {
-                    open(path, source, true, false, cx);
-                }
-            }
-            Err(err) => alert(
-                &format!("Couldn't open “{}” as a project", file_name(&picked)),
-                &err,
-                cx,
-            ),
-        });
-    })
-    .detach();
+            .ok();
+    });
 }
 
 /// Brings the window the project at `path` is open in to the front, if it

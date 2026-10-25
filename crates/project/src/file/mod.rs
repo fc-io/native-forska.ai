@@ -1,20 +1,31 @@
 //! Project files, and where projects are kept: a 🔬 project kept as its
-//! layout's TOML, the text the `{}` view shows (see [`crate::layout`]).
-//! File > Create New Project… writes a new project's
-//! ([`create_project_file`]), the layout a fresh 🔬 tab starts with, and
-//! Open Project… reads one ([`read_project`]); each opens in a window of its
-//! own, whose 🔬 tab is the project built from its layout
-//! ([`TreeItem::for_project`]): its rows and groups, the data sources on,
-//! the prompts included, the analyses run and what the AI filters keep. A
-//! file whose text isn't a layout, of a project the journal holds nothing
-//! of, opens nothing, and the reason says why.
+//! layout's TOML, the text the `{}` view shows (see [`crate::layout`]),
+//! which starts with the project's name. File > Create New Project… asks
+//! for a name ([`open_name_dialog`]) and writes a new project's
+//! ([`create_project`]), the layout a fresh 🔬 tab starts with, and Open
+//! Project… lists them all ([`ProjectPicker`]) and reads the one picked
+//! ([`read_project`]); each opens in a window of its own, whose 🔬 tab is
+//! the project built from its layout ([`TreeItem::for_project`]): its rows
+//! and groups, the data sources on, the prompts included, the analyses run
+//! and what the AI filters keep. A file whose text isn't a layout, of a
+//! project the journal holds nothing of, opens nothing, and the reason
+//! says why.
 //!
-//! New projects go in the app folders' `projects/`, in the app data
-//! directory (see [`crate::app_folders`]), where the save dialog suggests "Untitled
-//! Project.toml", or "Untitled Project 2.toml" while that is taken
-//! ([`untitled_project_name`]). A project file from before they were TOML,
-//! a `.json` one, opens as the `.toml` beside it, converted from it first
-//! while there is none ([`project_path`], [`convert`]).
+//! Projects are kept in the app folders' `projects/`, in the app data
+//! directory (see [`crate::app_folders`]), each in a file named for it,
+//! `<slug>.toml`,
+//! numbered on while another file has the name in any case ([`folder`],
+//! [`crate::slug`]); no dialog asks where. A new project is offered
+//! "Untitled Project", or "Untitled Project 2" while a project has that
+//! name ([`untitled_project_name`]). The file follows the name: renamed, or
+//! given another `name` in the TOML, the project moves to the file named
+//! for the new name at its next write, written there first and then gone
+//! from the old one, and what the journal keeps of it moves too. At launch,
+//! a file without a name is given its stem, and one not named for its name
+//! is renamed to it while that is free ([`harmonize_projects`]). A project
+//! file from before they were TOML, a `.json` one, opens as the `.toml`
+//! beside it, converted from it first while there is none
+//! ([`project_path`], [`convert`]).
 //!
 //! A project with a file saves itself. Its text is an editor buffer on it
 //! ([`ProjectState`]), so it is kept as an editor's text is: each change,
@@ -37,14 +48,17 @@
 //! written to it, the file is left alone and the tab shows the editor's
 //! conflict dot until a click on it settles which to keep. The untitled
 //! project's tab shows Zed's unsaved dot, and File > Save and Save As on it
-//! give it its first file ([`TreeItem::save_project`]), once its text is a
-//! layout; a project with a file has nothing to save, and they don't
-//! apply. Data source routes and prompt ids
+//! ask for its name and give it its first file, named for it
+//! ([`TreeItem::save_project`]), once its text is a layout; a project with
+//! a file has nothing to save, and they don't apply. Data source routes and prompt ids
 //! the app doesn't know, such as a prompt whose file is gone or not there
 //! yet, stay in the layout, so the file keeps them: the boxes just don't
 //! show them.
 
 pub mod convert;
+pub mod folder;
+mod name_dialog;
+mod picker;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -57,6 +71,12 @@ use std::{
 
 use editor::atomic_write;
 
+pub use folder::{
+    ProjectEntry, UNTITLED_PROJECT_NAME, create_project, file_stem, harmonize_projects,
+    list_projects, new_project_path, project_slug, untitled_project_name,
+};
+pub use name_dialog::{NAME_FIELD_LABEL, open_name_dialog};
+pub use picker::{PICKER_SEARCH_LABEL, ProjectPicker, open_project_picker};
 pub use state::{
     ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, UNPARSED_MESSAGE, UNSAVED_LABEL,
     forget_project, is_project_document, move_project, read_project,
@@ -70,46 +90,14 @@ use crate::{
     level::Levels,
 };
 
-/// The name the save dialog suggests for a new project file, while no file
-/// in its directory has it.
-pub const UNTITLED_PROJECT_NAME: &str = "Untitled Project.toml";
-
-/// The name the save dialog suggests for a new project file in `dir`:
-/// [`UNTITLED_PROJECT_NAME`], or while a file there has that name,
-/// "Untitled Project 2.toml", "Untitled Project 3.toml" and so on.
-pub fn untitled_project_name(dir: &Path) -> String {
-    let stem = UNTITLED_PROJECT_NAME.trim_end_matches(".toml");
-    (1..)
-        .map(|n| match n {
-            1 => UNTITLED_PROJECT_NAME.to_string(),
-            n => format!("{stem} {n}.toml"),
-        })
-        .find(|name| !dir.join(name).exists())
-        .expect("a free name")
-}
-
-/// `path`, with `.toml` added unless it ends in it, as a project file's
-/// name does.
-pub fn with_toml_extension(path: PathBuf) -> PathBuf {
-    let is_toml = path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("toml"));
-    if is_toml {
-        return path;
-    }
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".toml");
-    path.with_file_name(name)
-}
-
 /// The layout a new project starts with: a fresh 🔬 tab's, its three rows
 /// with nothing chosen on them.
 pub fn new_project_layout() -> Layout {
     layout::fresh(&Levels::new())
 }
 
-/// Writes a new project's layout ([`new_project_layout`]) to `path`,
-/// replacing what was there, and returns it.
+/// Writes a new project's layout ([`new_project_layout`]), without a
+/// name, to `path`, replacing what was there, and returns it.
 pub fn create_project_file(path: &Path) -> io::Result<Layout> {
     let layout = new_project_layout();
     atomic_write(path, layout.to_toml().as_bytes())?;

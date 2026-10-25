@@ -14,15 +14,20 @@
 //! drive.
 //!
 //! A project window's 🔬 tab is the project in its file, and its title is
-//! the file's name. It keeps its panes and tabs in a session of its own,
-//! named for the file, which it brings back when the project opens again.
+//! the project's name, or while it has none, the file's stem. It keeps its
+//! panes and tabs in a session of its own, named for the file, which it
+//! brings back when the project opens again. File > Rename Project… asks
+//! for a new name in the name dialog; only a project window handles it, so
+//! it is greyed out in the untitled window. The title follows the name as
+//! it changes, there or in the TOML, and the window its file, which
+//! follows the name too.
 //! Each 🔬 tab's project is kept as an editor's text is (see
 //! [`project::file`]): written as the window goes to the back, and looked
 //! at for changes made to its file as it comes to the front. File > Save
 //! and Save As apply only while the active tab has never been saved to a
-//! file: the untitled window's 🔬 tab, or an untitled editor. The untitled
-//! window whose project Save gives a file becomes that project's window;
-//! a file a project is open in brings that project's window to the front.
+//! file: the untitled window's 🔬 tab, which asks for the project's name,
+//! or an untitled editor. The untitled window whose project Save gives a
+//! file becomes that project's window.
 //!
 //! The first window a launch opens, once its tabs are back, opens the files
 //! the journal holds edits for that they don't and no tab shows, which
@@ -35,13 +40,17 @@ use db::Db;
 use editor::{Buffer, Editor};
 use gpui_kit::*;
 use project::{
-    file::{ProjectKey, ProjectSource, ProjectStateEvent, is_project_document, read_project},
+    file::{
+        ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, file_stem, is_project_document,
+        open_name_dialog, read_project,
+    },
     tree::TreeItem,
 };
 use workspace::{
     Workspace,
     placeholder::{PlaceholderItem, PlaceholderPanel},
     window_session_key,
+    workspace_actions::RenameProject,
 };
 
 use crate::APP_NAME;
@@ -146,7 +155,7 @@ pub fn open_project_window(
         .path()
         .map(Path::to_path_buf)
         .ok_or_else(|| std::io::Error::other("a project window needs a file"))?;
-    let title = file_name(&path);
+    let title = file_stem(&path);
     let key = project_session_key(&path);
     let session = Workspace::saved_session_for(&key, cx);
     let mut options = window_options(&title, cx);
@@ -159,9 +168,12 @@ pub fn open_project_window(
     let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| {
             let mut workspace = Workspace::new(window, cx);
-            workspace.set_title(Some(title.into()), cx);
             workspace.set_session_key(key);
             let tree = cx.new(|cx| TreeItem::for_project(source, cx));
+            let title = project_title(&tree, cx).unwrap_or(title);
+            window.set_window_title(&title);
+            workspace.set_title(Some(title.into()), cx);
+            watch_rename(&mut workspace);
             add_tree_and_panel(&mut workspace, tree.clone(), window, cx);
             keep_project(&tree, window, cx);
             let restore = workspace.restore_session(session, window, cx);
@@ -215,9 +227,9 @@ fn after_restore(
 
 /// Keeps the window's project, its 🔬 tab's: written as the window goes to
 /// the back and looked at for changes to its file as it comes to the front.
-/// The window follows the untitled project to the file Save gives it (see
-/// [`crate::projects::project_saved`]), or brings the window of the
-/// project open in that file to the front.
+/// The window follows the project to the file Save gives it, or its name
+/// moves it to (see [`crate::projects::project_saved`]), and its title the
+/// project's name.
 fn keep_project(tree: &Entity<TreeItem>, window: &mut Window, cx: &mut Context<Workspace>) {
     let Some(state) = tree.read(cx).project_state().cloned() else {
         return;
@@ -236,15 +248,60 @@ fn keep_project(tree: &Entity<TreeItem>, window: &mut Window, cx: &mut Context<W
         |workspace, state, event: &ProjectStateEvent, window, cx| match event {
             ProjectStateEvent::Saved { from } => {
                 if let Some(to) = state.read(cx).path(cx) {
-                    crate::projects::project_saved(workspace, from, to, window, cx);
+                    let title = state_title(state, cx).unwrap_or_else(|| file_stem(&to));
+                    crate::projects::project_saved(workspace, from, to, title, window, cx);
                 }
             }
-            ProjectStateEvent::OpenElsewhere(path) => {
-                crate::projects::activate(path, cx);
+            ProjectStateEvent::Named => {
+                if let Some(title) = state_title(state, cx)
+                    && state.read(cx).path(cx).is_some()
+                {
+                    window.set_window_title(&title);
+                    workspace.set_title(Some(title.into()), cx);
+                }
             }
         },
     )
     .detach();
+}
+
+/// Makes `workspace`'s window handle Rename Project…, as a project window
+/// does (see the module's docs).
+pub(crate) fn watch_rename(workspace: &mut Workspace) {
+    workspace.register_action(|workspace, _: &RenameProject, window, cx| {
+        let Some(state) = project_state(workspace, cx) else {
+            return;
+        };
+        let name = state_title(&state, cx).unwrap_or_default();
+        let rename = move |name: String, _: &mut Window, cx: &mut App| {
+            state.update(cx, |state, cx| state.rename(name, cx));
+        };
+        open_name_dialog("Rename Project", "Rename", &name, rename, window, cx);
+    });
+}
+
+/// The project of `workspace`'s window: its 🔬 tab's.
+fn project_state(workspace: &Workspace, cx: &App) -> Option<Entity<ProjectState>> {
+    workspace.panes().iter().find_map(|pane| {
+        pane.read(cx).items().find_map(|item| {
+            let tree = item.to_any_view().downcast::<TreeItem>().ok()?;
+            tree.read(cx).project_state().cloned()
+        })
+    })
+}
+
+/// What a project window is titled: the project's name, or while it has
+/// none, its file's stem.
+fn state_title(state: &Entity<ProjectState>, cx: &App) -> Option<String> {
+    let state = state.read(cx);
+    state
+        .name(cx)
+        .or_else(|| state.path(cx).map(|path| file_stem(&path)))
+}
+
+/// [`state_title`] of the 🔬 tab `tree`'s project.
+fn project_title(tree: &Entity<TreeItem>, cx: &App) -> Option<String> {
+    state_title(tree.read(cx).project_state()?, cx)
 }
 
 /// The key a project window keeps its session under: named for its file.
@@ -252,7 +309,7 @@ pub fn project_session_key(path: &Path) -> String {
     window_session_key(Some(&format!("project:{}", path.display())))
 }
 
-/// The name a project window is titled by: its file's.
+/// The name of the file at `path`, as alerts say it.
 pub fn file_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())

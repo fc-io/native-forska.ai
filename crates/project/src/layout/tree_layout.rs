@@ -25,7 +25,8 @@ pub struct TreeLayout {
 /// What a [`TreeLayout`] reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeLayoutEvent {
-    /// The layout changed: the rows, a row's name or kind, or the boxes.
+    /// The layout changed: the project's name, the rows, a row's name or
+    /// kind, or the boxes.
     Changed,
 }
 
@@ -131,16 +132,34 @@ impl TreeLayout {
         cx.notify();
     }
 
+    /// The project's name, if it has one.
+    pub fn name(&self) -> Option<&str> {
+        self.layout.name.as_deref()
+    }
+
+    /// Names the project `name`, as an edit to the TOML's `name` does:
+    /// writes the text anew and reports the change.
+    pub fn set_name(&mut self, name: String, cx: &mut Context<Self>) {
+        if self.layout.name.as_ref() == Some(&name) {
+            return;
+        }
+        self.layout.name = Some(name);
+        self.write_text(cx);
+        cx.emit(TreeLayoutEvent::Changed);
+        cx.notify();
+    }
+
     /// Takes in a change to the rows, the data sources, the prompts or the
     /// analyses: if the layout changed, writes the text anew and reports
     /// it.
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        let layout = read(
+        let mut layout = read(
             self.levels.read(cx),
             self.data_sources.read(cx),
             self.ai_classifiers.read(cx),
             self.analyses.read(cx),
         );
+        layout.name = self.layout.name.clone();
         if layout != self.layout {
             self.layout = layout;
             self.write_text(cx);
@@ -187,6 +206,7 @@ impl TreeLayout {
     fn resolve(&self, layout: Layout, cx: &App) -> Layout {
         let (sources, classifiers) = (self.data_sources.read(cx), self.ai_classifiers.read(cx));
         let resolved = Layout {
+            name: layout.name.clone(),
             tree: layout.tree.map(&mut |row: &LayoutRow| {
                 let listed: HashSet<&String> = row
                     .data_sources
@@ -325,6 +345,7 @@ pub(crate) fn read(
     analyses: &Analyses,
 ) -> Layout {
     let layout = Layout {
+        name: None,
         tree: levels.tree().map(&mut |level| {
             let row = level.id;
             let missing = match level.kind {
@@ -413,6 +434,7 @@ fn with_kept(
 ) -> Layout {
     let classifiers = filter_classifiers(&layout, prompts);
     Layout {
+        name: layout.name.clone(),
         tree: layout.tree.map(&mut |row: &LayoutRow| {
             let keep: Vec<Kept> = classifiers
                 .iter()
@@ -488,6 +510,7 @@ fn kept_as_is(mut kept: Kept, keep: &Keep) -> Option<Kept> {
 /// on them.
 pub(crate) fn fresh(levels: &Levels) -> Layout {
     Layout {
+        name: None,
         tree: levels.tree().map(&mut |level| LayoutRow {
             id: level.id,
             name: level.name.to_string(),

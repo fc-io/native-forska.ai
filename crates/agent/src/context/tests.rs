@@ -38,6 +38,7 @@ fn prompt(id: &str, heading: &str, text: &str) -> PromptSnapshot {
 fn snapshot() -> AppSnapshot {
     AppSnapshot {
         layout: Some(Layout {
+            name: None,
             tree: Tree::new(vec![
                 LayoutRow {
                     id: 1,

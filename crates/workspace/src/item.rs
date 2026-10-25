@@ -198,7 +198,8 @@ pub trait Item: Focusable + Render + Sized {
     }
 
     /// Save and Save As, on an item that [`Self::can_save_as`]: asks where
-    /// in the save dialog, and gives the item its first file there.
+    /// in the save dialog, or for a project its name, and gives the item its
+    /// first file.
     fn save_as(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
 
     /// Writes out now what the item holds that isn't written yet, as the

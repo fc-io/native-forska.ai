@@ -1,6 +1,6 @@
 //! The forska.ai app: the init of each of its crates, in order, the menu
-//! bar, the windows ([`window`]) and the project files they open
-//! ([`projects`], [`open_panel`]). `main.rs` sets the app up, with the
+//! bar, the windows ([`window`]) and the projects they open
+//! ([`projects`]). `main.rs` sets the app up, with the
 //! database and the app folders, and opens the windows.
 //!
 //! The crates depend one way: `db`, `ui` ← `workspace` ← `editor` and
@@ -8,7 +8,6 @@
 //! ("Architecture") draws them. This crate may depend on all of them.
 
 mod menus;
-pub mod open_panel;
 pub mod projects;
 pub mod window;
 
@@ -17,7 +16,7 @@ pub use projects::{adopt_documents_folder, project_windows, reopen_windows, unti
 
 /// Loads the fonts and theme, binds this platform's keys, plugs the editor
 /// and the settings pages into the workspace, and handles Create New
-/// Project… and Open Project…. Call after `gpui_kit::init`, and after the
+/// Project…, Open Project… and Rename Project…. Call after `gpui_kit::init`, and after the
 /// database is set up, where there is one.
 pub fn init(cx: &mut gpui_kit::App) {
     init_with_keymap(cx, workspace::Keymap::current());

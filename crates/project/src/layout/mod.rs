@@ -1,12 +1,15 @@
 //! The 🔬 tab's layout as TOML, which the `{}` button in the 🔬 page's top
 //! right corner shows in the page's place, under the strip of buttons, and
-//! a project file holds (see [`crate::file`]): the rows from the top, each
+//! a project file holds (see [`crate::file`]): the project's name, which
+//! its file is named for, then the rows from the top, each
 //! with its id, name and kind, and its boxes, the data sources switched on
 //! on a data sources row, the prompts an AI Classifier row includes and the
 //! analysis an AI analysis row runs; and the sets of groups the rows are
 //! in, each where it is, its groups' own rows in it.
 //!
 //! ```toml
+//! name = "Vitamins and outcomes"
+//!
 //! [[rows]]
 //! id = 1
 //! name = "1 Ascorbic Karolinska"
@@ -48,7 +51,9 @@
 //! ]
 //! ```
 //!
-//! The text is as `toml` writes it: each row a `[[rows]]` table, in order,
+//! The text is as `toml` writes it: `name` first, any text but a blank one,
+//! left out for the untitled project, which has none, and in a file from
+//! before projects had names; then each row a `[[rows]]` table, in order,
 //! its fields first, then its tables; a list of two or more items on a line
 //! each, indented four spaces. A row's `kind` is `"data_sources"`,
 //! `"ai_classifier"` or `"ai_analysis"`, or left out for a new row, which
@@ -145,17 +150,22 @@ pub const TOML_TAB_SIZE: usize = 4;
 /// without running out of numbers.
 pub const MAX_ROW_ID: usize = u32::MAX as usize;
 
-/// The tree's layout: its rows, in their groups. Its TOML nests the sets of
-/// groups in the rows (see [`ItemToml`]).
+/// The tree's layout: the project's name, and its rows, in their groups.
+/// Its TOML nests the sets of groups in the rows (see [`ItemToml`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
+    /// What the user calls the project, which its file is named for (see
+    /// [`crate::file`]): none for the untitled project, and in a file from
+    /// before projects had names.
+    pub name: Option<String>,
     pub tree: Tree<LayoutRow>,
 }
 
 impl Default for Layout {
-    /// The default group, with no rows.
+    /// The default group, with no rows, and no name.
     fn default() -> Self {
         Self {
+            name: None,
             tree: Tree::new(Vec::new()),
         }
     }
@@ -171,11 +181,14 @@ impl TreeRow for LayoutRow {
     }
 }
 
-/// The TOML's top level: the default group's `rows`, or once it is in a
-/// set of tabs or named otherwise, that set's `groups`.
+/// The TOML's top level: the project's `name`, then the default group's
+/// `rows`, or once it is in a set of tabs or named otherwise, that set's
+/// `groups`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TopToml {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rows: Option<Vec<ItemToml>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -325,10 +338,12 @@ impl Serialize for Layout {
         };
         let toml = match alone {
             Some(group) => TopToml {
+                name: self.name.clone(),
                 rows: Some(items_toml(&group.items)),
                 groups: None,
             },
             None => TopToml {
+                name: self.name.clone(),
                 rows: None,
                 groups: Some(groups_toml(top)),
             },
@@ -340,6 +355,7 @@ impl Serialize for Layout {
 impl<'de> Deserialize<'de> for Layout {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let top = TopToml::deserialize(deserializer)?;
+        let top_name = top.name;
         let top = match (top.rows, top.groups) {
             (Some(rows), None) => GroupSet {
                 groups: vec![Group::new(DEFAULT_GROUP_ID, items_of(rows))],
@@ -352,7 +368,10 @@ impl<'de> Deserialize<'de> for Layout {
             }
             (None, None) => return Err(de::Error::missing_field("rows")),
         };
-        Ok(Self { tree: Tree { top } })
+        Ok(Self {
+            name: top_name,
+            tree: Tree { top },
+        })
     }
 }
 
@@ -448,12 +467,19 @@ impl Layout {
         Ok(layout)
     }
 
-    /// What the schema asks beyond the types: of the groups what
-    /// [`Self::check_groups`] asks, on every way through the tabs a data
+    /// What the schema asks beyond the types: a name that isn't blank, of
+    /// the groups what [`Self::check_groups`] asks, on every way through the tabs a data
     /// sources row first and alone and another row under it, the ids each a
     /// row's own and at most [`MAX_ROW_ID`], and each list on a row of its
     /// kind.
     fn check(&self) -> Result<(), String> {
+        if self
+            .name
+            .as_deref()
+            .is_some_and(|name| name.trim().is_empty())
+        {
+            return Err("the project's `name` is empty".into());
+        }
         self.check_groups()?;
         for path in self.tree.paths() {
             match path.first() {

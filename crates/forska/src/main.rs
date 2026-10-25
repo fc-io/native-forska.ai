@@ -36,7 +36,6 @@ fn main() {
         if let Some(documents) = dirs::document_dir() {
             editor::set_save_directory(documents, cx);
         }
-        forska::open_panel::use_native_open_panel(cx);
         forska::init(cx);
         cx.on_action(|_: &Quit, cx| workspace::quit(cx));
         // A quit the app didn't start, as from the Dock, still commits
