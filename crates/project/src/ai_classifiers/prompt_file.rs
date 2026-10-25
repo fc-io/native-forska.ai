@@ -23,8 +23,8 @@
 //!   include by, a UUID for the prompts the app makes. A file without one,
 //!   or with one another file has, gets a new one, written back. The file's
 //!   name is a slug of the heading the prompt had when it was made
-//!   (`study-design-criteria.toml`, `study-design-criteria-2.toml`), and
-//!   stays when the heading changes.
+//!   (`study-design-criteria.toml`, `study-design-criteria-2.toml`; see
+//!   [`crate::slug`]), and stays when the heading changes.
 //! - `heading`: what the boxes and lists call the prompt; empty or missing
 //!   for none, when they show the text's first line.
 //! - `group`: the group the AI Classifier page lists it in, `"prompts"`
@@ -298,28 +298,11 @@ impl PromptFile {
     }
 }
 
-/// The name a new prompt file gets, without its extension: the heading,
-/// or with none the text's first line, in lowercase, its runs of other
-/// characters than letters and digits made one hyphen, cut to at most 60
-/// characters; "prompt" when nothing is left.
+/// The name a new prompt file gets, without its extension: the slug of the
+/// heading, or with none the text's first line ([`crate::slug::slug`]), or
+/// "prompt" when nothing is left.
 pub fn slug(prompt: &Prompt) -> String {
-    const MAX: usize = 60;
-    let mut slug = String::new();
-    for c in prompt.title().chars().flat_map(char::to_lowercase) {
-        if c.is_alphanumeric() {
-            slug.push(c);
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
-        if slug.chars().count() >= MAX {
-            break;
-        }
-    }
-    let slug = slug.trim_end_matches('-');
-    match slug.is_empty() {
-        true => "prompt".to_string(),
-        false => slug.to_string(),
-    }
+    crate::slug::slug(&prompt.title(), "prompt")
 }
 
 #[cfg(test)]
@@ -547,10 +530,11 @@ kind = "yes_no_maybe"
             slug(&prompt("Intervention / Exposure Criteria")),
             "intervention-exposure-criteria"
         );
-        assert_eq!(slug(&prompt("  Läkemedel (ATC) ")), "läkemedel-atc");
+        assert_eq!(slug(&prompt("  Läkemedel (ATC) ")), "lakemedel-atc");
         assert_eq!(slug(&prompt("somatostatin_2")), "somatostatin-2");
         assert_eq!(slug(&prompt("???")), "prompt");
-        assert_eq!(slug(&prompt(&"a".repeat(80))).len(), 60);
+        assert_eq!(slug(&prompt("Aux")), "aux-prompt");
+        assert_eq!(slug(&prompt(&"a".repeat(100))).len(), 80);
     }
 
     impl Prompt {

@@ -13,6 +13,8 @@ chrono.workspace = true
 # The outbox the prompts' changes were queued in before there were prompt
 # files.
 db.workspace = true
+# Transliterates project names and prompt headings into file names.
+deunicode = "1.6"
 # Where the app folders were: the Documents directory.
 dirs = "6.0"
 editor.workspace = true
