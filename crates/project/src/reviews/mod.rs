@@ -1,8 +1,8 @@
 //! The records an analysis judged, listed after the web app's "Project
 //! Reviews" page for those the LLM assessed (`/projects/:id/reviews-llm`),
-//! cut down: a title search, a range of upload days and a select of each
-//! AI Classifier's answers over a table of articles, each with its title
-//! and journal and the day it was uploaded.
+//! cut down: a select of each AI Classifier's answers, then under a line a
+//! title search and a range of upload days over a table of articles, each
+//! with its title and journal and the day it was uploaded.
 //!
 //! The list is mock data for now: [`SAMPLE_REVIEWS`] holds 100 articles in
 //! the shape of the server's `/api/articles/reviews` rows, and each

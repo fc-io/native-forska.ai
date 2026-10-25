@@ -332,8 +332,8 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
     let option =
         |h: &mut Harness, ix: usize| h.bounds(format!("reviews-answers-0-option-{ix}")).center();
 
-    // The AI Classifier's prompt allows yes, no or maybe: a select over the
-    // table, under the prompt's heading, offers them, none picked.
+    // The AI Classifier's prompt allows yes, no or maybe: a select at the
+    // top, under the prompt's heading, offers them, none picked.
     assert_eq!(filters.len(), 1);
     assert_eq!(filters[0].key.as_ref(), key);
     assert_eq!(filters[0].label, first.title());
@@ -343,7 +343,12 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
     assert!(!h.drawn("reviews-answers-0-option-0".into()));
     assert!(!h.drawn("reviews-answers-0-clear".into()));
     let select = h.bounds("reviews-answers-0".into());
-    assert!(select.bottom() < h.bounds("reviews-heading".into()).top());
+    // The selects are at the top, a line under them over the search, the
+    // count and the table.
+    let answers = h.bounds("reviews-answers".into());
+    assert_eq!(answers.top(), h.bounds("reviews".into()).top());
+    assert!(select.bottom() < answers.bottom());
+    assert!(answers.bottom() < h.bounds("reviews-filters".into()).top());
     let (yes, maybe) = (given(&filters[0], &["yes"]), given(&filters[0], &["maybe"]));
     assert!(0 < yes && yes < 100 && 0 < maybe && maybe < 100);
     assert_eq!(count(&mut h), 100);

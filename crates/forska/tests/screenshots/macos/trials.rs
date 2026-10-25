@@ -742,8 +742,9 @@ pub fn trials() -> Vec<Trial> {
             shot.run_ai_filter(2);
             shot.click(point(px(685.), px(520.)));
             shot.pick_upload_days("2026-09-01", "2026-09-30");
-            // The calendar button, at about 805 by 162.
-            shot.click(point(px(805.), px(162.)));
+            // The calendar button, at about 805 by 247, under the answer
+            // filter.
+            shot.click(point(px(805.), px(247.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
         // "31-prompt-page" with Range picked from its Valid
@@ -853,8 +854,8 @@ pub fn trials() -> Vec<Trial> {
             shot.include_prompts(1);
             shot.run_ai_filter(2);
             shot.click(point(px(685.), px(520.)));
-            // The select, at about 400 by 234.
-            shot.click(point(px(400.), px(234.)));
+            // The select, at about 400 by 162.
+            shot.click(point(px(400.), px(162.)));
             for key in ["down", "enter", "down", "down", "enter"] {
                 shot.key(key);
             }
