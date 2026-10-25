@@ -36,16 +36,22 @@
 //! row removes the tab, and a set left with one tab is dissolved: that
 //! tab's items take the set's place.
 
+mod items;
 mod settings_page;
-
-use std::ops::Range;
+mod shown;
 
 use gpui_kit::SharedString;
 
+use items::{
+    copy_group, find_group_in, find_row_in, groups_in, map_set, pair_groups, paths_of, rows_in,
+    take,
+};
 pub use settings_page::{
     GROUP_NAME_FIELD_LABEL, GROUP_SETTINGS_TITLE, GroupSettingsPage, REMOVE_GROUP_LABEL,
     open_group_settings,
 };
+pub use shown::{Shown, ShownSet};
+use shown::{show_items, show_set, stack};
 
 /// The default group's number, and so its id, in a new project.
 pub const DEFAULT_GROUP_ID: usize = 1;
@@ -123,38 +129,6 @@ pub struct GroupPath {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tree<R> {
     pub top: GroupSet<R>,
-}
-
-/// What a page shows of a tree: the rows of the tabs shown, from the top,
-/// and the sets they are in.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Shown<R> {
-    pub rows: Vec<R>,
-    /// The sets of two or more tabs, from the outside in and the top down.
-    pub sets: Vec<ShownSet>,
-}
-
-/// A set as a page shows it: a border around the rows of its tab shown,
-/// further in for each set that holds it, with its tabs on its top edge.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ShownSet {
-    /// Its groups' ids and names, in its order.
-    pub tabs: Vec<(usize, SharedString)>,
-    /// The id of the group shown.
-    pub shown: usize,
-    /// The places of its rows among those shown.
-    pub rows: Range<usize>,
-    /// How many of the sets shown hold it.
-    pub depth: usize,
-    /// Among the sets shown that start on its first row, how many hold it:
-    /// its tabs go right of theirs, and its top edge under their tabs.
-    pub stair: usize,
-    /// How many of the sets shown start on its first row, itself among
-    /// them.
-    pub starting: usize,
-    /// Among the sets shown that end on its last row, how many it holds:
-    /// its bottom edge goes under theirs.
-    pub closing: usize,
 }
 
 impl<R> Tree<R> {
@@ -773,214 +747,6 @@ enum Beside {
     At(GroupPath, usize),
     /// Out of the top set: in a new group around it.
     AroundTop,
-}
-
-/// Takes the next number from `next`.
-fn take(next: &mut usize) -> usize {
-    let id = *next;
-    *next += 1;
-    id
-}
-
-/// A deep copy of `group`: new groups, numbered from `next_group`, and rows
-/// that `copy` makes.
-fn copy_group<R>(
-    group: &Group<R>,
-    next_group: &mut usize,
-    copy: &mut impl FnMut(&R) -> R,
-) -> Group<R> {
-    let id = take(next_group);
-    let items = group
-        .items
-        .iter()
-        .map(|item| match item {
-            Item::Row(row) => Item::Row(copy(row)),
-            Item::Set(set) => Item::Set(GroupSet {
-                groups: set
-                    .groups
-                    .iter()
-                    .map(|group| copy_group(group, next_group, copy))
-                    .collect(),
-            }),
-        })
-        .collect();
-    Group::new(id, items)
-}
-
-/// The groups in `items` and in their copy `copies`, matched by place.
-fn pair_groups<R>(items: &[Item<R>], copies: &[Item<R>], pairs: &mut Vec<(usize, usize)>) {
-    for (item, copy) in items.iter().zip(copies) {
-        if let (Item::Set(set), Item::Set(copy)) = (item, copy) {
-            for (group, copy) in set.groups.iter().zip(&copy.groups) {
-                pairs.push((group.id, copy.id));
-                pair_groups(&group.items, &copy.items, pairs);
-            }
-        }
-    }
-}
-
-fn find_row_in<R: TreeRow>(
-    items: &[Item<R>],
-    id: usize,
-    steps: &mut Vec<(usize, usize)>,
-) -> Option<usize> {
-    for (ix, item) in items.iter().enumerate() {
-        match item {
-            Item::Row(row) if row.row_id() == id => return Some(ix),
-            Item::Row(_) => {}
-            Item::Set(set) => {
-                for (tab, group) in set.groups.iter().enumerate() {
-                    steps.push((ix, tab));
-                    if let Some(found) = find_row_in(&group.items, id, steps) {
-                        return Some(found);
-                    }
-                    steps.pop();
-                }
-            }
-        }
-    }
-    None
-}
-
-fn find_group_in<R>(items: &[Item<R>], id: usize, steps: &mut Vec<(usize, usize)>) -> bool {
-    for (ix, item) in items.iter().enumerate() {
-        if let Item::Set(set) = item {
-            for (tab, group) in set.groups.iter().enumerate() {
-                steps.push((ix, tab));
-                if group.id == id || find_group_in(&group.items, id, steps) {
-                    return true;
-                }
-                steps.pop();
-            }
-        }
-    }
-    false
-}
-
-fn rows_in<'a, R>(items: &'a [Item<R>], rows: &mut Vec<&'a R>) {
-    for item in items {
-        match item {
-            Item::Row(row) => rows.push(row),
-            Item::Set(set) => {
-                for group in &set.groups {
-                    rows_in(&group.items, rows);
-                }
-            }
-        }
-    }
-}
-
-fn groups_in<'a, R>(group: &'a Group<R>, groups: &mut Vec<&'a Group<R>>) {
-    groups.push(group);
-    for item in &group.items {
-        if let Item::Set(set) = item {
-            for group in &set.groups {
-                groups_in(group, groups);
-            }
-        }
-    }
-}
-
-/// The rows of every way through `items`, from the top.
-fn paths_of<R>(items: &[Item<R>]) -> Vec<Vec<&R>> {
-    let mut paths: Vec<Vec<&R>> = vec![Vec::new()];
-    for item in items {
-        match item {
-            Item::Row(row) => paths.iter_mut().for_each(|path| path.push(row)),
-            Item::Set(set) => {
-                let ways: Vec<Vec<&R>> = set
-                    .groups
-                    .iter()
-                    .flat_map(|group| paths_of(&group.items))
-                    .collect();
-                paths = paths
-                    .iter()
-                    .flat_map(|path| {
-                        ways.iter().map(move |way| {
-                            let mut path = path.clone();
-                            path.extend(way.iter().copied());
-                            path
-                        })
-                    })
-                    .collect();
-            }
-        }
-    }
-    paths
-}
-
-fn map_set<R, S>(set: &GroupSet<R>, f: &mut impl FnMut(&R) -> S) -> GroupSet<S> {
-    GroupSet {
-        groups: set
-            .groups
-            .iter()
-            .map(|group| Group {
-                id: group.id,
-                name: group.name.clone(),
-                items: group
-                    .items
-                    .iter()
-                    .map(|item| match item {
-                        Item::Row(row) => Item::Row(f(row)),
-                        Item::Set(set) => Item::Set(map_set(set, f)),
-                    })
-                    .collect(),
-            })
-            .collect(),
-    }
-}
-
-fn show_set<R: Clone>(
-    set: &GroupSet<R>,
-    pick: &impl Fn(&GroupSet<R>) -> usize,
-    depth: usize,
-    shown: &mut Shown<R>,
-) {
-    let tab = pick(set).min(set.groups.len() - 1);
-    let start = shown.rows.len();
-    let ix = shown.sets.len();
-    shown.sets.push(ShownSet {
-        tabs: set
-            .groups
-            .iter()
-            .map(|group| (group.id, group.name.clone()))
-            .collect(),
-        shown: set.groups[tab].id,
-        rows: start..start,
-        depth,
-        stair: 0,
-        starting: 0,
-        closing: 0,
-    });
-    show_items(&set.groups[tab].items, pick, depth + 1, shown);
-    shown.sets[ix].rows.end = shown.rows.len();
-}
-
-fn show_items<R: Clone>(
-    items: &[Item<R>],
-    pick: &impl Fn(&GroupSet<R>) -> usize,
-    depth: usize,
-    shown: &mut Shown<R>,
-) {
-    for item in items {
-        match item {
-            Item::Row(row) => shown.rows.push(row.clone()),
-            Item::Set(set) => show_set(set, pick, depth, shown),
-        }
-    }
-}
-
-/// Works out how the sets shown stack where they start or end on the same
-/// row.
-fn stack(sets: &mut [ShownSet]) {
-    let spans: Vec<Range<usize>> = sets.iter().map(|set| set.rows.clone()).collect();
-    for (n, set) in sets.iter_mut().enumerate() {
-        let starts_with = |other: &&Range<usize>| other.start == set.rows.start;
-        let ends_with = |other: &&Range<usize>| other.end == set.rows.end;
-        set.stair = spans[..n].iter().filter(starts_with).count();
-        set.starting = spans.iter().filter(starts_with).count();
-        set.closing = spans[n + 1..].iter().filter(ends_with).count();
-    }
 }
 
 #[cfg(test)]
