@@ -363,10 +363,7 @@ breaks, and nothing opens. A JSON project file, from before projects were
 TOML, opens as the `.toml` beside it, converted from it first while there
 is none; the JSON file stays. Both work with no window open, and have
 Zed's New File and Open… keys: `⌘N` (`Ctrl+N`), bound in the workspace so
-the agent panel keeps it for New Thread, and `⌘O` (`Ctrl+O`). A pane's
-"+" menu, whose one item is Create New Project…, and a double-click on its
-tab bar after the tabs or on an empty pane create a project too, where Zed
-makes a new file.
+the agent panel keeps it for New Thread, and `⌘O` (`Ctrl+O`).
 
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
@@ -573,9 +570,8 @@ holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
 each opening its page or showing the open one; File, with Create New
 Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… keys
 (see "Projects"), then Move To… and Close Window, and no New File,
-Open…, Save or Save As: nothing makes a new untitled editor, as a pane's
-"+" menu and a double-click on its tab bar, which make one in Zed, create
-a project; and View, which
+Open…, Save or Save As: a new untitled editor comes from a pane's "+"
+menu or a double-click on its tab bar, as in Zed; and View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
@@ -615,8 +611,7 @@ With the mouse:
   the tab into it, and `⌥`-dragging clones it.
 - Middle-click closes a tab (not a pinned one), and right-click opens the
   close, pin and split menu.
-- Double-click the empty part of a tab bar, or an empty pane, to create a
-  new project.
+- Double-click the empty part of a tab bar for a new tab.
 - Drag the dividers or the dock's edge to resize. Double-click them to reset.
   As in Zed, a divider dragged into a pane at its minimum size pushes on,
   shrinking the panes beyond it.
@@ -743,9 +738,7 @@ The shell is tested in three tiers:
    both versions of a file changed meanwhile, a closed untitled tab for
    `⇧⌘T`), Move To…, split views of one buffer, opening files and the
    Linux and Windows keys; Create New Project… and Open Project… from the
-   File menu and `⌘N` and `⌘O`, and Create New Project… from a pane's "+"
-   menu and a double-click on its tab bar or an empty pane, with the
-   dialogs' answers simulated: the
+   File menu and `⌘N` and `⌘O`, with the dialogs' answers simulated: the
    user folder's `projects/` the dialogs start in, the file a new project
    writes, the window each opens on its 🔬 tab and the file's layout, a
    project already open coming to the front, a file that isn't a layout

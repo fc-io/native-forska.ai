@@ -127,6 +127,9 @@ impl Harness {
                 |window, cx| {
                     cx.new(|cx| {
                         let mut workspace = Workspace::new(window, cx);
+                        workspace.set_new_item(|_, cx| {
+                            Box::new(cx.new(|cx| PlaceholderItem::new("New", cx)))
+                        });
                         if tree {
                             let item = cx.new(TreeItem::new);
                             workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
@@ -302,15 +305,12 @@ impl Harness {
         self.draw();
     }
 
-    /// A "New" placeholder tab added to the active pane and focused, `count`
-    /// times: nothing in the UI adds one, as the "+" menu makes a project.
-    fn add_tabs(&mut self, count: usize) {
+    /// A new untitled tab, `count` times, as the pane's "+" menu makes one:
+    /// no key does, as cmd-n makes a project.
+    fn new_files(&mut self, count: usize) {
         for _ in 0..count {
-            self.workspace
-                .update_in(&mut self.cx, |workspace, window, cx| {
-                    let item = cx.new(|cx| PlaceholderItem::new("New", cx));
-                    workspace.add_item_to_active_pane(Box::new(item), true, window, cx);
-                });
+            self.cx
+                .dispatch_action(workspace::workspace_actions::NewFile);
         }
         self.draw();
     }

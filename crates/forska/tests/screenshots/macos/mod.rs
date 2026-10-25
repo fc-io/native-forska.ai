@@ -23,6 +23,7 @@ use workspace::{
     Workspace,
     app_actions::OpenProjectSettings,
     placeholder::{PlaceholderItem, PlaceholderPanel},
+    workspace_actions::NewFile,
 };
 
 use crate::snapshot;
@@ -71,8 +72,14 @@ fn agent_reply(request: &AgentRequest) -> Result<String, String> {
     })
 }
 
-/// The demo's five placeholder tabs.
+/// The demo's five placeholder tabs, numbered on by `NewFile`.
 fn placeholders(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    // New tabs continue the demo's numbering.
+    let next = std::rc::Rc::new(std::cell::Cell::new(6));
+    workspace.set_new_item(move |_, cx| {
+        let n = next.replace(next.get() + 1);
+        Box::new(cx.new(|cx| PlaceholderItem::new(format!("Untitled {n}"), cx)))
+    });
     for n in 1..=5 {
         let item = cx.new(|cx| PlaceholderItem::new(format!("Untitled {n}"), cx));
         workspace.add_item_to_active_pane(Box::new(item), false, window, cx);
@@ -669,21 +676,6 @@ impl Shot {
         self.cx
             .update_window(self.window, |_, window, cx| {
                 window.dispatch_action(action, cx);
-            })
-            .unwrap();
-        self.draw();
-    }
-
-    /// A placeholder tab titled `title`, added to the active pane and
-    /// activated: nothing in the UI adds one.
-    fn add_tab(&mut self, title: String) {
-        let workspace = self._workspace.clone();
-        self.cx
-            .update_window(self.window, |_, window, cx| {
-                workspace.update(cx, |workspace, cx| {
-                    let item = cx.new(|cx| PlaceholderItem::new(title, cx));
-                    workspace.add_item_to_active_pane(Box::new(item), true, window, cx);
-                });
             })
             .unwrap();
         self.draw();

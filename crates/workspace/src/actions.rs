@@ -116,13 +116,15 @@ pub mod workspace {
             /// Asks where in the save dialog to make a new project file, a
             /// new 🔬 project's layout as JSON, and opens it in a window of
             /// its own. The app handles it, with or without a window open.
-            /// A pane's "+" menu and a double-click on its tab bar or on an
-            /// empty pane dispatch it too, where Zed makes a new file.
             NewProject,
             /// Opens a project file, picked in the open dialog, in a window
             /// of its own, or shows the window it is open in. The app
             /// handles it.
             OpenProject,
+            /// Creates a new item in the active pane: the "+" menu's New
+            /// File, or a double-click on the tab bar, as in Zed. No key
+            /// binds it: cmd-n makes a project.
+            NewFile,
             /// Moves the active item's file to a location picked in the save
             /// dialog, or gives an untitled one a file there: macOS's File >
             /// Move To…. Everything is saved as it is typed, so there is no

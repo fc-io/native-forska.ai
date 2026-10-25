@@ -29,8 +29,8 @@ pub fn trials() -> Vec<Trial> {
         // More tabs than fit: the bar scrolls and keeps the active tab
         // in view.
         snapshot("08-tab-overflow", |shot| {
-            for n in 6..14 {
-                shot.add_tab(format!("Untitled {n}"));
+            for _ in 0..8 {
+                shot.dispatch(Box::new(NewFile));
             }
         }),
         // The split button's menu in the right pane of a split.
