@@ -21,6 +21,8 @@ screenshot = ["gpui-kit/test-support", "dep:image"]
 
 [dependencies]
 agent.workspace = true
+# The time on each entry in the panic log.
+chrono.workspace = true
 db.workspace = true
 # Create New Project… suggests Documents without app folders, and an
 # untitled editor's Save starts there.
@@ -37,7 +39,6 @@ ui.workspace = true
 workspace.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
 fastrand.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }

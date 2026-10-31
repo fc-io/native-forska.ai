@@ -10,6 +10,8 @@
 //! instead, in the untitled window alone, with no session and its project
 //! kept in memory only. The agent panel asks the Claude Code CLI;
 //! `FORSKA_AGENT_BACKEND=scripted` makes it answer from a script instead.
+//! A panic is written to the panic log ([`forska::panic_log`]); a
+//! production build then quits.
 
 // Release builds on Windows are GUI apps without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -22,6 +24,10 @@ use db::Db;
 use workspace::app_actions::Quit;
 
 fn main() {
+    // First, so a panic anywhere after is written down.
+    if let Some(path) = forska::panic_log::path() {
+        forska::panic_log::install(path);
+    }
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
         open_database(cx);
