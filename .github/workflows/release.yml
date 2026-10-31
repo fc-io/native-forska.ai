@@ -66,10 +66,14 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: script/bundle-mac
+      # The dSYM goes into the release beside the .dmg, so the panic log's
+      # backtraces of that release can be read for as long as it is there.
       - uses: actions/upload-artifact@v7
         with:
           name: macos-aarch64
-          path: target/packages/*.dmg
+          path: |
+            target/packages/*.dmg
+            target/packages/*.dSYM.zip
           if-no-files-found: error
 
   windows:

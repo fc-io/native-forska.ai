@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Production macOS build: builds with the dist profile, bundles the .app with
 # cargo-packager, signs it, and wraps it in a .dmg. Results go to
-# target/packages: <Product>.app and <Product>-<version>-macos-aarch64.dmg.
+# target/packages: <Product>.app, <Product>-<version>-macos-aarch64.dmg and
+# the binary's symbols, <Product>-<version>-macos-aarch64.dSYM.zip.
 #
 #   script/bundle-mac [package ...]     # default: every app crate
 #
@@ -66,7 +67,11 @@ for package in $(selected_packages "$@"); do
   work="$root/target/packager/$package"
   echo "==> $product ($package)"
 
-  cargo build --profile dist --locked -p "$package"
+  # Line tables too, which go to a dSYM, not into the stripped binary: it
+  # names the frames of the panic log's backtraces and of macOS's crash
+  # reports (docs/production-builds.md, "Panics").
+  CARGO_PROFILE_DIST_DEBUG=line-tables-only CARGO_PROFILE_DIST_SPLIT_DEBUGINFO=packed \
+    cargo build --profile dist --locked -p "$package"
   rm -rf "$work"
   cargo packager -p "$package" --profile dist --formats app --out-dir "$work"
 
@@ -79,6 +84,17 @@ for package in $(selected_packages "$@"); do
   xattr -cr "$app"
   sign "$app"
   codesign --verify --strict --verbose=2 "$app"
+
+  binary=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+  dsym="$root/target/dist/$binary.dSYM"
+  uuid() { dwarfdump --uuid "$1" | cut -d' ' -f2; }
+  if [ "$(uuid "$app/Contents/MacOS/$binary")" != "$(uuid "$dsym")" ]; then
+    echo "error: $dsym isn't this build's" >&2
+    exit 1
+  fi
+  symbols="$packages_dir/$stem-macos-aarch64.dSYM.zip"
+  rm -f "$symbols"
+  ditto -c -k --keepParent "$dsym" "$symbols"
 
   dmg="$packages_dir/$stem-macos-aarch64.dmg"
   staging="$work/dmg"
@@ -99,4 +115,5 @@ for package in $(selected_packages "$@"); do
   fi
   echo "    $app"
   echo "    $dmg"
+  echo "    $symbols"
 done

@@ -4,7 +4,8 @@ How the app's production bundles are built, signed and released. See
 [Development](development.md) for running and testing the app.
 
 Production bundles use the `dist` profile (`release` plus fat LTO, one codegen
-unit and stripped symbols) and are packaged with
+unit, stripped symbols and `panic = "abort"`; see "Panics" below) and are
+packaged with
 [cargo-packager](https://github.com/crabnebula-dev/cargo-packager). Every crate
 with a `[package.metadata.packager]` table is an app: `forska`
 ships as "forska.ai" (`ai.forska.app`). The bundle scripts build every app, or only the packages
@@ -55,6 +56,38 @@ To build all three without releasing, run `gh workflow run release.yml`;
 `-f macos=false` (or `windows`, `linux`) skips a platform. The bundles are
 attached to the run as artifacts (`macos-aarch64`, `windows-x86_64`,
 `linux-x86_64`), and `gh run download <run-id>` fetches them.
+
+## Panics
+
+A panic on any thread quits a production build (`panic = "abort"`), as
+Firefox's does and Zed's panic hook does. An app that kept running without
+the thread would look fine and have quietly stopped that thread's work, and
+quitting puts nothing typed at risk: the journal and the outbox survive a
+crash (Development, "Saving"). Aborting also drops the code and tables that
+unwinding needs, which made the macOS binary 3.9 MB (16%) smaller.
+
+Before it quits, the app writes the panic to `panics.log`
+(`crates/forska/src/panic_log.rs`): in `~/Library/Logs/forska.ai/` on
+macOS, where Console lists it under Log Reports, and in `logs/` in the data
+directory on Linux and Windows, or in `FORSKA_DATA_DIR`'s when that is set.
+Each entry has the time, the version and platform, the thread, the file and
+line that panicked, the message and a backtrace. The next panic starts a log
+past 1 MB over. macOS writes a crash report of its own too, in
+`~/Library/Logs/DiagnosticReports/`.
+
+The binary is stripped, so the backtrace has each frame's address but not its
+name. `script/bundle-mac` builds line tables into a dSYM beside it,
+`forska.ai-<version>-macos-aarch64.dSYM.zip`, which the release has beside
+the .dmg; it names the frames of that build alone (`dwarfdump --uuid` shows
+the binary's and the dSYM's), so a build of the same commit later won't do.
+Unzip it, and look an entry's addresses up with its `slide`:
+
+```bash
+atos -o forska.dSYM -s <slide> <address>...
+```
+
+Each line has the function, in Rust's mangled form (`rustfilt` reads it), and
+its file and line. The same dSYM reads the addresses in macOS's crash report.
 
 ## Running unsigned builds
 
