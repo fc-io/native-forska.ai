@@ -28,6 +28,9 @@ pub mod app {
             /// Opens the project settings page, or shows the open one.
             /// Zed's `zed::OpenProjectSettings`.
             OpenProjectSettings,
+            /// Opens the folder of the project files in the system's file
+            /// manager; the app handles it, with or without a window open.
+            OpenSettingsFolder,
             /// Zooms the pages in a step, or the agent panel while it has
             /// the focus. Zed's `zed::IncreaseBufferFontSize` with
             /// `persist: false`: for the session only, as nothing is saved

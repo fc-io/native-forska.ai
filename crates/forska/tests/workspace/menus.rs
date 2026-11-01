@@ -1,5 +1,10 @@
 //! The app's menus, zooming and the settings pages.
 
+use std::sync::{Arc, Mutex};
+
+use project::app_folders::{AppFolders, FileManager};
+use workspace::app_actions::OpenSettingsFolder;
+
 use super::*;
 
 #[gpui_kit::test]
@@ -184,7 +189,8 @@ fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
         cx.get_menus().expect("the test platform keeps its menus")
     });
 
-    // As Zed's: a Settings submenu, then Quit, named for the app.
+    // As Zed's: a Settings submenu, then Quit, named for the app. Settings
+    // ends with Open Settings Folder, after a separator.
     let (settings, project) = match menus[0].items.as_slice() {
         [
             OwnedMenuItem::Submenu(submenu),
@@ -206,13 +212,24 @@ fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
                         action: project,
                         ..
                     },
+                    OwnedMenuItem::Separator,
+                    OwnedMenuItem::Action {
+                        name: open_folder,
+                        action: folder,
+                        ..
+                    },
                 ] => {
                     assert_eq!(
-                        (open.as_str(), open_project.as_str()),
-                        ("Open Settings", "Open Project Settings")
+                        (open.as_str(), open_project.as_str(), open_folder.as_str()),
+                        (
+                            "Open Settings",
+                            "Open Project Settings",
+                            "Open Settings Folder"
+                        )
                     );
                     assert!(settings.partial_eq(&OpenSettings));
                     assert!(project.partial_eq(&OpenProjectSettings));
+                    assert!(folder.partial_eq(&OpenSettingsFolder));
                     (settings.boxed_clone(), project.boxed_clone())
                 }
                 items => panic!("Settings holds {} items", items.len()),
@@ -248,6 +265,31 @@ fn the_app_menu_opens_the_settings_pages(cx: &mut TestAppContext) {
     h.draw();
     assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
     assert_eq!(h.labels(&pane).len(), 4);
+}
+
+#[gpui_kit::test]
+fn open_settings_folder_shows_the_project_files_in_the_file_manager(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+    let pane = h.active_pane();
+    let (_temp, dir) = projects::temp_dir();
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    h.cx.update(|_, cx| {
+        AppFolders::new(dir.clone()).set_global(cx);
+        let opened = opened.clone();
+        FileManager::new(move |path| opened.lock().unwrap().push(path.to_path_buf()))
+            .set_global(cx);
+    });
+    let projects = dir.join("projects");
+    assert!(!projects.exists());
+
+    // The folder of the project files, made for it, and the window keeps
+    // its tabs. The app handles it, as it would with no window open.
+    h.cx.update(|window, cx| window.dispatch_action(Box::new(OpenSettingsFolder), cx));
+    h.draw();
+    assert_eq!(*opened.lock().unwrap(), std::slice::from_ref(&projects));
+    assert!(projects.is_dir());
+    assert_eq!(h.labels(&pane), strings(&["A"]));
+    assert!(h.cx.update(|_, cx| cx.is_action_available(&OpenSettingsFolder)));
 }
 
 #[gpui_kit::test]

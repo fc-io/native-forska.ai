@@ -19,6 +19,8 @@
 //! can't be picked. A project already open in a window isn't opened again:
 //! its window comes to the front, as Zed's does for a folder. With no
 //! window open, the untitled window opens for the dialog to show over.
+//! The app menu's Open Settings Folder, with or without a window open,
+//! shows the folder they are kept in in the file manager.
 //! Rename Project… asks for the project's new name in the name dialog; the
 //! window's title is the name, and the file follows it, the window's
 //! session and its place among the windows kept with it
@@ -59,8 +61,9 @@ use project::{
 };
 use serde::{Deserialize, Serialize};
 use workspace::{
-    SerializedMember, SerializedPane, SerializedWorkspace, Workspace, normalize_path,
-    window_session_key,
+    SerializedMember, SerializedPane, SerializedWorkspace, Workspace,
+    actions::app::OpenSettingsFolder,
+    normalize_path, window_session_key,
     workspace_actions::{NewProject, OpenProject},
 };
 
@@ -103,12 +106,13 @@ impl Default for SavedProjects {
     }
 }
 
-/// Handles Create New Project… and Open Project…, and keeps track of the
-/// windows.
+/// Handles Create New Project…, Open Project… and Open Settings Folder,
+/// and keeps track of the windows.
 pub(crate) fn init(cx: &mut App) {
     cx.set_global(ProjectWindows::default());
     cx.on_action(|_: &NewProject, cx| new_project(cx));
     cx.on_action(|_: &OpenProject, cx| open_project(cx));
+    cx.on_action(|_: &OpenSettingsFolder, cx| app_folders::open_settings_folder(cx));
     cx.on_window_closed(|cx, id| {
         let projects = cx.global_mut::<ProjectWindows>();
         let open = projects.windows.len();

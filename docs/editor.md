@@ -87,7 +87,10 @@ Reset All Zoom, in View, puts everything back.
 
 On macOS the menu bar follows Zed's: forska.ai, whose Settings submenu
 holds Open Settings (`⌘,`; `Ctrl+,` elsewhere) and Open Project Settings,
-each opening its page or showing the open one; File, with Create New
+each opening its page or showing the open one, then, after a separator,
+Open Settings Folder, which opens the folder of the project files
+(`projects/` in the app data directory) in Finder, File Explorer or the
+Linux desktop's file manager, with or without a window open; File, with Create New
 Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… keys
 (see "Projects"), then Save (`⌘S`) and Save As… (`⇧⌘S`), on only while
 the active tab of the window in front has never been saved to a file,

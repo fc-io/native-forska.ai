@@ -1,5 +1,5 @@
 //! The menu bar, after Zed's `app_menus`: the app menu, with Zed's Settings
-//! submenu, File, which starts with Create New Project… and Open Project…
+//! submenu, which ends with Open Settings Folder, File, which starts with Create New Project… and Open Project…
 //! (see [`crate::projects`]), then has Save, Save As… and Rename Project…
 //! and no New File or Open…, and a View menu that starts, as Zed's does, with Zoom In, Zoom
 //! Out, Reset Zoom and Reset All Zoom, and after a separator for now holds
@@ -26,8 +26,8 @@
 use gpui_kit::*;
 use workspace::actions::{
     app::{
-        DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings, Quit,
-        ResetAllZoom, ResetBufferFontSize,
+        DecreaseBufferFontSize, IncreaseBufferFontSize, OpenProjectSettings, OpenSettings,
+        OpenSettingsFolder, Quit, ResetAllZoom, ResetBufferFontSize,
     },
     workspace::{
         CloseWindow, NewProject, OpenProject, RenameProject, Save, SaveAs, ToggleLeftDock,
@@ -48,6 +48,11 @@ pub fn app_menus() -> Vec<Menu> {
                     items: vec![
                         MenuItem::action("Open Settings", OpenSettings),
                         MenuItem::action("Open Project Settings", OpenProjectSettings),
+                        MenuItem::separator(),
+                        // The folder of the project files, in Finder, File
+                        // Explorer or the Linux file manager (see
+                        // `project::app_folders`).
+                        MenuItem::action("Open Settings Folder", OpenSettingsFolder),
                     ],
                     disabled: false,
                 }),
