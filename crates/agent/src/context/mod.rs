@@ -15,16 +15,16 @@ use std::collections::{BTreeSet, HashMap};
 use editor::Editor;
 use gpui_kit::*;
 use project::{
-    ai_classifiers::{PromptGroup, Prompts},
+    ai_classifiers::{Classifications, PromptGroup, Prompts},
     analyses::Analysis,
     data_sources::ImportGroup,
     layout::{Kept, Layout},
     level::LevelKind,
     records::{
-        EUROPE_PMC_PREPRINTS_ROUTE, EUROPE_PMC_PUBMED_ROUTE, OPENALEX_ROUTE, RecordRow,
-        format_count, record_counts, source_records,
+        EUROPE_PMC_PREPRINTS_ROUTE, EUROPE_PMC_PUBMED_ROUTE, KeptAnswers, OPENALEX_ROUTE,
+        RecordRow, format_count, record_counts, source_records,
     },
-    reviews::Reviews,
+    reviews::{AnswerFilter, Reviews},
     tree::TreeItem,
 };
 use settings::{ModelRole, settings_store};
@@ -357,10 +357,51 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     // With branches, the rows of each set's first branch: the TOML below
     // has every branch.
     let rows = layout.first_tabs();
+    // What a Filter row keeps of the answers of the AI Classifiers above
+    // it, as the 🔬 page counts them: of those whose prompts allow a list
+    // of answers, the answers picked.
+    let kept = |ix: usize, row: &project::layout::LayoutRow| -> Vec<KeptAnswers> {
+        if row.analysis != Some(Analysis::AiFilter) {
+            return Vec::new();
+        }
+        row.keep
+            .iter()
+            .flatten()
+            .filter(|kept| !kept.answers.is_empty())
+            .filter(|kept| {
+                rows[..ix].iter().any(|above| {
+                    above.id == kept.row
+                        && above.kind == Some(LevelKind::AiClassifiers)
+                        && above.prompts.iter().flatten().any(|id| *id == kept.prompt)
+                })
+            })
+            .filter_map(|kept| {
+                let prompt = snapshot
+                    .ai_classifier_prompts
+                    .iter()
+                    .find(|prompt| prompt.id == kept.prompt)?;
+                let answers = Classifications::parse(prompt.answer_type.as_deref())?.answers()?;
+                Some(KeptAnswers {
+                    filter: AnswerFilter {
+                        key: format!("{}/{}", kept.row, kept.prompt).into(),
+                        prompt: kept.prompt.clone().into(),
+                        label: prompt_title(prompt).into(),
+                        answers,
+                    },
+                    answers: kept
+                        .answers
+                        .iter()
+                        .map(|answer| answer.clone().into())
+                        .collect(),
+                })
+            })
+            .collect()
+    };
     let counts = record_counts(
         &rows
             .iter()
-            .map(|row| RecordRow {
+            .enumerate()
+            .map(|(ix, row)| RecordRow {
                 kind: row.kind,
                 boxes: boxes(row),
                 sources: row
@@ -370,6 +411,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     .map(|route| route.clone().into())
                     .collect(),
                 analysis: row.analysis,
+                kept: kept(ix, row),
             })
             .collect::<Vec<_>>(),
     );
@@ -383,7 +425,10 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; a \
          Covidence import holds {}, other sources none. An AI Classifier row and an \
          Analysis or transformation row forward all the records they receive, but one running \
-         Deduplicate keeps one record of each article and forwards those.\n\n",
+         Deduplicate keeps one record of each article and forwards those, and one running \
+         the Filter forwards those whose articles give, to each AI Classifier prompt with \
+         answers picked, one of them (each article's answer to a prompt is made up, the \
+         same each time).\n\n",
         held(EUROPE_PMC_PREPRINTS_ROUTE),
         held(EUROPE_PMC_PUBMED_ROUTE),
         held(OPENALEX_ROUTE),
