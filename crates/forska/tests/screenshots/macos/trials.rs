@@ -863,20 +863,26 @@ pub fn trials() -> Vec<Trial> {
             }
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // "68-tree-ai-filter" running Count records instead: its box shows
-        // under its name the records the row receives, in place of the
-        // buttons. The pointer is over the box, which shows its remove
-        // button.
+        // The Europe PMC PubMed Mirror and OpenAlex on, a prompt included
+        // and Count records run: its box shows under its name the 130
+        // records the row receives, in place of the buttons. The pointer is
+        // over the box, which shows its remove button.
         tree_snapshot("82-tree-count-records", false, |shot| {
-            shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+            shot.sources_on(&[
+                "/api/datasources/import/pubmed",
+                "/api/datasources/import/openalex",
+            ]);
             shot.include_prompts(1);
             shot.run_analysis(2, Analysis::CountRecords);
             shot.move_to(point(px(721.), px(476.)), None);
         }),
-        // Running Deduplicate: its box shows under its name how many of the
-        // records the row receives are duplicates, and how many remain.
+        // Running Deduplicate instead: its box shows under its name that 30
+        // of the 130 records are duplicates, and 100 remain.
         tree_snapshot("83-tree-deduplicate", false, |shot| {
-            shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+            shot.sources_on(&[
+                "/api/datasources/import/pubmed",
+                "/api/datasources/import/openalex",
+            ]);
             shot.include_prompts(1);
             shot.run_analysis(2, Analysis::Deduplicate);
             shot.move_to(point(px(640.), px(700.)), None);

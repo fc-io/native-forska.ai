@@ -20,7 +20,11 @@ use project::{
     data_sources::ImportGroup,
     layout::{Kept, Layout},
     level::LevelKind,
-    records::{CLASSIFIER_RATIO, DUPLICATE_RATIO, RECORDS_PER_SOURCE, format_count, record_counts},
+    records::{
+        EUROPE_PMC_PREPRINTS_ROUTE, EUROPE_PMC_PUBMED_ROUTE, OPENALEX_ROUTE, RecordRow,
+        format_count, record_counts, source_records,
+    },
+    reviews::Reviews,
     tree::TreeItem,
 };
 use settings::{ModelRole, settings_store};
@@ -356,19 +360,35 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     let counts = record_counts(
         &rows
             .iter()
-            .map(|row| (row.kind, boxes(row), row.analysis))
+            .map(|row| RecordRow {
+                kind: row.kind,
+                boxes: boxes(row),
+                sources: row
+                    .data_sources
+                    .iter()
+                    .flatten()
+                    .map(|route| route.clone().into())
+                    .collect(),
+                analysis: row.analysis,
+            })
             .collect::<Vec<_>>(),
     );
+    let held = |route: &str| format_count(source_records(route).len() as u64);
     out.push_str(&format!(
         "Rows from the top. Records flow down from the data sources, through each \
-         row to the next. The record counts are simulated by this prototype, as \
-         the 🔬 page shows them: each data source that is on holds {} records, an \
-         AI Classifier row forwards one in {} of the records it receives, and an AI \
-         analysis row forwards all of them, but one running Deduplicate finds one \
-         in {} a duplicate and forwards the rest.\n\n",
-        format_count(RECORDS_PER_SOURCE),
-        format_count(CLASSIFIER_RATIO),
-        DUPLICATE_RATIO,
+         row to the next. The records are simulated by this prototype, as the 🔬 \
+         page counts them: sample articles on antibiotic stewardship, spread over \
+         the sources, a record each, so that an article two or three sources hold \
+         comes down as two or three records. Europe PMC preprints hold {} records, \
+         Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; a \
+         Covidence import holds {}, other sources none. An AI Classifier row and an \
+         AI analysis row forward all the records they receive, but one running \
+         Deduplicate keeps one record of each article and forwards those.\n\n",
+        held(EUROPE_PMC_PREPRINTS_ROUTE),
+        held(EUROPE_PMC_PUBMED_ROUTE),
+        held(OPENALEX_ROUTE),
+        format_count(Reviews::sample().articles.len() as u64),
+        held("covidence:"),
     ));
     if layout.tree.branches().len() > 1 {
         out.push_str(
@@ -404,7 +424,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                         .unwrap_or(route.as_str());
                     out.push_str(&format!(
                         "   - Data source \"{name}\": {} records\n",
-                        format_count(RECORDS_PER_SOURCE)
+                        format_count(source_records(route).len() as u64)
                     ));
                 }
             }
@@ -431,6 +451,17 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     if analysis == Analysis::AiFilter {
                         render_kept(row.keep.as_deref().unwrap_or_default(), &prompt_names, out);
                     }
+                    let shown: Vec<String> = analysis
+                        .box_counts(*counts)
+                        .into_iter()
+                        .map(|(label, count)| match label {
+                            Some(label) => format!("{label} {}", format_count(count)),
+                            None => format!("{} records", format_count(count)),
+                        })
+                        .collect();
+                    if !shown.is_empty() {
+                        out.push_str(&format!("   - Its box shows: {}\n", shown.join(", ")));
+                    }
                 }
                 None => out.push_str("   - No analysis picked yet.\n"),
             },
@@ -439,7 +470,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         if ix == 0 {
             out.push_str(&format!(
                 "   - Total records: {}\n",
-                format_count(counts.forwarded.unwrap_or_default())
+                format_count(counts.kept)
             ));
         } else {
             if let Some(received) = counts.received {

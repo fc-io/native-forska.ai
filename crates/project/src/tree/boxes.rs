@@ -3,11 +3,11 @@
 use super::*;
 
 /// What a level's line of boxes shows, laid out in `size` at `rem_size`:
-/// the boxes chosen, and how many records the row receives, which the boxes
-/// of Count records and Deduplicate count.
+/// the boxes chosen, and the records the row receives and keeps, which the
+/// boxes of Count records and Deduplicate count.
 pub(super) struct ChosenLine {
     pub(super) chosen: Vec<Chosen>,
-    pub(super) received: Option<u64>,
+    pub(super) counts: RecordCounts,
     pub(super) size: Size<Pixels>,
     pub(super) rem_size: Pixels,
 }
@@ -28,7 +28,7 @@ impl TreeItem {
     ) -> Div {
         let ChosenLine {
             chosen,
-            received,
+            counts,
             size,
             rem_size,
         } = line;
@@ -51,7 +51,7 @@ impl TreeItem {
             .enumerate()
             .map(|(n, chosen)| {
                 let more = (n + 1 == shown && stacked > 0).then_some(stacked);
-                self.render_chosen_box(at, n, chosen, more, received, cx)
+                self.render_chosen_box(at, n, chosen, more, counts, cx)
                     .into_any_element()
             })
             .collect();
@@ -155,7 +155,7 @@ impl TreeItem {
     /// stands for them, and it says how many there are under its name. An
     /// analysis's box has its square buttons under its name (see
     /// [`Self::render_analysis_buttons`]), but one that shows counts has
-    /// those of the `received` records its row receives (see
+    /// those of the records its row receives and keeps, `received` (see
     /// [`Analysis::box_counts`]), and opens its settings page.
     fn render_chosen_box(
         &self,
@@ -163,7 +163,7 @@ impl TreeItem {
         n: usize,
         chosen: Chosen,
         more: Option<usize>,
-        received: Option<u64>,
+        received: RecordCounts,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let RowRef { ix, kind, .. } = at;
@@ -181,7 +181,7 @@ impl TreeItem {
         let open = key.clone();
         let more = more.map(|count| SharedString::from(kind.more_label(count)));
         let counts: Vec<(Option<&'static str>, SharedString)> = counted
-            .map(|analysis| analysis.box_counts(received.unwrap_or_default()))
+            .map(|analysis| analysis.box_counts(received))
             .unwrap_or_default()
             .into_iter()
             .map(|(label, count)| (label, format_count(count).into()))

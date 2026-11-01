@@ -267,6 +267,14 @@ impl Shot {
 
     /// Switches the 🔬 tab's two Europe PMC data sources on.
     fn europe_pmc_on(&mut self) {
+        self.sources_on(&[
+            "/api/datasources/import/europe-pmc-ppr",
+            "/api/datasources/import/pubmed",
+        ]);
+    }
+
+    /// Switches the 🔬 tab's data sources whose routes are `routes` on.
+    fn sources_on(&mut self, routes: &[&str]) {
         let workspace = self._workspace.clone();
         self.cx.update(|cx| {
             let pane = workspace.read(cx).panes()[0].clone();
@@ -278,11 +286,8 @@ impl Shot {
             let sources = tree.read(cx).data_sources().clone();
             let row = tree.read(cx).levels(cx)[0].id;
             sources.update(cx, |sources, cx| {
-                for route in [
-                    "/api/datasources/import/europe-pmc-ppr",
-                    "/api/datasources/import/pubmed",
-                ] {
-                    sources.toggle(row, &route.into(), cx);
+                for route in routes {
+                    sources.toggle(row, &(*route).into(), cx);
                 }
             });
         });

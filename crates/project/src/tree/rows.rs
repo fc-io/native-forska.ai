@@ -57,7 +57,7 @@ impl TreeItem {
                     count => RowContent::Chosen(count),
                 };
                 (
-                    self.render_level_content(row, at, chosen, counts.received, anchors, cx),
+                    self.render_level_content(row, at, chosen, counts, anchors, cx),
                     content,
                 )
             }
@@ -386,13 +386,13 @@ impl TreeItem {
     }
 
     /// A level's boxes: what its page has chosen, or its add box and
-    /// description. `received` is how many records the row receives.
+    /// description. `counts` are the records the row receives and keeps.
     fn render_level_content(
         &self,
         row: Stateful<Div>,
         at: RowRef,
         chosen: Vec<Chosen>,
-        received: Option<u64>,
+        counts: RecordCounts,
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -406,7 +406,7 @@ impl TreeItem {
                 tree.update(cx, |this, cx| {
                     let line = ChosenLine {
                         chosen,
-                        received,
+                        counts,
                         size,
                         rem_size,
                     };

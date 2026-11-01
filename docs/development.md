@@ -149,8 +149,8 @@ Deduplicate have no buttons: under their names they show counts of the
 records the row receives, as the row's info counts them, and clicking one
 opens its settings page ("Count records settings"). Count records' box
 shows how many there are; Deduplicate's how many are duplicates and how
-many remain once they are removed, which its row passes on (faked for
-now: one in five is a duplicate). Neither keeps answers, so the analysis
+many remain once they are removed, one record of each article, which its
+row passes on (below). Neither keeps answers, so the analysis
 page lists the records with no answer filters, and the settings page has
 nothing to set yet.
 Under each heading, one to a line, a checkbox for each of its prompt's
@@ -234,9 +234,15 @@ for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 open, in the row's top left corner, level with the top of its boxes. Under it
 come the records the row received and forwarded ("Total records received:",
 "Total records forwarded:"; the last row only receives, and the data sources'
-row shows what they hold in all, "Total records:"), faked for now: each data source's box sends 100 000, an AI Classifier
-row forwards one in 1 000 and an AI analysis row all it receives, but
-Deduplicate's the four in five that aren't duplicates. Where a line
+row shows what they hold in all, "Total records:"), faked for now
+(`crates/project/src/records.rs`): the data sources hold the 100 mock
+articles the analysis page lists, a record each, Europe PMC preprints 20, Europe PMC PubMed
+Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
+three sources, so that 50 of their 150 records are duplicates; a Covidence
+import holds the 24 a Covidence import brought in, other sources none. An
+AI Classifier or AI analysis row forwards all it receives, but Deduplicate
+one record of each article: with PubMed Mirror and OpenAlex on, it gets
+130, finds 30 duplicates and forwards 100. Where a line
 would run under the boxes, its label goes first, then its value is cut short
 with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button
