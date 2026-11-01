@@ -581,6 +581,10 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
         analysis(r#"{ id = 2, kind = "ai_analysis", analysis = "ai_filter" }"#),
         (Some(Analysis::AiFilter), true)
     );
+    assert_eq!(
+        analysis(r#"{ id = 2, kind = "ai_analysis", analysis = "deduplicate" }"#),
+        (Some(Analysis::Deduplicate), true)
+    );
     // A missing `analysis` is none, and leaves no box.
     assert_eq!(
         analysis(r#"{ id = 2, kind = "ai_analysis" }"#),
@@ -686,6 +690,12 @@ fn toml_that_doesnt_fit_the_schema_is_no_layout() {
         ),
         (
             format!(r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", keep = [] }}]"#),
+            "row 2: only rows running the AI filter have `keep`",
+        ),
+        (
+            format!(
+                r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", analysis = "deduplicate", keep = [] }}]"#
+            ),
             "row 2: only rows running the AI filter have `keep`",
         ),
         (

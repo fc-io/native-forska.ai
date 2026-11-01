@@ -22,9 +22,10 @@
 //! ends pick the numbers kept, which a line over it says. One whose
 //! numbers have no lower or upper bound, or a type the select doesn't
 //! offer, says every answer is kept. What is set lives in the
-//! [`Analyses`](super::Analyses) entity, by the row's id. Once the row no
-//! longer runs the analysis, the page says so. Nothing here talks to the
-//! API.
+//! [`Analyses`](super::Analyses) entity, by the row's id. Deduplicate keeps
+//! no answers, so its page, "Deduplicate settings", says it has nothing to
+//! set yet. Once the row no longer runs the analysis, the page says so.
+//! Nothing here talks to the API.
 
 use std::collections::HashMap;
 
@@ -46,6 +47,9 @@ use crate::{
 pub const CLASSIFIERS_LABEL: &str = "AI Classifiers";
 /// What the page says while no AI Classifier feeds the row.
 pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers above this row yet.";
+/// What Deduplicate's settings page says.
+pub const NOTHING_TO_SET_TEXT: &str =
+    "Nothing to set yet: Deduplicate keeps one record of each study the row receives.";
 /// What screen readers call an AI Classifier's checkboxes or radio buttons.
 pub const KEEP_LABEL: &str = "Answers to keep";
 /// What the page says over the AI Classifiers.
@@ -238,6 +242,15 @@ impl AnalysisSettingsPage {
         self.fields.get(&(classifier.clone(), way))
     }
 
+    /// The AI Classifiers whose answers the analysis keeps: for the AI
+    /// filter those above the row, for Deduplicate none.
+    fn classifiers(&self, cx: &App) -> Vec<Classifier> {
+        match self.analysis {
+            Analysis::AiFilter => classifiers_above(&self.setup, self.row, cx),
+            Analysis::Deduplicate => Vec::new(),
+        }
+    }
+
     /// The range slider of `classifier`, once its answers are whole numbers
     /// in a range.
     pub fn slider(&self, classifier: &ClassifierId) -> Option<&Entity<SliderState>> {
@@ -249,7 +262,8 @@ impl AnalysisSettingsPage {
     /// slider the numbers kept, if they differ, as when the TOML sets them.
     /// Moving an end of one sets them.
     fn sync_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ranges: Vec<(ClassifierId, i64, i64)> = classifiers_above(&self.setup, self.row, cx)
+        let ranges: Vec<(ClassifierId, i64, i64)> = self
+            .classifiers(cx)
             .into_iter()
             .filter_map(|classifier| match classifier.options {
                 KeepOptions::Range { low, high } => Some((classifier.id(), low, high)),
@@ -301,7 +315,8 @@ impl AnalysisSettingsPage {
     /// the text set, if it differs, as when the TOML sets it. Typing in one
     /// sets it.
     fn sync_texts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let classifiers: Vec<ClassifierId> = classifiers_above(&self.setup, self.row, cx)
+        let classifiers: Vec<ClassifierId> = self
+            .classifiers(cx)
             .into_iter()
             .filter(|classifier| classifier.options == KeepOptions::AnyText)
             .map(|classifier| classifier.id())
@@ -387,6 +402,22 @@ impl AnalysisSettingsPage {
             summary.push_str(&format!(" \u{b7} {}", branch_path_label(&branches)));
         }
         runs.then_some(summary)
+    }
+
+    /// What the analysis has to set: for the AI filter, the AI Classifiers
+    /// above the row; for Deduplicate, nothing yet, as the page says.
+    fn render_settings(&self, cx: &App) -> Vec<AnyElement> {
+        match self.analysis {
+            Analysis::AiFilter => self.render_classifiers(cx),
+            Analysis::Deduplicate => vec![
+                div()
+                    .debug_selector(|| "analysis-settings-nothing".into())
+                    .px_1()
+                    .text_color(theme::colors(cx).text_muted)
+                    .child(NOTHING_TO_SET_TEXT)
+                    .into_any_element(),
+            ],
+        }
     }
 
     /// What the answers are for, then the AI Classifiers above the row, in
@@ -708,7 +739,7 @@ impl Render for AnalysisSettingsPage {
         let colors = theme::colors(cx);
         let title = self.analysis.settings_title();
         let (summary, sections) = match self.summary(cx) {
-            Some(summary) => (Some(summary), self.render_classifiers(cx)),
+            Some(summary) => (Some(summary), self.render_settings(cx)),
             None => (
                 None,
                 vec![
@@ -717,8 +748,8 @@ impl Render for AnalysisSettingsPage {
                         .px_1()
                         .text_color(colors.text_muted)
                         .child(format!(
-                            "The row no longer runs the {}.",
-                            self.analysis.name()
+                            "The row no longer runs {}.",
+                            self.analysis.name_in_sentence()
                         ))
                         .into_any_element(),
                 ],

@@ -1,7 +1,8 @@
 //! The analyses an AI analysis row can run on the records it receives, as
-//! its AI analysis page offers them, one at a time: so far the AI filter.
-//! The page lists them as the AI Classifier page lists its prompts, each
-//! with a switch, and switching one on switches off the one the row ran.
+//! its AI analysis page offers them, one at a time: the AI filter and
+//! Deduplicate. The page lists them as the AI Classifier page lists its
+//! prompts, each with a switch, and switching one on switches off the one
+//! the row ran.
 //!
 //! Which analysis each row runs lives in an [`Analyses`] entity that the 🔬
 //! tab owns, by the row's id, so it outlives the page, as do the answers of
@@ -38,8 +39,8 @@ pub use analysis_page::{AnalysisPage, answer_filters, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,
-    KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, REGEX_LABEL, classifiers_above,
-    open_analysis_settings,
+    KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, NOTHING_TO_SET_TEXT, REGEX_LABEL,
+    classifiers_above, open_analysis_settings,
 };
 
 /// The heading of the AI analysis page's list, and what screen readers call
@@ -56,16 +57,29 @@ pub enum Analysis {
     /// Keeps the records that meet the criteria and filters out the rest.
     #[serde(rename = "ai_filter")]
     AiFilter,
+    /// Keeps one record of each study and filters out its duplicates, such
+    /// as the same study from several data sources.
+    #[serde(rename = "deduplicate")]
+    Deduplicate,
 }
 
 impl Analysis {
     /// Every analysis, in the AI analysis page's order.
-    pub const ALL: [Self; 1] = [Self::AiFilter];
+    pub const ALL: [Self; 2] = [Self::AiFilter, Self::Deduplicate];
 
     /// Its name, on the AI analysis page and on its box.
     pub fn name(self) -> &'static str {
         match self {
             Self::AiFilter => "AI filter",
+            Self::Deduplicate => "Deduplicate",
+        }
+    }
+
+    /// Its name within a sentence, as its pages say it: "the AI filter".
+    pub fn name_in_sentence(self) -> &'static str {
+        match self {
+            Self::AiFilter => "the AI filter",
+            Self::Deduplicate => "Deduplicate",
         }
     }
 
@@ -73,6 +87,7 @@ impl Analysis {
     pub fn description(self) -> &'static str {
         match self {
             Self::AiFilter => "Keep the records that meet your criteria and filter out the rest.",
+            Self::Deduplicate => "Keep one record of each study and filter out its duplicates.",
         }
     }
 
@@ -80,6 +95,7 @@ impl Analysis {
     pub fn page_title(self) -> &'static str {
         match self {
             Self::AiFilter => "AI filter analysis",
+            Self::Deduplicate => "Deduplicate analysis",
         }
     }
 
@@ -88,6 +104,7 @@ impl Analysis {
     pub fn show_label(self) -> &'static str {
         match self {
             Self::AiFilter => "Show AI filter analysis",
+            Self::Deduplicate => "Show Deduplicate analysis",
         }
     }
 
@@ -95,6 +112,7 @@ impl Analysis {
     pub fn settings_title(self) -> &'static str {
         match self {
             Self::AiFilter => "AI filter settings",
+            Self::Deduplicate => "Deduplicate settings",
         }
     }
 
@@ -103,6 +121,7 @@ impl Analysis {
     pub fn settings_label(self) -> &'static str {
         match self {
             Self::AiFilter => "Show AI filter settings",
+            Self::Deduplicate => "Show Deduplicate settings",
         }
     }
 
@@ -110,6 +129,7 @@ impl Analysis {
     pub fn icon(self) -> &'static [u8] {
         match self {
             Self::AiFilter => icons::FILTER,
+            Self::Deduplicate => icons::COPIES,
         }
     }
 }

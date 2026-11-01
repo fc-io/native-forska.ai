@@ -64,6 +64,10 @@ pub const SETTINGS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1
 /// Two sliders, Zed's `filter`: the AI filter on the AI analysis page.
 pub const FILTER: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 5H4" stroke="black" stroke-width="1.2" stroke-linecap="round"/><path d="M8 5H14" stroke="black" stroke-width="1.2" stroke-linecap="round"/><path d="M12 11H14" stroke="black" stroke-width="1.2" stroke-linecap="round"/><path d="M2 11H8" stroke="black" stroke-width="1.2" stroke-linecap="round"/><path d="M6 7C7.10457 7 8 6.10457 8 5C8 3.89543 7.10457 3 6 3C4.89543 3 4 3.89543 4 5C4 6.10457 4.89543 7 6 7Z" stroke="black" stroke-width="1.2" stroke-linecap="round"/><path d="M10 13C11.1046 13 12 12.1046 12 11C12 9.89543 11.1046 9 10 9C8.89543 9 8 9.89543 8 11C8 12.1046 8.89543 13 10 13Z" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
 
+/// Two sheets, one over the other, after Zed's `copy`: Deduplicate on the
+/// AI analysis page.
+pub const COPIES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5.6" y="5.6" width="7.4" height="7.4" rx="1.2" stroke="black" stroke-width="1.2"/><path d="M3 10.4V4.2C3 3.537 3.537 3 4.2 3H10.4" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
+
 pub const SPLIT:&[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.1" width="10.8" height="9.8" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M8 3.1V12.9" stroke="black" stroke-width="1.2"/></svg>"#;
 
 // The 🔬 page's row editing, which Zed has no icons for: Fluent UI System
