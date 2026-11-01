@@ -380,6 +380,20 @@ impl TreeItem {
         self.mark_new(id, cx);
     }
 
+    /// Inserts a row at the end of every way through the set of the branch
+    /// the row `id` ends, as its "…" menu's "Add Row Below in Every Branch"
+    /// does (see [`Levels::insert_below_branches`]): each new, the one in
+    /// the row's tab under it and the others in the tabs not shown.
+    pub fn insert_below_branches(&mut self, id: usize, cx: &mut Context<Self>) {
+        let new = self
+            .setup
+            .levels
+            .update(cx, |levels, cx| levels.insert_below_branches(id, cx));
+        for id in new {
+            self.mark_new(Some(id), cx);
+        }
+    }
+
     /// Branches the row `id` and those after it in its sequence, as its "…"
     /// menu's "Branch From Here", or "Add Branch", does (see
     /// [`Levels::add_branch`]): the rows copied give their copies their data

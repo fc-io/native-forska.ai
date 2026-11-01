@@ -298,6 +298,50 @@ fn a_row_goes_above_the_branch_its_row_starts() {
 }
 
 #[test]
+fn a_row_goes_below_the_branch_its_row_ends_in_every_branch() {
+    let mut tree = tree(4);
+    let (mut next, mut copy) = (2, copier());
+    let mut id = 8;
+    let mut new = || {
+        id += 1;
+        Row(id, false)
+    };
+    // Not in the default branch alone, which shows no tabs.
+    assert!(!tree.insert_below_branches(4, &mut new));
+    tree.add_branch(2, &mut next, &mut copy);
+    tree.add_branch(4, &mut next, &mut copy);
+    assert_eq!(
+        outline(&tree),
+        "B1: 1 {B2: 2 3 {B4: 4 | B5: 104} | B3: 101 102 103}"
+    );
+    // Only on a row that ends its branch: 3 has B4's set under it.
+    assert!(!tree.insert_below_branches(3, &mut new));
+    assert!(!tree.insert_below_branches(2, &mut new));
+    // Every tab of the set of the branch the row ends gets one of its own,
+    // the row's under it.
+    assert!(tree.insert_below_branches(104, &mut new));
+    assert_eq!(
+        outline(&tree),
+        "B1: 1 {B2: 2 3 {B4: 4 9 | B5: 104 10} | B3: 101 102 103}"
+    );
+    // A tab that ends with a set gets one in every tab of it, so that every
+    // way through the set ends with one, and none follows a set.
+    assert!(tree.insert_below_branches(103, &mut new));
+    assert_eq!(
+        outline(&tree),
+        "B1: 1 {B2: 2 3 {B4: 4 9 11 | B5: 104 10 12} | B3: 101 102 103 13}"
+    );
+    assert!(tree.keeps_its_rows_whole());
+    assert_eq!(next, 6, "no branch made");
+    // The top set's tabs too, every way through the tree.
+    let mut tree = self::tree(3);
+    tree.add_branch(1, &mut next, &mut copy);
+    assert!(tree.insert_below_branches(3, &mut new));
+    assert_eq!(outline(&tree), "B1: 1 2 3 14 | B6: 105 106 107 15");
+    assert!(tree.keeps_its_rows_whole());
+}
+
+#[test]
 fn a_row_goes_above_a_branch_only_after_the_data_sources_row() {
     let mut tree = tree(3);
     let (mut next, mut copy) = (2, copier());

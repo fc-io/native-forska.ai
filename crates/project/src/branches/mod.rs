@@ -34,7 +34,9 @@
 //! refused. A row added next to another goes in the same sequence, but one
 //! added above the branches a row starts goes above the set that far out, in
 //! the sequence that holds it (see [`Tree::insert_beside`]); never below
-//! the branches a row ends, where it would follow their set. A row dragged
+//! the branches a row ends, where it would follow their set, but one goes
+//! under every way through them instead, each tab's its own (see
+//! [`Tree::insert_below_branches`]). A row dragged
 //! past another goes next to it, in its sequence, into branches, or out of
 //! them above their set, but never leaves a tab with nothing in it (see
 //! [`Tree::move_row`]). Removing a tab's last row removes the tab, and a
@@ -49,7 +51,7 @@ use gpui_kit::SharedString;
 
 use items::{
     branches_in, copy_branch, find_branch_in, find_row_in, map_set, pair_branches, paths_of,
-    rows_in, take,
+    push_into_every_tab, rows_in, take,
 };
 pub use settings_page::{
     BRANCH_NAME_FIELD_LABEL, BRANCH_SETTINGS_TITLE, BranchSettingsPage, REMOVE_BRANCH_LABEL,
@@ -470,7 +472,9 @@ impl<R: TreeRow> Tree<R> {
 
     /// Whether the row `id` is the first item of its branch, or with `below`
     /// the last, in a branch that is a tab of a set of two or more: where its
-    /// "…" menu offers to add a row above the branch, outside it.
+    /// "…" menu offers to add a row above the branch, outside it, or with
+    /// `below`, one in every branch of its set (see
+    /// [`Tree::insert_below_branches`]).
     pub fn at_branch_edge(&self, id: usize, below: bool) -> bool {
         self.find_row(id).is_some_and(|(path, ix)| {
             let last = self.branch(&path).items.len() - 1;
@@ -503,6 +507,24 @@ impl<R: TreeRow> Tree<R> {
             return false;
         };
         self.branch_mut(&path).items.insert(ix, Item::Row(row));
+        true
+    }
+
+    /// Puts a row at the end of every way through the set of the branch the
+    /// row `id` ends, a tab of a set of two or more, as its "…" menu's "Add
+    /// Row Below in Every Branch" does: each tab of the set gets one of its
+    /// own, under its last row, or in each tab of the set it ends with, and
+    /// so on in, as a row read after a set goes into every tab of it (see
+    /// [`crate::layout`]). `new` makes each row, the first tab's first.
+    /// Returns whether it did.
+    pub fn insert_below_branches(&mut self, id: usize, new: &mut impl FnMut() -> R) -> bool {
+        if !self.at_branch_edge(id, true) {
+            return false;
+        }
+        let Some((path, _)) = self.find_row(id) else {
+            return false;
+        };
+        push_into_every_tab(self.set_mut(&path).0, new);
         true
     }
 

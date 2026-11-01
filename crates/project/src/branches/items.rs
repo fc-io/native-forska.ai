@@ -34,6 +34,18 @@ pub(super) fn copy_branch<R>(
     Branch::new(id, items)
 }
 
+/// Puts a row that `new` makes at the end of every tab of `set`, or where a
+/// tab ends with a set, of every tab of that set, and so on in, so that every
+/// way through it ends with a row of its own: the first tab's first.
+pub(super) fn push_into_every_tab<R>(set: &mut BranchSet<R>, new: &mut impl FnMut() -> R) {
+    for branch in &mut set.branches {
+        match branch.items.last_mut() {
+            Some(Item::Set(set)) => push_into_every_tab(set, new),
+            _ => branch.items.push(Item::Row(new())),
+        }
+    }
+}
+
 /// The branches in `items` and in their copy `copies`, matched by place.
 pub(super) fn pair_branches<R>(
     items: &[Item<R>],

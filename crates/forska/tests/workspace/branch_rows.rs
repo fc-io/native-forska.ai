@@ -67,7 +67,7 @@ fn under_the_last_row_one_button_goes_inside_every_set_it_ends(cx: &mut TestAppC
     h.click(tab, MouseButton::Left);
     // A set in a tab of a set, both ending on the last row.
     row_menu(&mut h, 1, 4);
-    row_menu(&mut h, 2, 4);
+    row_menu(&mut h, 2, 5);
     assert_eq!(outline(&mut h), "B1: 1 {B2: 2 3 | B3: 4 {B4: 5 | B5: 6}}");
     toggle_editing(&mut h);
     let [(3, _), (5, inner)] = branch_borders(&mut h)[..] else {

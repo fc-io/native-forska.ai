@@ -281,7 +281,12 @@ goes in its sequence, as does one from an insert button, under the row
 above. On a row that starts a tab, the "…" menu's first item, "Add Row
 Above Outside the Branch", adds one above the tab's set instead, in the
 sequence that holds it, disabled on a data sources row as "Add Row Above"
-is; no item adds one under a set. Every row but the data sources' has a
+is. No item adds one under a set, but on a row that ends a tab, "Add Row
+Below in Every Branch", after "Add Row Below", adds one at the end of
+every way through the set instead, each tab its own: under the row in its
+tab, and under the last row of every other tab, or of every tab of the
+sets a tab ends with, as a row read after a set goes into every tab of
+it. Every row but the data sources' has a
 handle, and a dragged row goes a step at a time: past another row's
 middle, next to it, in its sequence; past a set's top edge from above,
 into its tab shown, first; up past its own branch's top edge, out of it,

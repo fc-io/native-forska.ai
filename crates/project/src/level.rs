@@ -320,7 +320,8 @@ impl Levels {
 
     /// Whether the row `id` starts its branch, or with `below` ends it, in a
     /// set of tabs, so that its "…" menu offers to add a row above the
-    /// branch, outside it (see [`Tree::at_branch_edge`]).
+    /// branch, outside it, or below it in every branch of its set (see
+    /// [`Tree::at_branch_edge`]).
     pub fn at_branch_edge(&self, id: usize, below: bool) -> bool {
         self.tree.at_branch_edge(id, below)
     }
@@ -346,6 +347,30 @@ impl Levels {
         }
         cx.notify();
         Some(new)
+    }
+
+    /// Inserts a row, with no kind yet, at the end of every way through the
+    /// set of the branch the row `id` ends, as its "…" menu's "Add Row Below
+    /// in Every Branch" does (see [`Tree::insert_below_branches`]). Returns
+    /// their ids, the first tab's first: none where the row ends no branch.
+    pub fn insert_below_branches(&mut self, id: usize, cx: &mut Context<Self>) -> Vec<usize> {
+        let (mut next_id, mut new) = (self.next_id, Vec::new());
+        let mut level = || {
+            next_id += 1;
+            new.push(next_id);
+            Level {
+                id: next_id,
+                kind: None,
+                nodes: Vec::new(),
+                inserted: true,
+                name: names::generate(next_id),
+            }
+        };
+        if self.tree.insert_below_branches(id, &mut level) {
+            self.next_id = next_id;
+            cx.notify();
+        }
+        new
     }
 
     /// Whether the row `id` can be removed: every way through the tabs

@@ -630,7 +630,10 @@ impl TreeItem {
     /// on a row that starts a branch of a set of tabs "Add Row Above Outside
     /// the Branch" before them, which adds a row above the branch's set, in
     /// the sequence that holds it (see [`Levels::insert_beside`]), those
-    /// adding above disabled on a data sources row, then "Row Settings",
+    /// adding above disabled on a data sources row, on a row that ends one
+    /// "Add Row Below in Every Branch" after them, which adds a row at the
+    /// end of every way through the set, each tab its own (see
+    /// [`Levels::insert_below_branches`]), then "Row Settings",
     /// which shows the Row Settings page, then "Branch From Here", which
     /// branches the row and the rows after it in its sequence (see
     /// [`Levels::add_branch`]), "Add Branch" where that gives a set of two
@@ -691,7 +694,10 @@ impl TreeItem {
         let rows = setup.levels.read(cx);
         let (removable, branched) = (rows.can_remove(id), rows.branch_count() > 1);
         let branch_label = self.branch_label(id, cx);
-        let starts_branch = rows.at_branch_edge(id, false);
+        let (starts_branch, ends_branch) = (
+            rows.at_branch_edge(id, false),
+            rows.at_branch_edge(id, true),
+        );
         let sources = level.kind == Some(LevelKind::DataSources);
         row_control_slot().right(ROW_CONTROLS_INSET).child(
             RowActionsButton {
@@ -710,6 +716,15 @@ impl TreeItem {
                             })
                             .ok();
                         })
+                };
+                let below_branches = {
+                    let tree = tree.clone();
+                    menu_entry(ADD_ROW_BELOW_IN_EVERY_BRANCH_LABEL, None, focus.clone()).on_click(
+                        move |_, _, cx| {
+                            tree.update(cx, |tree, cx| tree.insert_below_branches(id, cx))
+                                .ok();
+                        },
+                    )
                 };
                 let branch = {
                     let tree = tree.clone();
@@ -752,6 +767,7 @@ impl TreeItem {
                 })
                 .item(add("Add Row Above", false, false))
                 .item(add("Add Row Below", true, false))
+                .when(ends_branch, |menu| menu.item(below_branches))
                 .separator()
                 .item(
                     menu_entry(ROW_SETTINGS_TITLE, None, focus.clone()).on_click(

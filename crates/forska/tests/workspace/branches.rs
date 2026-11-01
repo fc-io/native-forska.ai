@@ -207,7 +207,7 @@ fn branch_from_here_is_on_every_row_and_adds_a_branch_where_a_row_starts_its_tab
     // which it branches whole: "Branch From Here" still. After it, the keys
     // go to "Branch Settings".
     assert_eq!(branch_label(&mut h, 4), BRANCH_FROM_HERE_LABEL);
-    row_menu(&mut h, 2, 6);
+    row_menu(&mut h, 2, 7);
     assert_eq!(
         h.active_label(&pane).as_deref(),
         Some("Branch Settings: Branch 3")
@@ -224,7 +224,7 @@ fn branch_from_here_is_on_every_row_and_adds_a_branch_where_a_row_starts_its_tab
     assert_eq!(row_ids(&mut h), [1, 5, 6]);
     assert_eq!(branch_label(&mut h, 5), ADD_BRANCH_LABEL);
     assert_eq!(branch_label(&mut h, 6), BRANCH_FROM_HERE_LABEL);
-    row_menu(&mut h, 2, 4);
+    row_menu(&mut h, 2, 5);
     assert_eq!(outline(&mut h), "B1: 1 {B4: 2 3 | B5: 5 {B6: 6 | B7: 7}}");
     row_menu(&mut h, 1, 5);
     assert_eq!(
@@ -264,7 +264,7 @@ fn branch_from_here_on_a_row_alone_in_its_tab_branches_its_set_with_every_tab(
     // From Here" on it branches its set, every tab with it.
     row_menu(&mut h, 2, 4);
     assert_eq!(outline(&mut h), "B1: 1 2 {B2: 3 | B3: 4}");
-    row_menu(&mut h, 2, 5);
+    row_menu(&mut h, 2, 6);
     assert_eq!(
         outline(&mut h),
         "B1: 1 2 {B4: {B2: 3 | B3: 4} | B5: {B6: 5 | B7: 6}}"
@@ -490,7 +490,7 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     // Branch 1 and Branch 2 around every row, then in Branch 2's tab, the
     // AI analysis row branched: a set inside the tab.
     row_menu(&mut h, 0, 4);
-    row_menu(&mut h, 2, 4);
+    row_menu(&mut h, 2, 5);
     assert_eq!(outline(&mut h), "B1: 1 2 3 | B2: 4 5 {B3: 6 | B4: 7}");
     assert_eq!(shown_branches(&mut h), [2, 4]);
     let (outer, inner) = (branch_borders(&mut h)[0].1, branch_borders(&mut h)[1].1);
@@ -504,7 +504,7 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     // Branched again on the inner tab's row, alone in it, the inner set
     // goes into a set of its own: two sets start on the row, the inner's
     // tabs beside the outer's, a step down, on its own border.
-    row_menu(&mut h, 2, 5);
+    row_menu(&mut h, 2, 6);
     assert_eq!(
         outline(&mut h),
         "B1: 1 2 3 | B2: 4 5 {B5: {B3: 6 | B4: 7} | B6: {B7: 8 | B8: 9}}"
@@ -738,12 +738,16 @@ fn rows_are_added_and_dragged_within_their_sequence(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_row_that_starts_its_branch_adds_a_row_above_it_outside_and_none_adds_one_below(
+fn a_row_that_starts_its_branch_adds_a_row_above_it_outside_and_one_that_ends_it_in_every_branch(
     cx: &mut TestAppContext,
 ) {
     assert_eq!(
         ADD_ROW_ABOVE_OUTSIDE_LABEL,
         "Add Row Above Outside the Branch"
+    );
+    assert_eq!(
+        ADD_ROW_BELOW_IN_EVERY_BRANCH_LABEL,
+        "Add Row Below in Every Branch"
     );
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
@@ -762,14 +766,18 @@ fn a_row_that_starts_its_branch_adds_a_row_above_it_outside_and_none_adds_one_be
     row_settings(&mut h);
     row_menu(&mut h, 1, 1);
     assert_eq!(outline(&mut h), "B1: 1 6 {B2: 2 3 | B3: 4 5}");
-    // Its last row ends it, but no item adds a row under the set: after
-    // "Add Row Below", which adds one in the tab, comes "Row Settings".
-    row_menu(&mut h, 3, 3);
+    // Its last row ends it, and no item adds a row under the set: after "Add
+    // Row Below", which adds one in the tab, "Add Row Below in Every Branch"
+    // adds one under the last row of every tab, each its own, then comes
+    // "Row Settings".
+    row_menu(&mut h, 3, 4);
     row_settings(&mut h);
     assert_eq!(outline(&mut h), "B1: 1 6 {B2: 2 3 | B3: 4 5}");
+    row_menu(&mut h, 3, 3);
+    assert_eq!(outline(&mut h), "B1: 1 6 {B2: 2 3 7 | B3: 4 5 8}");
     row_menu(&mut h, 3, 2);
-    assert_eq!(outline(&mut h), "B1: 1 6 {B2: 2 3 | B3: 4 5 7}");
-    assert_eq!(row_ids(&mut h), [1, 6, 4, 5, 7]);
+    assert_eq!(outline(&mut h), "B1: 1 6 {B2: 2 3 7 | B3: 4 5 9 8}");
+    assert_eq!(row_ids(&mut h), [1, 6, 4, 5, 9, 8]);
     let tree = h.tree();
     let inserted = h.cx.read(|cx| {
         let levels = tree.read(cx).levels(cx);
@@ -778,7 +786,10 @@ fn a_row_that_starts_its_branch_adds_a_row_above_it_outside_and_none_adds_one_be
             .map(|level| level.inserted)
             .collect::<Vec<_>>()
     });
-    assert_eq!(inserted, [false, true, false, false, true]);
+    assert_eq!(inserted, [false, true, false, false, true, true]);
+    // Branch 2's tab holds its own.
+    click_branch_tab(&mut h, 2);
+    assert_eq!(row_ids(&mut h), [1, 6, 2, 3, 7]);
 }
 
 #[gpui_kit::test]

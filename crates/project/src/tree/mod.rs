@@ -135,7 +135,11 @@
 //! the Branch Settings page of the branch whose tab the row is on (see
 //! [`crate::branches`]). On a row that starts a tab, the menu's first item,
 //! "Add Row Above Outside the Branch", adds a row above the tab's set, in
-//! the sequence that holds it; no item adds one under a set.
+//! the sequence that holds it. No item adds one under a set, but on a row
+//! that ends a tab, "Add Row Below in Every Branch", after "Add Row Below",
+//! adds one at the end of every way through the set instead, each tab its
+//! own: under the row in its tab, and under the last row of every other
+//! tab, or of every tab of the sets a tab ends with.
 //!
 //! The page shows one tab of each set at a time, its first until another is
 //! picked, then the one picked last, and its rows are those of the tabs
@@ -361,6 +365,9 @@ pub const ADD_BRANCH_LABEL: &str = "Add Branch";
 /// The item of the "…" menu of a row that starts its branch that adds a row
 /// above the branch, outside it.
 pub const ADD_ROW_ABOVE_OUTSIDE_LABEL: &str = "Add Row Above Outside the Branch";
+/// The item of the "…" menu of a row that ends its branch that adds a row at
+/// the end of every way through the branch's set, as nothing goes under it.
+pub const ADD_ROW_BELOW_IN_EVERY_BRANCH_LABEL: &str = "Add Row Below in Every Branch";
 /// With two or more branches, how far in from the page's sides the border of
 /// the branch shown is, and how much further in each branch's inside it is
 /// than that of the branch that holds it.
