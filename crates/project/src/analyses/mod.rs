@@ -34,12 +34,12 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
-    records::{RecordCounts, record_flow},
+    records::{KeptAnswers, RecordCounts, record_flow},
     reviews::{AnswerFilter, ListedRecord, ReviewsEvent, ReviewsView},
     setup::{ProjectSetup, box_count, record_rows},
 };
 
-pub use analysis_page::{AnalysisPage, answer_filters, open_analysis_page};
+pub use analysis_page::{AnalysisPage, answer_filters, kept_answers, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,

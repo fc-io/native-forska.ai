@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use crate::{
     ai_classifiers::Prompts,
-    analyses::{Analyses, Analysis},
+    analyses::{Analyses, Analysis, kept_answers},
     data_sources::DataSources,
     layout::{Layout, TreeLayout, TreeLayoutEvent},
     level::{Level, LevelKind, Levels},
@@ -231,7 +231,8 @@ pub(crate) struct Chosen {
 
 /// Each of `levels` as records flow down through it (see
 /// [`crate::records::record_flow`]): its boxes, a data sources row's
-/// sources and an Analysis or transformation row's analysis.
+/// sources, an Analysis or transformation row's analysis and a Filter's
+/// answers kept (see [`kept_answers`]).
 pub fn record_rows<'a>(
     levels: impl IntoIterator<Item = &'a Level>,
     setup: &ProjectSetup,
@@ -251,11 +252,19 @@ pub fn record_rows<'a>(
                 }
                 _ => Vec::new(),
             };
+            let analysis = analyses.analysis(level.id);
+            let filters =
+                level.kind == Some(LevelKind::AiAnalysis) && analysis == Some(Analysis::AiFilter);
             RecordRow {
                 kind: level.kind,
                 boxes: chosen.len(),
                 sources,
-                analysis: analyses.analysis(level.id),
+                analysis,
+                kept: if filters {
+                    kept_answers(setup, level.id, cx)
+                } else {
+                    Vec::new()
+                },
             }
         })
         .collect()

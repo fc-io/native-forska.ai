@@ -246,7 +246,11 @@ three sources, so that 50 of their 150 records are duplicates; a Covidence
 import holds the 24 a Covidence import brought in, other sources none. An
 AI Classifier or Analysis or transformation row forwards all it receives, but Deduplicate
 one record of each article: with PubMed Mirror and OpenAlex on, it gets
-130, finds 30 duplicates and forwards 100. Where a line
+130, finds 30 duplicates and forwards 100. The Filter forwards the records
+whose articles give, to each AI Classifier with answers picked on its
+settings or analysis page, one of them (an article's answer to a prompt is
+made up, the same each time, as its analysis page shows it), so a Count
+records row under it counts what it keeps. Where a line
 would run under the boxes, its label goes first, then its value is cut short
 with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button

@@ -1,13 +1,19 @@
 //! The records each row receives and forwards, faked for the prototype from
 //! the sample articles (see [`Reviews::sample`]): each data source holds
 //! some of them, a record each, and an article two sources hold comes down
-//! twice, until Deduplicate keeps one of its records.
+//! twice, until Deduplicate keeps one of its records. A Filter row passes
+//! on those whose articles give the answers it keeps.
 
 use std::collections::HashSet;
 
 use gpui_kit::SharedString;
 
-use crate::{analyses::Analysis, data_sources::ImportGroup, level::LevelKind, reviews::Reviews};
+use crate::{
+    analyses::Analysis,
+    data_sources::ImportGroup,
+    level::LevelKind,
+    reviews::{AnswerFilter, Article, Reviews},
+};
 
 /// The routes of the sources the sample articles are spread over.
 pub const EUROPE_PMC_PREPRINTS_ROUTE: &str = "/api/datasources/import/europe-pmc-ppr";
@@ -69,6 +75,28 @@ pub struct RecordRow {
     pub sources: Vec<SharedString>,
     /// On an Analysis or transformation row, the analysis it runs.
     pub analysis: Option<Analysis>,
+    /// On a row running the Filter, what it keeps of the answers of the AI
+    /// Classifiers above it that have any picked.
+    pub kept: Vec<KeptAnswers>,
+}
+
+/// What a Filter row keeps of an AI Classifier's answers: the answer filter
+/// of its prompt, which gives each article's answer (see
+/// [`Article::answer`]), and the answers picked, one at least.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptAnswers {
+    pub filter: AnswerFilter,
+    pub answers: Vec<SharedString>,
+}
+
+impl KeptAnswers {
+    /// Whether `article` gives one of the answers picked, as the Filter
+    /// analysis page's select with them picked keeps it.
+    pub fn keeps(&self, article: &Article) -> bool {
+        article
+            .answer(&self.filter)
+            .is_some_and(|answer| self.answers.contains(answer))
+    }
 }
 
 /// The records a row received from the row above and forwarded to the row
@@ -101,8 +129,10 @@ pub struct RowRecords {
 /// The records each of `rows` receives and keeps, faked for the prototype:
 /// a data sources row sends its sources' records (see [`source_records`]),
 /// an article as many times as there are sources that hold it, source by
-/// source, and an AI Classifier or Analysis or transformation row passes on all it
-/// receives, but Deduplicate the first record of each article. A row takes
+/// source, and an AI Classifier or Analysis or transformation row passes on
+/// all it receives, but Deduplicate the first record of each article, and
+/// the Filter those whose articles give an answer it keeps of each AI
+/// Classifier that has any (see [`KeptAnswers`]). A row takes
 /// in what the row above forwards when it has boxes for the arrows to run
 /// to; one with none receives and forwards nothing.
 pub fn record_flow(rows: &[RecordRow]) -> Vec<RowRecords> {
@@ -128,6 +158,17 @@ pub fn record_flow(rows: &[RecordRow]) -> Vec<RowRecords> {
                     received
                         .iter()
                         .filter(|record| seen.insert(record.article))
+                        .cloned()
+                        .collect()
+                }
+                Some(LevelKind::AiAnalysis) if row.analysis == Some(Analysis::AiFilter) => {
+                    let articles = &Reviews::sample().articles;
+                    received
+                        .iter()
+                        .filter(|record| {
+                            let article = &articles[record.article];
+                            row.kept.iter().all(|kept| kept.keeps(article))
+                        })
                         .cloned()
                         .collect()
                 }
@@ -177,7 +218,7 @@ mod tests {
             kind: Some(LevelKind::DataSources),
             boxes: routes.len(),
             sources: routes.iter().map(|route| (*route).into()).collect(),
-            analysis: None,
+            ..RecordRow::default()
         }
     }
 
@@ -185,8 +226,8 @@ mod tests {
         RecordRow {
             kind: Some(kind),
             boxes: 1,
-            sources: Vec::new(),
             analysis,
+            ..RecordRow::default()
         }
     }
 
@@ -292,6 +333,62 @@ mod tests {
         assert_eq!(kept.len(), 100);
         assert!(kept.contains(&record(4, PUBMED)) && !kept.contains(&record(4, OPENALEX)));
         assert!(kept.contains(&record(0, OPENALEX)));
+    }
+
+    #[test]
+    fn the_filter_passes_on_the_records_whose_articles_give_an_answer_it_keeps() {
+        use LevelKind::*;
+        let filter = AnswerFilter {
+            key: "2/p".into(),
+            prompt: "p".into(),
+            label: "Study design".into(),
+            answers: vec!["yes".into(), "no".into(), "maybe".into()],
+        };
+        let kept = |answers: &[&str]| KeptAnswers {
+            filter: filter.clone(),
+            answers: answers.iter().map(|answer| (*answer).into()).collect(),
+        };
+        let rows = |kept: Vec<KeptAnswers>| {
+            vec![
+                sources(&[PUBMED, OPENALEX]),
+                row(AiClassifiers, None),
+                RecordRow {
+                    kept,
+                    ..row(AiAnalysis, Some(Analysis::AiFilter))
+                },
+                row(AiAnalysis, Some(Analysis::CountRecords)),
+            ]
+        };
+        let articles = &Reviews::sample().articles;
+        let giving = |answers: &[&str], records: &[Record]| {
+            records
+                .iter()
+                .filter(|record| {
+                    articles[record.article]
+                        .answer(&filter)
+                        .is_some_and(|answer| answers.contains(&answer.as_ref()))
+                })
+                .count()
+        };
+        // Keeping nothing picked, it passes on all 130.
+        let flow = record_flow(&rows(Vec::new()));
+        assert_eq!(flow[3].received.len(), 130);
+        // Keeping "yes", those whose articles answer yes, which Count
+        // records under it receives; with "maybe" too, those as well.
+        let all = &flow[2].received;
+        let yes = giving(&["yes"], all);
+        assert!(0 < yes && yes < 130);
+        let flow = record_flow(&rows(vec![kept(&["yes"])]));
+        assert_eq!(flow[2].kept.len(), yes);
+        assert_eq!(flow[3].received, flow[2].kept);
+        assert!(
+            flow[3]
+                .received
+                .iter()
+                .all(|record| kept(&["yes"]).keeps(&articles[record.article]))
+        );
+        let flow = record_flow(&rows(vec![kept(&["yes", "maybe"])]));
+        assert_eq!(flow[3].received.len(), giving(&["yes", "maybe"], all));
     }
 
     #[test]

@@ -32,6 +32,27 @@ pub fn answer_filters(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<AnswerF
         .collect()
 }
 
+/// What the Filter of the row `row` keeps of the answers of the AI
+/// Classifiers that feed it, as its page's selects pick them as it opens:
+/// of each that allows a list of answers and has any picked, those, in the
+/// order its prompt allows them.
+pub fn kept_answers(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<KeptAnswers> {
+    let analyses = setup.analyses.read(cx);
+    classifier_filters(setup, row, cx)
+        .into_iter()
+        .filter_map(|(id, filter)| {
+            let kept = &analyses.keep(row, &id)?.answers;
+            let answers: Vec<SharedString> = filter
+                .answers
+                .iter()
+                .filter(|answer| kept.contains(*answer))
+                .cloned()
+                .collect();
+            (!answers.is_empty()).then_some(KeptAnswers { filter, answers })
+        })
+        .collect()
+}
+
 /// [`answer_filters`], each beside its AI Classifier.
 fn classifier_filters(
     setup: &ProjectSetup,
@@ -188,20 +209,14 @@ impl AnalysisPage {
         } else {
             Vec::new()
         };
-        let analyses = self.setup.analyses.read(cx);
-        let saved: BTreeMap<SharedString, Vec<SharedString>> = pairs
-            .iter()
-            .filter_map(|(id, filter)| {
-                let kept = &analyses.keep(self.row, id)?.answers;
-                let picked: Vec<SharedString> = filter
-                    .answers
-                    .iter()
-                    .filter(|answer| kept.contains(*answer))
-                    .cloned()
-                    .collect();
-                (!picked.is_empty()).then(|| (filter.key.clone(), picked))
-            })
-            .collect();
+        let saved: BTreeMap<SharedString, Vec<SharedString>> = if pairs.is_empty() {
+            BTreeMap::new()
+        } else {
+            kept_answers(&self.setup, self.row, cx)
+                .into_iter()
+                .map(|kept| (kept.filter.key, kept.answers))
+                .collect()
+        };
         let filters = pairs.into_iter().map(|(_, filter)| filter).collect();
         self.reviews.update(cx, |reviews, cx| {
             reviews.set_answer_filters(filters, window, cx);

@@ -745,3 +745,81 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
     );
     assert!(h.drawn("reviews-table".into()));
 }
+
+#[gpui_kit::test]
+fn count_records_under_the_filter_counts_the_records_it_keeps(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (page, reviews) = filter_analysis_page(&mut h);
+    let tree = h.tree();
+    let setup = h.cx.read(|cx| tree.read(cx).setup().clone());
+    let filter_row = h.cx.read(|cx| page.read(cx).row());
+    let classifiers = h.ai_classifiers();
+    let classifier = ClassifierId {
+        row: h.classifiers_row(),
+        prompt: h.cx.read(|cx| classifiers.read(cx).prompts()[0].id.clone()),
+    };
+    let filter = h.cx.read(|cx| reviews.read(cx).answer_filters()[0].clone());
+
+    // A Count records row under the Filter, its page open.
+    h.cx.update(|_, cx| tree.update(cx, |tree, cx| tree.insert_level_below(2, cx)));
+    h.draw();
+    let counter = h.cx.read(|cx| tree.read(cx).levels(cx)[3].id);
+    h.cx.update(|_, cx| {
+        setup.levels.update(cx, |levels, cx| {
+            levels.set_kind(counter, LevelKind::AiAnalysis, cx)
+        });
+        setup.analyses.update(cx, |analyses, cx| {
+            analyses.set(counter, Some(Analysis::CountRecords), cx)
+        });
+    });
+    h.draw();
+    let workspace = h.workspace.clone();
+    let opened = setup.clone();
+    h.cx.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            open_analysis_page(
+                workspace,
+                opened,
+                counter,
+                Analysis::CountRecords,
+                window,
+                cx,
+            )
+        })
+    });
+    h.draw();
+    let pane = h.active_pane();
+    let count_page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the Count records analysis page")
+    });
+    let counted = |h: &mut Harness| {
+        h.cx.read(|cx| count_page.read(cx).received_records(cx).len())
+    };
+
+    // Keeping every answer, the Filter passes on all 130 records.
+    assert_eq!(counted(&mut h), 130);
+
+    // Keeping "yes", it passes on the records whose articles answer yes,
+    // as its page lists them with "yes" picked; with "maybe" too, those
+    // as well.
+    let keep = |h: &mut Harness, answer: &str| {
+        h.cx.update(|_, cx| {
+            setup.analyses.update(cx, |analyses, cx| {
+                analyses.toggle_kept(filter_row, &classifier, &answer.into(), cx)
+            })
+        });
+        h.draw();
+    };
+    keep(&mut h, "yes");
+    let yes = given(&mut h, &reviews, &filter, &["yes"]);
+    assert!(0 < yes && yes < 130);
+    assert_eq!(counted(&mut h), yes);
+    keep(&mut h, "maybe");
+    assert_eq!(
+        counted(&mut h),
+        given(&mut h, &reviews, &filter, &["yes", "maybe"])
+    );
+}
