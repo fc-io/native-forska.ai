@@ -298,7 +298,7 @@ impl Render for TreeItem {
                                     .collect();
                                 *branch_borders.borrow_mut() = borders;
                                 let edges = if show_edges {
-                                    anchors.borrow().edges(&lines)
+                                    anchors.borrow().edges(&lines, rem_size)
                                 } else {
                                     Vec::new()
                                 };
