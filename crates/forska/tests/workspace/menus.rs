@@ -328,7 +328,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
 
     // Project Settings has an AI suggestions section and, under it, a
-    // Default AI Classifier model section and a Default AI analysis
+    // Default AI Classifier model section and a Default Analysis or transformation
     // model section, each "Using model:" and a select of the models in the
     // web app's order, all but Codex's by name and then Codex's, the first
     // picked.
@@ -352,7 +352,7 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
         [
             "AI suggestions",
             "Default AI Classifier model",
-            "Default AI analysis model"
+            "Default Analysis or transformation model"
         ]
     );
     assert_eq!(labels.len(), 16);

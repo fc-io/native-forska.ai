@@ -91,7 +91,7 @@ pub struct ThemeColors {
     /// apply.
     pub error: Hsla,
     /// Zed's `error.background`, and its `warning` status color and its
-    /// background: the AI filter analysis page's Conflict and Duplicate
+    /// background: the Filter analysis page's Conflict and Duplicate
     /// badges.
     pub error_background: Hsla,
     pub warning: Hsla,

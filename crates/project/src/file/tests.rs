@@ -20,7 +20,7 @@ use crate::{
 const PROMPT: &str = "4530d7df-19f1-42ad-8d60-7d2e6498c29a";
 
 /// A layout with everything a project file holds: named rows, a set of
-/// two branches, data sources on, a prompt included and an AI filter, in
+/// two branches, data sources on, a prompt included and a Filter, in
 /// the first branch, keeping some of its answers.
 fn full_layout() -> Layout {
     let route = |ix: usize| SAMPLE_IMPORT_ROUTES[ix].1;

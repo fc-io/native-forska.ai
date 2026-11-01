@@ -1,12 +1,12 @@
-//! The analyses an AI analysis row can run on the records it receives, as
-//! its AI analysis page offers them, one at a time: the AI filter,
+//! The analyses an Analysis or transformation row can run on the records it receives, as
+//! its Analysis or transformation page offers them, one at a time: the Filter,
 //! Deduplicate and Count records. The page lists them as the AI Classifier
 //! page lists its prompts, each with a switch, and switching one on
 //! switches off the one the row ran.
 //!
 //! Which analysis each row runs lives in an [`Analyses`] entity that the 🔬
 //! tab owns, by the row's id, so it outlives the page, as do the answers of
-//! each AI Classifier that the row's AI filter keeps, picked on its settings
+//! each AI Classifier that the row's Filter keeps, picked on its settings
 //! page. On the 🔬 page the
 //! row's box is named after it and holds three square buttons: an eye that
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
@@ -47,10 +47,10 @@ pub use settings_page::{
     open_analysis_settings,
 };
 
-/// The heading of the AI analysis page's list, and what screen readers call
+/// The heading of the Analysis or transformation page's list, and what screen readers call
 /// it.
 pub const ANALYSES_LABEL: &str = "Analyses";
-/// The item of an AI analysis box's menu that takes the analysis out of
+/// The item of an Analysis or transformation box's menu that takes the analysis out of
 /// the row.
 pub const REMOVE_ANALYSIS_LABEL: &str = "Remove Analysis";
 /// The label of the count of duplicates on Deduplicate's box.
@@ -59,7 +59,7 @@ pub const DUPLICATES_LABEL: &str = "Duplicates";
 /// duplicates are removed.
 pub const REMAINING_LABEL: &str = "Remaining";
 
-/// An analysis an AI analysis row can run, and in the TOML layout, the
+/// An analysis an Analysis or transformation row can run, and in the TOML layout, the
 /// row's `analysis`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Analysis {
@@ -76,28 +76,19 @@ pub enum Analysis {
 }
 
 impl Analysis {
-    /// Every analysis, in the AI analysis page's order.
+    /// Every analysis, in the Analysis or transformation page's order.
     pub const ALL: [Self; 3] = [Self::AiFilter, Self::Deduplicate, Self::CountRecords];
 
-    /// Its name, on the AI analysis page and on its box.
+    /// Its name, on the Analysis or transformation page and on its box.
     pub fn name(self) -> &'static str {
         match self {
-            Self::AiFilter => "AI filter",
+            Self::AiFilter => "Filter",
             Self::Deduplicate => "Deduplicate",
             Self::CountRecords => "Count records",
         }
     }
 
-    /// Its name within a sentence, as its pages say it: "the AI filter".
-    pub fn name_in_sentence(self) -> &'static str {
-        match self {
-            Self::AiFilter => "the AI filter",
-            Self::Deduplicate => "Deduplicate",
-            Self::CountRecords => "Count records",
-        }
-    }
-
-    /// What it does, under its name on the AI analysis page.
+    /// What it does, under its name on the Analysis or transformation page.
     pub fn description(self) -> &'static str {
         match self {
             Self::AiFilter => "Keep the records that meet your criteria and filter out the rest.",
@@ -107,7 +98,7 @@ impl Analysis {
     }
 
     /// Whether it keeps answers of the AI Classifiers that feed its row,
-    /// which its pages pick: only the AI filter does.
+    /// which its pages pick: only the Filter does.
     pub fn keeps_answers(self) -> bool {
         self == Self::AiFilter
     }
@@ -123,7 +114,7 @@ impl Analysis {
     /// line, each after its label if it has one, from the `counts` of the
     /// records its row receives and keeps: for Count records how many it
     /// receives; for Deduplicate how many of those are duplicates, and how
-    /// many remain once they are removed; none for the AI filter, whose box
+    /// many remain once they are removed; none for the Filter, whose box
     /// has its buttons.
     pub fn box_counts(self, counts: RecordCounts) -> Vec<(Option<&'static str>, u64)> {
         let received = counts.received.unwrap_or_default();
@@ -138,7 +129,7 @@ impl Analysis {
     }
 
     /// What its settings page says while it has nothing to set: none for
-    /// the AI filter.
+    /// the Filter.
     pub fn nothing_to_set(self) -> Option<&'static str> {
         match self {
             Self::AiFilter => None,
@@ -155,7 +146,7 @@ impl Analysis {
     /// The title of its page, which its box's eye button shows.
     pub fn page_title(self) -> &'static str {
         match self {
-            Self::AiFilter => "AI filter analysis",
+            Self::AiFilter => "Filter analysis",
             Self::Deduplicate => "Deduplicate analysis",
             Self::CountRecords => "Count records analysis",
         }
@@ -165,7 +156,7 @@ impl Analysis {
     /// box's menu that does the same: show its page.
     pub fn show_label(self) -> &'static str {
         match self {
-            Self::AiFilter => "Show AI filter analysis",
+            Self::AiFilter => "Show Filter analysis",
             Self::Deduplicate => "Show Deduplicate analysis",
             Self::CountRecords => "Show Count records analysis",
         }
@@ -174,7 +165,7 @@ impl Analysis {
     /// The title of its settings page, which its box's cog wheel shows.
     pub fn settings_title(self) -> &'static str {
         match self {
-            Self::AiFilter => "AI filter settings",
+            Self::AiFilter => "Filter settings",
             Self::Deduplicate => "Deduplicate settings",
             Self::CountRecords => "Count records settings",
         }
@@ -184,13 +175,13 @@ impl Analysis {
     /// box's menu that does the same: show its settings page.
     pub fn settings_label(self) -> &'static str {
         match self {
-            Self::AiFilter => "Show AI filter settings",
+            Self::AiFilter => "Show Filter settings",
             Self::Deduplicate => "Show Deduplicate settings",
             Self::CountRecords => "Show Count records settings",
         }
     }
 
-    /// Its icon on the AI analysis page.
+    /// Its icon on the Analysis or transformation page.
     pub fn icon(self) -> &'static [u8] {
         match self {
             Self::AiFilter => icons::FILTER,
@@ -200,7 +191,7 @@ impl Analysis {
     }
 }
 
-/// An AI Classifier on the 🔬 page, whose answers an AI filter keeps: an
+/// An AI Classifier on the 🔬 page, whose answers a Filter keeps: an
 /// AI Classifier row and a prompt it includes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ClassifierId {
@@ -208,7 +199,7 @@ pub struct ClassifierId {
     pub prompt: SharedString,
 }
 
-/// What an AI filter offers to keep of an AI Classifier's answers, by what
+/// What a Filter offers to keep of an AI Classifier's answers, by what
 /// they are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeepOptions {
@@ -225,7 +216,7 @@ pub enum KeepOptions {
 }
 
 impl KeepOptions {
-    /// What the AI filter offers for a prompt whose answers are
+    /// What the Filter offers for a prompt whose answers are
     /// `answer_type`.
     pub fn of(answer_type: Option<&str>) -> Self {
         let classifications = Classifications::parse(answer_type);
@@ -254,7 +245,7 @@ impl KeepOptions {
     }
 }
 
-/// Which answers that are any text an AI filter keeps.
+/// Which answers that are any text a Filter keeps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextKeep {
     /// Every one.
@@ -284,7 +275,7 @@ impl TextKeep {
     }
 }
 
-/// What an AI filter keeps of an AI Classifier's answers.
+/// What a Filter keeps of an AI Classifier's answers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keep {
     /// The answers picked; with none, every answer is kept.
@@ -329,12 +320,12 @@ pub fn regex_error(pattern: &str) -> Option<String> {
     Some(reason.trim_start_matches("error: ").to_string())
 }
 
-/// The analysis each AI analysis row runs, by the row's id: at most one;
-/// and the answers its AI filter keeps.
+/// The analysis each Analysis or transformation row runs, by the row's id: at most one;
+/// and the answers its Filter keeps.
 #[derive(Default)]
 pub struct Analyses {
     chosen: HashMap<usize, Analysis>,
-    /// What each row's AI filter keeps, by the row's id and then by AI
+    /// What each row's Filter keeps, by the row's id and then by AI
     /// Classifier. They stay while the row runs no analysis, or the AI
     /// Classifier is gone, for when it is back.
     kept: HashMap<usize, HashMap<ClassifierId, Keep>>,
@@ -365,13 +356,13 @@ impl Analyses {
         self.set(row, on.then_some(analysis), cx);
     }
 
-    /// What the AI filter of the row `row` keeps of `classifier`, if
+    /// What the Filter of the row `row` keeps of `classifier`, if
     /// anything is set.
     pub fn keep(&self, row: usize, classifier: &ClassifierId) -> Option<&Keep> {
         self.kept.get(&row).and_then(|kept| kept.get(classifier))
     }
 
-    /// What the AI filter of the row `row` keeps of `classifier`, to change.
+    /// What the Filter of the row `row` keeps of `classifier`, to change.
     fn keep_mut(&mut self, row: usize, classifier: &ClassifierId) -> &mut Keep {
         self.kept
             .entry(row)
@@ -380,14 +371,14 @@ impl Analyses {
             .or_default()
     }
 
-    /// Whether the AI filter of the row `row` keeps `answer` of
+    /// Whether the Filter of the row `row` keeps `answer` of
     /// `classifier`: whether it is picked.
     pub fn is_kept(&self, row: usize, classifier: &ClassifierId, answer: &str) -> bool {
         self.keep(row, classifier)
             .is_some_and(|keep| keep.answers.contains(answer))
     }
 
-    /// Picks `answer` of `classifier` for the AI filter of the row `row` to
+    /// Picks `answer` of `classifier` for the Filter of the row `row` to
     /// keep, or if it is picked, unpicks it, as its checkbox does.
     pub fn toggle_kept(
         &mut self,
@@ -403,9 +394,9 @@ impl Analyses {
         cx.notify();
     }
 
-    /// Sets the answers the AI filter of the row `row` keeps of each AI
+    /// Sets the answers the Filter of the row `row` keeps of each AI
     /// Classifier in `answers` to those picked, or with none, every one, as
-    /// the AI filter analysis page's "Save Configuration" does. The rest of
+    /// the Filter analysis page's "Save Configuration" does. The rest of
     /// what it keeps of them stays.
     pub fn set_kept_answers(
         &mut self,
@@ -428,7 +419,7 @@ impl Analyses {
     }
 
     /// Sets which answers of `classifier`, answers that are any text, the
-    /// AI filter of the row `row` keeps, as its radio buttons do.
+    /// Filter of the row `row` keeps, as its radio buttons do.
     pub fn set_text_keep(
         &mut self,
         row: usize,
@@ -465,7 +456,7 @@ impl Analyses {
         }
     }
 
-    /// Sets the numbers the AI filter of the row `row` keeps of
+    /// Sets the numbers the Filter of the row `row` keeps of
     /// `classifier`, from and to, as its range slider does.
     pub fn set_range(
         &mut self,
@@ -481,7 +472,7 @@ impl Analyses {
         }
     }
 
-    /// Sets what the AI filter of the row `row` keeps of each of
+    /// Sets what the Filter of the row `row` keeps of each of
     /// `classifiers` to what `kept` holds of it, and to every answer for
     /// those it leaves out, keeping the texts of the ways it doesn't pick.
     /// The AI Classifiers not among `classifiers` keep theirs.
@@ -542,7 +533,7 @@ pub struct PathRow {
 }
 
 /// What keeps an analysis row from receiving records to work on: a data
-/// source's, passed down through an AI Classifier for the AI filter.
+/// source's, passed down through an AI Classifier for the Filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missing {
     /// The data sources row has no source on.
@@ -552,7 +543,7 @@ pub enum Missing {
     Classifier,
     /// A row above it, called `name`, has nothing chosen, so it passes no
     /// records on: an inserted row with no type yet, an AI Classifier that
-    /// includes no prompt or an AI analysis row that runs nothing.
+    /// includes no prompt or an Analysis or transformation row that runs nothing.
     Empty {
         name: SharedString,
         kind: Option<LevelKind>,
@@ -566,7 +557,7 @@ impl Missing {
             Self::DataSource => "Turn on a data source in the data sources row.".into(),
             Self::Classifier => "Add an AI Classifier row above this row, with a prompt.".into(),
             Self::Empty { name, kind: None } => format!(
-                "Make \u{201c}{name}\u{201d} an AI Classifier or AI analysis row: \
+                "Make \u{201c}{name}\u{201d} an AI Classifier or Analysis or transformation row: \
                  it passes no records on yet."
             ),
             Self::Empty {
@@ -577,7 +568,7 @@ impl Missing {
                 name,
                 kind: Some(LevelKind::AiAnalysis),
             } => format!(
-                "Pick an analysis for the AI analysis row \u{201c}{name}\u{201d}: it passes \
+                "Pick an analysis for the Analysis or transformation row \u{201c}{name}\u{201d}: it passes \
                  no records on yet."
             ),
             Self::Empty {
@@ -591,9 +582,9 @@ impl Missing {
 /// What the last row of `path`, from the data sources row down, lacks to
 /// receive records for `analysis` to work on: none once the data sources
 /// row has a source on and every row between passes records on, and for an
-/// analysis that keeps AI Classifiers' answers, the AI filter, at least one
+/// analysis that keeps AI Classifiers' answers, the Filter, at least one
 /// of them an AI Classifier. The others take the records as the data
-/// sources send them, or through any rows between, AI analysis rows too.
+/// sources send them, or through any rows between, Analysis or transformation rows too.
 /// Records flow as the 🔬 page counts them (see
 /// [`record_counts`](crate::records::record_counts)): a row passes on what it receives only while it has
 /// boxes.
@@ -629,7 +620,7 @@ pub fn missing(path: &[PathRow], analysis: Analysis) -> Vec<Missing> {
 mod tests {
     use super::{Analysis, Keep, LevelKind, Missing, PathRow, RecordCounts, TextKeep, regex_error};
 
-    /// What the AI filter at the end of `path` lacks.
+    /// What the Filter at the end of `path` lacks.
     fn missing(path: &[PathRow]) -> Vec<Missing> {
         super::missing(path, Analysis::AiFilter)
     }

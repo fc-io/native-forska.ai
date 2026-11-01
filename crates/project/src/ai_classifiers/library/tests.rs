@@ -457,7 +457,7 @@ fn a_project_keeps_the_prompts_and_sources_it_doesnt_know(cx: &mut TestAppContex
     cx.update(|cx| PromptLibrary::set_global(library.clone(), cx));
 
     // A project including alpha and a prompt whose file isn't there, with
-    // an AI filter keeping its "yes" answers, and a source the app
+    // a Filter keeping its "yes" answers, and a source the app
     // doesn't have.
     let route = crate::data_sources::SAMPLE_IMPORT_ROUTES[0].1;
     let text = format!(

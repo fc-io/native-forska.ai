@@ -23,7 +23,7 @@ pub fn open_level_page(
 
 /// A level's page, opened from its add box. The Data Source page lists the
 /// data sources to switch on, the AI Classifier page the prompts the row
-/// includes and new ones to write, and the AI analysis page the analyses,
+/// includes and new ones to write, and the Analysis or transformation page the analyses,
 /// of which the row runs one at a time.
 pub struct LevelPage {
     kind: LevelKind,

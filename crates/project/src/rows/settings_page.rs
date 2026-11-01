@@ -2,11 +2,11 @@
 //! "…" menu opens, or shows where it is open, as does a click on one of an
 //! inserted row's add boxes, once it has made the row that type: "Row
 //! Settings: <name>", with the row's name to change, under "Row Name", and,
-//! on every row but the data sources', its type: AI Classifier or AI analysis.
+//! on every row but the data sources', its type: AI Classifier or Analysis or transformation.
 //! An AI Classifier row's page then shows what its AI Classifier page does:
 //! the new prompts being written, with "Add Prompt" right of their heading,
 //! and the saved prompts, each with a switch that includes it in the row; an
-//! AI analysis row's what its AI analysis page does: the analyses, each
+//! Analysis or transformation row's what its Analysis or transformation page does: the analyses, each
 //! with a switch that makes the row run it. Changes
 //! are the row's at once, and the tab's title follows its name. Once the
 //! row is removed, the page is "Row Settings: removed", with nothing to
@@ -180,7 +180,7 @@ impl RowSettingsPage {
                 .child(select::button(
                     Select::new(&self.row_type)
                         .accessibility_label("Type")
-                        .placeholder("Pick AI Classifier or AI analysis"),
+                        .placeholder("Pick a type"),
                     colors,
                 ))
                 .into_any_element(),

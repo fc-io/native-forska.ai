@@ -328,7 +328,7 @@ impl TreeItem {
             )
     }
 
-    /// An AI analysis box's square buttons, side by side under its name: an
+    /// An Analysis or transformation box's square buttons, side by side under its name: an
     /// eye that shows the analysis's page, a cog wheel that shows its
     /// settings page, and a "…" button whose menu does the same or takes the
     /// analysis out of the row.

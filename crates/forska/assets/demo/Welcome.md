@@ -23,14 +23,14 @@ the records the row above it gives.
    as Europe PMC PubMed Mirror.
 2. On the AI Classifiers row, click *Add AI Classifier* and include the
    prompts that label the records against your criteria.
-3. On the AI analysis row, click *Add AI analysis* and pick the *AI filter*,
+3. On the Analysis or transformation row, click *Add analysis or transformation* and pick the *Filter*,
    which keeps the records that meet your criteria.
 4. Press play in the page's top left corner to run the rows.
 5. Press `{}` in the top right corner to see the rows as TOML. Editing the
    TOML edits the rows.
 6. Ask the agent in the left panel about what your project holds.
 
-With PubMed, a study design classifier and the AI filter, the TOML reads:
+With PubMed, a study design classifier and the Filter, the TOML reads:
 
 ```toml
 [[rows]]

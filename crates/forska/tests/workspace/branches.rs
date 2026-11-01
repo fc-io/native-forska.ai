@@ -240,7 +240,7 @@ fn branch_from_here_on_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppC
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // From the AI Classifiers row down: a set around it and the AI analysis
+    // From the AI Classifiers row down: a set around it and the Analysis or transformation
     // row, the data sources row above outside.
     row_menu(&mut h, 1, 4);
     assert_eq!(outline(&mut h), "B1: 1 {B2: 2 3 | B3: 4 5}");
@@ -260,7 +260,7 @@ fn branch_from_here_on_a_row_alone_in_its_tab_branches_its_set_with_every_tab(
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
-    // The AI analysis row's copy alone in Branch 3's tab, shown: "Branch
+    // The Analysis or transformation row's copy alone in Branch 3's tab, shown: "Branch
     // From Here" on it branches its set, every tab with it.
     row_menu(&mut h, 2, 4);
     assert_eq!(outline(&mut h), "B1: 1 2 {B2: 3 | B3: 4}");
@@ -488,7 +488,7 @@ fn a_set_nests_inside_a_tab_and_its_tabs_stack(cx: &mut TestAppContext) {
     h.click(tab, MouseButton::Left);
     let page = h.bounds("tree-levels".into());
     // Branch 1 and Branch 2 around every row, then in Branch 2's tab, the
-    // AI analysis row branched: a set inside the tab.
+    // Analysis or transformation row branched: a set inside the tab.
     row_menu(&mut h, 0, 4);
     row_menu(&mut h, 2, 4);
     assert_eq!(outline(&mut h), "B1: 1 2 3 | B2: 4 5 {B3: 6 | B4: 7}");
@@ -576,7 +576,7 @@ fn tabs_switch_between_copies_edited_apart(cx: &mut TestAppContext) {
     });
     h.draw();
     assert!(h.drawn("tree-level-1-node-1".into()));
-    // Made an AI analysis row, the copy shows its add box; Branch 2's tab
+    // Made an Analysis or transformation row, the copy shows its add box; Branch 2's tab
     // shows the AI Classifiers row with its one prompt.
     let tree = h.tree();
     tree.update_in(&mut h.cx, |tree, _, cx| {

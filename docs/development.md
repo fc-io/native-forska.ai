@@ -53,10 +53,10 @@ even Split and Move, clones it into the new pane, pinned but not permanent,
 so that pane closes once its tabs do. The 🔬 tab (`crates/project/src/tree/`) is one; its
 clone is a second view of the same setup. Its page is a node
 graph to come, on React Flow's dot grid, with rows of boxes for its levels.
-The levels are data sources, AI Classifiers and AI analysis. An empty
+The levels are data sources, AI Classifiers and Analysis or transformation. An empty
 level shows an add box ("Add Data Source", "Add AI Classifier", "Add AI
 analysis"). A click opens the level's page in a tab titled without "Add"
-("Data Source", "AI Classifier", "AI analysis"), or shows it if it is
+("Data Source", "AI Classifier", "Analysis or transformation"), or shows it if it is
 already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them ("Life
 Sciences Databases", "Covidence imports"), each with a switch, under a header with an "Add
@@ -122,20 +122,20 @@ page's edits. A button top right takes the prompt out of the row, keeping
 it among the prompts, or puts it back. The
 prompts are the app's, one library every window and project shows, kept
 in the app folders and first filled from a local copy of the server's
-`/api/prompts`; which a row includes is the project's. The AI analysis
+`/api/prompts`; which a row includes is the project's. The Analysis or transformation
 page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
-Classifier page lists its prompts, under "Analyses": the AI filter,
+Classifier page lists its prompts, under "Analyses": the Filter,
 Deduplicate and Count records, each with an icon, what it does and a switch. A row runs one at a time, so
 switching one on switches off the one it ran, and switching it off leaves
-none. The row's analysis shows on the 🔬 page's AI analysis level as a box
+none. The row's analysis shows on the 🔬 page's Analysis or transformation level as a box
 named after it, the arrows running into it, with the remove button, and
-under its name three square buttons side by side: an eye ("Show AI filter
-analysis") that opens an "AI filter analysis" tab for the row, or shows the
+under its name three square buttons side by side: an eye ("Show Filter
+analysis") that opens an "Filter analysis" tab for the row, or shows the
 open one, where the analysis's results show (below); a
-cog wheel ("Show AI filter settings") that opens an "AI filter settings"
+cog wheel ("Show Filter settings") that opens an "Filter settings"
 tab for the row, or shows the open one (`crates/project/src/analyses/settings_page.rs`); and
-a "…" button whose menu has "Show AI filter analysis", "Show AI filter
-settings" and "Remove Analysis". The AI filter settings page lists the AI
+a "…" button whose menu has "Show Filter analysis", "Show Filter
+settings" and "Remove Analysis". The Filter settings page lists the AI
 Classifiers that feed the row, each prompt an AI Classifier row above it
 on its way through the tabs includes (those on other tabs, or under it,
 never send it records), by its heading, in one list from the top: as
@@ -143,7 +143,7 @@ branches never merge, the rows above a row are those of one way through
 the tabs. The names of the branches around the filter's row, from the
 outermost in ("Branch 1 » Branch 4"), follow its name at the top, while
 there are branches besides the default. With no AI Classifier above the
-row it says so; the AI filter analysis page's answer filters are of the
+row it says so; the Filter analysis page's answer filters are of the
 same AI Classifiers, in the same order. The boxes of Count records and
 Deduplicate have no buttons: under their names they show counts of the
 records the row receives, as the row's info counts them, and clicking one
@@ -173,12 +173,12 @@ AI Classifier or the analysis is gone, copied with the row, and in the
 TOML as the row's `[[rows.keep]]` tables (`answers`; one of `includes`,
 `regex` and `judge`; or `from` and `to`). Once the row no longer runs the analysis, its
 analysis and settings pages say it was removed. Until a
-data source feeds the row, through an AI Classifier for the AI filter (Deduplicate
+data source feeds the row, through an AI Classifier for the Filter (Deduplicate
 and Count records take the data sources' records straight, or through
-AI analysis rows), the analysis
+Analysis or transformation rows), the analysis
 page says what is missing instead, a line each: a data source to
-turn on, an AI Classifier row to add above the AI filter's row, and any row between
-that passes no records on (an AI Classifier with no prompt, an AI analysis
+turn on, an AI Classifier row to add above the Filter's row, and any row between
+that passes no records on (an AI Classifier with no prompt, an Analysis or transformation
 row running nothing, or an inserted row with no type), by name. Records
 flow as the 🔬 page counts them, and with sets of tabs, any way through
 them that feeds the row will do. Once it is fed, it lists the records the analysis
@@ -218,14 +218,14 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 row), and "Row Settings" opens the row's Row Settings page
 (`crates/project/src/rows/settings_page.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change under "Row Name" and, on every row but the data
-sources', a select of its type, AI Classifier or AI analysis, which makes it one.
+sources', a select of its type, AI Classifier or Analysis or transformation, which makes it one.
 A new row's
-two add boxes, "Add AI Classifier" and "Add AI analysis", do that too: a
+two add boxes, "Add AI Classifier" and "Add analysis or transformation", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI Classifier
 row's page then shows what its AI Classifier page does: the new prompt to write,
 with "Add Prompt", and the saved prompts with their switches; an AI
-analysis row's, what its AI analysis page does. Each AI Classifier row
+analysis row's, what its Analysis or transformation page does. Each AI Classifier row
 includes its own prompts, from the project's, and the arrows run from the data
 sources to the AI Classifier row just under them. Last in the menu, on every row
 but the data sources', "Remove Row" removes the row, unless it is the only one
@@ -244,7 +244,7 @@ articles the analysis page lists, a record each, Europe PMC preprints 20, Europe
 Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
 three sources, so that 50 of their 150 records are duplicates; a Covidence
 import holds the 24 a Covidence import brought in, other sources none. An
-AI Classifier or AI analysis row forwards all it receives, but Deduplicate
+AI Classifier or Analysis or transformation row forwards all it receives, but Deduplicate
 one record of each article: with PubMed Mirror and OpenAlex on, it gets
 130, finds 30 duplicates and forwards 100. Where a line
 would run under the boxes, its label goes first, then its value is cut short
@@ -348,7 +348,7 @@ page shows the rows or the TOML on its own, and a split's clone shows what its
 page did. The TOML lists the rows from the top, a `[[rows]]` table each, with
 its id, name and kind (`data_sources`, `ai_classifier`, `ai_analysis`, or no
 `kind` for a new row), the routes of the data sources that are on, the ids of
-the prompts each AI Classifier row includes and the analysis each AI analysis
+the prompts each AI Classifier row includes and the analysis each Analysis or transformation
 row runs (`analysis = "ai_filter"`, `"deduplicate"` or `"count_records"`, or none). TOML has no null: what is none
 is left out. A set of branches is an item among the rows, the last of its
 sequence, a `[[rows]]` table with `[[rows.branches]]` tables and nothing
@@ -363,7 +363,7 @@ and a branch named "Group <its id>" reads as "Branch <its id>"; what is
 written is `branches`. Items after a set, in such a file, in the journal or
 typed in, aren't refused: they go into every tab of the set, the first
 tab's the items themselves and the others' deep copies, new rows and
-branches numbered on from the highest ids, an AI filter in a copy keeping
+branches numbered on from the highest ids, a Filter in a copy keeping
 of the copies of the AI Classifiers copied with it, and so on into the
 sets in the tabs (`crates/project/src/layout/normalize.rs`). Each way
 through the tabs then holds the rows it held, but rows of its own. A
@@ -375,7 +375,7 @@ doesn't parse or doesn't fit the schema, changes nothing, and the editor says
 why under the text, a mistake in the TOML at its line and column, until no
 page shows the TOML any more, when it is written anew from the rows. Routes
 and ids the app doesn't know, such as a prompt whose file is gone, stay in the
-layout, after the others, and an AI filter's settings for such a prompt as
+layout, after the others, and a Filter's settings for such a prompt as
 they are, though no box shows them. There is nothing to save.
 
 ### Projects
@@ -416,7 +416,7 @@ A project file from before projects were TOML is converted at launch (see
 Each project opens in a window of its own (`crates/forska/src/window.rs`),
 built as the launch window is: the app's title bar, the agent panel in the
 open dock, and the 🔬 tab pinned first, active and focused, its rows,
-branches, data sources, prompts, analyses and what the AI filters keep the
+branches, data sources, prompts, analyses and what the Filters keep the
 file's. The title bar shows the project's name, or a file without one its
 stem. A project already open isn't opened again: its window comes to the
 front, as Zed's does for a folder.
@@ -674,9 +674,9 @@ The shell is tested in three tiers:
    rows, their Branch Settings pages that rename and remove them, and the
    TOML that mirrors the tree, rows typed after a set going into its tabs,
    and
-   the AI Classifier page's prompts, and the AI analysis page's analyses,
+   the AI Classifier page's prompts, and the Analysis or transformation page's analyses,
    one to a row, whose box's eye, cog wheel and "…" menu show the Filter
-   analysis and AI analysis pages or take the analysis out, and the Filter
+   analysis and Analysis or transformation pages or take the analysis out, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
    page, "Load More", the calendar's upload days, the title search,
@@ -684,7 +684,7 @@ The shell is tested in three tiers:
    allows a list of answers, its answers toggling in a list that stays
    open, its chips' crosses and the cross that clears it, the selects
    following the prompts, and "Save Configuration" making the answers
-   picked those the AI filter keeps, which a page opened anew starts on),
+   picked those the Filter keeps, which a page opened anew starts on),
    selecting rows, the
    table scrolling sideways, and a split keeping the filters; and in
    the editor,
@@ -788,14 +788,14 @@ The shell is tested in three tiers:
    thread at its narrowest, its placeholder wrapped; a branch's tab under
    the pointer with its close
    button; zoomed in three steps, the 🔬 page with its arrows, the
-   agent panel answering with a table, and an editor; and the AI analysis
-   page, as it opens and with the AI filter on, the AI filter's box with its
-   three buttons, its "…" menu, and the AI filter analysis page, as it opens
+   agent panel answering with a table, and an editor; and the Analysis or transformation
+   page, as it opens and with the Filter on, the Filter's box with its
+   three buttons, its "…" menu, and the Filter analysis page, as it opens
    and with the dock hidden and its rows scrolled to, saying what it lacks
    with no source on and no prompt, with its calendar open on the upload
    days picked, and with an answer filter's list open on two answers
    picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
-   Custom text picked; and the AI filter settings page, as it opens, in a
+   Custom text picked; and the Filter settings page, as it opens, in a
    branch, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one; Count records' box
    with the count; and Deduplicate's with the duplicates and the rest) are

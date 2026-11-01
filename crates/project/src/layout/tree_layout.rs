@@ -102,7 +102,7 @@ impl TreeLayout {
 
     /// Makes `layout` the project's, as an edit to the TOML that leaves it
     /// does: the rows and their branches, the data sources, the prompts, the
-    /// analyses and what the AI filters keep, of what the project has (see
+    /// analyses and what the Filters keep, of what the project has (see
     /// [`Self::resolve`]). Writes the text anew, as a project file opens.
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
         let layout = self.resolve(layout, cx);
@@ -258,7 +258,7 @@ impl TreeLayout {
     }
 
     /// Gives the rows, their branches, the data sources, the prompts and the
-    /// analyses the layout, and the AI filters what it keeps of the AI
+    /// analyses the layout, and the Filters what it keeps of the AI
     /// Classifiers it has.
     fn apply(&self, cx: &mut App) {
         let tree = self
@@ -337,7 +337,7 @@ impl TreeLayout {
 
 /// What `levels` hold, in their branches, with the data sources each data
 /// sources row has on, the prompts each AI Classifier row includes, the
-/// analysis each AI analysis row runs and the answers its AI filter keeps.
+/// analysis each Analysis or transformation row runs and the answers its Filter keeps.
 pub(crate) fn read(
     levels: &Levels,
     sources: &DataSources,
@@ -375,7 +375,7 @@ pub(crate) fn read(
     })
 }
 
-/// The AI Classifiers of `layout` an AI filter has something to set for,
+/// The AI Classifiers of `layout` a Filter has something to set for,
 /// those of its AI Classifier rows from the top, each with what it offers,
 /// or none for a prompt the library doesn't have, whose settings are kept
 /// as they are.
@@ -421,7 +421,7 @@ fn keep_of(kept: &Kept) -> Keep {
     }
 }
 
-/// `layout` with each row running the AI filter keeping of the AI
+/// `layout` with each row running the Filter keeping of the AI
 /// Classifiers of `layout` (see [`filter_classifiers`]) what `keep` says,
 /// in their order: the answers picked of those that offer some, the text
 /// way of those whose answers are any text, and the numbers of a range,
@@ -525,7 +525,7 @@ pub(crate) fn fresh(levels: &Levels) -> Layout {
 
 /// A row of a layout: its boxes those of its kind's data sources or
 /// prompts that are `chosen`, in their pages' order, then the `missing`
-/// routes or ids the project doesn't know, or on an AI analysis row,
+/// routes or ids the project doesn't know, or on an Analysis or transformation row,
 /// `analysis`.
 #[allow(clippy::too_many_arguments)]
 fn layout_row(

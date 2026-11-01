@@ -230,13 +230,22 @@ pub(super) fn add_box(
         .focusable()
         .flex_col()
         .gap_2()
+        .px_3()
         .focus_visible(|style| style.border_color(colors.border_focused))
         .child(
             div()
                 .debug_selector(move || icon)
                 .child(Icon::default().data(icons::PLUS).size(ADD_ICON_SIZE)),
         )
-        .child(div().debug_selector(move || text).child(label))
+        // A label that wraps, such as "Add analysis or transformation",
+        // stays centred, each of its lines.
+        .child(
+            div()
+                .debug_selector(move || text)
+                .w_full()
+                .text_center()
+                .child(label),
+        )
 }
 
 /// Where a row's control sits: centred on the row, at the page's edge it is
@@ -245,7 +254,7 @@ pub(super) fn row_control_slot() -> Div {
     div().absolute().top_0().bottom_0().flex().items_center()
 }
 
-/// A row's or an AI analysis box's "…" button, which shows pressed while
+/// A row's or an Analysis or transformation box's "…" button, which shows pressed while
 /// its menu is open.
 #[derive(IntoElement)]
 pub(super) struct RowActionsButton {

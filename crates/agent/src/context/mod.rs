@@ -4,7 +4,7 @@
 //! [`collect`] reads the snapshot out of the workspace: the 🔬 tab's layout
 //! (its rows, their names and boxes, the records they receive and forward,
 //! whether the tree runs and its revision), the Data Source page's list, the
-//! AI Classifier prompts, the AI analysis page's analyses, the Settings and
+//! AI Classifier prompts, the Analysis or transformation page's analyses, the Settings and
 //! Project Settings selections, and the open tabs and editor buffers.
 //! [`render_context`] and
 //! [`system_prompt`] turn it into Markdown; they are pure, so the tests can
@@ -265,7 +265,7 @@ fn prompts(prompts: &Prompts) -> Vec<PromptSnapshot> {
 const INSTRUCTIONS: &str = "\
 You are Forska's assistant, inside the forska.ai desktop app. Forska screens \
 and analyses research records: a project's tree, on its 🔬 tab, runs records \
-from its data sources down through rows of AI Classifiers and AI analysis.
+from its data sources down through rows of AI Classifiers and Analysis or transformation.
 
 The user is looking at the app and asks about its data and content. Below is \
 a snapshot of the app's state, taken when they sent their latest message; \
@@ -382,7 +382,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          comes down as two or three records. Europe PMC preprints hold {} records, \
          Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; a \
          Covidence import holds {}, other sources none. An AI Classifier row and an \
-         AI analysis row forward all the records they receive, but one running \
+         Analysis or transformation row forward all the records they receive, but one running \
          Deduplicate keeps one record of each article and forwards those.\n\n",
         held(EUROPE_PMC_PREPRINTS_ROUTE),
         held(EUROPE_PMC_PUBMED_ROUTE),
@@ -402,8 +402,8 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         let kind = match row.kind {
             Some(LevelKind::DataSources) => "data sources",
             Some(LevelKind::AiClassifiers) => "AI Classifier",
-            Some(LevelKind::AiAnalysis) => "AI analysis",
-            None => "new row, type not picked yet (AI Classifier or AI analysis)",
+            Some(LevelKind::AiAnalysis) => "Analysis or transformation",
+            None => "new row, type not picked yet (AI Classifier, or Analysis or transformation)",
         };
         out.push_str(&format!(
             "{}. Row \"{}\" (id {}, {kind})\n",
@@ -622,7 +622,7 @@ fn render_draft(snapshot: &AppSnapshot, out: &mut String) {
     out.push('\n');
 }
 
-/// The answers an AI filter keeps, as its settings page sets them: those
+/// The answers a Filter keeps, as its settings page sets them: those
 /// of each AI Classifier with any picked or an LLM judging them, and every
 /// answer of the others.
 fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut String) {
@@ -684,11 +684,11 @@ fn render_kept(kept: &[Kept], prompt_names: &HashMap<&str, String>, out: &mut St
     ));
 }
 
-/// The analyses the AI analysis page offers, each with the rows that run
+/// The analyses the Analysis or transformation page offers, each with the rows that run
 /// it.
 fn render_analyses(snapshot: &AppSnapshot, out: &mut String) {
-    out.push_str("# AI analysis page: analyses\n\n");
-    out.push_str("An AI analysis row runs one of these at a time.\n\n");
+    out.push_str("# Analysis or transformation page: analyses\n\n");
+    out.push_str("An Analysis or transformation row runs one of these at a time.\n\n");
     for analysis in Analysis::ALL {
         let rows: Vec<String> = snapshot
             .layout

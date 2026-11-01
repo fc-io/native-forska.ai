@@ -14,7 +14,7 @@ impl Layout {
     /// the tabs holds the rows it held, but rows of its own. A copy has new
     /// rows, numbered on from the highest row id, with what was set on the
     /// rows it copies, and new branches, numbered on from the highest branch
-    /// id and named after their ids; what an AI filter in it keeps of an AI
+    /// id and named after their ids; what a Filter in it keeps of an AI
     /// Classifier in it is kept of the AI Classifier's copy, and of one
     /// above the set as it was. A layout already without is as it was.
     /// Fails only when there are no ids left for the copies.
@@ -91,7 +91,7 @@ fn push_down(items: &mut Vec<Item<LayoutRow>>, ids: &mut Ids) -> Result<(), Stri
 }
 
 /// A deep copy of `items`: new rows and branches, numbered on in `ids`, and
-/// what an AI filter in them keeps of an AI Classifier in them kept of its
+/// what a Filter in them keeps of an AI Classifier in them kept of its
 /// copy.
 fn copy_items(items: &[Item<LayoutRow>], ids: &mut Ids) -> Result<Vec<Item<LayoutRow>>, String> {
     let mut copies = HashMap::new();
@@ -131,7 +131,7 @@ fn copy_block(
         .collect()
 }
 
-/// Makes what each AI filter in `items` keeps of a row that `copies` has a
+/// Makes what each Filter in `items` keeps of a row that `copies` has a
 /// copy of kept of the copy.
 fn remap_kept(items: &mut [Item<LayoutRow>], copies: &HashMap<usize, usize>) {
     for item in items {

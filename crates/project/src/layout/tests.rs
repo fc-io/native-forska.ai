@@ -3,7 +3,7 @@ use crate::analyses::Analysis;
 use crate::branches::{Branch, BranchSet, Item, Tree};
 use crate::level::LevelKind;
 
-/// A row with `boxes` on it: on an AI analysis row, which runs no
+/// A row with `boxes` on it: on an Analysis or transformation row, which runs no
 /// analysis, none.
 fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
     let boxes = Some(boxes.iter().map(|key| key.to_string()).collect());
@@ -300,7 +300,7 @@ fn every_row_kind_and_setting_reads_back_and_writes_the_same_again() {
     };
     let mut rows = rows();
     // The sources' row with none on, the AI Classifier row with one
-    // prompt, a new row, and an AI analysis row with none, as before.
+    // prompt, a new row, and an Analysis or transformation row with none, as before.
     rows[0].data_sources = Some(Vec::new());
     rows[1].prompts = Some(vec!["a".into()]);
     let filter = LayoutRow {
@@ -556,7 +556,7 @@ fn a_layout_round_trips_through_its_toml() {
     ] {
         assert!(toml.contains(kind), "{kind} in {toml}");
     }
-    // A new row has no kind and no list, and an AI analysis row with no
+    // A new row has no kind and no list, and an Analysis or transformation row with no
     // analysis no `analysis`.
     let new_row = &toml[toml.find("id = 4").unwrap()..toml.find("id = 3").unwrap()];
     assert_eq!(
@@ -603,7 +603,7 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
     assert!(!toml.contains("keep"), "{toml}");
     assert_round_trips(&layout);
 
-    // Running the AI filter, it lists the answers it keeps.
+    // Running the Filter, it lists the answers it keeps.
     if let Item::Row(row) = &mut layout.tree.top.branches[0].items[3] {
         row.keep = Some(vec![
             Kept {
@@ -690,17 +690,17 @@ fn toml_that_doesnt_fit_the_schema_is_no_layout() {
             format!(
                 r#"rows = [{first}, {{ id = 2, kind = "ai_classifier", analysis = "ai_filter" }}]"#
             ),
-            "row 2: only AI analysis rows have `analysis`",
+            "row 2: only Analysis or transformation rows have `analysis`",
         ),
         (
             format!(r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", keep = [] }}]"#),
-            "row 2: only rows running the AI filter have `keep`",
+            "row 2: only rows running the Filter have `keep`",
         ),
         (
             format!(
                 r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", analysis = "deduplicate", keep = [] }}]"#
             ),
-            "row 2: only rows running the AI filter have `keep`",
+            "row 2: only rows running the Filter have `keep`",
         ),
         (
             format!(

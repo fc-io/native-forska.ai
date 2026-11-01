@@ -335,7 +335,7 @@ impl TreeItem {
         &self.setup.ai_classifiers
     }
 
-    /// The analysis each AI analysis row runs.
+    /// The analysis each Analysis or transformation row runs.
     pub fn analyses(&self) -> &Entity<Analyses> {
         &self.setup.analyses
     }
@@ -454,7 +454,7 @@ impl TreeItem {
         }
     }
 
-    /// Makes the row `id` an AI Classifier or AI analysis row, as its Row
+    /// Makes the row `id` an AI Classifier or Analysis or transformation row, as its Row
     /// Settings page does.
     pub fn set_level_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
         self.setup
@@ -544,7 +544,7 @@ impl TreeItem {
     }
 
     /// The records each of `levels` receives and forwards, by its boxes:
-    /// a data sources row's sources, and an AI analysis row's analysis.
+    /// a data sources row's sources, and an Analysis or transformation row's analysis.
     pub(super) fn record_counts(&self, levels: &[Level], cx: &App) -> Vec<RecordCounts> {
         record_counts(&record_rows(levels, &self.setup, cx))
     }

@@ -7,7 +7,7 @@
 //! ([`read_project`]); each opens in a window of its own, whose 🔬 tab is
 //! the project built from its layout ([`TreeItem::for_project`]): its rows
 //! and branches, the data sources on, the prompts included, the analyses run
-//! and what the AI filters keep. A file whose text isn't a layout, of a
+//! and what the Filters keep. A file whose text isn't a layout, of a
 //! project the journal holds nothing of, opens nothing, and the reason
 //! says why.
 //!

@@ -195,7 +195,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(640.), px(30.)), None);
         }),
         // Project Settings, from the app menu: the models for AI
-        // suggestions and, by default, AI Classifiers and AI analysis,
+        // suggestions and, by default, AI Classifiers and Analysis or transformation,
         // each in a select.
         snapshot("28-project-settings", |shot| {
             shot.dispatch(Box::new(OpenProjectSettings));
@@ -251,7 +251,7 @@ pub fn trials() -> Vec<Trial> {
         // "32-tree-edit-rows" with the insert button under the data
         // sources clicked: a row there, in a darker band with as much
         // band above and below its add boxes, for an AI Classifier and an
-        // AI analysis, as there is page between it and the rows
+        // Analysis or transformation, as there is page between it and the rows
         // next to it, the insert buttons on its band's edges; its handle,
         // and its remove button right of that, as the rows under it have.
         tree_snapshot("33-tree-inserted-row", false, |shot| {
@@ -465,9 +465,9 @@ pub fn trials() -> Vec<Trial> {
             shot.ask("How many data sources are on and what are their record counts?");
             shot.ask("Which AI Classifier prompts does the tree use?");
         }),
-        // "Branch From Here" on the AI analysis row, the last: a border
+        // "Branch From Here" on the Analysis or transformation row, the last: a border
         // around it alone, with two tabs, Branch 2 and Branch 3, each
-        // holding an AI analysis row with its add box, Branch 3, the copy,
+        // holding an Analysis or transformation row with its add box, Branch 3, the copy,
         // shown, and no border around the rows above it.
         tree_snapshot("49-tree-branch-last-row", false, |shot| {
             shot.branch_rows(&[2]);
@@ -497,7 +497,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // "Branch From Here" on the AI Classifiers row: a border around it
-        // and the AI analysis row, the data sources row above it outside.
+        // and the Analysis or transformation row, the data sources row above it outside.
         tree_snapshot("52-tree-branch-from-here-second", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
@@ -514,7 +514,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // Branch 1 and Branch 2 around every row, then in Branch 2's tab
-        // the AI analysis row branched, and its copy, alone in its tab:
+        // the Analysis or transformation row branched, and its copy, alone in its tab:
         // a set in the tab, and a set in that, each with its border
         // further in, the inner set's tabs beside the outer's, a step down.
         tree_snapshot("54-tree-branch-nested", false, |shot| {
@@ -529,7 +529,7 @@ pub fn trials() -> Vec<Trial> {
         }),
         // The AI Classifiers row branched, then its copy, shown, made an AI
         // analysis row and Branch 2's tab clicked: the AI Classifiers row
-        // with its two prompts, while Branch 3 holds AI analysis rows.
+        // with its two prompts, while Branch 3 holds Analysis or transformation rows.
         tree_snapshot("55-tree-branch-tabs-switched", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.add_source_on("cov | GPT 5.5 xhigh | 2");
@@ -598,7 +598,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(100.), px(780.)), None);
             shot.hide_scrollbars();
         }),
-        // The AI analysis row branched, and its copy, alone in its tab,
+        // The Analysis or transformation row branched, and its copy, alone in its tab,
         // then "Branch From Here" on the data sources row: the whole tree
         // copied, a border around every row with tabs Branch 1 and Branch
         // 8, the copy, shown, and in it copies of both sets, each showing
@@ -671,20 +671,20 @@ pub fn trials() -> Vec<Trial> {
                 shot.key("cmd-=");
             }
         }),
-        // The AI analysis page, opened from its add box: the analyses,
-        // the AI filter, Deduplicate and Count records, each with its icon,
+        // The Analysis or transformation page, opened from its add box: the analyses,
+        // the Filter, Deduplicate and Count records, each with its icon,
         // what it does and a switch, off.
         tree_snapshot("66-ai-analysis-page", false, |shot| {
             shot.click(point(px(623.), px(481.)));
             shot.move_to(point(px(640.), px(700.)), None);
         }),
-        // Its switch on: the row runs the AI filter.
+        // Its switch on: the row runs the Filter.
         tree_snapshot("67-ai-analysis-filter-on", false, |shot| {
             shot.click(point(px(623.), px(481.)));
             shot.run_ai_filter(2);
             shot.move_to(point(px(640.), px(700.)), None);
         }),
-        // A source on, a prompt included and the AI filter run: the AI
+        // A source on, a prompt included and the Filter run: the AI
         // analysis row's box, named after it, an arrow into it from the
         // AI Classifier's box, and under its name its three square
         // buttons, an eye, a cog wheel and "…". The pointer is over the
@@ -696,7 +696,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(721.), px(476.)), None);
         }),
         // Its "…" button clicked: pressed, with its menu under it, "Show
-        // AI filter analysis", "Show AI filter settings" and "Remove
+        // Filter analysis", "Show Filter settings" and "Remove
         // Analysis".
         tree_snapshot("69-tree-ai-filter-menu", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
@@ -705,7 +705,7 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(757.), px(520.)));
             shot.settle();
         }),
-        // A Covidence import on: its eye clicked, the "AI filter analysis"
+        // A Covidence import on: its eye clicked, the "Filter analysis"
         // page, after the 🔬 tab, under the row's name: the import's records
         // of the mock articles, after the web app's reviews page, the
         // filters over them.
@@ -732,8 +732,8 @@ pub fn trials() -> Vec<Trial> {
             shot.scroll(point(px(640.), px(500.)), point(px(0.), px(-300.)));
             shot.move_to(point(px(900.), px(86.)), None);
         }),
-        // The AI filter run with no data source on and no prompt in
-        // the AI Classifier: its eye clicked, the AI filter analysis page
+        // The Filter run with no data source on and no prompt in
+        // the AI Classifier: its eye clicked, the Filter analysis page
         // says what it lacks in place of the articles.
         tree_snapshot("72-filter-analysis-not-connected", false, |shot| {
             shot.run_ai_filter(2);
@@ -786,7 +786,7 @@ pub fn trials() -> Vec<Trial> {
             }
             shot.move_to(point(px(640.), px(30.)), None);
         }),
-        // The AI filter's cog wheel clicked: the "AI filter settings"
+        // The Filter's cog wheel clicked: the "Filter settings"
         // page, after the 🔬 tab, listing the AI Classifier row's two
         // prompts, with no branch's name, as there is only the default
         // branch.

@@ -1,4 +1,4 @@
-//! The AI filter analysis page: what a row lacks until it is fed, the
+//! The Filter analysis page: what a row lacks until it is fed, the
 //! judged articles and their filters, and a split keeping them.
 
 use project::analyses::open_analysis_page;
@@ -13,7 +13,7 @@ use super::*;
 const PUBMED: usize = 1;
 const OPENALEX: usize = 2;
 
-/// The AI filter analysis page of a row running the AI filter, shown from its
+/// The Filter analysis page of a row running the Filter, shown from its
 /// box's eye button, and the list on it: the 130 records of the Europe PMC
 /// PubMed Mirror and OpenAlex, 30 of them copies.
 fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<ReviewsView>) {
@@ -37,7 +37,7 @@ fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<Review
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-            .expect("the AI filter analysis page")
+            .expect("the Filter analysis page")
     });
     let reviews = h.cx.read(|cx| page.read(cx).reviews().clone());
     (page, reviews)
@@ -67,7 +67,7 @@ fn the_filter_analysis_page_says_what_it_lacks_until_it_is_fed(cx: &mut TestAppC
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-            .expect("the AI filter analysis page")
+            .expect("the Filter analysis page")
     });
     let missing = |h: &mut Harness| h.cx.read(|cx| page.read(cx).missing(cx));
     let empty = |h: &mut Harness, id: usize, kind: Option<LevelKind>| Missing::Empty {
@@ -102,7 +102,7 @@ fn the_filter_analysis_page_says_what_it_lacks_until_it_is_fed(cx: &mut TestAppC
     h.draw();
     let inserted = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
     assert_eq!(missing(&mut h), [empty(&mut h, inserted, None)]);
-    let filter_page = h.tab("AI filter analysis").center();
+    let filter_page = h.tab("Filter analysis").center();
     h.click(filter_page, MouseButton::Left);
     assert!(h.drawn("analysis-page-notice".into()));
     assert!(!h.drawn("reviews-table".into()));
@@ -175,7 +175,7 @@ fn count_records_wants_no_ai_classifier_above_it(cx: &mut TestAppContext) {
     );
     assert!(h.drawn("analysis-page-notice".into()));
 
-    // Made an AI analysis row running Deduplicate, the row above passes on
+    // Made an Analysis or transformation row running Deduplicate, the row above passes on
     // the data sources' records, and it counts them, with no AI Classifier
     // above it.
     h.cx.update(|_, cx| {
@@ -566,7 +566,7 @@ fn save_configuration_makes_the_answers_picked_those_the_ai_filter_keeps(cx: &mu
     };
 
     // Beside the selects, it reads that the answers picked, none, are
-    // those the AI filter keeps: every one.
+    // those the Filter keeps: every one.
     let select = h.bounds("reviews-answers-0".into());
     let button = h.bounds("reviews-save-answers".into());
     assert!(button.left() > select.right());
@@ -574,7 +574,7 @@ fn save_configuration_makes_the_answers_picked_those_the_ai_filter_keeps(cx: &mu
     assert!(saved(&mut h));
     assert!(kept(&mut h).is_empty());
 
-    // Answers picked are not kept until it is clicked; then the AI filter
+    // Answers picked are not kept until it is clicked; then the Filter
     // keeps them, as its settings page and the TOML show.
     h.click(select.center(), MouseButton::Left);
     for ix in [2, 0] {
@@ -625,7 +625,7 @@ fn save_configuration_makes_the_answers_picked_those_the_ai_filter_keeps(cx: &mu
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-            .expect("the AI filter analysis page")
+            .expect("the Filter analysis page")
     });
     assert_ne!(reopened, page);
     let reviews = h.cx.read(|cx| reopened.read(cx).reviews().clone());
@@ -665,7 +665,7 @@ fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
             .read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-            .expect("the clone of the AI filter analysis page")
+            .expect("the clone of the Filter analysis page")
     });
     assert_ne!(clone, page);
     let copy = h.cx.read(|cx| clone.read(cx).reviews().clone());

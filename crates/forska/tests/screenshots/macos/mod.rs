@@ -365,7 +365,7 @@ impl Shot {
         })
     }
 
-    /// Picks `from` to `to` in the active AI filter analysis page's
+    /// Picks `from` to `to` in the active Filter analysis page's
     /// calendar, as two clicks on its days do.
     fn pick_upload_days(&mut self, from: &str, to: &str) {
         let workspace = self._workspace.clone();
@@ -377,7 +377,7 @@ impl Shot {
                 .read(cx)
                 .active_item()
                 .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-                .expect("the AI filter analysis page");
+                .expect("the Filter analysis page");
             let calendar = page.read(cx).reviews().read(cx).calendar().clone();
             calendar.update(cx, |calendar, cx| {
                 calendar.activate_date(from, cx);
@@ -414,7 +414,7 @@ impl Shot {
         self.draw();
     }
 
-    /// Shows the AI filter settings page of the AI analysis row at `ix`
+    /// Shows the Filter settings page of the Analysis or transformation row at `ix`
     /// on the 🔬 tab, as its box's cog wheel does.
     fn show_analysis_settings(&mut self, ix: usize) {
         let (tree, workspace) = (self.tree(), self._workspace.clone());
@@ -430,7 +430,7 @@ impl Shot {
         self.draw();
     }
 
-    /// Picks for the AI filter of the AI analysis row at `ix` on the 🔬 tab
+    /// Picks for the Filter of the Analysis or transformation row at `ix` on the 🔬 tab
     /// the answers `picks` to keep, as its settings page's checkboxes do:
     /// each the index of an AI Classifier in the page's list, and an
     /// answer.
@@ -466,7 +466,7 @@ impl Shot {
     }
 
     /// Keeps the answers of the AI Classifier at `classifier` in the list
-    /// of the settings page of the AI analysis row at `ix`, answers
+    /// of the settings page of the Analysis or transformation row at `ix`, answers
     /// that are any text, the way `way` by `text`, as its radio button and
     /// the text typed under it do.
     fn keep_text(&mut self, ix: usize, classifier: usize, way: TextKeep, text: &'static str) {
@@ -498,7 +498,7 @@ impl Shot {
         self.draw();
     }
 
-    /// Makes the row at `ix` on the 🔬 tab an AI analysis row, as its Row
+    /// Makes the row at `ix` on the 🔬 tab an Analysis or transformation row, as its Row
     /// Settings page does.
     fn make_analysis(&mut self, ix: usize) {
         let tree = self.tree();
@@ -511,14 +511,14 @@ impl Shot {
         self.draw();
     }
 
-    /// Makes the AI analysis row at `ix` on the 🔬 tab run the AI filter,
-    /// as its AI analysis page's switch does.
+    /// Makes the Analysis or transformation row at `ix` on the 🔬 tab run the Filter,
+    /// as its Analysis or transformation page's switch does.
     fn run_ai_filter(&mut self, ix: usize) {
         self.run_analysis(ix, Analysis::AiFilter);
     }
 
-    /// Makes the AI analysis row at `ix` on the 🔬 tab run `analysis`, as
-    /// its AI analysis page's switch does.
+    /// Makes the Analysis or transformation row at `ix` on the 🔬 tab run `analysis`, as
+    /// its Analysis or transformation page's switch does.
     fn run_analysis(&mut self, ix: usize, analysis: Analysis) {
         let tree = self.tree();
         self.cx.update(|cx| {

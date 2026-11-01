@@ -34,7 +34,7 @@ fn prompt(id: &str, heading: &str, text: &str) -> PromptSnapshot {
 }
 
 /// Two sources on, an AI Classifier row that includes one of two prompts,
-/// an AI analysis row that runs the AI filter, and Welcome.md open.
+/// an Analysis or transformation row that runs the Filter, and Welcome.md open.
 fn snapshot() -> AppSnapshot {
     AppSnapshot {
         layout: Some(Layout {
@@ -168,11 +168,11 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
     assert!(context.contains("   - Prompt \"RCTs only\" (id p1)"));
     assert!(context.contains("   - Total records received: 80\n   - Total records forwarded: 80"));
     assert!(context.contains("Europe PMC preprints hold 20 records, Europe PMC PubMed Mirror 60"));
-    // The AI analysis row runs the AI filter, which takes in what the
+    // The Analysis or transformation row runs the Filter, which takes in what the
     // AI Classifier row forwards.
-    assert!(context.contains("3. Row \"3 Thiamine Sorbonne\" (id 3, AI analysis)"));
+    assert!(context.contains("3. Row \"3 Thiamine Sorbonne\" (id 3, Analysis or transformation)"));
     assert!(context.contains(
-        "   - Analysis \"AI filter\": Keep the records that meet your criteria and filter \
+        "   - Analysis \"Filter\": Keep the records that meet your criteria and filter \
          out the rest.\n   - Keeps the answers \"yes\" or \"maybe\" of prompt \"RCTs only\" \
          in row id 2, the answers an LLM judges to meet \"over 18\" of prompt \"Adults\" in \
          row id 2, the answers from 4 to 8 of prompt \"p3\" in row id 2, the answers that \
@@ -200,18 +200,18 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
     // With no analysis, it takes in nothing.
     let context = with(None);
     assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));
-    assert!(context.contains("- \"AI filter\" (no row runs it): "));
+    assert!(context.contains("- \"Filter\" (no row runs it): "));
 }
 
 #[test]
 fn the_analyses_say_which_rows_run_them() {
     let context = render_context(&snapshot());
     assert!(context.contains(
-        "# AI analysis page: analyses\n\nAn AI analysis row runs one of these at a time.\n\n\
-         - \"AI filter\" (run by row \"3 Thiamine Sorbonne\"): Keep the records that meet \
+        "# Analysis or transformation page: analyses\n\nAn Analysis or transformation row runs one of these at a time.\n\n\
+         - \"Filter\" (run by row \"3 Thiamine Sorbonne\"): Keep the records that meet \
          your criteria and filter out the rest.\n"
     ));
-    assert!(!context.contains("AI analysis page: saved prompts"));
+    assert!(!context.contains("Analysis or transformation page: saved prompts"));
 }
 
 #[test]

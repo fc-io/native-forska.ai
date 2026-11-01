@@ -64,7 +64,7 @@ const STUDY_DESIGN: &str = r#"{
 "#;
 
 /// A project file as the app wrote them before they were TOML: a new row
-/// with a `null` kind, and an AI analysis row with a `null` analysis.
+/// with a `null` kind, and an Analysis or transformation row with a `null` analysis.
 const PROJECT: &str = r#"{
   "rows": [
     {
