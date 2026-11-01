@@ -1,8 +1,8 @@
 //! The analyses an AI analysis row can run on the records it receives, as
-//! its AI analysis page offers them, one at a time: the AI filter and
-//! Deduplicate. The page lists them as the AI Classifier page lists its
-//! prompts, each with a switch, and switching one on switches off the one
-//! the row ran.
+//! its AI analysis page offers them, one at a time: the AI filter,
+//! Deduplicate and Count records. The page lists them as the AI Classifier
+//! page lists its prompts, each with a switch, and switching one on
+//! switches off the one the row ran.
 //!
 //! Which analysis each row runs lives in an [`Analyses`] entity that the 🔬
 //! tab owns, by the row's id, so it outlives the page, as do the answers of
@@ -39,8 +39,8 @@ pub use analysis_page::{AnalysisPage, answer_filters, open_analysis_page};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,
-    KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, NOTHING_TO_SET_TEXT, REGEX_LABEL,
-    classifiers_above, open_analysis_settings,
+    KEEP_DESCRIPTION, KEEP_LABEL, NO_CLASSIFIERS_TEXT, REGEX_LABEL, classifiers_above,
+    open_analysis_settings,
 };
 
 /// The heading of the AI analysis page's list, and what screen readers call
@@ -61,17 +61,21 @@ pub enum Analysis {
     /// as the same study from several data sources.
     #[serde(rename = "deduplicate")]
     Deduplicate,
+    /// Counts the records and passes them all on.
+    #[serde(rename = "count_records")]
+    CountRecords,
 }
 
 impl Analysis {
     /// Every analysis, in the AI analysis page's order.
-    pub const ALL: [Self; 2] = [Self::AiFilter, Self::Deduplicate];
+    pub const ALL: [Self; 3] = [Self::AiFilter, Self::Deduplicate, Self::CountRecords];
 
     /// Its name, on the AI analysis page and on its box.
     pub fn name(self) -> &'static str {
         match self {
             Self::AiFilter => "AI filter",
             Self::Deduplicate => "Deduplicate",
+            Self::CountRecords => "Count records",
         }
     }
 
@@ -80,6 +84,7 @@ impl Analysis {
         match self {
             Self::AiFilter => "the AI filter",
             Self::Deduplicate => "Deduplicate",
+            Self::CountRecords => "Count records",
         }
     }
 
@@ -88,6 +93,28 @@ impl Analysis {
         match self {
             Self::AiFilter => "Keep the records that meet your criteria and filter out the rest.",
             Self::Deduplicate => "Keep one record of each study and filter out its duplicates.",
+            Self::CountRecords => "Count the records and pass them all on.",
+        }
+    }
+
+    /// Whether it keeps answers of the AI Classifiers that feed its row,
+    /// which its pages pick: only the AI filter does.
+    pub fn keeps_answers(self) -> bool {
+        self == Self::AiFilter
+    }
+
+    /// What its settings page says while it has nothing to set: none for
+    /// the AI filter.
+    pub fn nothing_to_set(self) -> Option<&'static str> {
+        match self {
+            Self::AiFilter => None,
+            Self::Deduplicate => Some(
+                "Nothing to set yet: Deduplicate keeps one record of each study the row receives.",
+            ),
+            Self::CountRecords => Some(
+                "Nothing to set yet: Count records counts the records the row receives and \
+                 passes them all on.",
+            ),
         }
     }
 
@@ -96,6 +123,7 @@ impl Analysis {
         match self {
             Self::AiFilter => "AI filter analysis",
             Self::Deduplicate => "Deduplicate analysis",
+            Self::CountRecords => "Count records analysis",
         }
     }
 
@@ -105,6 +133,7 @@ impl Analysis {
         match self {
             Self::AiFilter => "Show AI filter analysis",
             Self::Deduplicate => "Show Deduplicate analysis",
+            Self::CountRecords => "Show Count records analysis",
         }
     }
 
@@ -113,6 +142,7 @@ impl Analysis {
         match self {
             Self::AiFilter => "AI filter settings",
             Self::Deduplicate => "Deduplicate settings",
+            Self::CountRecords => "Count records settings",
         }
     }
 
@@ -122,6 +152,7 @@ impl Analysis {
         match self {
             Self::AiFilter => "Show AI filter settings",
             Self::Deduplicate => "Show Deduplicate settings",
+            Self::CountRecords => "Show Count records settings",
         }
     }
 
@@ -130,6 +161,7 @@ impl Analysis {
         match self {
             Self::AiFilter => icons::FILTER,
             Self::Deduplicate => icons::COPIES,
+            Self::CountRecords => icons::HASH,
         }
     }
 }

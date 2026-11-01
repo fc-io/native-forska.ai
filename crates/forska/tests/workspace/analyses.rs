@@ -19,7 +19,14 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     );
     let runs = |h: &mut Harness| h.cx.read(|cx| analyses.read(cx).analysis(row));
     assert_eq!(runs(&mut h), None);
-    assert_eq!(Analysis::ALL, [Analysis::AiFilter, Analysis::Deduplicate]);
+    assert_eq!(
+        Analysis::ALL,
+        [
+            Analysis::AiFilter,
+            Analysis::Deduplicate,
+            Analysis::CountRecords
+        ]
+    );
 
     // The AI analysis row's add box opens its AI analysis page, which lists
     // the analyses, the AI filter first, each with a switch, none on.
@@ -33,7 +40,9 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert!(h.drawn("analysis-0-description".into()));
     assert!(h.drawn("analysis-1-icon".into()));
     assert!(h.drawn("analysis-1-name".into()));
-    assert!(!h.drawn("analysis-2".into()));
+    assert!(h.drawn("analysis-2-icon".into()));
+    assert!(h.drawn("analysis-2-name".into()));
+    assert!(!h.drawn("analysis-3".into()));
 
     // Its switch makes the row run it, and switches it off again: one at a
     // time, or none.
@@ -50,6 +59,14 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     h.click(deduplicate, MouseButton::Left);
     assert_eq!(runs(&mut h), Some(Analysis::Deduplicate));
     assert!(h.layout().to_toml().contains(r#"analysis = "deduplicate""#));
+    let count = h.bounds("analysis-2".into()).center();
+    h.click(count, MouseButton::Left);
+    assert_eq!(runs(&mut h), Some(Analysis::CountRecords));
+    assert!(
+        h.layout()
+            .to_toml()
+            .contains(r#"analysis = "count_records""#)
+    );
     h.click(filter, MouseButton::Left);
     assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
     // The layout has it, and so the TOML.
@@ -232,6 +249,18 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
 
 #[gpui_kit::test]
 fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
+    shows_its_pages_with_no_answers_to_keep(cx, Analysis::Deduplicate);
+}
+
+#[gpui_kit::test]
+fn count_records_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
+    shows_its_pages_with_no_answers_to_keep(cx, Analysis::CountRecords);
+}
+
+/// Shows the pages of `analysis`, one that keeps no answers, from its box
+/// on an AI analysis row that an AI Classifier feeds.
+fn shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext, analysis: Analysis) {
+    assert!(!analysis.keeps_answers());
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -241,27 +270,23 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     let tree = h.tree();
     let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
     let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
-    h.cx.update(|_, cx| {
-        analyses.update(cx, |analyses, cx| {
-            analyses.set(row, Some(Analysis::Deduplicate), cx)
-        })
-    });
+    h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
     h.draw();
 
-    // Its box's eye shows the "Deduplicate analysis" page: the records, with
-    // none of the AI filter's answer filters, though the AI Classifier's
-    // prompt allows a list of answers.
+    // Its box's eye shows its page, such as "Deduplicate analysis": the
+    // records, with none of the AI filter's answer filters, though the AI
+    // Classifier's prompt allows a list of answers.
     let show = h.bounds("tree-level-2-node-0-show".into()).center();
     h.click(show, MouseButton::Left);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Deduplicate analysis")
+        Some(analysis.page_title())
     );
     let page = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-            .expect("the Deduplicate analysis page")
+            .expect("the analysis page")
     });
     let reviews = h.cx.read(|cx| page.read(cx).reviews().clone());
     assert!(h.cx.read(|cx| reviews.read(cx).answer_filters().is_empty()));
@@ -269,22 +294,22 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     assert!(h.drawn("reviews-table".into()));
     assert!(!h.drawn("reviews-answers".into()));
 
-    // Its cog wheel shows the "Deduplicate settings" page, which has nothing
-    // to set yet.
+    // Its cog wheel shows its settings page, such as "Deduplicate settings",
+    // which has nothing to set yet.
     h.click(tab, MouseButton::Left);
     let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
     h.click(settings, MouseButton::Left);
     assert_eq!(
         h.active_label(&pane).as_deref(),
-        Some("Deduplicate settings")
+        Some(analysis.settings_title())
     );
     assert!(h.drawn("analysis-settings-summary".into()));
     assert!(h.drawn("analysis-settings-nothing".into()));
     assert!(!h.drawn("analysis-settings-classifiers".into()));
     assert!(!h.drawn("analysis-settings-empty".into()));
 
-    // Switched to the AI filter, the row no longer runs Deduplicate, and its
-    // pages say so.
+    // Switched to the AI filter, the row no longer runs it, and its pages
+    // say so.
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
             analyses.set(row, Some(Analysis::AiFilter), cx)
@@ -292,7 +317,7 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     });
     h.draw();
     assert!(h.drawn("analysis-settings-removed".into()));
-    let page = h.tab("Deduplicate analysis").center();
+    let page = h.tab(analysis.page_title()).center();
     h.click(page, MouseButton::Left);
     assert!(h.drawn("analysis-page-notice".into()));
     assert!(!h.drawn("reviews-table".into()));

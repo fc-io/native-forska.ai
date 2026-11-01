@@ -60,8 +60,8 @@
 //! offers each. A data sources row lists the routes of its sources that
 //! are on in `data_sources`, an AI Classifier row the ids of the prompts it
 //! includes in `prompts`, and an AI analysis row the analysis it runs in
-//! `analysis`, `"ai_filter"` or `"deduplicate"`, left out while it runs
-//! none; no other row has
+//! `analysis`, `"ai_filter"`, `"deduplicate"` or `"count_records"`, left
+//! out while it runs none; no other row has
 //! any of them. TOML has no null: whatever is none is left out. Each id is
 //! its row's own, up to [`MAX_ROW_ID`]. A row whose id is new is a new row,
 //! and a row left out is removed. A missing `name` is empty, a missing list

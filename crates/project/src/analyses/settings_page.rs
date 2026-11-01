@@ -22,9 +22,10 @@
 //! ends pick the numbers kept, which a line over it says. One whose
 //! numbers have no lower or upper bound, or a type the select doesn't
 //! offer, says every answer is kept. What is set lives in the
-//! [`Analyses`](super::Analyses) entity, by the row's id. Deduplicate keeps
-//! no answers, so its page, "Deduplicate settings", says it has nothing to
-//! set yet. Once the row no longer runs the analysis, the page says so.
+//! [`Analyses`](super::Analyses) entity, by the row's id. Deduplicate and
+//! Count records keep no answers, so their pages, such as "Deduplicate
+//! settings", say they have nothing to set yet. Once the row no longer runs
+//! the analysis, the page says so.
 //! Nothing here talks to the API.
 
 use std::collections::HashMap;
@@ -47,9 +48,6 @@ use crate::{
 pub const CLASSIFIERS_LABEL: &str = "AI Classifiers";
 /// What the page says while no AI Classifier feeds the row.
 pub const NO_CLASSIFIERS_TEXT: &str = "No AI Classifiers above this row yet.";
-/// What Deduplicate's settings page says.
-pub const NOTHING_TO_SET_TEXT: &str =
-    "Nothing to set yet: Deduplicate keeps one record of each study the row receives.";
 /// What screen readers call an AI Classifier's checkboxes or radio buttons.
 pub const KEEP_LABEL: &str = "Answers to keep";
 /// What the page says over the AI Classifiers.
@@ -243,11 +241,12 @@ impl AnalysisSettingsPage {
     }
 
     /// The AI Classifiers whose answers the analysis keeps: for the AI
-    /// filter those above the row, for Deduplicate none.
+    /// filter those above the row, for the others none.
     fn classifiers(&self, cx: &App) -> Vec<Classifier> {
-        match self.analysis {
-            Analysis::AiFilter => classifiers_above(&self.setup, self.row, cx),
-            Analysis::Deduplicate => Vec::new(),
+        if self.analysis.keeps_answers() {
+            classifiers_above(&self.setup, self.row, cx)
+        } else {
+            Vec::new()
         }
     }
 
@@ -405,16 +404,16 @@ impl AnalysisSettingsPage {
     }
 
     /// What the analysis has to set: for the AI filter, the AI Classifiers
-    /// above the row; for Deduplicate, nothing yet, as the page says.
+    /// above the row; for the others, nothing yet, as the page says.
     fn render_settings(&self, cx: &App) -> Vec<AnyElement> {
-        match self.analysis {
-            Analysis::AiFilter => self.render_classifiers(cx),
-            Analysis::Deduplicate => vec![
+        match self.analysis.nothing_to_set() {
+            None => self.render_classifiers(cx),
+            Some(text) => vec![
                 div()
                     .debug_selector(|| "analysis-settings-nothing".into())
                     .px_1()
                     .text_color(theme::colors(cx).text_muted)
-                    .child(NOTHING_TO_SET_TEXT)
+                    .child(text)
                     .into_any_element(),
             ],
         }
