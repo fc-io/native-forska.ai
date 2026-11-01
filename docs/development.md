@@ -208,12 +208,13 @@ checked, and a split's clone starts with the page's filters. Arrows run from eac
 to each AI Classifier's, as every classifier screens every source's records (the
 server's judge queue cross-joins them), routed as React Flow's smooth step
 edges: down from the middle of each source's bottom, round a tight corner
-and across to where the arrows between the two rows run together, down
-that together, and across and down again to the middle of each
-classifier's top, with a filled arrowhead. They run together under the
+and across to where the arrows between the two rows run together, round a
+wider one down that together, and the same way out across and down again
+to the middle of each classifier's top, with a filled arrowhead. They run together under the
 upper box where there is one, else over the lower box where there is one,
 else halfway between the two rows' middles; and down the middle of the
-longest stretch of the gap that no branch's edge crosses. The boxes are laid out
+longest stretch of the gap that no branch's edge or the top of its tabs
+crosses. The boxes are laid out
 first and the arrows drawn under them from where they ended up, in the same
 frame. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the

@@ -44,7 +44,7 @@ impl Anchors {
     /// An arrow from every box of a row to every box of the row under it,
     /// where both have boxes: by row, then by upper box, then by lower box.
     /// They run together clear of the `lines` across the page, the
-    /// branches' top and bottom edges, at `rem_size`.
+    /// branches' top and bottom edges and their tabs' tops, at `rem_size`.
     pub(super) fn edges(&self, lines: &[Pixels], rem_size: Pixels) -> Vec<Edge> {
         self.rows
             .iter()
@@ -72,8 +72,8 @@ impl Anchors {
 /// the lower ones; down, [`JUNCTION_LENGTH`] about the middle of the longest
 /// stretch from the lowest upper box's bottom to the highest arrowhead's base
 /// that none of the `lines` across the page cross, the lowest of those as
-/// long, and shorter where that leaves no room for a corner at either end,
-/// at `rem_size`.
+/// long, and shorter where that leaves no room for a box's corner at
+/// either end, at `rem_size`.
 fn junction(
     upper: &[Bounds<Pixels>],
     lower: &[Bounds<Pixels>],
@@ -100,10 +100,9 @@ fn junction(
         .map(|pair| (pair[0], pair[1]))
         .max_by_key(|&(above, below)| below - above)
         .unwrap_or((bottom, base));
-    let corner = EDGE_CORNER.to_pixels(rem_size);
     let half = (JUNCTION_LENGTH.to_pixels(rem_size) / 2.)
-        .min((below - above) / 2. - corner)
-        .max(corner);
+        .min((below - above) / 2. - EDGE_CORNER.to_pixels(rem_size))
+        .max(JUNCTION_CORNER.to_pixels(rem_size));
     let middle = (above + below) / 2.;
     Junction {
         x,
@@ -414,26 +413,28 @@ pub(super) fn paint_dot_grid(
 /// to the lower boxes.
 pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, window: &mut Window) {
     let rem_size = window.rem_size();
-    let (corner, dash) = (
+    let (corner, bend, dash) = (
         EDGE_CORNER.to_pixels(rem_size),
+        JUNCTION_CORNER.to_pixels(rem_size),
         EDGE_DASH.to_pixels(rem_size),
     );
     let after = |length: Pixels| {
         flow.map(|flow| px(f32::from(flow - length).rem_euclid(f32::from(dash) * 2.)))
     };
+    let end = px(0.);
     for edge in edges {
         let Junction { x, top, bottom } = edge.junction;
         let into = [
-            edge.from,
-            point(edge.from.x, top),
-            point(x, top),
-            point(x, top + corner),
+            (edge.from, end),
+            (point(edge.from.x, top), corner),
+            (point(x, top), bend),
+            (point(x, top + bend), end),
         ];
-        let down = [point(x, top + corner), point(x, bottom - corner)];
+        let down = [(point(x, top + bend), end), (point(x, bottom - bend), end)];
         let out = [
-            point(x, bottom - corner),
-            point(x, bottom),
-            point(edge.to.x, bottom),
+            (point(x, bottom - bend), end),
+            (point(x, bottom), bend),
+            (point(edge.to.x, bottom), corner),
         ];
         // Each upper box's first arrow, the first of all, and each lower
         // box's.
@@ -441,11 +442,11 @@ pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, win
             paint_route(&into, color, flow, window);
         }
         if edge.from_box == 0 {
-            let into = route(&into, corner, px(0.)).1;
+            let into = route(&into, px(0.)).1;
             if edge.to_box == 0 {
                 paint_route(&down, color, after(into), window);
             }
-            let down = bottom - top - corner * 2.;
+            let down = bottom - top - bend * 2.;
             paint_arrow(&out, edge.to, color, after(into + down), window);
         }
     }
@@ -457,7 +458,7 @@ pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, win
 /// while the line is dashed, and is as big as the rem size the page is
 /// drawn at makes it.
 fn paint_arrow(
-    points: &[Point<Pixels>],
+    points: &[(Point<Pixels>, Pixels)],
     tip: Point<Pixels>,
     color: Hsla,
     flow: Option<Pixels>,
@@ -465,7 +466,7 @@ fn paint_arrow(
 ) {
     let rem_size = window.rem_size();
     let base = point(tip.x, tip.y - ARROW_LENGTH.to_pixels(rem_size));
-    let points: Vec<_> = points.iter().copied().chain([base]).collect();
+    let points: Vec<_> = points.iter().copied().chain([(base, px(0.))]).collect();
     paint_route(&points, color, flow, window);
     let half_width = ARROW_WIDTH.to_pixels(rem_size) / 2.;
     let mut head = PathBuilder::fill();
@@ -482,16 +483,17 @@ fn paint_arrow(
     }
 }
 
-/// The line [`route`] makes along `points`, its corners and width as big as
-/// the rem size the page is drawn at makes them. While the tree runs, it is dashed, its
-/// dashes shifted `flow` along it.
-fn paint_route(points: &[Point<Pixels>], color: Hsla, flow: Option<Pixels>, window: &mut Window) {
+/// The line [`route`] makes along `points`, as wide as the rem size the
+/// page is drawn at makes [`EDGE_WIDTH`]. While the tree runs, it is
+/// dashed, its dashes shifted `flow` along it.
+fn paint_route(
+    points: &[(Point<Pixels>, Pixels)],
+    color: Hsla,
+    flow: Option<Pixels>,
+    window: &mut Window,
+) {
     let rem_size = window.rem_size();
-    let (mut line, length) = route(
-        points,
-        EDGE_CORNER.to_pixels(rem_size),
-        EDGE_WIDTH.to_pixels(rem_size),
-    );
+    let (mut line, length) = route(points, EDGE_WIDTH.to_pixels(rem_size));
     if let Some(flow) = flow {
         let dash = EDGE_DASH.to_pixels(rem_size);
         line = line.dash_array(&flowing_dashes(flow, length, dash));
@@ -507,21 +509,22 @@ const QUARTER_TURN: f32 = 1.478_943;
 
 /// A line along `points`, which go straight down or across from one to the
 /// next, as React Flow's smooth step edges draw it: straight, but turning
-/// at each corner on a quadratic curve `corner` wide, or half as wide as
-/// the shorter side next to it; and how long it is. Points repeated or in
-/// line with those either side of them are no corners. It is `width` wide.
-fn route(points: &[Point<Pixels>], corner: Pixels, width: Pixels) -> (PathBuilder, Pixels) {
-    let mut corners: Vec<Point<Pixels>> = Vec::new();
-    for &at in points {
-        if corners.last() == Some(&at) {
+/// at each corner on a quadratic curve as wide as the corner's point asks,
+/// or as the side next to it allows: all of a side that ends the line, half
+/// of one shared with another corner. Points repeated or in line with those
+/// either side of them are no corners. It is `width` wide; and how long.
+fn route(points: &[(Point<Pixels>, Pixels)], width: Pixels) -> (PathBuilder, Pixels) {
+    let mut corners: Vec<(Point<Pixels>, Pixels)> = Vec::new();
+    for &(at, turn) in points {
+        if corners.last().is_some_and(|&(last, _)| last == at) {
             continue;
         }
-        if let [.., before, last] = corners[..]
+        if let [.., (before, _), (last, _)] = corners[..]
             && ((before.x == last.x && last.x == at.x) || (before.y == last.y && last.y == at.y))
         {
             corners.pop();
         }
-        corners.push(at);
+        corners.push((at, turn));
     }
     let apart = |a: Point<Pixels>, b: Point<Pixels>| (b.x - a.x).abs() + (b.y - a.y).abs();
     let toward = |from: Point<Pixels>, to: Point<Pixels>, by: Pixels| {
@@ -530,28 +533,34 @@ fn route(points: &[Point<Pixels>], corner: Pixels, width: Pixels) -> (PathBuilde
     };
     let mut line = PathBuilder::stroke(width);
     let mut length = px(0.);
-    let Some(&first) = corners.first() else {
+    let Some(&(first, _)) = corners.first() else {
         return (line, length);
     };
     line.move_to(first);
     let mut at = first;
-    for turn in corners.windows(3) {
-        let [before, corner_at, after] = [turn[0], turn[1], turn[2]];
-        let turn = corner
-            .min(apart(before, corner_at) / 2.)
-            .min(apart(corner_at, after) / 2.);
-        let (start, end) = (
-            toward(corner_at, before, turn),
-            toward(corner_at, after, turn),
-        );
+    let last = corners.len() - 1;
+    for ix in 1..last {
+        let ((before, _), (corner, turn), (after, _)) =
+            (corners[ix - 1], corners[ix], corners[ix + 1]);
+        let side = |other: usize, length: Pixels| {
+            if other == 0 || other == last {
+                length
+            } else {
+                length / 2.
+            }
+        };
+        let turn = turn
+            .min(side(ix - 1, apart(before, corner)))
+            .min(side(ix + 1, apart(corner, after)));
+        let (start, end) = (toward(corner, before, turn), toward(corner, after, turn));
         line.line_to(start);
-        line.curve_to(end, corner_at);
+        line.curve_to(end, corner);
         length += apart(at, start) + turn * QUARTER_TURN;
         at = end;
     }
-    let last = corners[corners.len() - 1];
-    line.line_to(last);
-    length += apart(at, last);
+    let (end, _) = corners[last];
+    line.line_to(end);
+    length += apart(at, end);
     (line, length)
 }
 

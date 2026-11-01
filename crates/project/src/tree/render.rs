@@ -290,11 +290,15 @@ impl Render for TreeItem {
                                         BorderStyle::Solid,
                                     ));
                                 }
-                                // The borders' top and bottom edges, which the
-                                // arrows meet clear of.
+                                // The borders' top and bottom edges and the tops
+                                // of their tabs, which the arrows run together
+                                // clear of.
+                                let tab = BRANCH_TAB_HEIGHT.to_pixels(rem_size);
                                 let lines: Vec<_> = borders
                                     .iter()
-                                    .flat_map(|(_, border)| [border.top(), border.bottom()])
+                                    .flat_map(|(_, border)| {
+                                        [border.top() - tab, border.top(), border.bottom()]
+                                    })
                                     .collect();
                                 *branch_borders.borrow_mut() = borders;
                                 let edges = if show_edges {

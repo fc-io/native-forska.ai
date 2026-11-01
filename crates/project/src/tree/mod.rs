@@ -313,9 +313,12 @@ pub const ARROW_LENGTH: Rems = rems(0.5);
 pub const ARROW_WIDTH: Rems = rems(0.625);
 /// How far down the arrows between two rows run together, from the
 /// corners where they turn down into it to those where they turn out of it.
-pub const JUNCTION_LENGTH: Rems = rems(1.5);
-/// How wide an arrow's corners are, where it turns across and back down.
+pub const JUNCTION_LENGTH: Rems = rems(1.75);
+/// How wide an arrow's corners are under and over the boxes, where it
+/// turns across and back down, and the wider ones where it turns into the
+/// junction and out of it.
 pub const EDGE_CORNER: Rems = rems(0.375);
+pub const JUNCTION_CORNER: Rems = rems(0.5);
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.
