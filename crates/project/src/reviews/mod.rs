@@ -1,13 +1,17 @@
 //! The records an analysis judged, listed after the web app's "Project
 //! Reviews" page for those the LLM assessed (`/projects/:id/reviews-llm`),
 //! cut down: a select of each AI Classifier's answers, then under a line a
-//! title search and a range of upload days over a table of articles, each
-//! with its title and journal and the day it was uploaded.
+//! title search and a range of upload days over a table of records, each
+//! with its article's title, the source that sent it, the article's journal
+//! and the day it was uploaded.
 //!
 //! The list is mock data for now: [`SAMPLE_REVIEWS`] holds 100 articles in
 //! the shape of the server's `/api/articles/reviews` rows, and each
 //! article's answer to a prompt is made up from the two (see
-//! [`Article::answer`]). [`ReviewQuery`] narrows them as the server's review
+//! [`Article::answer`]). The list shows the records of them that its
+//! analysis's row receives, each with the source that sent it (see
+//! [`ListedRecord`], [`crate::records`]), an article as many times as its
+//! records come down. [`ReviewQuery`] narrows them as the server's review
 //! index does, and [`ReviewsView`] shows them [`PAGE_LIMIT`] at a time, the
 //! next page added by "Load More", as the web page's cursor pagination
 //! does. "Save Configuration" asks the page to make the answers picked
@@ -43,6 +47,14 @@ pub const SAMPLE_REVIEWS: &str = include_str!("sample_reviews.json");
 
 /// How many articles a page holds: the web page's first page size.
 pub const PAGE_LIMIT: usize = 50;
+
+/// A record the list shows: its article, by its index among the sample's
+/// articles, and the name of the source that sent it, if it is known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedRecord {
+    pub article: usize,
+    pub source: Option<SharedString>,
+}
 
 /// An article as `/api/articles/reviews` returns it, with the fields the
 /// page reads.

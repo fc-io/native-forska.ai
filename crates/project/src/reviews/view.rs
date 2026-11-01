@@ -34,13 +34,16 @@ const CONTROL_HEIGHT: Rems = rems(2.);
 /// time: what the AI filter analysis page shows under its header.
 pub struct ReviewsView {
     reviews: &'static Reviews,
+    /// The records it lists, newest first, a record's copies together (see
+    /// [`Self::set_records`]).
+    records: Vec<ListedRecord>,
     query: ReviewQuery,
-    /// The indices of the articles the query keeps, in their order.
+    /// The indices of the records the query keeps, in their order.
     results: Vec<usize>,
     /// The pages that show: one, and another for each "Load More".
     pages: usize,
-    /// The ids of the checked articles.
-    selected: HashSet<SharedString>,
+    /// The indices of the checked records.
+    selected: HashSet<usize>,
     /// Whether every article the query keeps is selected, shown or not.
     all_matching: bool,
     search: Entity<InputState>,
@@ -117,9 +120,16 @@ impl ReviewsView {
                 cx.notify();
             }),
         ];
+        let records: Vec<ListedRecord> = (0..reviews.articles.len())
+            .map(|article| ListedRecord {
+                article,
+                source: None,
+            })
+            .collect();
         Self {
-            results: query.apply(&reviews.articles, &[]),
+            results: matching(reviews, &records, &query, &[]),
             reviews,
+            records,
             query,
             pages: 1,
             selected: HashSet::new(),
@@ -186,7 +196,7 @@ impl ReviewsView {
             self.answer_selects.insert(filter.key.clone(), select);
         }
         self.filters = filters;
-        self.results = query.apply(&self.reviews.articles, &self.filters);
+        self.results = matching(self.reviews, &self.records, &query, &self.filters);
         if query != self.query {
             self.query = query;
             self.pages = 1;
@@ -246,9 +256,35 @@ impl ReviewsView {
         &self.query
     }
 
-    /// The articles the query keeps.
+    /// Sets the records it lists: those the analysis's row receives, each
+    /// the index of its article among the sample's and the name of the
+    /// source that sent it. It lists them as the server's list does its
+    /// articles, newest first, and so a record's copies together, in their
+    /// sources' order. Other records list anew, from the first page, none
+    /// selected.
+    pub fn set_records(&mut self, mut records: Vec<ListedRecord>, cx: &mut Context<Self>) {
+        records.sort_by_key(|record| record.article);
+        if records == self.records {
+            return;
+        }
+        self.results = matching(self.reviews, &records, &self.query, &self.filters);
+        self.records = records;
+        self.pages = 1;
+        self.selected.clear();
+        self.all_matching = false;
+        cx.notify();
+    }
+
+    /// The records it lists, whether the query keeps them or not.
+    pub fn records(&self) -> &[ListedRecord] {
+        &self.records
+    }
+
+    /// The articles of the records the query keeps.
     pub fn results(&self) -> impl ExactSizeIterator<Item = &Article> {
-        self.results.iter().map(|&ix| &self.reviews.articles[ix])
+        self.results
+            .iter()
+            .map(|&ix| &self.reviews.articles[self.records[ix].article])
     }
 
     /// How many of them show: the pages loaded's worth.
@@ -256,8 +292,8 @@ impl ReviewsView {
         (self.pages * PAGE_LIMIT).min(self.results.len())
     }
 
-    /// The ids of the checked articles.
-    pub fn selected(&self) -> &HashSet<SharedString> {
+    /// The indices of the checked records.
+    pub fn selected(&self) -> &HashSet<usize> {
         &self.selected
     }
 
@@ -289,7 +325,7 @@ impl ReviewsView {
         if query == self.query {
             return;
         }
-        self.results = query.apply(&self.reviews.articles, &self.filters);
+        self.results = matching(self.reviews, &self.records, &query, &self.filters);
         self.query = query;
         self.pages = 1;
         self.selected.clear();
@@ -321,25 +357,26 @@ impl ReviewsView {
         }
     }
 
-    /// Checks or unchecks the article `id`.
-    pub fn toggle_row(&mut self, id: SharedString, cx: &mut Context<Self>) {
-        if !self.selected.remove(&id) {
-            self.selected.insert(id);
+    /// Checks or unchecks the record `record`.
+    pub fn toggle_row(&mut self, record: usize, cx: &mut Context<Self>) {
+        if !self.selected.remove(&record) {
+            self.selected.insert(record);
         } else {
             self.all_matching = false;
         }
         cx.notify();
     }
 
-    fn shown_ids(&self) -> impl Iterator<Item = &SharedString> {
-        self.results().take(self.shown()).map(|article| &article.id)
+    /// The indices of the shown records.
+    fn shown_records(&self) -> impl Iterator<Item = usize> + '_ {
+        self.results.iter().copied().take(self.shown())
     }
 
-    /// Whether every shown article is checked, some are or none.
+    /// Whether every shown record is checked, some are or none.
     fn shown_selection(&self) -> Toggled {
         let checked = self
-            .shown_ids()
-            .filter(|id| self.selected.contains(*id))
+            .shown_records()
+            .filter(|record| self.selected.contains(record))
             .count();
         match checked {
             0 => Toggled::False,
@@ -348,16 +385,16 @@ impl ReviewsView {
         }
     }
 
-    /// Checks every shown article, or once they all are, unchecks them.
+    /// Checks every shown record, or once they all are, unchecks them.
     pub fn toggle_all_shown(&mut self, cx: &mut Context<Self>) {
-        let ids: Vec<SharedString> = self.shown_ids().cloned().collect();
+        let records: Vec<usize> = self.shown_records().collect();
         if self.shown_selection() == Toggled::True {
-            for id in &ids {
-                self.selected.remove(id);
+            for record in &records {
+                self.selected.remove(record);
             }
             self.all_matching = false;
         } else {
-            self.selected.extend(ids);
+            self.selected.extend(records);
         }
         cx.notify();
     }
@@ -655,6 +692,22 @@ impl Render for ReviewsView {
                 }
             })
     }
+}
+
+/// The indices of the records of `records` whose articles `query` keeps,
+/// in their order, their answers given by `filters`.
+fn matching(
+    reviews: &Reviews,
+    records: &[ListedRecord],
+    query: &ReviewQuery,
+    filters: &[AnswerFilter],
+) -> Vec<usize> {
+    records
+        .iter()
+        .enumerate()
+        .filter(|(_, record)| query.matches(&reviews.articles[record.article], filters))
+        .map(|(ix, _)| ix)
+        .collect()
 }
 
 /// A filter's name.

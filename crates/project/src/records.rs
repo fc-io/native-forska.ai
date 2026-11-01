@@ -82,41 +82,74 @@ pub struct RecordCounts {
     pub kept: u64,
 }
 
-/// The records each of `rows` receives and forwards, faked for the
-/// prototype: a data sources row sends its sources' records (see
-/// [`source_records`]), an article as many times as there are sources that
-/// hold it, and an AI Classifier or AI analysis row passes on all it
-/// receives, but Deduplicate one record of each article. A row takes in
-/// what the row above forwards when it has boxes for the arrows to run to;
-/// one with none receives and forwards nothing.
-pub fn record_counts(rows: &[RecordRow]) -> Vec<RecordCounts> {
-    let last = rows.len().saturating_sub(1);
-    let mut forwarded: Vec<usize> = Vec::new();
+/// A record a data source sent: the sample article it is a record of, and
+/// the source's route.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub article: usize,
+    pub source: SharedString,
+}
+
+/// The records a row receives, and those it keeps of them, which it
+/// forwards unless it is the last row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RowRecords {
+    pub received: Vec<Record>,
+    pub kept: Vec<Record>,
+}
+
+/// The records each of `rows` receives and keeps, faked for the prototype:
+/// a data sources row sends its sources' records (see [`source_records`]),
+/// an article as many times as there are sources that hold it, source by
+/// source, and an AI Classifier or AI analysis row passes on all it
+/// receives, but Deduplicate the first record of each article. A row takes
+/// in what the row above forwards when it has boxes for the arrows to run
+/// to; one with none receives and forwards nothing.
+pub fn record_flow(rows: &[RecordRow]) -> Vec<RowRecords> {
+    let mut forwarded: Vec<Record> = Vec::new();
     rows.iter()
-        .enumerate()
-        .map(|(ix, row)| {
+        .map(|row| {
             let received = std::mem::take(&mut forwarded);
             let received = if row.boxes > 0 { received } else { Vec::new() };
-            let count = received.len() as u64;
-            forwarded = match row.kind {
+            let kept: Vec<Record> = match row.kind {
                 _ if row.boxes == 0 => Vec::new(),
                 Some(LevelKind::DataSources) => row
                     .sources
                     .iter()
-                    .flat_map(|route| source_records(route))
+                    .flat_map(|route| {
+                        source_records(route).into_iter().map(|article| Record {
+                            article,
+                            source: route.clone(),
+                        })
+                    })
                     .collect(),
                 Some(LevelKind::AiAnalysis) if row.analysis == Some(Analysis::Deduplicate) => {
                     let mut seen = HashSet::new();
                     received
-                        .into_iter()
-                        .filter(|article| seen.insert(*article))
+                        .iter()
+                        .filter(|record| seen.insert(record.article))
+                        .cloned()
                         .collect()
                 }
-                Some(LevelKind::AiClassifiers | LevelKind::AiAnalysis) | None => received,
+                Some(LevelKind::AiClassifiers | LevelKind::AiAnalysis) | None => received.clone(),
             };
-            let kept = forwarded.len() as u64;
+            forwarded = kept.clone();
+            RowRecords { received, kept }
+        })
+        .collect()
+}
+
+/// How many records each of `rows` receives and forwards (see
+/// [`record_flow`]).
+pub fn record_counts(rows: &[RecordRow]) -> Vec<RecordCounts> {
+    let last = rows.len().saturating_sub(1);
+    record_flow(rows)
+        .into_iter()
+        .enumerate()
+        .map(|(ix, records)| {
+            let kept = records.kept.len() as u64;
             RecordCounts {
-                received: (ix != 0).then_some(count),
+                received: (ix != 0).then_some(records.received.len() as u64),
                 forwarded: (ix != last).then_some(kept),
                 kept,
             }
@@ -236,6 +269,29 @@ mod tests {
                 counts(Some(0), None, 0),
             ]
         );
+    }
+
+    #[test]
+    fn records_keep_their_sources_and_deduplicate_keeps_the_first_copy() {
+        let flow = record_flow(&[
+            sources(&[PUBMED, OPENALEX]),
+            row(LevelKind::AiAnalysis, Some(Analysis::Deduplicate)),
+        ]);
+        let record = |article, source: &str| Record {
+            article,
+            source: source.into(),
+        };
+        // The sources' records come down source by source: the fifth
+        // article's from PubMed Mirror, then from OpenAlex.
+        let received = &flow[1].received;
+        assert_eq!(received[0], record(4, PUBMED));
+        assert_eq!(received.iter().filter(|r| r.article == 4).count(), 2);
+        // Deduplicate keeps the first of them, PubMed Mirror's, and
+        // OpenAlex's of the articles it alone holds.
+        let kept = &flow[1].kept;
+        assert_eq!(kept.len(), 100);
+        assert!(kept.contains(&record(4, PUBMED)) && !kept.contains(&record(4, OPENALEX)));
+        assert!(kept.contains(&record(0, OPENALEX)));
     }
 
     #[test]

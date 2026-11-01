@@ -12,7 +12,8 @@ use crate::{
     analyses::{Analyses, Analysis},
     data_sources::DataSources,
     layout::{Layout, TreeLayout, TreeLayoutEvent},
-    level::{LevelKind, Levels},
+    level::{Level, LevelKind, Levels},
+    records::RecordRow,
 };
 
 /// What a project is set up with: the tree's rows, its layout, whether it
@@ -226,6 +227,38 @@ pub(crate) struct Chosen {
     pub(crate) name: SharedString,
     /// On an AI analysis row, the analysis.
     pub(crate) analysis: Option<Analysis>,
+}
+
+/// Each of `levels` as records flow down through it (see
+/// [`crate::records::record_flow`]): its boxes, a data sources row's
+/// sources and an AI analysis row's analysis.
+pub fn record_rows<'a>(
+    levels: impl IntoIterator<Item = &'a Level>,
+    setup: &ProjectSetup,
+    cx: &App,
+) -> Vec<RecordRow> {
+    let analyses = setup.analyses.read(cx);
+    levels
+        .into_iter()
+        .map(|level| {
+            let chosen = level
+                .kind
+                .map(|kind| chosen(kind, level.id, setup, cx))
+                .unwrap_or_default();
+            let sources = match level.kind {
+                Some(LevelKind::DataSources) => {
+                    chosen.iter().map(|chosen| chosen.key.clone()).collect()
+                }
+                _ => Vec::new(),
+            };
+            RecordRow {
+                kind: level.kind,
+                boxes: chosen.len(),
+                sources,
+                analysis: analyses.analysis(level.id),
+            }
+        })
+        .collect()
 }
 
 /// How many boxes the row `row`, of `kind`, shows: what it has chosen on

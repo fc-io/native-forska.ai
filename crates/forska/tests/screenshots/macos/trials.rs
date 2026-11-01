@@ -705,9 +705,10 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(757.), px(520.)));
             shot.settle();
         }),
-        // Its eye clicked: the "AI filter analysis" page, after the 🔬 tab,
-        // under the row's name: the mock articles, after the web app's
-        // reviews page, the filters over the first 50.
+        // A Covidence import on: its eye clicked, the "AI filter analysis"
+        // page, after the 🔬 tab, under the row's name: the import's records
+        // of the mock articles, after the web app's reviews page, the
+        // filters over them.
         tree_snapshot("70-filter-analysis-page", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
@@ -715,9 +716,15 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(685.), px(520.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // The dock hidden and the page scrolled to the rows.
+        // The Europe PMC PubMed Mirror and OpenAlex on instead, the dock
+        // hidden and the page scrolled to the rows: the first 50 of their
+        // 130 records, an article both hold twice, one under the other,
+        // each with its source.
         tree_snapshot("71-filter-analysis-table", false, |shot| {
-            shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+            shot.sources_on(&[
+                "/api/datasources/import/pubmed",
+                "/api/datasources/import/openalex",
+            ]);
             shot.include_prompts(1);
             shot.run_ai_filter(2);
             shot.click(point(px(685.), px(520.)));
