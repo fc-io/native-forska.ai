@@ -230,8 +230,8 @@ use crate::{
 };
 
 use layout::{
-    Anchors, BranchView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edge, row_band,
-    row_band_margin,
+    Anchors, BranchView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edges,
+    row_band, row_band_margin,
 };
 pub use layout::{Edge, flowing_dashes};
 pub use level_page::{LevelPage, open_level_page};

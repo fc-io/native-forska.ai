@@ -253,6 +253,34 @@ fn branch_from_here_on_the_second_row_leaves_the_rows_above_it(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn arrows_meet_clear_of_a_branchs_edge(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0, 2]);
+    let existing = h.existing_prompts();
+    h.include_prompts(&existing[..2]);
+    // From the AI Classifiers row down: the arrows from two sources to two
+    // classifiers meet halfway down from the sources to the set's top edge,
+    // the longest stretch between them that no edge crosses, over the tabs.
+    row_menu(&mut h, 1, 4);
+    let [(_, border)] = branch_borders(&mut h)[..] else {
+        panic!("one border");
+    };
+    let source = h.bounds("tree-level-0-node-0".into());
+    let classifier = h.bounds("tree-level-1-node-0".into());
+    assert!(border.top() - source.bottom() > classifier.top() - border.top());
+    let tree = h.tree();
+    let edges = h.cx.read(|cx| tree.read(cx).edges());
+    assert_eq!(edges.len(), 4);
+    for edge in edges {
+        let junction = edge.junction.expect("the arrows meet");
+        assert_eq!(junction.y, (source.bottom() + border.top()) / 2.);
+        assert!(junction.y < h.bounds("tree-branch-3-tab".into()).top());
+    }
+}
+
+#[gpui_kit::test]
 fn branch_from_here_on_a_row_alone_in_its_tab_branches_its_set_with_every_tab(
     cx: &mut TestAppContext,
 ) {
