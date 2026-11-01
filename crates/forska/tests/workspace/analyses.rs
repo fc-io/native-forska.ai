@@ -19,7 +19,7 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     );
     let runs = |h: &mut Harness| h.cx.read(|cx| analyses.read(cx).analysis(row));
     assert_eq!(runs(&mut h), None);
-    assert_eq!(Analysis::ALL, [Analysis::AiFilter]);
+    assert_eq!(Analysis::ALL, [Analysis::AiFilter, Analysis::Deduplicate]);
 
     // The AI analysis row's add box opens its AI analysis page, which lists
     // the analyses, the AI filter first, each with a switch, none on.
@@ -31,7 +31,9 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert!(h.drawn("analysis-0-icon".into()));
     assert!(h.drawn("analysis-0-name".into()));
     assert!(h.drawn("analysis-0-description".into()));
-    assert!(!h.drawn("analysis-1".into()));
+    assert!(h.drawn("analysis-1-icon".into()));
+    assert!(h.drawn("analysis-1-name".into()));
+    assert!(!h.drawn("analysis-2".into()));
 
     // Its switch makes the row run it, and switches it off again: one at a
     // time, or none.
@@ -40,6 +42,14 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
     h.click(filter, MouseButton::Left);
     assert_eq!(runs(&mut h), None);
+    h.click(filter, MouseButton::Left);
+    assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
+    // Deduplicate's switches the AI filter off, and the AI filter's
+    // Deduplicate.
+    let deduplicate = h.bounds("analysis-1".into()).center();
+    h.click(deduplicate, MouseButton::Left);
+    assert_eq!(runs(&mut h), Some(Analysis::Deduplicate));
+    assert!(h.layout().to_toml().contains(r#"analysis = "deduplicate""#));
     h.click(filter, MouseButton::Left);
     assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
     // The layout has it, and so the TOML.
@@ -218,6 +228,74 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         h.cx.read(|cx| analyses.read(cx).analysis(copy)),
         Some(Analysis::AiFilter)
     );
+}
+
+#[gpui_kit::test]
+fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.include_prompts(&[0]);
+    let tree = h.tree();
+    let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::Deduplicate), cx)
+        })
+    });
+    h.draw();
+
+    // Its box's eye shows the "Deduplicate analysis" page: the records, with
+    // none of the AI filter's answer filters, though the AI Classifier's
+    // prompt allows a list of answers.
+    let show = h.bounds("tree-level-2-node-0-show".into()).center();
+    h.click(show, MouseButton::Left);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Deduplicate analysis")
+    );
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the Deduplicate analysis page")
+    });
+    let reviews = h.cx.read(|cx| page.read(cx).reviews().clone());
+    assert!(h.cx.read(|cx| reviews.read(cx).answer_filters().is_empty()));
+    assert!(h.drawn("analysis-page-summary".into()));
+    assert!(h.drawn("reviews-table".into()));
+    assert!(!h.drawn("reviews-answers".into()));
+
+    // Its cog wheel shows the "Deduplicate settings" page, which has nothing
+    // to set yet.
+    h.click(tab, MouseButton::Left);
+    let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
+    h.click(settings, MouseButton::Left);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Deduplicate settings")
+    );
+    assert!(h.drawn("analysis-settings-summary".into()));
+    assert!(h.drawn("analysis-settings-nothing".into()));
+    assert!(!h.drawn("analysis-settings-classifiers".into()));
+    assert!(!h.drawn("analysis-settings-empty".into()));
+
+    // Switched to the AI filter, the row no longer runs Deduplicate, and its
+    // pages say so.
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::AiFilter), cx)
+        })
+    });
+    h.draw();
+    assert!(h.drawn("analysis-settings-removed".into()));
+    let page = h.tab("Deduplicate analysis").center();
+    h.click(page, MouseButton::Left);
+    assert!(h.drawn("analysis-page-notice".into()));
+    assert!(!h.drawn("reviews-table".into()));
 }
 
 #[gpui_kit::test]

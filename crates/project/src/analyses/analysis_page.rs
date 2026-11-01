@@ -65,7 +65,8 @@ fn classifier_filters(
 /// filters, with a select of the answers of each AI Classifier that feeds
 /// the row (see [`answer_filters`]), then the table. The selects open on the answers
 /// the row's AI filter keeps, and "Save Configuration" makes those picked
-/// the ones it keeps, as its settings page then shows. Until a data source
+/// the ones it keeps, as its settings page then shows. Deduplicate's page
+/// has no selects, as it keeps no answers: the table. Until a data source
 /// feeds the row through an AI Classifier, it says what is missing (see
 /// [`missing`]), and once the row no longer runs the analysis, it says so.
 pub struct AnalysisPage {
@@ -134,9 +135,13 @@ impl AnalysisPage {
     }
 
     /// Gives the list the answer filters of the AI Classifiers added, and
-    /// the answers the row's AI filter keeps of each.
+    /// the answers the row's AI filter keeps of each; none on another
+    /// analysis's page, as it keeps no answers.
     fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let pairs = classifier_filters(&self.setup, self.row, cx);
+        let pairs = match self.analysis {
+            Analysis::AiFilter => classifier_filters(&self.setup, self.row, cx),
+            Analysis::Deduplicate => Vec::new(),
+        };
         let analyses = self.setup.analyses.read(cx);
         let saved: BTreeMap<SharedString, Vec<SharedString>> = pairs
             .iter()
@@ -251,6 +256,14 @@ impl Item for AnalysisPage {
     }
 }
 
+/// `text` with its first letter capitalized, to start a sentence.
+fn sentence_start(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
 /// A notice in a bordered box: `heading` over `text`, then any `items`, a
 /// line each.
 fn notice(
@@ -304,7 +317,7 @@ impl Render for AnalysisPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.analysis.page_title();
-        let name = self.analysis.name();
+        let name = self.analysis.name_in_sentence();
         let page = match self.row_name(cx) {
             Some(row) => {
                 let summary = Some(format!("Row Name: {row}"));
@@ -320,8 +333,9 @@ impl Render for AnalysisPage {
                     .into_any_element()
                 } else {
                     let text = format!(
-                        "The {name} works on the records the data sources send down \
-                         through an AI Classifier. What is missing:"
+                        "{} works on the records the data sources send down \
+                         through an AI Classifier. What is missing:",
+                        sentence_start(name)
                     );
                     let items = missing.iter().map(Missing::text).collect();
                     list_page::render_page(
@@ -343,7 +357,7 @@ impl Render for AnalysisPage {
                 vec![
                     notice(
                         "Removed",
-                        format!("The row no longer runs the {name}."),
+                        format!("The row no longer runs {name}."),
                         Vec::new(),
                         colors,
                     )
