@@ -16,7 +16,8 @@
 //! launch. Save and Save As only give an item that has never been saved to
 //! a file its first ([`Item::can_save_as`]); the workspace handles them
 //! only while the active item is one, so the menu bar greys them out
-//! otherwise.
+//! otherwise. The menu bar is macOS's; on Linux and Windows the title bar
+//! draws the menus the app sets ([`application_menu`]), as Zed's does.
 //!
 //! It depends on `ui` and `db`.
 //!
@@ -42,6 +43,7 @@
 //! ```
 
 pub mod actions;
+pub mod application_menu;
 mod dock;
 mod item;
 mod pane;

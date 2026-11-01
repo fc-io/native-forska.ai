@@ -1,7 +1,7 @@
 //! Actions and the key bindings from Zed's default keymaps
 //! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
 //! zoom, files and project files, tabs, panes, the left dock, the agent
-//! panel and text editing.
+//! panel, the title bar's menus and text editing.
 //! Namespaces follow Zed (`pane::…`, `workspace::…`, `agent::…`) so the names
 //! match its keymap.
 //!
@@ -186,6 +186,25 @@ pub mod agent {
         ]
     );
 }
+
+pub mod app_menu {
+    use gpui_kit::*;
+
+    actions!(
+        app_menu,
+        [
+            /// Opens the first of the menus the title bar draws on Linux and
+            /// Windows, the app's (see [`crate::application_menu`]). Zed's
+            /// `app_menu::OpenApplicationMenu`, which F10 binds with the
+            /// name of Zed's first menu.
+            OpenApplicationMenu,
+        ]
+    );
+}
+
+/// Where the title bar's menus' bindings apply: in the open menu, as Zed's
+/// "ApplicationMenu" context.
+const APPLICATION_MENU: Option<&str> = Some("ApplicationMenu");
 
 /// Where the agent panel's bindings apply: anywhere in it, its composer
 /// too, as Zed's "AgentPanel" context.
@@ -482,6 +501,11 @@ fn linux_windows_bindings(close_other_items: &str, zoom_in: &str) -> Vec<KeyBind
         KeyBinding::new("ctrl-f4", CloseActiveItem, ws),
         KeyBinding::new("ctrl-w", CloseActiveItem, ws),
         KeyBinding::new("ctrl-alt-w", CloseActiveDock, ws),
+        // The title bar's menus, which macOS draws in its menu bar instead.
+        // In an open menu F10 closes it, and the left and right keys,
+        // which it leaves to the bar, step through the menus.
+        KeyBinding::new("f10", app_menu::OpenApplicationMenu, ws),
+        KeyBinding::new("f10", base::actions::Cancel, APPLICATION_MENU),
     ];
     // The same keys in both contexts: inside a pane, "Pane" is the deeper
     // context and picks a tab; elsewhere (the dock) they pick a pane.

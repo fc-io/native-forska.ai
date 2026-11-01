@@ -68,6 +68,7 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | `⌘K ⇧←` `→` `↑` `↓` | `Ctrl+K Shift+Left` … | Swap with the pane in that direction |
 | `⌘1`…`⌘9` | `Alt+1`…`Alt+9` outside a pane (the dock) | Focus pane 1–9 |
 | `⌃⌥W` | `Ctrl+Alt+W` | Close the focused dock |
+| | `F10` | Open the title bar's menus, forska.ai first |
 
 Zed binds `Ctrl+Tab` to its tab switcher, which the shell doesn't have, so
 here it steps through tabs. Menus show each action's binding from the
@@ -102,6 +103,15 @@ starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘B`). The menu bar shows an action's first binding, where the app's own
 menus show the last, so `⌘+` is bound before `⌘=`; Zed binds `⌘=` first,
 and its Zoom In reads `⌘=`. `forska::app_menus()` builds it.
+
+Linux and Windows have no menu bar, so the title bar draws the same menus,
+as Zed's does (`crates/workspace/src/application_menu.rs`): a button left
+of the title opens forska.ai and puts the menus' names in its place until
+the menu closes. While one is open, pointing at another name opens it, and
+`←` and `→` step through them; `F10` opens the first, and `F10` or `Esc`
+closes it. A menu lists the Settings submenu's items in its place, as
+Zed's does, each with its key where the focus was, and greys out what
+doesn't apply there, as the macOS menu bar does.
 
 The Settings page (`crates/settings/`) lists the providers as the web app's
 `/providers` page does: each with its kind, a switch to turn it on or off,

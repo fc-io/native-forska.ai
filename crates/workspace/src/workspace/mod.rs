@@ -26,9 +26,11 @@ use ui::{
 use crate::{
     actions::{
         app::{DecreaseBufferFontSize, IncreaseBufferFontSize, ResetAllZoom, ResetBufferFontSize},
+        app_menu::OpenApplicationMenu,
         pane::*,
         workspace::*,
     },
+    application_menu::{self, ApplicationMenu},
     dock::{Dock, DockPosition, DraggedDock, RESIZE_HANDLE_SIZE},
     item::{Item, ItemHandle, SerializedItem},
     pane::{self, Pane, SplitMode},
@@ -111,6 +113,8 @@ pub struct Workspace {
     /// The window is closing, once its items have written out.
     closing: bool,
     title_bar_should_move: bool,
+    /// The menus the title bar draws on Linux and Windows.
+    application_menu: Entity<ApplicationMenu>,
     pane_subscriptions: Vec<(EntityId, Subscription)>,
     workspace_actions: Vec<WorkspaceAction>,
 }
@@ -143,6 +147,7 @@ impl Workspace {
             title: None,
             closing: false,
             title_bar_should_move: false,
+            application_menu: cx.new(|_| ApplicationMenu::new()),
             pane_subscriptions: Vec::new(),
             workspace_actions: Vec::new(),
         };

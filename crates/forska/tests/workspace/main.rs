@@ -18,6 +18,7 @@ mod rename;
 mod rows;
 mod run;
 mod save;
+mod title_bar_menus;
 mod toml_view;
 
 use std::{cell::RefCell, rc::Rc};

@@ -27,8 +27,10 @@ impl Workspace {
 
     /// Zed's `PlatformTitleBar`: it moves the window, a double-click zooms
     /// it the platform's way, and on Windows and on Linux with client-side
-    /// decorations it holds the window controls. The window's title, if it
-    /// has one, shows in its middle (see [`Workspace::set_title`]).
+    /// decorations it holds the window controls. On Linux and Windows the
+    /// app's menus come first (see [`crate::application_menu`]). The
+    /// window's title, if it has one, shows in its middle (see
+    /// [`Workspace::set_title`]).
     fn render_title_bar(
         &self,
         window: &Window,
@@ -96,6 +98,14 @@ impl Workspace {
                 },
             )
             .children(window_controls::left(window, cx))
+            .when(application_menu::shown(cx), |bar| {
+                bar.child(
+                    div()
+                        .flex_none()
+                        .pl_2()
+                        .child(self.application_menu.clone()),
+                )
+            })
             .child(
                 div()
                     .flex_1()
@@ -226,6 +236,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|ws, action: &ActivatePane, window, cx| {
                 ws.activate_pane_at_index(action.0, window, cx)
             }))
+            .when(application_menu::shown(cx), |root| {
+                root.on_action(cx.listener(|ws, _: &OpenApplicationMenu, window, cx| {
+                    ws.application_menu
+                        .update(cx, |menu, cx| menu.open(0, window, cx))
+                }))
+            })
             .child(self.render_title_bar(window, cx))
             .child(
                 div()
