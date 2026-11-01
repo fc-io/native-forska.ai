@@ -68,8 +68,9 @@ fn classifier_filters(
 /// the ones it keeps, as its settings page then shows. The pages of
 /// Deduplicate and Count records have no selects, as they keep no answers:
 /// the table. Until a data source
-/// feeds the row through an AI Classifier, it says what is missing (see
-/// [`missing`]), and once the row no longer runs the analysis, it says so.
+/// feeds the row, through an AI Classifier for the AI filter, it says what
+/// is missing (see [`missing`]), and once the row no longer runs the
+/// analysis, it says so.
 pub struct AnalysisPage {
     setup: ProjectSetup,
     /// The id of the row whose box opened the page.
@@ -221,7 +222,7 @@ impl AnalysisPage {
                     name: level.name.clone(),
                 })
                 .collect();
-            Some(missing(&rows))
+            Some(missing(&rows, self.analysis))
         });
         let first = lacks.next().unwrap_or_default();
         lacks.fold(first, |least, lack| {
@@ -334,9 +335,14 @@ impl Render for AnalysisPage {
                     )
                     .into_any_element()
                 } else {
+                    let through = if self.analysis.keeps_answers() {
+                        " through an AI Classifier"
+                    } else {
+                        ""
+                    };
                     let text = format!(
-                        "{} works on the records the data sources send down \
-                         through an AI Classifier. What is missing:",
+                        "{} works on the records the data sources send down{through}. \
+                         What is missing:",
                         sentence_start(name)
                     );
                     let items = missing.iter().map(Missing::text).collect();

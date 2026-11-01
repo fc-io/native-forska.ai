@@ -117,6 +117,66 @@ fn the_filter_analysis_page_says_what_it_lacks_until_it_is_fed(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn count_records_wants_no_ai_classifier_above_it(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    let tree = h.tree();
+    let (levels, analyses) = h.cx.read(|cx| {
+        let setup = tree.read(cx).setup();
+        (setup.levels.clone(), setup.analyses.clone())
+    });
+    let (above, row) = h.cx.read(|cx| {
+        let levels = tree.read(cx).levels(cx);
+        (levels[1].id, levels[2].id)
+    });
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::CountRecords), cx)
+        })
+    });
+    h.draw();
+    let show = h.bounds("tree-level-2-node-0-show".into()).center();
+    h.click(show, MouseButton::Left);
+    let pane = h.active_pane();
+    let page = h.cx.read(|cx| {
+        pane.read(cx)
+            .active_item()
+            .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
+            .expect("the Count records analysis page")
+    });
+    let missing = |h: &mut Harness| h.cx.read(|cx| page.read(cx).missing(cx));
+
+    // The AI Classifier above it with no prompt passes nothing on, and
+    // that is all it lacks.
+    assert_eq!(
+        missing(&mut h),
+        [Missing::Empty {
+            name: row_name_of(&mut h, above).into(),
+            kind: Some(LevelKind::AiClassifiers)
+        }]
+    );
+    assert!(h.drawn("analysis-page-notice".into()));
+
+    // Made an AI analysis row running Deduplicate, the row above passes on
+    // the data sources' records, and it counts them, with no AI Classifier
+    // above it.
+    h.cx.update(|_, cx| {
+        levels.update(cx, |levels, cx| {
+            levels.set_kind(above, LevelKind::AiAnalysis, cx)
+        });
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(above, Some(Analysis::Deduplicate), cx)
+        });
+    });
+    h.draw();
+    assert_eq!(missing(&mut h), []);
+    assert!(!h.drawn("analysis-page-notice".into()));
+    assert!(h.drawn("reviews-table".into()));
+}
+
+#[gpui_kit::test]
 fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let (_, reviews) = filter_analysis_page(&mut h);
