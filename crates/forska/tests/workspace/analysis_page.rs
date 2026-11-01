@@ -1,6 +1,7 @@
 //! The AI filter analysis page: what a row lacks until it is fed, the
 //! judged articles and their filters, and a split keeping them.
 
+use project::analyses::open_analysis_page;
 use project::reviews::{AnswerFilter, Reviews};
 
 use super::analyses::row_name_of;
@@ -136,9 +137,17 @@ fn count_records_wants_no_ai_classifier_above_it(cx: &mut TestAppContext) {
             analyses.set(row, Some(Analysis::CountRecords), cx)
         })
     });
+    // Its box has no eye: the page opens as an eye would open it.
+    let (workspace, setup) = (
+        h.workspace.clone(),
+        h.cx.read(|cx| tree.read(cx).setup().clone()),
+    );
+    h.cx.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            open_analysis_page(workspace, setup, row, Analysis::CountRecords, window, cx)
+        })
+    });
     h.draw();
-    let show = h.bounds("tree-level-2-node-0-show".into()).center();
-    h.click(show, MouseButton::Left);
     let pane = h.active_pane();
     let page = h.cx.read(|cx| {
         pane.read(cx)

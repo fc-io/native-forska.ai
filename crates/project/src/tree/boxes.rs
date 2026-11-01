@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// What a level's line of boxes shows, laid out in `size` at `rem_size`:
+/// the boxes chosen, and how many records the row receives, which Count
+/// records' box shows.
+pub(super) struct ChosenLine {
+    pub(super) chosen: Vec<Chosen>,
+    pub(super) received: Option<u64>,
+    pub(super) size: Size<Pixels>,
+    pub(super) rem_size: Pixels,
+}
+
 impl TreeItem {
     /// A level's chosen boxes, then its plus button, on one line centred
     /// in `size`, at `rem_size`: as many boxes as fit beside the plus, the
@@ -12,12 +22,16 @@ impl TreeItem {
     pub(super) fn render_chosen_line(
         &self,
         at: RowRef,
-        chosen: Vec<Chosen>,
-        size: Size<Pixels>,
-        rem_size: Pixels,
+        line: ChosenLine,
         anchors: Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Div {
+        let ChosenLine {
+            chosen,
+            received,
+            size,
+            rem_size,
+        } = line;
         let RowRef { ix, .. } = at;
         let shown = boxes_shown(chosen.len(), size.width, rem_size);
         let stacked = chosen.len() - shown;
@@ -37,7 +51,7 @@ impl TreeItem {
             .enumerate()
             .map(|(n, chosen)| {
                 let more = (n + 1 == shown && stacked > 0).then_some(stacked);
-                self.render_chosen_box(at, n, chosen, more, cx)
+                self.render_chosen_box(at, n, chosen, more, received, cx)
                     .into_any_element()
             })
             .collect();
@@ -140,13 +154,15 @@ impl TreeItem {
     /// With `more` boxes that don't fit after it, one outline under it
     /// stands for them, and it says how many there are under its name. An
     /// analysis's box has its square buttons under its name (see
-    /// [`Self::render_analysis_buttons`]).
+    /// [`Self::render_analysis_buttons`]), but Count records' has the
+    /// `received` records its row receives, and opens its settings page.
     fn render_chosen_box(
         &self,
         at: RowRef,
         n: usize,
         chosen: Chosen,
         more: Option<usize>,
+        received: Option<u64>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let RowRef { ix, kind, .. } = at;
@@ -156,12 +172,17 @@ impl TreeItem {
             name,
             analysis,
         } = chosen;
-        // A prompt's box, on an AI Classifier row, opens its page; an
-        // analysis's buttons open its pages.
-        let opens = kind == LevelKind::AiClassifiers;
+        // A prompt's box, on an AI Classifier row, opens its page, and Count
+        // records' its settings page; the other analyses' buttons open
+        // their pages.
+        let counts = analysis.filter(|analysis| analysis.shows_count());
+        let opens = kind == LevelKind::AiClassifiers || counts.is_some();
         let open = key.clone();
         let more = more.map(|count| SharedString::from(kind.more_label(count)));
-        let buttons = analysis.map(|analysis| self.render_analysis_buttons(at, n, analysis, cx));
+        let count = counts.map(|_| SharedString::from(format_count(received.unwrap_or_default())));
+        let buttons = analysis
+            .filter(|analysis| !analysis.shows_count())
+            .map(|analysis| self.render_analysis_buttons(at, n, analysis, cx));
         // The stack is painted first, under the box. The button is the
         // box's sibling, painted after it, not its child: GPUI paints an
         // element's border over its children, and the box's corner must not
@@ -196,10 +217,18 @@ impl TreeItem {
                             .cursor_pointer()
                             .focus_visible(|style| style.border_color(colors.border_focused))
                             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                this.open_prompt(at, open.clone(), window, cx)
+                                match counts {
+                                    Some(analysis) => {
+                                        this.show_analysis_settings(at, analysis, window, cx)
+                                    }
+                                    None => this.open_prompt(at, open.clone(), window, cx),
+                                }
                             }))
                     })
                     .when_some(more.clone(), |this, more| this.aria_description(more))
+                    .when_some(count.clone(), |this, count| {
+                        this.aria_description(SharedString::from(format!("{count} records")))
+                    })
                     .flex_col()
                     .gap_1()
                     .px_3()
@@ -223,6 +252,16 @@ impl TreeItem {
                                 .text_size(theme::TEXT_UI_SM_SIZE)
                                 .text_color(colors.text_muted)
                                 .child(more),
+                        )
+                    })
+                    .when_some(count, |this, count| {
+                        this.child(
+                            div()
+                                .debug_selector(move || format!("tree-level-{ix}-node-{n}-count"))
+                                .w_full()
+                                .text_center()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(count),
                         )
                     })
                     .when_some(buttons, |this, buttons| this.gap_2().child(buttons)),

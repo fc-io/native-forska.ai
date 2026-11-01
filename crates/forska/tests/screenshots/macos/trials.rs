@@ -672,8 +672,8 @@ pub fn trials() -> Vec<Trial> {
             }
         }),
         // The AI analysis page, opened from its add box: the analyses,
-        // the AI filter alone so far, with its icon, what it does and a
-        // switch, off.
+        // the AI filter, Deduplicate and Count records, each with its icon,
+        // what it does and a switch, off.
         tree_snapshot("66-ai-analysis-page", false, |shot| {
             shot.click(point(px(623.), px(481.)));
             shot.move_to(point(px(640.), px(700.)), None);
@@ -862,6 +862,16 @@ pub fn trials() -> Vec<Trial> {
                 shot.key(key);
             }
             shot.move_to(point(px(120.), px(400.)), None);
+        }),
+        // "68-tree-ai-filter" running Count records instead: its box shows
+        // under its name the records the row receives, in place of the
+        // buttons. The pointer is over the box, which shows its remove
+        // button.
+        tree_snapshot("82-tree-count-records", false, |shot| {
+            shot.add_source_on("cov | GPT 5.5 xhigh | 1");
+            shot.include_prompts(1);
+            shot.run_analysis(2, Analysis::CountRecords);
+            shot.move_to(point(px(721.), px(476.)), None);
         }),
     ]
 }
