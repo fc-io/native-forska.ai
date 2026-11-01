@@ -8,7 +8,9 @@
 //! launch, and again as they are needed if they went meanwhile:
 //!
 //! - `projects/`: the project files ([`crate::file`]), each named for its
-//!   project, which Create New Project… adds to and Open Project… lists.
+//!   project, which Create New Project… adds to, Open Project… lists and
+//!   the app menu's Open Settings Folder opens in the file manager
+//!   ([`open_settings_folder`]).
 //! - `classification_prompts/`: the AI Classifier prompts, a TOML file each
 //!   ([`crate::ai_classifiers::library`]).
 //!
@@ -29,6 +31,7 @@ use std::{
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use gpui_kit::{App, Global};
@@ -137,6 +140,34 @@ pub fn projects_directory(cx: &App) -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// What opens a folder: the system's file manager, Finder, File Explorer
+/// or the Linux desktop's (GPUI's `open_with_system`), or in tests, which
+/// open none, what they set as the app's.
+#[derive(Clone)]
+pub struct FileManager(Arc<dyn Fn(&Path) + Send + Sync>);
+
+impl Global for FileManager {}
+
+impl FileManager {
+    pub fn new(open: impl Fn(&Path) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(open))
+    }
+
+    pub fn set_global(self, cx: &mut App) {
+        cx.set_global(self);
+    }
+}
+
+/// The app menu's Open Settings Folder: opens the folder of the project
+/// files, made if need be ([`projects_directory`]), in the file manager.
+pub fn open_settings_folder(cx: &mut App) {
+    let dir = projects_directory(cx);
+    match cx.try_global::<FileManager>() {
+        Some(FileManager(open)) => open(&dir),
+        None => cx.open_with_system(&dir),
+    }
 }
 
 /// Where builds before kept the app folders, from the value of
