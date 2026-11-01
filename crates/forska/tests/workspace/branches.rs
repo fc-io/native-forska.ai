@@ -33,6 +33,17 @@ pub(super) fn branch_borders(h: &mut Harness) -> Vec<(usize, Bounds<Pixels>)> {
     h.cx.read(|cx| tree.read(cx).branch_borders())
 }
 
+/// The bounds of `selector` on the 🔬 page, scrolled up into view first if
+/// it reaches under the page's bottom.
+pub(super) fn scrolled_into_view(h: &mut Harness, selector: &str) -> Bounds<Pixels> {
+    let page = h.bounds("tree-levels".into());
+    let under = h.bounds(selector.into()).bottom() - page.bottom();
+    if under > px(0.) {
+        h.scroll(page.center(), point(px(0.), -under));
+    }
+    h.bounds(selector.into())
+}
+
 /// The ids of the branches whose tabs the 🔬 page shows, one for each set.
 fn shown_branches(h: &mut Harness) -> Vec<usize> {
     let tree = h.tree();
@@ -751,7 +762,7 @@ fn rows_are_added_and_dragged_within_their_sequence(cx: &mut TestAppContext) {
     // tab too.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
-    let insert = h.bounds("tree-level-3-insert-below".into()).center();
+    let insert = scrolled_into_view(&mut h, "tree-level-3-insert-below").center();
     h.click(insert, MouseButton::Left);
     assert_eq!(outline(&mut h), "B1: 1 {B2: 2 3 | B3: 4 6 5 7}");
     // A row dragged past another in its tab trades places with it.
@@ -827,7 +838,7 @@ fn no_row_goes_under_the_top_tabs(cx: &mut TestAppContext) {
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
     assert!(!h.drawn("tree-level-3-insert-below-1".into()));
-    let insert = h.bounds("tree-level-3-insert-below".into()).center();
+    let insert = scrolled_into_view(&mut h, "tree-level-3-insert-below").center();
     h.click(insert, MouseButton::Left);
     assert_eq!(outline(&mut h), "B1: 1 2 3 | B2: 4 5 6 7 8");
     // The TOML reads back as it was.

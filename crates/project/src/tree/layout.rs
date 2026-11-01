@@ -18,8 +18,9 @@ pub struct Edge {
     /// is.
     pub to: Point<Pixels>,
     /// Between rows of more than one box each, where the arrows from the
-    /// upper boxes meet before they part for the lower ones: none where one
-    /// of the rows has one box, at which the arrows meet already.
+    /// upper boxes meet before they part for the lower ones: the middle of
+    /// the [`JUNCTION_LENGTH`] they run down together. None where one of the
+    /// rows has one box, at which the arrows meet already.
     pub junction: Option<Point<Pixels>>,
 }
 
@@ -376,19 +377,29 @@ pub(super) fn paint_dot_grid(
 }
 
 /// The arrows `edges`, each painted as [`paint_arrow`] does, or where they
-/// have a junction, meeting there: a line from each upper box to it and an
-/// arrow from it to each lower box, each painted once.
+/// have a junction, meeting there: a line from each upper box to the top of
+/// it, a straight line [`JUNCTION_LENGTH`] down through it, and an arrow
+/// from its bottom to each lower box, each painted once.
 pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, window: &mut Window) {
+    let half = JUNCTION_LENGTH.to_pixels(window.rem_size()) / 2.;
     for edge in edges {
         match edge.junction {
             None => paint_arrow(edge.from, edge.to, color, flow, window),
             Some(junction) => {
-                // Each upper box's first arrow, and each lower box's.
+                let (meet, part) = (
+                    point(junction.x, junction.y - half),
+                    point(junction.x, junction.y + half),
+                );
+                // Each upper box's first arrow, each lower box's, and the
+                // first arrow of all.
                 if edge.to_box == 0 {
-                    paint_line(edge.from, junction, color, flow, window);
+                    paint_line(edge.from, meet, color, flow, window);
                 }
                 if edge.from_box == 0 {
-                    paint_arrow(junction, edge.to, color, flow, window);
+                    paint_arrow(part, edge.to, color, flow, window);
+                }
+                if edge.from_box == 0 && edge.to_box == 0 {
+                    paint_line(meet, part, color, flow, window);
                 }
             }
         }
