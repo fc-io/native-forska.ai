@@ -265,7 +265,7 @@ pub fn trials() -> Vec<Trial> {
             shot.key("cmd-w");
             shot.add_source_on("cov | GPT 5.5 xhigh | 4");
             shot.click(point(px(1248.), px(90.)));
-            shot.click(point(px(1208.), px(270.)));
+            shot.click(point(px(1208.), px(278.)));
             shot.move_to(point(px(640.), px(780.)), None);
         }),
         // A row inserted under the AI Classifiers, dragged by its handle up
@@ -283,8 +283,8 @@ pub fn trials() -> Vec<Trial> {
             shot.key("cmd-w");
             shot.add_source_on("cov | GPT 5.5 xhigh | 4");
             shot.click(point(px(1248.), px(90.)));
-            shot.click(point(px(1208.), px(427.)));
-            shot.drag_to(point(px(1208.), px(504.)), point(px(1208.), px(324.)));
+            shot.click(point(px(1208.), px(451.)));
+            shot.drag_to(point(px(1208.), px(520.)), point(px(1208.), px(340.)));
         }),
         // Three rows inserted under the data sources, more than the
         // page holds, scrolled to the end: the last row as far above
@@ -293,7 +293,7 @@ pub fn trials() -> Vec<Trial> {
         // between the inserted rows.
         tree_snapshot("35-tree-scrolled", false, |shot| {
             shot.click(point(px(1248.), px(90.)));
-            shot.click(point(px(1208.), px(270.)));
+            shot.click(point(px(1208.), px(278.)));
             shot.click(point(px(1208.), px(258.)));
             shot.click(point(px(1208.), px(258.)));
             shot.scroll(point(px(640.), px(400.)), point(px(0.), px(-10000.)));
@@ -321,7 +321,7 @@ pub fn trials() -> Vec<Trial> {
         // menu under it, "Row Settings" and "Remove Row", and the row
         // highlighted.
         tree_snapshot("37-tree-row-actions-menu", false, |shot| {
-            shot.click(point(px(1248.), px(348.)));
+            shot.click(point(px(1248.), px(364.)));
             shot.settle();
         }),
         // The sources and classifiers of "26-tree-arrows", the pointer over
@@ -337,7 +337,7 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(640.), px(524.)));
             shot.key("cmd-w");
             shot.add_source_on("cov | GPT 5.5 xhigh | 4");
-            shot.move_to(point(px(1248.), px(348.)), None);
+            shot.move_to(point(px(1248.), px(364.)), None);
             shot.settle();
         }),
         // "33-tree-inserted-row" with row editing turned off again and the
@@ -354,7 +354,7 @@ pub fn trials() -> Vec<Trial> {
             shot.key("cmd-w");
             shot.add_source_on("cov | GPT 5.5 xhigh | 4");
             shot.click(point(px(1248.), px(90.)));
-            shot.click(point(px(1208.), px(270.)));
+            shot.click(point(px(1208.), px(278.)));
             shot.click(point(px(1248.), px(90.)));
             shot.move_to(point(px(640.), px(780.)), None);
             for _ in 0..3 {
@@ -364,7 +364,7 @@ pub fn trials() -> Vec<Trial> {
         // The AI Classifiers row's Row Settings page, from its "…" menu:
         // the row's name to change.
         tree_snapshot("40-row-settings", false, |shot| {
-            shot.click(point(px(1248.), px(348.)));
+            shot.click(point(px(1248.), px(364.)));
             shot.settle();
             for key in ["down", "down", "down", "enter"] {
                 shot.key(key);
@@ -536,7 +536,7 @@ pub fn trials() -> Vec<Trial> {
             shot.include_prompts(2);
             shot.branch_rows(&[1]);
             shot.make_analysis(1);
-            shot.click(point(px(294.), px(289.)));
+            shot.click(point(px(294.), px(305.)));
             shot.move_to(point(px(100.), px(780.)), None);
         }),
         // The branches of "54-tree-branch-nested", the data sources row's
@@ -675,12 +675,12 @@ pub fn trials() -> Vec<Trial> {
         // the Filter, Deduplicate and Count records, each with its icon,
         // what it does and a switch, off.
         tree_snapshot("66-ai-analysis-page", false, |shot| {
-            shot.click(point(px(623.), px(481.)));
+            shot.click(point(px(623.), px(513.)));
             shot.move_to(point(px(640.), px(700.)), None);
         }),
         // Its switch on: the row runs the Filter.
         tree_snapshot("67-ai-analysis-filter-on", false, |shot| {
-            shot.click(point(px(623.), px(481.)));
+            shot.click(point(px(623.), px(513.)));
             shot.run_ai_filter(2);
             shot.move_to(point(px(640.), px(700.)), None);
         }),
@@ -693,7 +693,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
             shot.run_ai_filter(2);
-            shot.move_to(point(px(721.), px(476.)), None);
+            shot.move_to(point(px(721.), px(508.)), None);
         }),
         // Its "…" button clicked: pressed, with its menu under it, "Show
         // Filter analysis", "Show Filter settings" and "Remove
@@ -702,7 +702,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
             shot.run_ai_filter(2);
-            shot.click(point(px(757.), px(520.)));
+            shot.click(point(px(757.), px(552.)));
             shot.settle();
         }),
         // A Covidence import on: its eye clicked, the "Filter analysis"
@@ -713,7 +713,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
             shot.run_ai_filter(2);
-            shot.click(point(px(685.), px(520.)));
+            shot.click(point(px(685.), px(552.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
         // The Europe PMC PubMed Mirror and OpenAlex on instead, the dock
@@ -727,7 +727,7 @@ pub fn trials() -> Vec<Trial> {
             ]);
             shot.include_prompts(1);
             shot.run_ai_filter(2);
-            shot.click(point(px(685.), px(520.)));
+            shot.click(point(px(685.), px(552.)));
             shot.key("cmd-b");
             shot.scroll(point(px(640.), px(500.)), point(px(0.), px(-300.)));
             shot.move_to(point(px(900.), px(86.)), None);
@@ -737,7 +737,7 @@ pub fn trials() -> Vec<Trial> {
         // says what it lacks in place of the articles.
         tree_snapshot("72-filter-analysis-not-connected", false, |shot| {
             shot.run_ai_filter(2);
-            shot.click(point(px(685.), px(520.)));
+            shot.click(point(px(685.), px(552.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
         // September 2026's upload days picked, and the calendar button,
@@ -747,7 +747,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
             shot.run_ai_filter(2);
-            shot.click(point(px(685.), px(520.)));
+            shot.click(point(px(685.), px(552.)));
             shot.pick_upload_days("2026-09-01", "2026-09-30");
             // The calendar button, at about 805 by 247, under the answer
             // filter.
@@ -795,7 +795,7 @@ pub fn trials() -> Vec<Trial> {
             shot.include_prompts(2);
             shot.run_ai_filter(2);
             // The cog wheel, right of the eye.
-            shot.click(point(px(721.), px(520.)));
+            shot.click(point(px(721.), px(552.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
         // "Branch From Here" on the AI Classifier row: the copy of the AI
@@ -862,7 +862,7 @@ pub fn trials() -> Vec<Trial> {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
             shot.run_ai_filter(2);
-            shot.click(point(px(685.), px(520.)));
+            shot.click(point(px(685.), px(552.)));
             // The select, at about 400 by 162.
             shot.click(point(px(400.), px(162.)));
             for key in ["down", "enter", "down", "down", "enter"] {
@@ -881,7 +881,7 @@ pub fn trials() -> Vec<Trial> {
             ]);
             shot.include_prompts(1);
             shot.run_analysis(2, Analysis::CountRecords);
-            shot.move_to(point(px(721.), px(476.)), None);
+            shot.move_to(point(px(721.), px(508.)), None);
         }),
         // Running Deduplicate instead: its box shows under its name that 30
         // of the 130 records are duplicates, and 100 remain.

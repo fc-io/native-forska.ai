@@ -2,7 +2,7 @@
 //! and rows dragged into branches and out of them above their set, but never
 //! under a set.
 
-use super::branches::{branch_borders, outline};
+use super::branches::{branch_borders, outline, scrolled_into_view};
 use super::*;
 
 /// Clicks the 🔬 page's button that turns editing rows on or off.
@@ -11,9 +11,9 @@ fn toggle_editing(h: &mut Harness) {
     h.click(edit, MouseButton::Left);
 }
 
-/// Clicks the insert button `selector`.
+/// Clicks the insert button `selector`, scrolled into view.
 fn insert(h: &mut Harness, selector: &str) {
-    let button = h.bounds(selector.into()).center();
+    let button = scrolled_into_view(h, selector).center();
     h.click(button, MouseButton::Left);
 }
 
@@ -114,10 +114,10 @@ fn a_dragged_row_goes_into_a_tab_and_out_of_it_above_its_set(cx: &mut TestAppCon
     let row = h.bounds("tree-level-2".into());
     drag(&mut h, 1, row.center().y + px(10.));
     assert_eq!(outline(&mut h), "B1: 1 {B2: 2 3 | B3: 4 6 5}");
-    // Up past the set's top edge, it goes out of the tab again, above the
-    // set.
-    let (_, set) = border(&mut h);
-    drag(&mut h, 2, set.top() - px(10.));
+    // Up past the set's top edge, which comes up to the row as it goes
+    // first in the tab, it goes out of the tab again, above the set.
+    let sources = h.bounds("tree-level-0".into());
+    drag(&mut h, 2, sources.bottom() + px(10.));
     assert_eq!(outline(&mut h), "B1: 1 6 {B2: 2 3 | B3: 4 5}");
 }
 

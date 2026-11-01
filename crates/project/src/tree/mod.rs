@@ -262,7 +262,7 @@ pub const TOP_BAR_HEIGHT: Rems = rems(3.);
 /// top. The same under the last level.
 pub const LEVELS_TOP: Rems = rems(4.5);
 /// Between one level and the next.
-pub const LEVEL_GAP: Rems = rems(3.);
+pub const LEVEL_GAP: Rems = rems(4.);
 /// Between the boxes of a level.
 pub const NODE_GAP: Rems = rems(1.5);
 /// A box's size, about a React Flow node's.
@@ -311,6 +311,9 @@ pub const EDGE_WIDTH: Rems = rems(0.09375);
 /// across the base.
 pub const ARROW_LENGTH: Rems = rems(0.5);
 pub const ARROW_WIDTH: Rems = rems(0.625);
+/// How far down the arrows that meet between rows run together, a
+/// straight line through where they meet.
+pub const JUNCTION_LENGTH: Rems = rems(0.75);
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.
