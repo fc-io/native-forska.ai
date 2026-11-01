@@ -11,9 +11,10 @@
 //! row's box is named after it and holds three square buttons: an eye that
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
 //! that shows its settings page (see [`AnalysisSettingsPage`]), and a "…"
-//! button with a menu of the analysis's actions; Count records' box shows
-//! the count of records the row receives instead, and clicked, shows its
-//! settings page. Nothing runs yet, and
+//! button with a menu of the analysis's actions; the boxes of Count records
+//! and Deduplicate show counts of the records the row receives instead (see
+//! [`Analysis::box_counts`]), and clicked, show their settings pages.
+//! Nothing runs yet, and
 //! nothing here talks to the API: the page lists mock articles.
 
 mod analysis_page;
@@ -33,6 +34,7 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
+    records::duplicates,
     reviews::{AnswerFilter, ReviewsEvent, ReviewsView},
     setup::{ProjectSetup, box_count},
 };
@@ -51,6 +53,11 @@ pub const ANALYSES_LABEL: &str = "Analyses";
 /// The item of an AI analysis box's menu that takes the analysis out of
 /// the row.
 pub const REMOVE_ANALYSIS_LABEL: &str = "Remove Analysis";
+/// The label of the count of duplicates on Deduplicate's box.
+pub const DUPLICATES_LABEL: &str = "Duplicates";
+/// The label of the count of records left on Deduplicate's box, once the
+/// duplicates are removed.
+pub const REMAINING_LABEL: &str = "Remaining";
 
 /// An analysis an AI analysis row can run, and in the TOML layout, the
 /// row's `analysis`.
@@ -105,11 +112,31 @@ impl Analysis {
         self == Self::AiFilter
     }
 
-    /// Whether its box on the 🔬 page shows how many records its row
-    /// receives in place of the buttons, and shows its settings page when
-    /// clicked: only Count records' does.
-    pub fn shows_count(self) -> bool {
-        self == Self::CountRecords
+    /// Whether its box on the 🔬 page shows counts of records in place of
+    /// the buttons (see [`Self::box_counts`]), and shows its settings page
+    /// when clicked: Count records' and Deduplicate's do.
+    pub fn shows_counts(self) -> bool {
+        matches!(self, Self::CountRecords | Self::Deduplicate)
+    }
+
+    /// The counts its box on the 🔬 page shows under its name, one to a
+    /// line, each after its label if it has one, from the `received`
+    /// records its row receives: for Count records how many those are; for
+    /// Deduplicate how many of them are duplicates, and how many remain
+    /// once they are removed; none for the AI filter, whose box has its
+    /// buttons.
+    pub fn box_counts(self, received: u64) -> Vec<(Option<&'static str>, u64)> {
+        match self {
+            Self::AiFilter => Vec::new(),
+            Self::CountRecords => vec![(None, received)],
+            Self::Deduplicate => {
+                let duplicates = duplicates(received);
+                vec![
+                    (Some(DUPLICATES_LABEL), duplicates),
+                    (Some(REMAINING_LABEL), received - duplicates),
+                ]
+            }
+        }
     }
 
     /// What its settings page says while it has nothing to set: none for
@@ -712,6 +739,22 @@ mod tests {
             super::missing(&[row(SOURCES, 1, "1"), counter], Analysis::Deduplicate),
             []
         );
+    }
+
+    #[test]
+    fn a_box_counts_the_records_its_row_receives() {
+        assert_eq!(Analysis::CountRecords.box_counts(100), [(None, 100)]);
+        // Deduplicate finds one in five a duplicate, faked for the
+        // prototype, and the rest remain.
+        assert_eq!(
+            Analysis::Deduplicate.box_counts(100),
+            [(Some("Duplicates"), 20), (Some("Remaining"), 80)]
+        );
+        assert_eq!(
+            Analysis::Deduplicate.box_counts(0),
+            [(Some("Duplicates"), 0), (Some("Remaining"), 0)]
+        );
+        assert_eq!(Analysis::AiFilter.box_counts(100), []);
     }
 
     #[test]

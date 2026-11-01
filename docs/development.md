@@ -144,13 +144,15 @@ the tabs. The names of the branches around the filter's row, from the
 outermost in ("Branch 1 » Branch 4"), follow its name at the top, while
 there are branches besides the default. With no AI Classifier above the
 row it says so; the AI filter analysis page's answer filters are of the
-same AI Classifiers, in the same order. Deduplicate's box has the same
-buttons, for "Deduplicate analysis" and "Deduplicate settings". Count
-records' box has none: under its name it shows how many records the row
-receives, as the row's info counts them, and clicking it opens "Count
-records settings". Neither keeps answers, so the analysis page lists the
-records with no answer filters, and the settings page has nothing to set
-yet.
+same AI Classifiers, in the same order. The boxes of Count records and
+Deduplicate have no buttons: under their names they show counts of the
+records the row receives, as the row's info counts them, and clicking one
+opens its settings page ("Count records settings"). Count records' box
+shows how many there are; Deduplicate's how many are duplicates and how
+many remain once they are removed, which its row passes on (faked for
+now: one in five is a duplicate). Neither keeps answers, so the analysis
+page lists the records with no answer filters, and the settings page has
+nothing to set yet.
 Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer
@@ -233,7 +235,8 @@ open, in the row's top left corner, level with the top of its boxes. Under it
 come the records the row received and forwarded ("Total records received:",
 "Total records forwarded:"; the last row only receives, and the data sources'
 row shows what they hold in all, "Total records:"), faked for now: each data source's box sends 100 000, an AI Classifier
-row forwards one in 1 000 and an AI analysis row all it receives. Where a line
+row forwards one in 1 000 and an AI analysis row all it receives, but
+Deduplicate's the four in five that aren't duplicates. Where a line
 would run under the boxes, its label goes first, then its value is cut short
 with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button
@@ -746,7 +749,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-two states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-three states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -784,8 +787,8 @@ The shell is tested in three tiers:
    picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
    Custom text picked; and the AI filter settings page, as it opens, in a
    branch, with answers picked to keep, a range slider and an LLM
-   judging any text, and with a regex that isn't one; and Count records'
-   box with the count) are
+   judging any text, and with a regex that isn't one; Count records' box
+   with the count; and Deduplicate's with the duplicates and the rest) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

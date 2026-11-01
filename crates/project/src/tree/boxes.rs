@@ -3,8 +3,8 @@
 use super::*;
 
 /// What a level's line of boxes shows, laid out in `size` at `rem_size`:
-/// the boxes chosen, and how many records the row receives, which Count
-/// records' box shows.
+/// the boxes chosen, and how many records the row receives, which the boxes
+/// of Count records and Deduplicate count.
 pub(super) struct ChosenLine {
     pub(super) chosen: Vec<Chosen>,
     pub(super) received: Option<u64>,
@@ -154,8 +154,9 @@ impl TreeItem {
     /// With `more` boxes that don't fit after it, one outline under it
     /// stands for them, and it says how many there are under its name. An
     /// analysis's box has its square buttons under its name (see
-    /// [`Self::render_analysis_buttons`]), but Count records' has the
-    /// `received` records its row receives, and opens its settings page.
+    /// [`Self::render_analysis_buttons`]), but one that shows counts has
+    /// those of the `received` records its row receives (see
+    /// [`Analysis::box_counts`]), and opens its settings page.
     fn render_chosen_box(
         &self,
         at: RowRef,
@@ -172,16 +173,21 @@ impl TreeItem {
             name,
             analysis,
         } = chosen;
-        // A prompt's box, on an AI Classifier row, opens its page, and Count
-        // records' its settings page; the other analyses' buttons open
-        // their pages.
-        let counts = analysis.filter(|analysis| analysis.shows_count());
-        let opens = kind == LevelKind::AiClassifiers || counts.is_some();
+        // A prompt's box, on an AI Classifier row, opens its page, and the
+        // box of an analysis that shows counts its settings page; the other
+        // analyses' buttons open their pages.
+        let counted = analysis.filter(|analysis| analysis.shows_counts());
+        let opens = kind == LevelKind::AiClassifiers || counted.is_some();
         let open = key.clone();
         let more = more.map(|count| SharedString::from(kind.more_label(count)));
-        let count = counts.map(|_| SharedString::from(format_count(received.unwrap_or_default())));
+        let counts: Vec<(Option<&'static str>, SharedString)> = counted
+            .map(|analysis| analysis.box_counts(received.unwrap_or_default()))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(label, count)| (label, format_count(count).into()))
+            .collect();
         let buttons = analysis
-            .filter(|analysis| !analysis.shows_count())
+            .filter(|analysis| !analysis.shows_counts())
             .map(|analysis| self.render_analysis_buttons(at, n, analysis, cx));
         // The stack is painted first, under the box. The button is the
         // box's sibling, painted after it, not its child: GPUI paints an
@@ -217,7 +223,7 @@ impl TreeItem {
                             .cursor_pointer()
                             .focus_visible(|style| style.border_color(colors.border_focused))
                             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                match counts {
+                                match counted {
                                     Some(analysis) => {
                                         this.show_analysis_settings(at, analysis, window, cx)
                                     }
@@ -226,8 +232,15 @@ impl TreeItem {
                             }))
                     })
                     .when_some(more.clone(), |this, more| this.aria_description(more))
-                    .when_some(count.clone(), |this, count| {
-                        this.aria_description(SharedString::from(format!("{count} records")))
+                    .when(!counts.is_empty(), |this| {
+                        let lines: Vec<String> = counts
+                            .iter()
+                            .map(|(label, count)| match label {
+                                Some(label) => format!("{label}: {count}"),
+                                None => format!("{count} records"),
+                            })
+                            .collect();
+                        this.aria_description(SharedString::from(lines.join(", ")))
                     })
                     .flex_col()
                     .gap_1()
@@ -254,14 +267,28 @@ impl TreeItem {
                                 .child(more),
                         )
                     })
-                    .when_some(count, |this, count| {
+                    .when(!counts.is_empty(), |this| {
+                        let lines = counts.into_iter().enumerate().map(|(k, (label, count))| {
+                            div()
+                                .debug_selector(move || {
+                                    format!("tree-level-{ix}-node-{n}-count-{k}")
+                                })
+                                .flex()
+                                .gap_1()
+                                .when_some(label, |line, label| {
+                                    line.text_size(theme::TEXT_UI_SM_SIZE)
+                                        .child(div().text_color(colors.text_muted).child(label))
+                                })
+                                .child(div().font_weight(FontWeight::SEMIBOLD).child(count))
+                        });
                         this.child(
                             div()
                                 .debug_selector(move || format!("tree-level-{ix}-node-{n}-count"))
                                 .w_full()
-                                .text_center()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(count),
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .children(lines),
                         )
                     })
                     .when_some(buttons, |this, buttons| this.gap_2().child(buttons)),
