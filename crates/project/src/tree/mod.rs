@@ -233,7 +233,7 @@ use layout::{
     Anchors, BranchView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edges,
     row_band, row_band_margin,
 };
-pub use layout::{Edge, flowing_dashes};
+pub use layout::{Edge, Junction, flowing_dashes};
 pub use level_page::{LevelPage, open_level_page};
 pub use levels::DraggedRow;
 use levels::RowRef;
@@ -311,9 +311,11 @@ pub const EDGE_WIDTH: Rems = rems(0.09375);
 /// across the base.
 pub const ARROW_LENGTH: Rems = rems(0.5);
 pub const ARROW_WIDTH: Rems = rems(0.625);
-/// How far down the arrows that meet between rows run together, a
-/// straight line through where they meet.
-pub const JUNCTION_LENGTH: Rems = rems(0.75);
+/// How far down the arrows between two rows run together, from the
+/// corners where they turn down into it to those where they turn out of it.
+pub const JUNCTION_LENGTH: Rems = rems(1.5);
+/// How wide an arrow's corners are, where it turns across and back down.
+pub const EDGE_CORNER: Rems = rems(0.375);
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.

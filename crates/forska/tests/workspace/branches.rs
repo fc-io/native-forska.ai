@@ -272,8 +272,9 @@ fn arrows_meet_clear_of_a_branchs_edge(cx: &mut TestAppContext) {
     let existing = h.existing_prompts();
     h.include_prompts(&existing[..2]);
     // From the AI Classifiers row down: the arrows from two sources to two
-    // classifiers meet halfway down from the sources to the set's top edge,
-    // the longest stretch between them that no edge crosses, over the tabs.
+    // classifiers run together about halfway down from the sources to the
+    // set's top edge, the longest stretch between them that no edge
+    // crosses, over the tabs.
     row_menu(&mut h, 1, 4);
     let [(_, border)] = branch_borders(&mut h)[..] else {
         panic!("one border");
@@ -284,10 +285,14 @@ fn arrows_meet_clear_of_a_branchs_edge(cx: &mut TestAppContext) {
     let tree = h.tree();
     let edges = h.cx.read(|cx| tree.read(cx).edges());
     assert_eq!(edges.len(), 4);
+    let middle = (source.bottom() + border.top()) / 2.;
+    let half = unzoomed(JUNCTION_LENGTH) / 2.;
+    let tab = h.bounds("tree-branch-3-tab".into());
     for edge in edges {
-        let junction = edge.junction.expect("the arrows meet");
-        assert_eq!(junction.y, (source.bottom() + border.top()) / 2.);
-        assert!(junction.y < h.bounds("tree-branch-3-tab".into()).top());
+        let junction = edge.junction;
+        assert_eq!(junction.top, middle - half);
+        assert_eq!(junction.bottom, middle + half);
+        assert!(junction.bottom < tab.top());
     }
 }
 

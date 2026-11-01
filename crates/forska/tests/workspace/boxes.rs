@@ -381,7 +381,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     };
     // Each arrow runs from the middle of its source box's bottom, or of its
     // stack's, to the middle of its classifier box's top, through where the
-    // arrows meet between more than one source and more than one classifier.
+    // arrows run together between the rows.
     let check = |h: &mut Harness, pairs: &[(usize, usize)]| {
         let edges = edges(h);
         let drawn: Vec<_> = edges
@@ -409,7 +409,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     check(&mut h, &[]);
 
     // Three sources and two classifiers: each source to both classifiers, by
-    // source, then by classifier, all meeting between the rows.
+    // source, then by classifier, all running together between the rows.
     let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
         let classifiers = classifiers.read(cx);
@@ -421,17 +421,26 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     });
     h.include_prompts(&existing[..2]);
     check(&mut h, &[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
-    assert!(edges(&mut h).iter().all(|edge| edge.junction.is_some()));
 
-    // One classifier: each source to it, meeting there.
+    // One classifier: each source to it, running together over it.
     h.include_prompts(&existing[1..2]);
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
-    assert!(edges(&mut h).iter().all(|edge| edge.junction.is_none()));
+    assert!(
+        edges(&mut h)
+            .iter()
+            .all(|edge| edge.junction.x == edge.to.x)
+    );
 
-    // One source and three classifiers: it goes to all three.
+    // One source and three classifiers: it goes to all three, together
+    // under it before they part.
     h.include_prompts(&existing[1..3]);
     h.switch_on(&[2, 3]);
     check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
+    assert!(
+        edges(&mut h)
+            .iter()
+            .all(|edge| edge.junction.x == edge.from.x)
+    );
 
     // No classifiers left, no arrows.
     h.include_prompts(&existing[..3]);
@@ -485,8 +494,8 @@ fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
             .collect()
     });
     // Each arrow runs from the middle of a box's bottom to the middle of the
-    // top of a box on the row under it, through where the arrows meet
-    // between rows of more than one box each.
+    // top of a box on the row under it, through where the arrows between
+    // the two rows run together.
     let check = |h: &mut Harness, arrows: &[(usize, usize, usize)]| {
         let edges = h.cx.read(|cx| tree.read(cx).edges());
         let drawn: Vec<_> = edges
@@ -856,21 +865,31 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
     assert!(!h.drawn("tree-level-0-drag-handle".into()));
 }
 
-/// Where the arrows `edges` from the row at `row` should meet: between rows
-/// of more than one box each, halfway down from the lowest arrow's start to
-/// the highest arrow's tip, and halfway across from the middle of their
-/// starts to that of their tips.
-fn junction(edges: &[Edge], row: usize) -> Option<Point<Pixels>> {
+/// Where the arrows `edges` from the row at `row` should run together:
+/// across, under the upper box if there is one, else over the lower box if
+/// there is one, else halfway from the middle of their starts to that of
+/// their tips; down, [`JUNCTION_LENGTH`] about halfway from the lowest
+/// arrow's start to the highest arrowhead's base.
+fn junction(edges: &[Edge], row: usize) -> Junction {
     let edges: Vec<_> = edges.iter().filter(|edge| edge.row == row).collect();
     let upper: BTreeSet<_> = edges.iter().map(|edge| edge.from_box).collect();
     let lower: BTreeSet<_> = edges.iter().map(|edge| edge.to_box).collect();
-    if upper.len() < 2 || lower.len() < 2 {
-        return None;
-    }
     let middle = |xs: Vec<Pixels>| (*xs.iter().min().unwrap() + *xs.iter().max().unwrap()) / 2.;
-    let starts = middle(edges.iter().map(|edge| edge.from.x).collect());
-    let tips = middle(edges.iter().map(|edge| edge.to.x).collect());
+    let x = if upper.len() == 1 {
+        edges[0].from.x
+    } else if lower.len() == 1 {
+        edges[0].to.x
+    } else {
+        let starts = middle(edges.iter().map(|edge| edge.from.x).collect());
+        let tips = middle(edges.iter().map(|edge| edge.to.x).collect());
+        (starts + tips) / 2.
+    };
     let bottom = edges.iter().map(|edge| edge.from.y).max().unwrap();
-    let top = edges.iter().map(|edge| edge.to.y).min().unwrap();
-    Some(point((starts + tips) / 2., (bottom + top) / 2.))
+    let base = edges.iter().map(|edge| edge.to.y).min().unwrap() - unzoomed(ARROW_LENGTH);
+    let (middle, half) = ((bottom + base) / 2., unzoomed(JUNCTION_LENGTH) / 2.);
+    Junction {
+        x,
+        top: middle - half,
+        bottom: middle + half,
+    }
 }
