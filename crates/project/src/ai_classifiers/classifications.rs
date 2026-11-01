@@ -167,7 +167,7 @@ impl Classifications {
         Self::Custom(values)
     }
 
-    /// The answers to pick from, one by one, as the AI filter's settings
+    /// The answers to pick from, one by one, as the Filter's settings
     /// offer them: the yes or no kinds' and custom text's. None for any
     /// text, a range or custom text with no answers.
     pub fn answers(&self) -> Option<Vec<SharedString>> {

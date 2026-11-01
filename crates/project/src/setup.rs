@@ -18,7 +18,7 @@ use crate::{
 
 /// What a project is set up with: the tree's rows, its layout, whether it
 /// runs, its revision, and on the level pages its data sources, the
-/// prompts of its AI Classifiers and the analyses of its AI analysis rows.
+/// prompts of its AI Classifiers and the analyses of its Analysis or transformation rows.
 /// The 🔬 tab owns it, so it outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
@@ -39,7 +39,7 @@ impl ProjectSetup {
     }
 }
 
-/// Whether the project's tree runs, its AI Classifiers and AI analysis taking
+/// Whether the project's tree runs, its AI Classifiers and Analysis or transformation taking
 /// in its data sources' records. A run is of the layout it started on: any
 /// change to the layout pauses it, made on the 🔬 page, a level's or a
 /// row's page or in the JSON, and it starts again only from the play
@@ -96,7 +96,7 @@ impl Run {
 
     /// Whether there is something to run: a data source that is on, and
     /// under it, connected by the arrows, boxes on the next row, AI Classifiers
-    /// or AI analysis; and no JSON shown holding text that doesn't apply.
+    /// or Analysis or transformation; and no JSON shown holding text that doesn't apply.
     pub fn can_run(&self, cx: &App) -> bool {
         self.layout.read(cx).can_run()
     }
@@ -225,13 +225,13 @@ pub(crate) struct Chosen {
     /// The source's route, the prompt's id or the analysis's name.
     pub(crate) key: SharedString,
     pub(crate) name: SharedString,
-    /// On an AI analysis row, the analysis.
+    /// On an Analysis or transformation row, the analysis.
     pub(crate) analysis: Option<Analysis>,
 }
 
 /// Each of `levels` as records flow down through it (see
 /// [`crate::records::record_flow`]): its boxes, a data sources row's
-/// sources and an AI analysis row's analysis.
+/// sources and an Analysis or transformation row's analysis.
 pub fn record_rows<'a>(
     levels: impl IntoIterator<Item = &'a Level>,
     setup: &ProjectSetup,

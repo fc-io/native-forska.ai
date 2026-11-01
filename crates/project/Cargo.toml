@@ -25,7 +25,7 @@ futures.workspace = true
 gpui-kit.workspace = true
 # Watches the prompt library's folder for changes made outside the app.
 notify.workspace = true
-# Checks the regex an AI filter keeps answers that are any text by.
+# Checks the regex a Filter keeps answers that are any text by.
 regex.workspace = true
 serde.workspace = true
 # The sample prompts, and the JSON prompt and project files from before

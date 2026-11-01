@@ -67,7 +67,7 @@ pub struct RecordRow {
     pub boxes: usize,
     /// On a data sources row, the routes of the sources that are on.
     pub sources: Vec<SharedString>,
-    /// On an AI analysis row, the analysis it runs.
+    /// On an Analysis or transformation row, the analysis it runs.
     pub analysis: Option<Analysis>,
 }
 
@@ -101,7 +101,7 @@ pub struct RowRecords {
 /// The records each of `rows` receives and keeps, faked for the prototype:
 /// a data sources row sends its sources' records (see [`source_records`]),
 /// an article as many times as there are sources that hold it, source by
-/// source, and an AI Classifier or AI analysis row passes on all it
+/// source, and an AI Classifier or Analysis or transformation row passes on all it
 /// receives, but Deduplicate the first record of each article. A row takes
 /// in what the row above forwards when it has boxes for the arrows to run
 /// to; one with none receives and forwards nothing.

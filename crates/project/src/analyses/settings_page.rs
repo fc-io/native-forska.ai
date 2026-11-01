@@ -1,5 +1,5 @@
-//! An analysis's settings page, such as "AI filter settings", which the cog
-//! wheel on its box on an AI analysis row shows, as does the "…" menu's
+//! An analysis's settings page, such as "Filter settings", which the cog
+//! wheel on its box on an Analysis or transformation row shows, as does the "…" menu's
 //! item of the same name: the AI Classifiers that feed its row, the
 //! prompts of the AI Classifier rows above it on its way through the tabs,
 //! each named by its heading, in one list from the top; those of rows on
@@ -9,7 +9,7 @@
 //! around the row, from the outermost in, such as "Branch 1 » Branch 4",
 //! while there are branches besides the default.
 //!
-//! Under each heading, one to a line, is what the AI filter keeps of its
+//! Under each heading, one to a line, is what the Filter keeps of its
 //! answers: a checkbox for each answer its prompt allows, which picks it.
 //! A record is kept when each AI Classifier gives it an answer picked, or
 //! any answer where none is. A prompt whose answers are any text offers
@@ -79,7 +79,7 @@ pub struct Classifier {
     pub title: SharedString,
     /// Its prompt's answer type, such as `'yes' | 'no' | 'maybe'`.
     pub answer_type: Option<SharedString>,
-    /// What the AI filter offers to keep of its answers.
+    /// What the Filter offers to keep of its answers.
     pub options: KeepOptions,
 }
 
@@ -150,7 +150,7 @@ pub fn classifiers_above(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<Clas
         .collect()
 }
 
-/// The settings page of the analysis an AI analysis row runs.
+/// The settings page of the analysis an Analysis or transformation row runs.
 pub struct AnalysisSettingsPage {
     setup: ProjectSetup,
     /// The id of the row whose box opened the page.
@@ -403,7 +403,7 @@ impl AnalysisSettingsPage {
         runs.then_some(summary)
     }
 
-    /// What the analysis has to set: for the AI filter, the AI Classifiers
+    /// What the analysis has to set: for the Filter, the AI Classifiers
     /// above the row; for the others, nothing yet, as the page says.
     fn render_settings(&self, cx: &App) -> Vec<AnyElement> {
         match self.analysis.nothing_to_set() {
@@ -476,7 +476,7 @@ impl AnalysisSettingsPage {
         vec![description, list]
     }
 
-    /// What the AI filter keeps of an AI Classifier's answers, under its
+    /// What the Filter keeps of an AI Classifier's answers, under its
     /// heading, one to a line: a checkbox for each answer to pick; for any
     /// text, the radio buttons and, while an LLM judges them, the criteria;
     /// for a range, the numbers kept over a range slider between its lowest
@@ -746,10 +746,7 @@ impl Render for AnalysisSettingsPage {
                         .debug_selector(|| "analysis-settings-removed".into())
                         .px_1()
                         .text_color(colors.text_muted)
-                        .child(format!(
-                            "The row no longer runs {}.",
-                            self.analysis.name_in_sentence()
-                        ))
+                        .child(format!("The row no longer runs {}.", self.analysis.name()))
                         .into_any_element(),
                 ],
             ),

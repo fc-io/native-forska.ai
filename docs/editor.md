@@ -106,7 +106,7 @@ its details (base URL, auth, the prompts in progress limit, secret, worker
 URLs, last check and, for SGLang and vLLM, the worker mode) and its Open,
 Test, Sync Models and Remove buttons, under a Providers heading with "Add
 Provider" on its right. The Project Settings page has three sections, AI
-suggestions, Default AI Classifier model and Default AI analysis model,
+suggestions, Default AI Classifier model and Default Analysis or transformation model,
 each "Using model:" and a select of the models, in the order of the web app's project creation page. Both are local copies of the server's
 `/api/provider-connections` and `/api/models`; what is picked outlives the
 pages, and the buttons don't act yet.

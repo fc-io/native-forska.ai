@@ -4,7 +4,7 @@
 //!
 //! Settings holds the providers, as the web app's `/providers` page lists
 //! them, each switched on or off. Project Settings holds the models that
-//! make AI suggestions and that AI Classifiers and AI analysis use by
+//! make AI suggestions and that AI Classifiers and Analysis or transformation use by
 //! default, picked from the models the web app's project creation page
 //! offers. Both are local for now: [`SAMPLE_PROVIDERS`] and
 //! [`SAMPLE_MODELS`] are copies of the server's `/api/provider-connections`
@@ -305,7 +305,7 @@ pub enum ModelRole {
     AiSuggestions,
     /// The AI Classifiers, by default.
     DefaultAiClassifier,
-    /// AI analysis, by default.
+    /// Analysis or transformation, by default.
     DefaultAiAnalysis,
 }
 
@@ -322,7 +322,7 @@ impl ModelRole {
         match self {
             Self::AiSuggestions => "AI suggestions",
             Self::DefaultAiClassifier => "Default AI Classifier model",
-            Self::DefaultAiAnalysis => "Default AI analysis model",
+            Self::DefaultAiAnalysis => "Default Analysis or transformation model",
         }
     }
 

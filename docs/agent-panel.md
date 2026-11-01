@@ -40,7 +40,7 @@ names, kinds, boxes and the records they receive and forward, whether it
 runs and its revision, and its layout as the `{}` view's TOML; the Data
 Source page's sources, grouped, on or off; the AI Classifier prompts (whole
 when a row includes them, else their first 400 characters), and the new
-prompt being written; the AI analysis page's analyses and the rows that run them;
+prompt being written; the Analysis or transformation page's analyses and the rows that run them;
 the providers and Project Settings' models;
 and the text of every open document. It is told it is Forska's assistant in
 the app, to answer from the snapshot, and to say so when the snapshot

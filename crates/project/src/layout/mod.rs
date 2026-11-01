@@ -4,7 +4,7 @@
 //! its file is named for, then the rows from the top, each
 //! with its id, name and kind, and its boxes, the data sources switched on
 //! on a data sources row, the prompts an AI Classifier row includes and the
-//! analysis an AI analysis row runs; and the sets of branches the rows
+//! analysis an Analysis or transformation row runs; and the sets of branches the rows
 //! fork into, each where it is, its branches' own rows in it.
 //!
 //! ```toml
@@ -59,7 +59,7 @@
 //! `"ai_classifier"` or `"ai_analysis"`, or left out for a new row, which
 //! offers each. A data sources row lists the routes of its sources that
 //! are on in `data_sources`, an AI Classifier row the ids of the prompts it
-//! includes in `prompts`, and an AI analysis row the analysis it runs in
+//! includes in `prompts`, and an Analysis or transformation row the analysis it runs in
 //! `analysis`, `"ai_filter"`, `"deduplicate"` or `"count_records"`, left
 //! out while it runs none; no other row has
 //! any of them. TOML has no null: whatever is none is left out. Each id is
@@ -71,7 +71,7 @@
 //! or not there yet, stays in the layout, after the others, though no box
 //! shows it, so the project file keeps it.
 //!
-//! A row running the AI filter lists in `[[rows.keep]]` tables what it
+//! A row running the Filter lists in `[[rows.keep]]` tables what it
 //! keeps of each AI Classifier it has set (see
 //! [`crate::analyses::AnalysisSettingsPage`]): the AI Classifier's `row`
 //! and `prompt` by their ids, and the answers picked in `answers`; for
@@ -407,17 +407,17 @@ pub struct LayoutRow {
     /// On an AI Classifier row, the ids of the prompts it includes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompts: Option<Vec<String>>,
-    /// On an AI analysis row, the analysis it runs; none while it runs
+    /// On an Analysis or transformation row, the analysis it runs; none while it runs
     /// none, and on every other row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub analysis: Option<Analysis>,
-    /// On a row running the AI filter, the answers it keeps of each AI
+    /// On a row running the Filter, the answers it keeps of each AI
     /// Classifier it has any picked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep: Option<Vec<Kept>>,
 }
 
-/// What an AI filter keeps of an AI Classifier: its row's id, its prompt's
+/// What a Filter keeps of an AI Classifier: its row's id, its prompt's
 /// id, and the answers picked, the text way it keeps them by or the
 /// numbers kept.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -456,7 +456,7 @@ impl LayoutRow {
             || self.analysis.is_some()
     }
 
-    /// Whether it is an AI analysis row running the AI filter.
+    /// Whether it is an Analysis or transformation row running the Filter.
     pub fn runs_ai_filter(&self) -> bool {
         self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Analysis::AiFilter)
     }
@@ -537,11 +537,13 @@ impl Layout {
                 return Err(format!("row {id}: only AI Classifier rows have `prompts`"));
             }
             if row.analysis.is_some() && row.kind != Some(LevelKind::AiAnalysis) {
-                return Err(format!("row {id}: only AI analysis rows have `analysis`"));
+                return Err(format!(
+                    "row {id}: only Analysis or transformation rows have `analysis`"
+                ));
             }
             if row.keep.is_some() && !row.runs_ai_filter() {
                 return Err(format!(
-                    "row {id}: only rows running the AI filter have `keep`"
+                    "row {id}: only rows running the Filter have `keep`"
                 ));
             }
             for kept in row.keep.iter().flatten() {
@@ -613,7 +615,7 @@ impl Layout {
 
     /// Whether there is something to run: on some way through the tabs, a
     /// data source that is on, and under it, connected by the arrows, boxes
-    /// on the next row, AI Classifiers or AI analysis.
+    /// on the next row, AI Classifiers or Analysis or transformation.
     pub fn can_run(&self) -> bool {
         self.tree.paths().iter().any(|path| {
             matches!(

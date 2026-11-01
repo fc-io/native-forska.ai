@@ -149,7 +149,7 @@ pub struct PromptDraft {
     pub text: Entity<TextareaState>,
 }
 
-/// The saved prompts of one kind, AI Classifier or AI analysis, as a
+/// The saved prompts of one kind, AI Classifier or Analysis or transformation, as a
 /// project shows them: which each row includes, the groups that are open,
 /// the prompts shown whole, and the new prompt being written. The prompts
 /// themselves are the app's [`PromptLibrary`]'s.

@@ -21,7 +21,7 @@ pub enum LevelKind {
     /// AI Classifiers over the data sources' records.
     #[serde(rename = "ai_classifier")]
     AiClassifiers,
-    /// AI analysis of the classified records.
+    /// Analysis or transformation of the classified records.
     #[serde(rename = "ai_analysis")]
     AiAnalysis,
 }
@@ -32,7 +32,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Data sources",
             Self::AiClassifiers => "AI Classifiers",
-            Self::AiAnalysis => "AI analysis",
+            Self::AiAnalysis => "Analysis or transformation",
         }
     }
 
@@ -41,7 +41,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Add Data Source",
             Self::AiClassifiers => "Add AI Classifier",
-            Self::AiAnalysis => "Add AI analysis",
+            Self::AiAnalysis => "Add analysis or transformation",
         }
     }
 
@@ -51,7 +51,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Add or remove data sources",
             Self::AiClassifiers => "Add or remove AI Classifiers",
-            Self::AiAnalysis => "Add or remove AI analyses",
+            Self::AiAnalysis => "Add or remove analyses or transformations",
         }
     }
 
@@ -61,7 +61,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Data Source",
             Self::AiClassifiers => "AI Classifier",
-            Self::AiAnalysis => "AI analysis",
+            Self::AiAnalysis => "Analysis or transformation",
         }
     }
 
@@ -102,7 +102,7 @@ pub struct Level {
     /// The row's own, which stays with it as rows move.
     pub id: usize,
     /// What its boxes stand for: none yet on an inserted row, which offers
-    /// to add an AI Classifier or AI analysis.
+    /// to add an AI Classifier or Analysis or transformation.
     pub kind: Option<LevelKind>,
     pub nodes: Vec<Node>,
     /// Whether it was inserted, rather than one the tree starts with.
@@ -152,7 +152,7 @@ impl TreeRow for Level {
 
 impl Levels {
     /// The rows the tree starts with, which stay first, in the middle and
-    /// last: data sources, AI Classifiers and AI analysis.
+    /// last: data sources, AI Classifiers and Analysis or transformation.
     pub fn new() -> Self {
         let mut levels = Self {
             tree: Tree::new(Vec::new()),
@@ -283,7 +283,7 @@ impl Levels {
         }
     }
 
-    /// Makes the row `id` an AI Classifier or an AI analysis row, as its
+    /// Makes the row `id` an AI Classifier or an Analysis or transformation row, as its
     /// Row Settings page does. A data sources row stays one.
     pub fn set_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
         if kind != LevelKind::DataSources

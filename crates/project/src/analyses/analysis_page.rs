@@ -1,4 +1,4 @@
-//! An analysis's own page, such as "AI filter analysis": what it made of the records its row received, or what the row lacks.
+//! An analysis's own page, such as "Filter analysis": what it made of the records its row received, or what the row lacks.
 
 use super::*;
 
@@ -22,7 +22,7 @@ pub fn open_analysis_page(
 }
 
 /// The answer filters of the AI Classifiers that feed the row `row`, those
-/// its AI filter settings page lists, in its order: one for each whose
+/// its Filter settings page lists, in its order: one for each whose
 /// prompt allows a list of answers (see [`Classifications::answers`]),
 /// which its select offers.
 pub fn answer_filters(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<AnswerFilter> {
@@ -58,7 +58,7 @@ fn classifier_filters(
         .collect()
 }
 
-/// An analysis's page, such as "AI filter analysis", which its box on an AI
+/// An analysis's page, such as "Filter analysis", which its box on an AI
 /// analysis row shows: what the analysis made of the records the row
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
@@ -66,11 +66,11 @@ fn classifier_filters(
 /// above it (see [`Self::received_records`]), and the
 /// filters, with a select of the answers of each AI Classifier that feeds
 /// the row (see [`answer_filters`]), then the table. The selects open on the answers
-/// the row's AI filter keeps, and "Save Configuration" makes those picked
+/// the row's Filter keeps, and "Save Configuration" makes those picked
 /// the ones it keeps, as its settings page then shows. The pages of
 /// Deduplicate and Count records have no selects, as they keep no answers:
 /// the table. Until a data source
-/// feeds the row, through an AI Classifier for the AI filter, it says what
+/// feeds the row, through an AI Classifier for the Filter, it says what
 /// is missing (see [`missing`]), and once the row no longer runs the
 /// analysis, it says so.
 pub struct AnalysisPage {
@@ -180,7 +180,7 @@ impl AnalysisPage {
     }
 
     /// Gives the list the answer filters of the AI Classifiers added, and
-    /// the answers the row's AI filter keeps of each; none on another
+    /// the answers the row's Filter keeps of each; none on another
     /// analysis's page, as it keeps no answers.
     fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
         let pairs = if self.analysis.keeps_answers() {
@@ -302,14 +302,6 @@ impl Item for AnalysisPage {
     }
 }
 
-/// `text` with its first letter capitalized, to start a sentence.
-fn sentence_start(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
-}
-
 /// A notice in a bordered box: `heading` over `text`, then any `items`, a
 /// line each.
 fn notice(
@@ -363,7 +355,7 @@ impl Render for AnalysisPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let title = self.analysis.page_title();
-        let name = self.analysis.name_in_sentence();
+        let name = self.analysis.name();
         let page = match self.row_name(cx) {
             Some(row) => {
                 let summary = Some(format!("Row Name: {row}"));
@@ -384,9 +376,8 @@ impl Render for AnalysisPage {
                         ""
                     };
                     let text = format!(
-                        "{} works on the records the data sources send down{through}. \
-                         What is missing:",
-                        sentence_start(name)
+                        "{name} works on the records the data sources send down{through}. \
+                         What is missing:"
                     );
                     let items = missing.iter().map(Missing::text).collect();
                     list_page::render_page(

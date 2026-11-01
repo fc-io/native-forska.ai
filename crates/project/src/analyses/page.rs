@@ -1,8 +1,8 @@
-//! The AI analysis page: the analyses a row can run, each with a switch.
+//! The Analysis or transformation page: the analyses a row can run, each with a switch.
 
 use super::*;
 
-/// The AI analysis page of the row `row`: a header saying which analysis
+/// The Analysis or transformation page of the row `row`: a header saying which analysis
 /// it runs, then [`render_sections`].
 pub fn render_page<V: 'static>(
     analyses: &Entity<Analyses>,
@@ -16,7 +16,7 @@ pub fn render_page<V: 'static>(
     };
     list_page::render_page(
         "ai-analysis",
-        "AI analysis",
+        "Analysis or transformation",
         Some(summary),
         None,
         render_sections(analyses, row, cx),

@@ -2,7 +2,7 @@
 //! manner of React Flow, on its dot-grid background in One Dark's colours.
 //!
 //! The graph is a stack of levels, rows of boxes from the top down: the
-//! data sources, then AI Classifiers, then AI analysis. A level with no
+//! data sources, then AI Classifiers, then Analysis or transformation. A level with no
 //! boxes shows one to add the first, with what the level is for to its
 //! right, unless the page is too narrow for it to clear the row's "…"
 //! button; once it has boxes, a small plus-minus button right of them opens
@@ -13,12 +13,12 @@
 //! on the data-sources level the sources switched on on the Data Source
 //! page, on an AI Classifiers level the prompts the row includes on its AI
 //! Classifier page, named by their headings, each AI Classifier row having
-//! its own; and on an AI analysis level the one analysis the row runs,
-//! picked on its AI analysis page (see [`crate::analyses`]). Each has a
+//! its own; and on an Analysis or transformation level the one analysis the row runs,
+//! picked on its Analysis or transformation page (see [`crate::analyses`]). Each has a
 //! button that takes it out again. A prompt's box opens the prompt's page,
 //! "AI Classifier: <heading>"; an analysis's box holds three square
 //! buttons, an eye that shows the analysis's page, such as "Filter
-//! analysis", a cog wheel that opens the row's AI analysis page, and a "…"
+//! analysis", a cog wheel that opens the row's Analysis or transformation page, and a "…"
 //! button with a menu of the same and "Remove Analysis"; but the boxes of
 //! Count records and Deduplicate show counts of the records the row
 //! receives in their place, and open their settings pages. The levels are
@@ -35,7 +35,7 @@
 //! leaves none, as no arrow crosses a row.
 //!
 //! A button in the page's top right corner turns row editing on, to add
-//! AI Classifier and AI analysis rows and reorder them. Left of it, a `{}`
+//! AI Classifier and Analysis or transformation rows and reorder them. Left of it, a `{}`
 //! button shows the layout, the rows and their boxes, as TOML in the rows'
 //! place, under the strip of buttons, where editing the TOML edits them
 //! (see [`crate::layout`]); pressed again, or the button that edits the
@@ -48,7 +48,7 @@
 //! data sources', which stays first, a handle to drag it by.
 //!
 //! An inserted row holds two add boxes, one for an AI Classifier and one for an
-//! AI analysis. A click on one makes the row that type and shows its Row
+//! Analysis or transformation. A click on one makes the row that type and shows its Row
 //! Settings page, with the type picked. While it is new it is a
 //! band of darker background across the page: above and below its boxes it
 //! has as much band as there is page between it and the rows next to it,
@@ -70,7 +70,7 @@
 //! buttons in its top corners with it.
 //!
 //! Once a data source is on and the row under the data sources' has boxes,
-//! AI Classifiers or AI analysis that the arrows connect to the sources, a play
+//! AI Classifiers or Analysis or transformation that the arrows connect to the sources, a play
 //! button in the page's top left corner, the size of the one that edits the
 //! rows, runs the tree, and while it runs, a pause button in its place
 //! pauses it. The run is the project's too, and of the layout it started
@@ -99,7 +99,7 @@
 //! menu's "Add Row Above" and "Add Row Below" insert a row as the insert
 //! buttons do, and below the last row too, but not above the first, and its
 //! "Row Settings" shows the row's Row Settings page, which names the row
-//! and, but on the data sources' row, makes it an AI Classifier or AI analysis
+//! and, but on the data sources' row, makes it an AI Classifier or Analysis or transformation
 //! row. Last, on every row but the data sources', "Remove Row" removes it,
 //! unless it is the only row under the data sources'. While the pointer is
 //! over the button or its menu is open, the row has the band of a new row,
@@ -270,7 +270,7 @@ pub const NODE_WIDTH: Rems = rems(10.5);
 pub const NODE_HEIGHT: Rems = rems(6.75);
 const NODE_RADIUS: Rems = rems(0.5);
 const NODE_BORDER: Pixels = px(1.);
-/// An AI analysis box's square buttons, side by side under its name.
+/// An Analysis or transformation box's square buttons, side by side under its name.
 pub const NODE_BUTTON_SIZE: Rems = rems(1.75);
 pub const NODE_BUTTON_GAP: Rems = rems(0.5);
 const NODE_BUTTON_ICON_SIZE: Rems = rems(1.);

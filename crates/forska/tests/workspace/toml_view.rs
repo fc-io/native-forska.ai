@@ -187,7 +187,7 @@ fn an_edit_to_the_toml_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
 
     // Typed without blank lines: sources out of their page's order with one
     // that isn't the project's, the AI Classifiers row renamed with a
-    // prompt, and a new AI analysis row under it.
+    // prompt, and a new Analysis or transformation row under it.
     let mut edited = h.layout();
     edit_rows(&mut edited, |rows| {
         rows[0].data_sources = Some(vec![

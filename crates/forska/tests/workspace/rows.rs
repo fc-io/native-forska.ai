@@ -155,7 +155,7 @@ fn a_rows_actions_menu_adds_a_row_above_or_below_it(cx: &mut TestAppContext) {
         levels(&mut h),
         [sources, classifiers, new, new, analysis, new]
     );
-    // While editing rows, the AI analysis row and the new last row have
+    // While editing rows, the Analysis or transformation row and the new last row have
     // handles to drag them by.
     let edit = h.bounds("tree-edit-rows".into()).center();
     h.click(edit, MouseButton::Left);
@@ -315,7 +315,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     });
     assert_eq!(
         ROW_TYPES.map(LevelKind::page_title),
-        ["AI Classifier", "AI analysis"]
+        ["AI Classifier", "Analysis or transformation"]
     );
 
     // The data sources' row has a name but no type to pick.
@@ -355,12 +355,15 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     assert!(h.drawn("tree-level-1-node-0".into()));
     assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
 
-    // Picked, AI analysis makes it an AI analysis row: the AI
+    // Picked, Analysis or transformation makes it an Analysis or transformation row: the AI
     // Classifier's part goes, and so does its box on the 🔬 page, though the
     // prompt stays the row's.
     settings(&mut h, 1);
     pick(&mut h, "down enter");
-    assert_eq!(picked(&mut h).as_deref(), Some("AI analysis"));
+    assert_eq!(
+        picked(&mut h).as_deref(),
+        Some("Analysis or transformation")
+    );
     assert_eq!(kinds(&mut h)[1], Some(LevelKind::AiAnalysis));
     assert!(!h.drawn("prompt-draft".into()));
     assert!(!h.drawn("add-prompt-button".into()));
@@ -450,8 +453,8 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
     assert!(h.drawn("tree-level-1-add".into()));
     assert!(!h.drawn("tree-level-1-add-ai-classifier".into()));
 
-    // With the new row's page already open, "Add AI analysis"
-    // shows it, AI analysis picked.
+    // With the new row's page already open, "Add analysis or transformation"
+    // shows it, Analysis or transformation picked.
     let new = insert(&mut h);
     let actions = h.bounds("tree-level-1-actions".into()).center();
     h.click(actions, MouseButton::Left);
@@ -463,7 +466,10 @@ fn a_new_rows_add_boxes_show_its_settings_with_their_type_picked(cx: &mut TestAp
     h.click(add, MouseButton::Left);
     assert_eq!(level(&mut h, 1).kind, Some(LevelKind::AiAnalysis));
     assert_eq!(h.labels(&pane).len(), open);
-    assert_eq!(page(&mut h), (new.id, Some("AI analysis".into())));
+    assert_eq!(
+        page(&mut h),
+        (new.id, Some("Analysis or transformation".into()))
+    );
     assert!(!h.drawn("prompt-draft".into()));
 }
 
@@ -698,7 +704,7 @@ fn editing_rows_removes_any_row_but_the_data_sources(cx: &mut TestAppContext) {
     h.click(edit, MouseButton::Left);
 
     // The AI Classifiers row, one the tree starts with, goes, the page keeping
-    // the focus. The AI analysis row, then the only one under the data
+    // the focus. The Analysis or transformation row, then the only one under the data
     // sources', stays: it has no remove button.
     let remove = h.bounds("tree-level-1-remove-row".into()).center();
     h.click(remove, MouseButton::Left);

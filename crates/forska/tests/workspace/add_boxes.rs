@@ -9,7 +9,7 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // Three empty levels: data sources, AI Classifiers, AI analysis.
+    // Three empty levels: data sources, AI Classifiers, Analysis or transformation.
     let tree = h.tree();
     let levels: Vec<_> = h.cx.read(|cx| {
         let levels = tree.read(cx).levels(cx);
@@ -26,7 +26,11 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
     assert_eq!(levels, kinds.map(|kind| (Some(kind), false)));
     assert_eq!(
         kinds.map(LevelKind::add_label),
-        ["Add Data Source", "Add AI Classifier", "Add AI analysis"]
+        [
+            "Add Data Source",
+            "Add AI Classifier",
+            "Add analysis or transformation"
+        ]
     );
     // Once a level has boxes, the plus-minus button right of them both
     // adds and takes away.
@@ -35,7 +39,7 @@ fn the_tree_page_shows_an_add_box_on_each_level(cx: &mut TestAppContext) {
         [
             "Add or remove data sources",
             "Add or remove AI Classifiers",
-            "Add or remove AI analyses"
+            "Add or remove analyses or transformations"
         ]
     );
 
@@ -199,7 +203,7 @@ fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
     assert!(h.pane_focused(&pane));
 
     // Each box opens its own page.
-    for (ix, title) in [(1, "AI Classifier"), (2, "AI analysis")] {
+    for (ix, title) in [(1, "AI Classifier"), (2, "Analysis or transformation")] {
         h.click(tab, MouseButton::Left);
         let add = h.bounds(format!("tree-level-{ix}-add")).center();
         h.click(add, MouseButton::Left);
@@ -209,7 +213,7 @@ fn each_add_box_opens_its_page_or_shows_the_open_one(cx: &mut TestAppContext) {
         h.labels(&pane),
         strings(&[
             TREE_TITLE,
-            "AI analysis",
+            "Analysis or transformation",
             "AI Classifier",
             "Data Source",
             "A",

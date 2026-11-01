@@ -1,4 +1,4 @@
-//! The AI analysis page and the AI filter settings page.
+//! The Analysis or transformation page and the Filter settings page.
 
 use project::analyses::open_analysis_page;
 
@@ -30,12 +30,18 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         ]
     );
 
-    // The AI analysis row's add box opens its AI analysis page, which lists
-    // the analyses, the AI filter first, each with a switch, none on.
+    // The Analysis or transformation row's add box opens its Analysis or transformation page, which lists
+    // the analyses, the Filter first, each with a switch, none on.
     let add = h.bounds("tree-level-2-add".into()).center();
     h.click(add, MouseButton::Left);
-    assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "AI analysis", "A"]));
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI analysis"));
+    assert_eq!(
+        h.labels(&pane),
+        strings(&[TREE_TITLE, "Analysis or transformation", "A"])
+    );
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Analysis or transformation")
+    );
     assert!(h.drawn("ai-analysis-summary".into()));
     assert!(h.drawn("analysis-0-icon".into()));
     assert!(h.drawn("analysis-0-name".into()));
@@ -55,7 +61,7 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert_eq!(runs(&mut h), None);
     h.click(filter, MouseButton::Left);
     assert_eq!(runs(&mut h), Some(Analysis::AiFilter));
-    // Deduplicate's switches the AI filter off, and the AI filter's
+    // Deduplicate's switches the Filter off, and the Filter's
     // Deduplicate.
     let deduplicate = h.bounds("analysis-1".into()).center();
     h.click(deduplicate, MouseButton::Left);
@@ -98,21 +104,26 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         assert_eq!(pair[1].left() - pair[0].right(), unzoomed(NODE_BUTTON_GAP));
     }
 
-    // The eye shows the "AI filter analysis" page after the active tab, and
+    // The eye shows the "Filter analysis" page after the active tab, and
     // shows it again rather than opening another.
     let show = buttons[0].center();
     h.click(show, MouseButton::Left);
     assert_eq!(
         h.labels(&pane),
-        strings(&[TREE_TITLE, "AI filter analysis", "AI analysis", "A"])
+        strings(&[
+            TREE_TITLE,
+            "Filter analysis",
+            "Analysis or transformation",
+            "A"
+        ])
     );
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter analysis"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter analysis"));
     assert!(h.pane_focused(&pane));
     let page = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisPage>().ok())
-            .expect("the AI filter analysis page")
+            .expect("the Filter analysis page")
     });
     h.cx.read(|cx| {
         let page = page.read(cx);
@@ -124,9 +135,9 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     h.click(tab, MouseButton::Left);
     h.click(show, MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), 4);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter analysis"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter analysis"));
 
-    // The cog wheel shows the "AI filter settings" page after the active
+    // The cog wheel shows the "Filter settings" page after the active
     // tab, which lists the AI Classifier the row above includes, in one
     // list; and shows it again rather than opening another.
     h.click(tab, MouseButton::Left);
@@ -135,19 +146,19 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         h.labels(&pane),
         strings(&[
             TREE_TITLE,
-            "AI filter settings",
-            "AI filter analysis",
-            "AI analysis",
+            "Filter settings",
+            "Filter analysis",
+            "Analysis or transformation",
             "A"
         ])
     );
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter settings"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter settings"));
     assert!(h.pane_focused(&pane));
     let settings = h.cx.read(|cx| {
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisSettingsPage>().ok())
-            .expect("the AI filter settings page")
+            .expect("the Filter settings page")
     });
     h.cx.read(|cx| {
         let settings = settings.read(cx);
@@ -164,10 +175,10 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     h.click(tab, MouseButton::Left);
     h.click(buttons[1].center(), MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), 5);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter settings"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter settings"));
 
     // The "…" button's menu does the same, and last takes the analysis out
-    // of the row, which shows its add box again; the AI filter analysis page
+    // of the row, which shows its add box again; the Filter analysis page
     // says it was removed.
     let menu = |h: &mut Harness, downs: usize| {
         let tab = h.tab(TREE_TITLE).center();
@@ -180,22 +191,22 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         h.keys(&format!("{downs} enter"));
     };
     menu(&mut h, 1);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter analysis"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter analysis"));
     menu(&mut h, 2);
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter settings"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter settings"));
     menu(&mut h, 3);
     assert_eq!(runs(&mut h), None);
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert!(h.pane_focused(&pane));
     assert!(h.drawn("tree-level-2-add".into()));
     assert_eq!(h.cx.read(|cx| tree.read(cx).edges().len()), 1);
-    let filter_page = h.tab("AI filter analysis").center();
+    let filter_page = h.tab("Filter analysis").center();
     h.click(filter_page, MouseButton::Left);
     assert!(!h.drawn("analysis-page-summary".into()));
     assert!(h.drawn("analysis-page-notice".into()));
     assert!(!h.drawn("reviews-table".into()));
-    // So does the AI filter settings page.
-    let settings_page = h.tab("AI filter settings").center();
+    // So does the Filter settings page.
+    let settings_page = h.tab("Filter settings").center();
     h.click(settings_page, MouseButton::Left);
     assert!(!h.drawn("analysis-settings-summary".into()));
     assert!(h.drawn("analysis-settings-removed".into()));
@@ -261,7 +272,7 @@ fn deduplicate_box_shows_the_duplicates_and_the_rest_and_opens_its_settings(
     box_shows_counts_and_opens_its_settings(cx, Analysis::Deduplicate);
 }
 
-/// The box of `analysis`, one that shows counts, on an AI analysis row
+/// The box of `analysis`, one that shows counts, on an Analysis or transformation row
 /// that an AI Classifier feeds: the counts in place of the buttons, and
 /// its settings page when clicked.
 fn box_shows_counts_and_opens_its_settings(cx: &mut TestAppContext, analysis: Analysis) {
@@ -296,7 +307,7 @@ fn box_shows_counts_and_opens_its_settings(cx: &mut TestAppContext, analysis: An
     for name in ["show", "settings", "actions"] {
         assert!(!h.drawn(format!("tree-level-2-node-0-{name}")), "{name}");
     }
-    // The AI filter's box has the buttons, and no counts.
+    // The Filter's box has the buttons, and no counts.
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
             analyses.set(row, Some(Analysis::AiFilter), cx)
@@ -349,7 +360,7 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     h.draw();
 
     // Its "Deduplicate analysis" page, opened as an eye would open it, as
-    // its box has none: the records, with none of the AI filter's answer
+    // its box has none: the records, with none of the Filter's answer
     // filters, though the AI Classifier's prompt allows a list of answers.
     let (workspace, setup) = (
         h.workspace.clone(),
@@ -391,7 +402,7 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     assert!(!h.drawn("analysis-settings-classifiers".into()));
     assert!(!h.drawn("analysis-settings-empty".into()));
 
-    // Switched to the AI filter, the row no longer runs it, and its pages
+    // Switched to the Filter, the row no longer runs it, and its pages
     // say so.
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
@@ -485,7 +496,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_above_the_row_in_one_lis
     let settings = h.bounds("tree-level-3-node-0-settings".into()).center();
     h.click(settings, MouseButton::Left);
     let pane = h.active_pane();
-    assert_eq!(h.active_label(&pane).as_deref(), Some("AI filter settings"));
+    assert_eq!(h.active_label(&pane).as_deref(), Some("Filter settings"));
     assert!(h.drawn("analysis-settings-classifiers".into()));
     for ix in 0..3 {
         assert!(h.drawn(format!("analysis-settings-classifier-{ix}")));
@@ -504,7 +515,7 @@ fn the_ai_filter_settings_page_lists_the_ai_classifiers_above_the_row_in_one_lis
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisSettingsPage>().ok())
-            .expect("the AI filter settings page")
+            .expect("the Filter settings page")
     });
     let name = row_name_of(&mut h, row);
     let summary = |h: &mut Harness| h.cx.read(|cx| page.read(cx).summary(cx));
@@ -662,7 +673,7 @@ fn the_ai_filter_settings_page_picks_the_answers_to_keep(cx: &mut TestAppContext
         pane.read(cx)
             .active_item()
             .and_then(|item| item.to_any_view().downcast::<AnalysisSettingsPage>().ok())
-            .expect("the AI filter settings page")
+            .expect("the Filter settings page")
     });
     assert!(h.drawn("analysis-settings-description".into()));
     for c in 0..2 {
