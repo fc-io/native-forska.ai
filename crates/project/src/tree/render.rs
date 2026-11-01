@@ -290,15 +290,19 @@ impl Render for TreeItem {
                                         BorderStyle::Solid,
                                     ));
                                 }
+                                // The borders' top and bottom edges, which the
+                                // arrows meet clear of.
+                                let lines: Vec<_> = borders
+                                    .iter()
+                                    .flat_map(|(_, border)| [border.top(), border.bottom()])
+                                    .collect();
                                 *branch_borders.borrow_mut() = borders;
                                 let edges = if show_edges {
-                                    anchors.borrow().edges()
+                                    anchors.borrow().edges(&lines)
                                 } else {
                                     Vec::new()
                                 };
-                                for edge in &edges {
-                                    paint_edge(edge, edge_color, flow, window);
-                                }
+                                paint_edges(&edges, edge_color, flow, window);
                                 *drawn.borrow_mut() = edges;
                             }
                         })

@@ -208,7 +208,10 @@ checked, and a split's clone starts with the page's filters. Arrows run from eac
 to each AI Classifier's, as every classifier screens every source's records (the
 server's judge queue cross-joins them), drawn as React Flow's default edges:
 a Bézier curve from the middle of the source's bottom to the middle of the
-classifier's top, with a filled arrowhead. The boxes are laid out
+classifier's top, with a filled arrowhead. Between rows of more than one box
+each, the arrows meet first and part from there: a curve from each upper box
+to a point halfway between the rows, in the longest stretch of the gap that
+no branch's edge crosses, and an arrow from it to each lower box. The boxes are laid out
 first and the arrows drawn under them from where they ended up, in the same
 frame. To the right of
 each level's boxes, a description in a narrow, wrapping column says what the
