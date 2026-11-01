@@ -144,11 +144,13 @@ the tabs. The names of the branches around the filter's row, from the
 outermost in ("Branch 1 » Branch 4"), follow its name at the top, while
 there are branches besides the default. With no AI Classifier above the
 row it says so; the AI filter analysis page's answer filters are of the
-same AI Classifiers, in the same order. The boxes of Deduplicate and
-Count records have the same buttons, for their analysis and settings
-pages ("Deduplicate analysis", "Count records settings"): they keep no
-answers, so the analysis page lists the records with no answer filters,
-and the settings page has nothing to set yet.
+same AI Classifiers, in the same order. Deduplicate's box has the same
+buttons, for "Deduplicate analysis" and "Deduplicate settings". Count
+records' box has none: under its name it shows how many records the row
+receives, as the row's info counts them, and clicking it opens "Count
+records settings". Neither keeps answers, so the analysis page lists the
+records with no answer filters, and the settings page has nothing to set
+yet.
 Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer
@@ -744,7 +746,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-one states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-two states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -782,7 +784,8 @@ The shell is tested in three tiers:
    picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
    Custom text picked; and the AI filter settings page, as it opens, in a
    branch, with answers picked to keep, a range slider and an LLM
-   judging any text, and with a regex that isn't one) are
+   judging any text, and with a regex that isn't one; and Count records'
+   box with the count) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

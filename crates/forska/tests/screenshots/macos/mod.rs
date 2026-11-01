@@ -509,13 +509,17 @@ impl Shot {
     /// Makes the AI analysis row at `ix` on the 🔬 tab run the AI filter,
     /// as its AI analysis page's switch does.
     fn run_ai_filter(&mut self, ix: usize) {
+        self.run_analysis(ix, Analysis::AiFilter);
+    }
+
+    /// Makes the AI analysis row at `ix` on the 🔬 tab run `analysis`, as
+    /// its AI analysis page's switch does.
+    fn run_analysis(&mut self, ix: usize, analysis: Analysis) {
         let tree = self.tree();
         self.cx.update(|cx| {
             let id = tree.read(cx).levels(cx)[ix].id;
             let analyses = tree.read(cx).analyses().clone();
-            analyses.update(cx, |analyses, cx| {
-                analyses.set(id, Some(Analysis::AiFilter), cx)
-            });
+            analyses.update(cx, |analyses, cx| analyses.set(id, Some(analysis), cx));
         });
         self.draw();
     }

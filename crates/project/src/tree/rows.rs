@@ -1,5 +1,6 @@
 //! Drawing a row: its band, tabs, handle, insert and remove buttons and "…" menu.
 
+use super::boxes::ChosenLine;
 use super::*;
 
 impl TreeItem {
@@ -56,7 +57,7 @@ impl TreeItem {
                     count => RowContent::Chosen(count),
                 };
                 (
-                    self.render_level_content(row, at, chosen, anchors, cx),
+                    self.render_level_content(row, at, chosen, counts.received, anchors, cx),
                     content,
                 )
             }
@@ -385,12 +386,13 @@ impl TreeItem {
     }
 
     /// A level's boxes: what its page has chosen, or its add box and
-    /// description.
+    /// description. `received` is how many records the row receives.
     fn render_level_content(
         &self,
         row: Stateful<Div>,
         at: RowRef,
         chosen: Vec<Chosen>,
+        received: Option<u64>,
         anchors: &Rc<RefCell<Anchors>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -402,7 +404,13 @@ impl TreeItem {
             let line = container_query(move |size, window, cx| {
                 let rem_size = window.rem_size();
                 tree.update(cx, |this, cx| {
-                    this.render_chosen_line(at, chosen, size, rem_size, anchors, cx)
+                    let line = ChosenLine {
+                        chosen,
+                        received,
+                        size,
+                        rem_size,
+                    };
+                    this.render_chosen_line(at, line, anchors, cx)
                 })
             });
             return row.px(NODE_GAP).child(line.h(NODE_HEIGHT));

@@ -248,18 +248,75 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
-    shows_its_pages_with_no_answers_to_keep(cx, Analysis::Deduplicate);
+fn count_records_box_shows_the_count_and_opens_its_settings(cx: &mut TestAppContext) {
+    let analysis = Analysis::CountRecords;
+    assert!(analysis.shows_count() && !analysis.keeps_answers());
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.include_prompts(&[0]);
+    let tree = h.tree();
+    let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());
+    let row = h.cx.read(|cx| tree.read(cx).levels(cx)[2].id);
+    h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
+    h.draw();
+
+    // Under its name, in place of the buttons, the box shows how many
+    // records the row receives.
+    let node = h.bounds("tree-level-2-node-0".into());
+    let label = h.bounds("tree-level-2-node-0-label".into());
+    let count = h.bounds("tree-level-2-node-0-count".into());
+    assert!(count.top() >= label.bottom());
+    assert!(node.contains(&count.origin) && node.contains(&count.bottom_right()));
+    for name in ["show", "settings", "actions"] {
+        assert!(!h.drawn(format!("tree-level-2-node-0-{name}")), "{name}");
+    }
+    // The other analyses' boxes have the buttons, and no count.
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set(row, Some(Analysis::Deduplicate), cx)
+        })
+    });
+    h.draw();
+    assert!(h.drawn("tree-level-2-node-0-show".into()));
+    assert!(!h.drawn("tree-level-2-node-0-count".into()));
+    h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
+    h.draw();
+
+    // Clicking the box shows its "Count records settings" page, which has
+    // nothing to set yet, and shows it again rather than opening another.
+    let node = node.center();
+    h.click(node, MouseButton::Left);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Count records settings")
+    );
+    assert!(h.pane_focused(&pane));
+    assert!(h.drawn("analysis-settings-nothing".into()));
+    let tabs = h.labels(&pane).len();
+    h.click(tab, MouseButton::Left);
+    h.click(node, MouseButton::Left);
+    assert_eq!(h.labels(&pane).len(), tabs);
+    assert_eq!(
+        h.active_label(&pane).as_deref(),
+        Some("Count records settings")
+    );
+
+    // Its remove button takes it out, and opens nothing.
+    h.click(tab, MouseButton::Left);
+    h.move_to(node, None);
+    let remove = h.bounds("tree-level-2-node-0-remove".into()).center();
+    h.click(remove, MouseButton::Left);
+    assert_eq!(h.cx.read(|cx| analyses.read(cx).analysis(row)), None);
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert_eq!(h.labels(&pane).len(), tabs);
 }
 
 #[gpui_kit::test]
-fn count_records_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
-    shows_its_pages_with_no_answers_to_keep(cx, Analysis::CountRecords);
-}
-
-/// Shows the pages of `analysis`, one that keeps no answers, from its box
-/// on an AI analysis row that an AI Classifier feeds.
-fn shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext, analysis: Analysis) {
+fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
+    let analysis = Analysis::Deduplicate;
     assert!(!analysis.keeps_answers());
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
@@ -273,8 +330,8 @@ fn shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext, analysis: An
     h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
     h.draw();
 
-    // Its box's eye shows its page, such as "Deduplicate analysis": the
-    // records, with none of the AI filter's answer filters, though the AI
+    // Its box's eye shows its "Deduplicate analysis" page: the records,
+    // with none of the AI filter's answer filters, though the AI
     // Classifier's prompt allows a list of answers.
     let show = h.bounds("tree-level-2-node-0-show".into()).center();
     h.click(show, MouseButton::Left);
@@ -294,8 +351,8 @@ fn shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext, analysis: An
     assert!(h.drawn("reviews-table".into()));
     assert!(!h.drawn("reviews-answers".into()));
 
-    // Its cog wheel shows its settings page, such as "Deduplicate settings",
-    // which has nothing to set yet.
+    // Its cog wheel shows its "Deduplicate settings" page, which has
+    // nothing to set yet.
     h.click(tab, MouseButton::Left);
     let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
     h.click(settings, MouseButton::Left);

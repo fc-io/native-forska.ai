@@ -11,7 +11,9 @@
 //! row's box is named after it and holds three square buttons: an eye that
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
 //! that shows its settings page (see [`AnalysisSettingsPage`]), and a "…"
-//! button with a menu of the analysis's actions. Nothing runs yet, and
+//! button with a menu of the analysis's actions; Count records' box shows
+//! the count of records the row receives instead, and clicked, shows its
+//! settings page. Nothing runs yet, and
 //! nothing here talks to the API: the page lists mock articles.
 
 mod analysis_page;
@@ -101,6 +103,13 @@ impl Analysis {
     /// which its pages pick: only the AI filter does.
     pub fn keeps_answers(self) -> bool {
         self == Self::AiFilter
+    }
+
+    /// Whether its box on the 🔬 page shows how many records its row
+    /// receives in place of the buttons, and shows its settings page when
+    /// clicked: only Count records' does.
+    pub fn shows_count(self) -> bool {
+        self == Self::CountRecords
     }
 
     /// What its settings page says while it has nothing to set: none for
