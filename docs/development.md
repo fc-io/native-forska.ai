@@ -169,9 +169,11 @@ AI Classifier or the analysis is gone, copied with the row, and in the
 TOML as the row's `[[rows.keep]]` tables (`answers`; one of `includes`,
 `regex` and `judge`; or `from` and `to`). Once the row no longer runs the analysis, its
 analysis and settings pages say it was removed. Until a
-data source feeds the row through an AI Classifier, the analysis
+data source feeds the row, through an AI Classifier for the AI filter (Deduplicate
+and Count records take the data sources' records straight, or through
+AI analysis rows), the analysis
 page says what is missing instead, a line each: a data source to
-turn on, an AI Classifier row to add above the row, and any row between
+turn on, an AI Classifier row to add above the AI filter's row, and any row between
 that passes no records on (an AI Classifier with no prompt, an AI analysis
 row running nothing, or an inserted row with no type), by name. Records
 flow as the 🔬 page counts them, and with sets of tabs, any way through

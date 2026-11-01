@@ -508,12 +508,13 @@ pub struct PathRow {
 }
 
 /// What keeps an analysis row from receiving records to work on: a data
-/// source's, passed down through an AI Classifier.
+/// source's, passed down through an AI Classifier for the AI filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missing {
     /// The data sources row has no source on.
     DataSource,
-    /// No AI Classifier row is above it.
+    /// No AI Classifier row is above it, though its analysis keeps their
+    /// answers.
     Classifier,
     /// A row above it, called `name`, has nothing chosen, so it passes no
     /// records on: an inserted row with no type yet, an AI Classifier that
@@ -554,12 +555,15 @@ impl Missing {
 }
 
 /// What the last row of `path`, from the data sources row down, lacks to
-/// receive records to analyse: none once the data sources row has a source
-/// on and every row between passes records on, at least one of them an AI
-/// Classifier. Records flow as the 🔬 page counts them (see
+/// receive records for `analysis` to work on: none once the data sources
+/// row has a source on and every row between passes records on, and for an
+/// analysis that keeps AI Classifiers' answers, the AI filter, at least one
+/// of them an AI Classifier. The others take the records as the data
+/// sources send them, or through any rows between, AI analysis rows too.
+/// Records flow as the 🔬 page counts them (see
 /// [`record_counts`](crate::records::record_counts)): a row passes on what it receives only while it has
 /// boxes.
-pub fn missing(path: &[PathRow]) -> Vec<Missing> {
+pub fn missing(path: &[PathRow], analysis: Analysis) -> Vec<Missing> {
     let Some((sources, between)) = path.split_first() else {
         return vec![Missing::DataSource];
     };
@@ -568,9 +572,10 @@ pub fn missing(path: &[PathRow]) -> Vec<Missing> {
     if sources.boxes == 0 {
         missing.push(Missing::DataSource);
     }
-    if !between
-        .iter()
-        .any(|row| row.kind == Some(LevelKind::AiClassifiers))
+    if analysis.keeps_answers()
+        && !between
+            .iter()
+            .any(|row| row.kind == Some(LevelKind::AiClassifiers))
     {
         missing.push(Missing::Classifier);
     }
@@ -588,7 +593,12 @@ pub fn missing(path: &[PathRow]) -> Vec<Missing> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Keep, LevelKind, Missing, PathRow, TextKeep, missing, regex_error};
+    use super::{Analysis, Keep, LevelKind, Missing, PathRow, TextKeep, regex_error};
+
+    /// What the AI filter at the end of `path` lacks.
+    fn missing(path: &[PathRow]) -> Vec<Missing> {
+        super::missing(path, Analysis::AiFilter)
+    }
 
     fn row(kind: Option<LevelKind>, boxes: usize, name: &'static str) -> PathRow {
         PathRow {
@@ -662,6 +672,35 @@ mod tests {
                 row(CLASSIFIER, 1, "2"),
                 row(ANALYSIS, 0, "3")
             ]),
+            []
+        );
+    }
+
+    #[test]
+    fn an_analysis_that_keeps_no_answers_wants_no_classifier() {
+        let count = |path: &[PathRow]| super::missing(path, Analysis::CountRecords);
+        let counter = row(ANALYSIS, 1, "3 Count");
+        // Right under the data sources, it counts what they send.
+        assert_eq!(count(&[row(SOURCES, 1, "1"), counter.clone()]), []);
+        assert_eq!(
+            count(&[row(SOURCES, 0, "1"), counter.clone()]),
+            [Missing::DataSource]
+        );
+        // Under another analysis, it counts what that passes on.
+        assert_eq!(
+            count(&[row(SOURCES, 1, "1"), row(ANALYSIS, 1, "2"), counter.clone()]),
+            []
+        );
+        assert_eq!(
+            count(&[row(SOURCES, 1, "1"), row(ANALYSIS, 0, "2"), counter.clone()]),
+            [Missing::Empty {
+                name: "2".into(),
+                kind: ANALYSIS
+            }]
+        );
+        // So does Deduplicate.
+        assert_eq!(
+            super::missing(&[row(SOURCES, 1, "1"), counter], Analysis::Deduplicate),
             []
         );
     }
