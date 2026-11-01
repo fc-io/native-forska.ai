@@ -546,29 +546,7 @@ impl TreeItem {
     /// The records each of `levels` receives and forwards, by its boxes:
     /// a data sources row's sources, and an AI analysis row's analysis.
     pub(super) fn record_counts(&self, levels: &[Level], cx: &App) -> Vec<RecordCounts> {
-        let analyses = self.setup.analyses.read(cx);
-        let rows: Vec<_> = levels
-            .iter()
-            .map(|level| {
-                let chosen = level
-                    .kind
-                    .map(|kind| chosen(kind, level.id, &self.setup, cx))
-                    .unwrap_or_default();
-                let sources = match level.kind {
-                    Some(LevelKind::DataSources) => {
-                        chosen.iter().map(|chosen| chosen.key.clone()).collect()
-                    }
-                    _ => Vec::new(),
-                };
-                RecordRow {
-                    kind: level.kind,
-                    boxes: chosen.len(),
-                    sources,
-                    analysis: analyses.analysis(level.id),
-                }
-            })
-            .collect();
-        record_counts(&rows)
+        record_counts(&record_rows(levels, &self.setup, cx))
     }
 }
 

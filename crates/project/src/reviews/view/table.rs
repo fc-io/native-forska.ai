@@ -1,13 +1,14 @@
-//! The Filter analysis page's table of articles: a header row, then a row
-//! for each shown article.
+//! The Filter analysis page's table of records: a header row, then a row
+//! for each shown record, its article's and the source that sent it.
 
 use super::*;
 
 /// The table's columns after the checkboxes', by their headers. The title
 /// takes what room is left, at least [`TITLE_MIN_WIDTH`]; the others have
 /// these widths.
-const COLUMNS: [(&str, Option<Rems>); 3] = [
+const COLUMNS: [(&str, Option<Rems>); 4] = [
     ("Title", None),
+    ("Source", Some(rems(11.))),
     ("Journal", Some(rems(14.))),
     ("Article Uploaded", Some(rems(7.5))),
 ];
@@ -17,7 +18,7 @@ const TITLE_MIN_WIDTH: Rems = rems(14.);
 const TITLE_LINES: usize = 3;
 
 impl ReviewsView {
-    /// The table: a header row, then a row for each shown article. Wider
+    /// The table: a header row, then a row for each shown record. Wider
     /// than the pane, it scrolls sideways.
     pub(super) fn render_table(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
@@ -65,10 +66,9 @@ impl ReviewsView {
                 .child(name)
             }));
         let rows = self
-            .results()
-            .take(self.shown())
+            .shown_records()
             .enumerate()
-            .map(|(ix, article)| self.render_row(ix, article, cx).into_any_element())
+            .map(|(ix, record)| self.render_row(ix, record, cx).into_any_element())
             .collect::<Vec<_>>();
         let min_width = COLUMNS
             .iter()
@@ -97,17 +97,18 @@ impl ReviewsView {
             )
     }
 
-    /// The row of the `ix`th shown article.
+    /// The row of the `ix`th shown record, `record` among those listed.
     fn render_row(
         &self,
         ix: usize,
-        article: &Article,
+        record: usize,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let id = article.id.clone();
+        let ListedRecord { article, source } = &self.records[record];
+        let article = &self.reviews.articles[*article];
         let title = article.title();
-        let checked = self.all_matching || self.selected.contains(&article.id);
+        let checked = self.all_matching || self.selected.contains(&record);
         let dash = || div().text_color(colors.text_disabled).child("—");
         let text_or_dash = |text: Option<SharedString>| match text {
             Some(text) => div().truncate().child(text),
@@ -144,6 +145,9 @@ impl ReviewsView {
                     ),
                 )
             });
+        let source = next()
+            .debug_selector(move || format!("reviews-row-{ix}-source"))
+            .child(text_or_dash(source.clone()));
         let journal = next().child(text_or_dash(article.journal_title.clone()));
         let uploaded = next().whitespace_nowrap().child(match article.uploaded() {
             Some(day) => div().child(day.format("%Y-%m-%d").to_string()),
@@ -177,11 +181,12 @@ impl ReviewsView {
                         )
                         .debug_selector(move || format!("reviews-row-{ix}-check"))
                         .on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| this.toggle_row(id.clone(), cx),
+                            move |this, _: &ClickEvent, _, cx| this.toggle_row(record, cx),
                         )),
                     ),
             )
             .child(title_cell)
+            .child(source)
             .child(journal)
             .child(uploaded)
     }

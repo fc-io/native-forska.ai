@@ -185,7 +185,11 @@ them that feeds the row will do. Once it is fed, it lists the records the analys
 judged (`crates/project/src/reviews/`), after the web app's reviews page for those the
 LLM assessed (`/projects/:id/reviews-llm`), cut down, on mock data for now:
 100 articles on antibiotic stewardship, the sample prompts' topic, in the
-shape of the server's `/api/articles/reviews` rows. Under the page's header,
+shape of the server's `/api/articles/reviews` rows. It lists the records of
+them its row receives, as the 🔬 page counts them (below): those of the
+sources that are on, an article once for each source that holds it until a
+Deduplicate row above keeps one, newest first, an article's copies
+together. Under the page's header,
 the filters, unboxed: the title search (enter or Search; every word in the
 title) and a calendar button. The calendar button opens a calendar under it: a day picks the
 first upload day and the next the last, which applies them and closes it;
@@ -196,7 +200,7 @@ Then how many show of how many, and a bar with
 cursor pagination does, until it reads "All Loaded". With every shown row
 checked, a note offers every article the filters keep. The table's columns:
 a checkbox, whose header is a checkbox that checks every shown row, the title on at most three lines with Covidence's Conflict and
-Duplicate badges, the journal and the day it was uploaded. The
+Duplicate badges, the source that sent the record, the journal and the day it was uploaded. The
 title takes the room the other columns leave; in a pane narrower than
 them, the table scrolls sideways, and a sideways scroll over it moves it
 alone. A change to the filters starts again from the first page, nothing

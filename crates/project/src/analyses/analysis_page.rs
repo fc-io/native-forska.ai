@@ -62,6 +62,8 @@ fn classifier_filters(
 /// analysis row shows: what the analysis made of the records the row
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
+/// records the row receives from the sources that are on, through the rows
+/// above it (see [`Self::received_records`]), and the
 /// filters, with a select of the answers of each AI Classifier that feeds
 /// the row (see [`answer_filters`]), then the table. The selects open on the answers
 /// the row's AI filter keeps, and "Save Configuration" makes those picked
@@ -105,6 +107,7 @@ impl AnalysisPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let changed = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.sync_records(cx);
             this.sync_answer_filters(window, cx);
             cx.notify();
         };
@@ -132,8 +135,48 @@ impl AnalysisPage {
             reviews,
             focus_handle: cx.focus_handle(),
         };
+        page.sync_records(cx);
         page.sync_answer_filters(window, cx);
         page
+    }
+
+    /// Gives the list the records the row receives.
+    fn sync_records(&self, cx: &mut Context<Self>) {
+        let records = self.received_records(cx);
+        self.reviews
+            .update(cx, |reviews, cx| reviews.set_records(records, cx));
+    }
+
+    /// The records the row receives as they flow down the rows above it
+    /// (see [`record_flow`]), each with the name of the source that sent
+    /// it: on the first way through the tabs that holds it, as every way
+    /// through it has the same rows above it.
+    pub fn received_records(&self, cx: &App) -> Vec<ListedRecord> {
+        let paths = self.setup.levels.read(cx).tree().paths();
+        let Some(above) = paths.iter().find_map(|path| {
+            let at = path.iter().position(|level| level.id == self.row)?;
+            Some(&path[..=at])
+        }) else {
+            return Vec::new();
+        };
+        let rows = record_rows(above.iter().copied(), &self.setup, cx);
+        let sources = self.setup.data_sources.read(cx).sources();
+        let name = |route: &SharedString| {
+            sources
+                .iter()
+                .find(|source| source.route == *route)
+                .map_or_else(|| route.clone(), |source| source.display_name())
+        };
+        record_flow(&rows)
+            .pop()
+            .map(|records| records.received)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|record| ListedRecord {
+                article: record.article,
+                source: Some(name(&record.source)),
+            })
+            .collect()
     }
 
     /// Gives the list the answer filters of the AI Classifiers added, and
