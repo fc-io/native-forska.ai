@@ -264,11 +264,12 @@ fn records_flow_down_the_rows_faked_for_the_prototype() {
         received,
         forwarded,
     };
+    let filter = Some(Analysis::AiFilter);
     assert_eq!(
         record_counts(&[
-            (Some(DataSources), 2),
-            (Some(AiClassifiers), 2),
-            (Some(AiAnalysis), 1)
+            (Some(DataSources), 2, None),
+            (Some(AiClassifiers), 2, None),
+            (Some(AiAnalysis), 1, filter)
         ]),
         [
             counts(None, Some(200_000)),
@@ -278,10 +279,10 @@ fn records_flow_down_the_rows_faked_for_the_prototype() {
     );
     assert_eq!(
         record_counts(&[
-            (Some(DataSources), 1),
-            (Some(AiAnalysis), 1),
-            (Some(AiClassifiers), 3),
-            (Some(AiClassifiers), 1),
+            (Some(DataSources), 1, None),
+            (Some(AiAnalysis), 1, filter),
+            (Some(AiClassifiers), 3, None),
+            (Some(AiClassifiers), 1, None),
         ]),
         [
             counts(None, Some(100_000)),
@@ -290,14 +291,30 @@ fn records_flow_down_the_rows_faked_for_the_prototype() {
             counts(Some(100), None),
         ]
     );
+    // Deduplicate forwards what is left once it removes the duplicates, one
+    // in five; Count records all it receives.
+    assert_eq!(
+        record_counts(&[
+            (Some(DataSources), 1, None),
+            (Some(AiAnalysis), 1, Some(Analysis::Deduplicate)),
+            (Some(AiAnalysis), 1, Some(Analysis::CountRecords)),
+            (Some(AiAnalysis), 1, filter),
+        ]),
+        [
+            counts(None, Some(100_000)),
+            counts(Some(100_000), Some(80_000)),
+            counts(Some(80_000), Some(80_000)),
+            counts(Some(80_000), None),
+        ]
+    );
     // A row with no boxes, which no arrow runs to, receives and forwards
     // nothing, nor do the rows under it.
     assert_eq!(
         record_counts(&[
-            (Some(DataSources), 1),
-            (None, 0),
-            (Some(AiClassifiers), 1),
-            (Some(AiAnalysis), 0),
+            (Some(DataSources), 1, None),
+            (None, 0, None),
+            (Some(AiClassifiers), 1, None),
+            (Some(AiAnalysis), 0, None),
         ]),
         [
             counts(None, Some(100_000)),

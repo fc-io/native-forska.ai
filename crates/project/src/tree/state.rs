@@ -543,15 +543,17 @@ impl TreeItem {
         });
     }
 
-    /// The records each of `levels` receives and forwards, by its boxes.
+    /// The records each of `levels` receives and forwards, by its boxes and
+    /// analysis.
     pub(super) fn record_counts(&self, levels: &[Level], cx: &App) -> Vec<RecordCounts> {
+        let analyses = self.setup.analyses.read(cx);
         let rows: Vec<_> = levels
             .iter()
             .map(|level| {
                 let boxes = level
                     .kind
                     .map_or(0, |kind| chosen(kind, level.id, &self.setup, cx).len());
-                (level.kind, boxes)
+                (level.kind, boxes, analyses.analysis(level.id))
             })
             .collect();
         record_counts(&rows)

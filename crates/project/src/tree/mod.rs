@@ -19,10 +19,10 @@
 //! "AI Classifier: <heading>"; an analysis's box holds three square
 //! buttons, an eye that shows the analysis's page, such as "Filter
 //! analysis", a cog wheel that opens the row's AI analysis page, and a "…"
-//! button with a menu of the same and "Remove Analysis"; but Count
-//! records' box shows how many records the row receives in their place,
-//! and opens its settings page. The levels are local state: nothing here
-//! talks to the API.
+//! button with a menu of the same and "Remove Analysis"; but the boxes of
+//! Count records and Deduplicate show counts of the records the row
+//! receives in their place, and open their settings pages. The levels are
+//! local state: nothing here talks to the API.
 //!
 //! Arrows run from each box of a row down to each box of the row under it,
 //! as the records flow down the rows: every AI Classifier screens every

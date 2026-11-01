@@ -20,7 +20,7 @@ use project::{
     data_sources::ImportGroup,
     layout::{Kept, Layout},
     level::LevelKind,
-    records::{CLASSIFIER_RATIO, RECORDS_PER_SOURCE, format_count, record_counts},
+    records::{CLASSIFIER_RATIO, DUPLICATE_RATIO, RECORDS_PER_SOURCE, format_count, record_counts},
     tree::TreeItem,
 };
 use settings::{ModelRole, settings_store};
@@ -356,7 +356,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     let counts = record_counts(
         &rows
             .iter()
-            .map(|row| (row.kind, boxes(row)))
+            .map(|row| (row.kind, boxes(row), row.analysis))
             .collect::<Vec<_>>(),
     );
     out.push_str(&format!(
@@ -364,9 +364,11 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          row to the next. The record counts are simulated by this prototype, as \
          the 🔬 page shows them: each data source that is on holds {} records, an \
          AI Classifier row forwards one in {} of the records it receives, and an AI \
-         analysis row forwards all of them.\n\n",
+         analysis row forwards all of them, but one running Deduplicate finds one \
+         in {} a duplicate and forwards the rest.\n\n",
         format_count(RECORDS_PER_SOURCE),
         format_count(CLASSIFIER_RATIO),
+        DUPLICATE_RATIO,
     ));
     if layout.tree.branches().len() > 1 {
         out.push_str(

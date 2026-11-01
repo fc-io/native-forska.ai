@@ -1,5 +1,7 @@
 //! The AI analysis page and the AI filter settings page.
 
+use project::analyses::open_analysis_page;
+
 use super::*;
 
 #[gpui_kit::test]
@@ -249,8 +251,21 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
 
 #[gpui_kit::test]
 fn count_records_box_shows_the_count_and_opens_its_settings(cx: &mut TestAppContext) {
-    let analysis = Analysis::CountRecords;
-    assert!(analysis.shows_count() && !analysis.keeps_answers());
+    box_shows_counts_and_opens_its_settings(cx, Analysis::CountRecords);
+}
+
+#[gpui_kit::test]
+fn deduplicate_box_shows_the_duplicates_and_the_rest_and_opens_its_settings(
+    cx: &mut TestAppContext,
+) {
+    box_shows_counts_and_opens_its_settings(cx, Analysis::Deduplicate);
+}
+
+/// The box of `analysis`, one that shows counts, on an AI analysis row
+/// that an AI Classifier feeds: the counts in place of the buttons, and
+/// its settings page when clicked.
+fn box_shows_counts_and_opens_its_settings(cx: &mut TestAppContext, analysis: Analysis) {
+    assert!(analysis.shows_counts() && !analysis.keeps_answers());
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -263,20 +278,28 @@ fn count_records_box_shows_the_count_and_opens_its_settings(cx: &mut TestAppCont
     h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
     h.draw();
 
-    // Under its name, in place of the buttons, the box shows how many
-    // records the row receives.
+    // Under its name, in place of the buttons, the box shows its counts of
+    // the records the row receives, a line each, one under the other.
     let node = h.bounds("tree-level-2-node-0".into());
     let label = h.bounds("tree-level-2-node-0-label".into());
     let count = h.bounds("tree-level-2-node-0-count".into());
     assert!(count.top() >= label.bottom());
     assert!(node.contains(&count.origin) && node.contains(&count.bottom_right()));
+    let lines = analysis.box_counts(0).len();
+    let mut above = label;
+    for k in 0..lines {
+        let line = h.bounds(format!("tree-level-2-node-0-count-{k}"));
+        assert!(line.top() >= above.bottom(), "line {k}");
+        above = line;
+    }
+    assert!(!h.drawn(format!("tree-level-2-node-0-count-{lines}")));
     for name in ["show", "settings", "actions"] {
         assert!(!h.drawn(format!("tree-level-2-node-0-{name}")), "{name}");
     }
-    // The other analyses' boxes have the buttons, and no count.
+    // The AI filter's box has the buttons, and no counts.
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
-            analyses.set(row, Some(Analysis::Deduplicate), cx)
+            analyses.set(row, Some(Analysis::AiFilter), cx)
         })
     });
     h.draw();
@@ -285,24 +308,20 @@ fn count_records_box_shows_the_count_and_opens_its_settings(cx: &mut TestAppCont
     h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
     h.draw();
 
-    // Clicking the box shows its "Count records settings" page, which has
-    // nothing to set yet, and shows it again rather than opening another.
+    // Clicking the box shows its settings page, such as "Count records
+    // settings", which has nothing to set yet, and shows it again rather
+    // than opening another.
     let node = node.center();
     h.click(node, MouseButton::Left);
-    assert_eq!(
-        h.active_label(&pane).as_deref(),
-        Some("Count records settings")
-    );
+    let title = Some(analysis.settings_title());
+    assert_eq!(h.active_label(&pane).as_deref(), title);
     assert!(h.pane_focused(&pane));
     assert!(h.drawn("analysis-settings-nothing".into()));
     let tabs = h.labels(&pane).len();
     h.click(tab, MouseButton::Left);
     h.click(node, MouseButton::Left);
     assert_eq!(h.labels(&pane).len(), tabs);
-    assert_eq!(
-        h.active_label(&pane).as_deref(),
-        Some("Count records settings")
-    );
+    assert_eq!(h.active_label(&pane).as_deref(), title);
 
     // Its remove button takes it out, and opens nothing.
     h.click(tab, MouseButton::Left);
@@ -317,7 +336,6 @@ fn count_records_box_shows_the_count_and_opens_its_settings(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) {
     let analysis = Analysis::Deduplicate;
-    assert!(!analysis.keeps_answers());
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -330,11 +348,19 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     h.cx.update(|_, cx| analyses.update(cx, |analyses, cx| analyses.set(row, Some(analysis), cx)));
     h.draw();
 
-    // Its box's eye shows its "Deduplicate analysis" page: the records,
-    // with none of the AI filter's answer filters, though the AI
-    // Classifier's prompt allows a list of answers.
-    let show = h.bounds("tree-level-2-node-0-show".into()).center();
-    h.click(show, MouseButton::Left);
+    // Its "Deduplicate analysis" page, opened as an eye would open it, as
+    // its box has none: the records, with none of the AI filter's answer
+    // filters, though the AI Classifier's prompt allows a list of answers.
+    let (workspace, setup) = (
+        h.workspace.clone(),
+        h.cx.read(|cx| tree.read(cx).setup().clone()),
+    );
+    h.cx.update(|window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            open_analysis_page(workspace, setup, row, analysis, window, cx)
+        })
+    });
+    h.draw();
     assert_eq!(
         h.active_label(&pane).as_deref(),
         Some(analysis.page_title())
@@ -351,11 +377,11 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     assert!(h.drawn("reviews-table".into()));
     assert!(!h.drawn("reviews-answers".into()));
 
-    // Its cog wheel shows its "Deduplicate settings" page, which has
-    // nothing to set yet.
+    // Its box shows its "Deduplicate settings" page, which has nothing to
+    // set yet.
     h.click(tab, MouseButton::Left);
-    let settings = h.bounds("tree-level-2-node-0-settings".into()).center();
-    h.click(settings, MouseButton::Left);
+    let node = h.bounds("tree-level-2-node-0".into()).center();
+    h.click(node, MouseButton::Left);
     assert_eq!(
         h.active_label(&pane).as_deref(),
         Some(analysis.settings_title())
