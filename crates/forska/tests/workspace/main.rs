@@ -43,7 +43,7 @@ use project::{
     },
     layout::{Kept, Layout, LayoutRow, TomlView, TreeLayout},
     level::{Level, LevelKind},
-    records::{RecordCounts, format_count, record_counts},
+    records::RecordCounts,
     reviews::ReviewsView,
     rows::{ROW_NAME_FIELD_LABEL, ROW_SETTINGS_TITLE, ROW_TYPES, RowSettingsPage, names},
     tree::{

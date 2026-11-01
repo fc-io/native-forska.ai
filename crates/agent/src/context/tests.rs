@@ -161,13 +161,13 @@ fn snapshot() -> AppSnapshot {
 fn the_tree_lists_each_row_with_its_boxes_and_records() {
     let context = render_context(&snapshot());
     assert!(context.contains("1. Row \"1 Ascorbic Karolinska\" (id 1, data sources)"));
-    assert!(context.contains("   - Data source \"Europe PMC preprints\": 100 000 records"));
-    assert!(context.contains("   - Data source \"Europe PMC PubMed Mirror\": 100 000 records"));
-    assert!(context.contains("   - Total records: 200 000"));
+    assert!(context.contains("   - Data source \"Europe PMC preprints\": 20 records"));
+    assert!(context.contains("   - Data source \"Europe PMC PubMed Mirror\": 60 records"));
+    assert!(context.contains("   - Total records: 80"));
     assert!(context.contains("2. Row \"2 Retinol Uppsala\" (id 2, AI Classifier)"));
     assert!(context.contains("   - Prompt \"RCTs only\" (id p1)"));
-    assert!(context.contains("   - Total records received: 200 000"));
-    assert!(context.contains("   - Total records forwarded: 200"));
+    assert!(context.contains("   - Total records received: 80\n   - Total records forwarded: 80"));
+    assert!(context.contains("Europe PMC preprints hold 20 records, Europe PMC PubMed Mirror 60"));
     // The AI analysis row runs the AI filter, which takes in what the
     // AI Classifier row forwards.
     assert!(context.contains("3. Row \"3 Thiamine Sorbonne\" (id 3, AI analysis)"));
@@ -176,21 +176,29 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
          out the rest.\n   - Keeps the answers \"yes\" or \"maybe\" of prompt \"RCTs only\" \
          in row id 2, the answers an LLM judges to meet \"over 18\" of prompt \"Adults\" in \
          row id 2, the answers from 4 to 8 of prompt \"p3\" in row id 2, the answers that \
-         include \"adult\" of prompt \"p4\" in row id 2; every answer of the others\n   - Total records received: 200\n"
+         include \"adult\" of prompt \"p4\" in row id 2; every answer of the others\n   - Total records received: 80\n"
     ));
     assert!(context.contains("The project's revision is 2 (1f0c7a2)."));
     assert!(context.contains("The tree is not running; the play button would run it."));
+    // Running Deduplicate, it says what its box shows: 10 of the preprints'
+    // 20 records are of articles the PubMed Mirror holds too.
+    let with = |analysis: Option<Analysis>| {
+        let mut snapshot = snapshot();
+        if let Some(Item::Row(row)) = snapshot
+            .layout
+            .as_mut()
+            .and_then(|layout| layout.tree.top.branches[0].items.get_mut(2))
+        {
+            row.analysis = analysis;
+            row.keep = None;
+        }
+        render_context(&snapshot)
+    };
+    assert!(with(Some(Analysis::Deduplicate)).contains(
+        "   - Its box shows: Duplicates 10, Remaining 70\n   - Total records received: 80\n"
+    ));
     // With no analysis, it takes in nothing.
-    let mut snapshot = snapshot();
-    if let Some(Item::Row(row)) = snapshot
-        .layout
-        .as_mut()
-        .and_then(|layout| layout.tree.top.branches[0].items.get_mut(2))
-    {
-        row.analysis = None;
-        row.keep = None;
-    }
-    let context = render_context(&snapshot);
+    let context = with(None);
     assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));
     assert!(context.contains("- \"AI filter\" (no row runs it): "));
 }

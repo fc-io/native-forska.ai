@@ -381,8 +381,8 @@ fn the_model_is_told_about_the_app_as_it_is_on_each_send(cx: &mut TestAppContext
     let system = &request.system_prompt;
     assert!(system.starts_with("You are Forska's assistant"));
     assert!(system.contains("1 of 16 data sources are on."));
-    assert!(system.contains("   - Data source \"Europe PMC PubMed Mirror\": 100 000 records"));
-    assert!(system.contains("   - Total records: 100 000"));
+    assert!(system.contains("   - Data source \"Europe PMC PubMed Mirror\": 60 records"));
+    assert!(system.contains("   - Total records: 60"));
     assert!(system.contains("data_sources = [\"/api/datasources/import/pubmed\"]"));
     assert!(
         system.contains("Hello from Forska."),
@@ -402,7 +402,7 @@ fn the_model_is_told_about_the_app_as_it_is_on_each_send(cx: &mut TestAppContext
     h.finish();
     let system = &h.requests()[1].system_prompt;
     assert!(system.contains("2 of 16 data sources are on."));
-    assert!(system.contains("   - Total records: 200 000"));
+    assert!(system.contains("   - Total records: 80"));
 }
 
 #[gpui_kit::test]
@@ -829,8 +829,8 @@ fn live_claude_code_answers_from_the_app_s_state(cx: &mut TestAppContext) {
         assert!(answer.contains(name), "the answer names {name}: {answer}");
     }
     assert!(
-        answer.contains("100 000") || answer.contains("100,000") || answer.contains("100000"),
-        "the answer gives each source's 100 000 records: {answer}"
+        answer.contains("20") && answer.contains("60"),
+        "the answer gives the sources' 20 and 60 records: {answer}"
     );
     assert!(
         lengths.len() > 2,

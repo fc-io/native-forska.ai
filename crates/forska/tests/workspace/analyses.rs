@@ -285,7 +285,7 @@ fn box_shows_counts_and_opens_its_settings(cx: &mut TestAppContext, analysis: An
     let count = h.bounds("tree-level-2-node-0-count".into());
     assert!(count.top() >= label.bottom());
     assert!(node.contains(&count.origin) && node.contains(&count.bottom_right()));
-    let lines = analysis.box_counts(0).len();
+    let lines = analysis.box_counts(RecordCounts::default()).len();
     let mut above = label;
     for k in 0..lines {
         let line = h.bounds(format!("tree-level-2-node-0-count-{k}"));

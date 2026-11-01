@@ -34,7 +34,7 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
-    records::duplicates,
+    records::RecordCounts,
     reviews::{AnswerFilter, ReviewsEvent, ReviewsView},
     setup::{ProjectSetup, box_count},
 };
@@ -120,22 +120,20 @@ impl Analysis {
     }
 
     /// The counts its box on the 🔬 page shows under its name, one to a
-    /// line, each after its label if it has one, from the `received`
-    /// records its row receives: for Count records how many those are; for
-    /// Deduplicate how many of them are duplicates, and how many remain
-    /// once they are removed; none for the AI filter, whose box has its
-    /// buttons.
-    pub fn box_counts(self, received: u64) -> Vec<(Option<&'static str>, u64)> {
+    /// line, each after its label if it has one, from the `counts` of the
+    /// records its row receives and keeps: for Count records how many it
+    /// receives; for Deduplicate how many of those are duplicates, and how
+    /// many remain once they are removed; none for the AI filter, whose box
+    /// has its buttons.
+    pub fn box_counts(self, counts: RecordCounts) -> Vec<(Option<&'static str>, u64)> {
+        let received = counts.received.unwrap_or_default();
         match self {
             Self::AiFilter => Vec::new(),
             Self::CountRecords => vec![(None, received)],
-            Self::Deduplicate => {
-                let duplicates = duplicates(received);
-                vec![
-                    (Some(DUPLICATES_LABEL), duplicates),
-                    (Some(REMAINING_LABEL), received - duplicates),
-                ]
-            }
+            Self::Deduplicate => vec![
+                (Some(DUPLICATES_LABEL), received.saturating_sub(counts.kept)),
+                (Some(REMAINING_LABEL), counts.kept),
+            ],
         }
     }
 
@@ -629,7 +627,7 @@ pub fn missing(path: &[PathRow], analysis: Analysis) -> Vec<Missing> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Analysis, Keep, LevelKind, Missing, PathRow, TextKeep, regex_error};
+    use super::{Analysis, Keep, LevelKind, Missing, PathRow, RecordCounts, TextKeep, regex_error};
 
     /// What the AI filter at the end of `path` lacks.
     fn missing(path: &[PathRow]) -> Vec<Missing> {
@@ -743,18 +741,25 @@ mod tests {
 
     #[test]
     fn a_box_counts_the_records_its_row_receives() {
-        assert_eq!(Analysis::CountRecords.box_counts(100), [(None, 100)]);
-        // Deduplicate finds one in five a duplicate, faked for the
-        // prototype, and the rest remain.
+        let counts = |received, kept| RecordCounts {
+            received: Some(received),
+            forwarded: None,
+            kept,
+        };
         assert_eq!(
-            Analysis::Deduplicate.box_counts(100),
-            [(Some("Duplicates"), 20), (Some("Remaining"), 80)]
+            Analysis::CountRecords.box_counts(counts(130, 130)),
+            [(None, 130)]
+        );
+        // Deduplicate's are the records it removed and those it kept.
+        assert_eq!(
+            Analysis::Deduplicate.box_counts(counts(130, 100)),
+            [(Some("Duplicates"), 30), (Some("Remaining"), 100)]
         );
         assert_eq!(
-            Analysis::Deduplicate.box_counts(0),
+            Analysis::Deduplicate.box_counts(RecordCounts::default()),
             [(Some("Duplicates"), 0), (Some("Remaining"), 0)]
         );
-        assert_eq!(Analysis::AiFilter.box_counts(100), []);
+        assert_eq!(Analysis::AiFilter.box_counts(counts(130, 130)), []);
     }
 
     #[test]
