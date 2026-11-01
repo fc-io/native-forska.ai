@@ -22,6 +22,10 @@
 //! Save ⌘S, Save As… ⇧⌘S, Rename Project… no key, Zoom In ⌘+ (bound before ⌘=, unlike Zed), Zoom
 //! Out ⌘-, Reset Zoom ⌘0, Toggle Left Dock ⌘B and Open Settings ⌘,; Reset
 //! All Zoom has no key, as in Zed.
+//!
+//! Linux and Windows have no menu bar: there each window's title bar draws
+//! these menus, as Zed's does (see [`workspace::application_menu`]), with
+//! the Settings submenu's items in its place and each item's last binding.
 
 use gpui_kit::*;
 use workspace::actions::{

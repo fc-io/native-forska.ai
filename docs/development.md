@@ -855,7 +855,8 @@ not `settings`.)
   read as a field to type in, and `textarea`, which every textarea that
   grows with its text is drawn through. It holds the fonts in `assets/fonts/`.
 - `workspace`: the Zed-style shell: the workspace, panes, the split tree,
-  the dock, tabs, the window controls and the placeholder item and panel,
+  the dock, tabs, the window controls, the title bar's menus on Linux and
+  Windows (`application_menu.rs`) and the placeholder item and panel,
   and the session that brings them back, one for each window.
   `actions.rs` holds every action and the keymap, as Zed's `zed_actions`
   and default keymaps do.
