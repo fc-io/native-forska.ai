@@ -585,6 +585,10 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
         analysis(r#"{ id = 2, kind = "ai_analysis", analysis = "deduplicate" }"#),
         (Some(Analysis::Deduplicate), true)
     );
+    assert_eq!(
+        analysis(r#"{ id = 2, kind = "ai_analysis", analysis = "count_records" }"#),
+        (Some(Analysis::CountRecords), true)
+    );
     // A missing `analysis` is none, and leaves no box.
     assert_eq!(
         analysis(r#"{ id = 2, kind = "ai_analysis" }"#),

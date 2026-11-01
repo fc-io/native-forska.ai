@@ -124,8 +124,8 @@ prompts are the app's, one library every window and project shows, kept
 in the app folders and first filled from a local copy of the server's
 `/api/prompts`; which a row includes is the project's. The AI analysis
 page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
-Classifier page lists its prompts, under "Analyses": the AI filter and
-Deduplicate, each with an icon, what it does and a switch. A row runs one at a time, so
+Classifier page lists its prompts, under "Analyses": the AI filter,
+Deduplicate and Count records, each with an icon, what it does and a switch. A row runs one at a time, so
 switching one on switches off the one it ran, and switching it off leaves
 none. The row's analysis shows on the 🔬 page's AI analysis level as a box
 named after it, the arrows running into it, with the remove button, and
@@ -144,10 +144,11 @@ the tabs. The names of the branches around the filter's row, from the
 outermost in ("Branch 1 » Branch 4"), follow its name at the top, while
 there are branches besides the default. With no AI Classifier above the
 row it says so; the AI filter analysis page's answer filters are of the
-same AI Classifiers, in the same order. Deduplicate's box has the same
-buttons, for "Deduplicate analysis" and "Deduplicate settings": it keeps
-no answers, so its analysis page lists the records with no answer
-filters, and its settings page has nothing to set yet.
+same AI Classifiers, in the same order. The boxes of Deduplicate and
+Count records have the same buttons, for their analysis and settings
+pages ("Deduplicate analysis", "Count records settings"): they keep no
+answers, so the analysis page lists the records with no answer filters,
+and the settings page has nothing to set yet.
 Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer
@@ -331,7 +332,7 @@ page did. The TOML lists the rows from the top, a `[[rows]]` table each, with
 its id, name and kind (`data_sources`, `ai_classifier`, `ai_analysis`, or no
 `kind` for a new row), the routes of the data sources that are on, the ids of
 the prompts each AI Classifier row includes and the analysis each AI analysis
-row runs (`analysis = "ai_filter"` or `"deduplicate"`, or none). TOML has no null: what is none
+row runs (`analysis = "ai_filter"`, `"deduplicate"` or `"count_records"`, or none). TOML has no null: what is none
 is left out. A set of branches is an item among the rows, the last of its
 sequence, a `[[rows]]` table with `[[rows.branches]]` tables and nothing
 else, each branch with its id, name and its own `[[rows.branches.rows]]`.

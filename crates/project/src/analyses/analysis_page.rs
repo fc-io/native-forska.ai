@@ -65,8 +65,9 @@ fn classifier_filters(
 /// filters, with a select of the answers of each AI Classifier that feeds
 /// the row (see [`answer_filters`]), then the table. The selects open on the answers
 /// the row's AI filter keeps, and "Save Configuration" makes those picked
-/// the ones it keeps, as its settings page then shows. Deduplicate's page
-/// has no selects, as it keeps no answers: the table. Until a data source
+/// the ones it keeps, as its settings page then shows. The pages of
+/// Deduplicate and Count records have no selects, as they keep no answers:
+/// the table. Until a data source
 /// feeds the row through an AI Classifier, it says what is missing (see
 /// [`missing`]), and once the row no longer runs the analysis, it says so.
 pub struct AnalysisPage {
@@ -138,9 +139,10 @@ impl AnalysisPage {
     /// the answers the row's AI filter keeps of each; none on another
     /// analysis's page, as it keeps no answers.
     fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let pairs = match self.analysis {
-            Analysis::AiFilter => classifier_filters(&self.setup, self.row, cx),
-            Analysis::Deduplicate => Vec::new(),
+        let pairs = if self.analysis.keeps_answers() {
+            classifier_filters(&self.setup, self.row, cx)
+        } else {
+            Vec::new()
         };
         let analyses = self.setup.analyses.read(cx);
         let saved: BTreeMap<SharedString, Vec<SharedString>> = pairs
