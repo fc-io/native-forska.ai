@@ -325,6 +325,10 @@ pub const FAN_STEM: Rems = rems(0.5);
 /// How far a curved arrow runs straight down out of its box before it
 /// bends, where it doesn't share a [`FAN_STEM`] there.
 pub const CURVE_LEAD: Rems = rems(0.375);
+/// How far down the drop a curve's control point sits where it bends into
+/// a stem or out of one, as a share of the drop: further than React Flow's
+/// half, so that it bends round into the stem rather than sliding in.
+pub const STEM_BEND: f32 = 0.7;
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.

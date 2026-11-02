@@ -29,10 +29,14 @@ pub enum Route {
     /// the arrowhead. Arrows that fan out from one box run together down
     /// its stem to `start`, [`FAN_STEM`] long, and arrows that gather into
     /// one box down its stem from `end`; otherwise `start` is
-    /// [`CURVE_LEAD`] under the upper box and `end` at the arrowhead.
+    /// [`CURVE_LEAD`] under the upper box and `end` at the arrowhead. The
+    /// curve bends round out of a stem it `fans` from and into one it
+    /// `gathers` into, as [`STEM_BEND`] makes it.
     Curve {
         start: Point<Pixels>,
         end: Point<Pixels>,
+        fans: bool,
+        gathers: bool,
     },
     /// Between rows of more than one box each: through where it runs down
     /// together with the others.
@@ -70,10 +74,14 @@ impl Anchors {
                 let junction = (upper.len() > 1 && lower.len() > 1)
                     .then(|| junction(upper, lower, lines, rem_size));
                 let (stem, lead) = (FAN_STEM.to_pixels(rem_size), CURVE_LEAD.to_pixels(rem_size));
-                let (out, into) = match (upper.len(), lower.len()) {
-                    (1, 1) => (lead, px(0.)),
-                    (1, _) => (stem.max(lead), px(0.)),
-                    _ => (lead, stem),
+                let (fans, gathers) = (
+                    upper.len() == 1 && lower.len() > 1,
+                    lower.len() == 1 && upper.len() > 1,
+                );
+                let (out, into) = match (fans, gathers) {
+                    (true, _) => (stem.max(lead), px(0.)),
+                    (_, true) => (lead, stem),
+                    _ => (lead, px(0.)),
                 };
                 let arrow = ARROW_LENGTH.to_pixels(rem_size);
                 upper.iter().enumerate().flat_map(move |(from_box, from)| {
@@ -87,6 +95,8 @@ impl Anchors {
                             None => Route::Curve {
                                 start: point(from.x, from.y + out),
                                 end: point(to.x, to.y - arrow - into),
+                                fans,
+                                gathers,
                             },
                         };
                         Edge {
@@ -460,7 +470,12 @@ pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, win
     for edge in edges {
         let Junction { x, top, bottom } = match edge.route {
             Route::Junction(junction) => junction,
-            Route::Curve { start, end } => {
+            Route::Curve {
+                start,
+                end,
+                fans,
+                gathers,
+            } => {
                 // Each upper box's stem, then each arrow's curve, then each
                 // lower box's stem and head.
                 let stem = start.y - edge.from.y;
@@ -472,7 +487,8 @@ pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, win
                         window,
                     );
                 }
-                let curve = paint_curve(start, end, color, after(stem), window);
+                let bends = (fans, gathers);
+                let curve = paint_curve(start, end, bends, color, after(stem), window);
                 if edge.from_box == 0 {
                     if end.y < edge.to.y - ARROW_LENGTH.to_pixels(rem_size) {
                         let points = [(end, straight)];
@@ -536,23 +552,32 @@ fn paint_arrow(
 
 /// A line as React Flow's default edge between a bottom and a top handle
 /// draws it: a cubic Bézier from `from` that leaves straight down and comes
-/// straight down into `to`, its control points half the drop away; and how
-/// long it is at most, its control polygon. While the tree runs, the line is
-/// dashed, its dashes shifted `flow` along it. Its width and dashes are as
-/// big as the rem size the page is drawn at makes them.
+/// straight down into `to`, its control points half the drop away, or at
+/// either end that `bends` round out of or into a stem, [`STEM_BEND`] of it;
+/// and how long it is at most, its control polygon. While the tree runs, the
+/// line is dashed, its dashes shifted `flow` along it. Its width and dashes
+/// are as big as the rem size the page is drawn at makes them.
 fn paint_curve(
     from: Point<Pixels>,
     to: Point<Pixels>,
+    bends: (bool, bool),
     color: Hsla,
     flow: Option<Pixels>,
     window: &mut Window,
 ) -> Pixels {
     let rem_size = window.rem_size();
-    let offset = control_offset(to.y - from.y, rem_size);
+    let drop = to.y - from.y;
+    let offset = |bends: bool| {
+        if bends && drop > px(0.) {
+            drop * STEM_BEND
+        } else {
+            control_offset(drop, rem_size)
+        }
+    };
     let controls = [
         from,
-        point(from.x, from.y + offset),
-        point(to.x, to.y - offset),
+        point(from.x, from.y + offset(bends.0)),
+        point(to.x, to.y - offset(bends.1)),
         to,
     ];
     // The curve is no longer than its control polygon.
