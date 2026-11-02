@@ -28,7 +28,8 @@ pub enum Route {
     /// to `start`, a curve from there to `end`, and straight down again to
     /// the arrowhead. Arrows that fan out from one box run together down
     /// its stem to `start`, [`FAN_STEM`] long, and arrows that gather into
-    /// one box down its stem from `end`; otherwise those are at the ends.
+    /// one box down its stem from `end`; otherwise `start` is
+    /// [`CURVE_LEAD`] under the upper box and `end` at the arrowhead.
     Curve {
         start: Point<Pixels>,
         end: Point<Pixels>,
@@ -68,11 +69,11 @@ impl Anchors {
             .flat_map(|(row, upper, lower)| {
                 let junction = (upper.len() > 1 && lower.len() > 1)
                     .then(|| junction(upper, lower, lines, rem_size));
-                let stem = FAN_STEM.to_pixels(rem_size);
+                let (stem, lead) = (FAN_STEM.to_pixels(rem_size), CURVE_LEAD.to_pixels(rem_size));
                 let (out, into) = match (upper.len(), lower.len()) {
-                    (1, 1) => (px(0.), px(0.)),
-                    (1, _) => (stem, px(0.)),
-                    _ => (px(0.), stem),
+                    (1, 1) => (lead, px(0.)),
+                    (1, _) => (stem.max(lead), px(0.)),
+                    _ => (lead, stem),
                 };
                 let arrow = ARROW_LENGTH.to_pixels(rem_size);
                 upper.iter().enumerate().flat_map(move |(from_box, from)| {

@@ -422,8 +422,8 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     h.include_prompts(&existing[..2]);
     check(&mut h, &[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
 
-    // One classifier: each source curves into it, and they run together
-    // down a stem into its arrowhead.
+    // One classifier: each source runs a little way straight down, curves
+    // into it, and they run together down a stem into its arrowhead.
     h.include_prompts(&existing[1..2]);
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
     let base = |edge: &Edge| edge.to.y - unzoomed(ARROW_LENGTH);
@@ -431,7 +431,10 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
         let Route::Curve { start, end } = edge.route else {
             panic!("a curve: {edge:?}");
         };
-        assert_eq!(start, edge.from);
+        assert_eq!(
+            start,
+            point(edge.from.x, edge.from.y + unzoomed(CURVE_LEAD))
+        );
         assert_eq!(end, point(edge.to.x, base(&edge) - unzoomed(FAN_STEM)));
     }
 
@@ -873,9 +876,9 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
 
 /// How `edge`, one of `edges`, should run: through where the arrows from its
 /// row run together, or else down a curve, after a [`FAN_STEM`] out of its
-/// upper box if that is the row's only box and the lower row has more, or
-/// before one into its arrowhead if its lower box is the only one and the
-/// upper row has more.
+/// upper box if that is the row's only box and the lower row has more, else
+/// a [`CURVE_LEAD`], and before a stem into its arrowhead if its lower box is
+/// the only one and the upper row has more.
 fn route(edges: &[Edge], edge: &Edge) -> Route {
     if let Some(junction) = junction(edges, edge.row) {
         return Route::Junction(junction);
@@ -883,11 +886,11 @@ fn route(edges: &[Edge], edge: &Edge) -> Route {
     let row: Vec<_> = edges.iter().filter(|other| other.row == edge.row).collect();
     let upper: BTreeSet<_> = row.iter().map(|other| other.from_box).collect();
     let lower: BTreeSet<_> = row.iter().map(|other| other.to_box).collect();
-    let stem = unzoomed(FAN_STEM);
+    let (stem, lead) = (unzoomed(FAN_STEM), unzoomed(CURVE_LEAD));
     let (out, into) = match (upper.len(), lower.len()) {
-        (1, 1) => (px(0.), px(0.)),
-        (1, _) => (stem, px(0.)),
-        _ => (px(0.), stem),
+        (1, 1) => (lead, px(0.)),
+        (1, _) => (stem.max(lead), px(0.)),
+        _ => (lead, stem),
     };
     Route::Curve {
         start: point(edge.from.x, edge.from.y + out),
