@@ -233,7 +233,7 @@ use layout::{
     Anchors, BranchView, InsertSlot, gap_above, insert_slots, paint_dot_grid, paint_edges,
     row_band, row_band_margin,
 };
-pub use layout::{Edge, Junction, flowing_dashes};
+pub use layout::{Edge, Junction, Route, flowing_dashes};
 pub use level_page::{LevelPage, open_level_page};
 pub use levels::DraggedRow;
 use levels::RowRef;
@@ -319,6 +319,9 @@ pub const JUNCTION_LENGTH: Rems = rems(1.75);
 /// junction and out of it.
 pub const EDGE_CORNER: Rems = rems(0.375);
 pub const JUNCTION_CORNER: Rems = rems(0.5);
+/// How far arrows that fan out from one box, or gather into one, run
+/// together straight down from it, or into its arrowhead.
+pub const FAN_STEM: Rems = rems(0.75);
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.

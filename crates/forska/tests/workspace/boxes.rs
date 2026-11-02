@@ -390,7 +390,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
             .collect();
         assert_eq!(drawn, pairs);
         for edge in &edges {
-            assert_eq!(edge.junction, junction(&edges, edge.row));
+            assert_eq!(edge.route, route(&edges, edge));
             assert_eq!(edge.row, 0);
             let source = h.bounds(format!("tree-level-0-node-{}", edge.from_box));
             let classifier = h.bounds(format!("tree-level-1-node-{}", edge.to_box));
@@ -422,17 +422,31 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     h.include_prompts(&existing[..2]);
     check(&mut h, &[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
 
-    // One classifier: each source curves into it, with no junction.
+    // One classifier: each source curves into it, and they run together
+    // down a stem into its arrowhead.
     h.include_prompts(&existing[1..2]);
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
-    assert!(edges(&mut h).iter().all(|edge| edge.junction.is_none()));
+    let base = |edge: &Edge| edge.to.y - unzoomed(ARROW_LENGTH);
+    for edge in edges(&mut h) {
+        let Route::Curve { start, end } = edge.route else {
+            panic!("a curve: {edge:?}");
+        };
+        assert_eq!(start, edge.from);
+        assert_eq!(end, point(edge.to.x, base(&edge) - unzoomed(FAN_STEM)));
+    }
 
-    // One source and three classifiers: it curves out to all three, with no
-    // junction.
+    // One source and three classifiers: they run together down a stem out
+    // of it, and curve out to all three.
     h.include_prompts(&existing[1..3]);
     h.switch_on(&[2, 3]);
     check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
-    assert!(edges(&mut h).iter().all(|edge| edge.junction.is_none()));
+    for edge in edges(&mut h) {
+        let Route::Curve { start, end } = edge.route else {
+            panic!("a curve: {edge:?}");
+        };
+        assert_eq!(start, point(edge.from.x, edge.from.y + unzoomed(FAN_STEM)));
+        assert_eq!(end, point(edge.to.x, base(&edge)));
+    }
 
     // No classifiers left, no arrows.
     h.include_prompts(&existing[..3]);
@@ -496,7 +510,7 @@ fn arrows_run_from_each_row_with_boxes_to_the_next(cx: &mut TestAppContext) {
             .collect();
         assert_eq!(drawn, arrows);
         for edge in &edges {
-            assert_eq!(edge.junction, junction(&edges, edge.row));
+            assert_eq!(edge.route, route(&edges, edge));
             let row = edge.row;
             let from = h.bounds(format!("tree-level-{row}-node-{}", edge.from_box));
             let to = h.bounds(format!("tree-level-{}-node-{}", row + 1, edge.to_box));
@@ -855,6 +869,30 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
     assert!(h.drawn("tree-level-0-insert-below".into()));
     assert!(!h.drawn("tree-level-3".into()));
     assert!(!h.drawn("tree-level-0-drag-handle".into()));
+}
+
+/// How `edge`, one of `edges`, should run: through where the arrows from its
+/// row run together, or else down a curve, after a [`FAN_STEM`] out of its
+/// upper box if that is the row's only box and the lower row has more, or
+/// before one into its arrowhead if its lower box is the only one and the
+/// upper row has more.
+fn route(edges: &[Edge], edge: &Edge) -> Route {
+    if let Some(junction) = junction(edges, edge.row) {
+        return Route::Junction(junction);
+    }
+    let row: Vec<_> = edges.iter().filter(|other| other.row == edge.row).collect();
+    let upper: BTreeSet<_> = row.iter().map(|other| other.from_box).collect();
+    let lower: BTreeSet<_> = row.iter().map(|other| other.to_box).collect();
+    let stem = unzoomed(FAN_STEM);
+    let (out, into) = match (upper.len(), lower.len()) {
+        (1, 1) => (px(0.), px(0.)),
+        (1, _) => (stem, px(0.)),
+        _ => (px(0.), stem),
+    };
+    Route::Curve {
+        start: point(edge.from.x, edge.from.y + out),
+        end: point(edge.to.x, edge.to.y - unzoomed(ARROW_LENGTH) - into),
+    }
 }
 
 /// Where the arrows `edges` from the row at `row` should run together:
