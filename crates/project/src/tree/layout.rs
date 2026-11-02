@@ -17,10 +17,25 @@ pub struct Edge {
     /// The middle of the lower box's top edge, where the arrowhead's tip
     /// is.
     pub to: Point<Pixels>,
-    /// Between rows of more than one box each, where it runs down together
-    /// with the other arrows between them. None where one of the rows has
-    /// one box, which the arrows fan out from or into as curves.
-    pub junction: Option<Junction>,
+    /// How it runs between the two rows.
+    pub route: Route,
+}
+
+/// How an arrow runs from one row to the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Route {
+    /// Where one of the rows has one box: straight down from the upper box
+    /// to `start`, a curve from there to `end`, and straight down again to
+    /// the arrowhead. Arrows that fan out from one box run together down
+    /// its stem to `start`, [`FAN_STEM`] long, and arrows that gather into
+    /// one box down its stem from `end`; otherwise those are at the ends.
+    Curve {
+        start: Point<Pixels>,
+        end: Point<Pixels>,
+    },
+    /// Between rows of more than one box each: through where it runs down
+    /// together with the others.
+    Junction(Junction),
 }
 
 /// Where the arrows between two rows run together, routed as React Flow's
@@ -53,14 +68,34 @@ impl Anchors {
             .flat_map(|(row, upper, lower)| {
                 let junction = (upper.len() > 1 && lower.len() > 1)
                     .then(|| junction(upper, lower, lines, rem_size));
+                let stem = FAN_STEM.to_pixels(rem_size);
+                let (out, into) = match (upper.len(), lower.len()) {
+                    (1, 1) => (px(0.), px(0.)),
+                    (1, _) => (stem, px(0.)),
+                    _ => (px(0.), stem),
+                };
+                let arrow = ARROW_LENGTH.to_pixels(rem_size);
                 upper.iter().enumerate().flat_map(move |(from_box, from)| {
-                    lower.iter().enumerate().map(move |(to_box, to)| Edge {
-                        row,
-                        from_box,
-                        to_box,
-                        from: point(from.center().x, from.bottom()),
-                        to: point(to.center().x, to.top()),
-                        junction,
+                    lower.iter().enumerate().map(move |(to_box, to)| {
+                        let (from, to) = (
+                            point(from.center().x, from.bottom()),
+                            point(to.center().x, to.top()),
+                        );
+                        let route = match junction {
+                            Some(junction) => Route::Junction(junction),
+                            None => Route::Curve {
+                                start: point(from.x, from.y + out),
+                                end: point(to.x, to.y - arrow - into),
+                            },
+                        };
+                        Edge {
+                            row,
+                            from_box,
+                            to_box,
+                            from,
+                            to,
+                            route,
+                        }
                     })
                 })
             })
@@ -408,7 +443,8 @@ pub(super) fn paint_dot_grid(
 /// junction's top and down into it, a line down the junction, and an arrow
 /// out along its bottom and down to each lower box, each painted once, the
 /// dashes running on from the first upper box's line, down the junction and
-/// out to the lower boxes; the others as [`paint_curve`] paints them.
+/// out to the lower boxes; the others down their stems and curves, as
+/// [`paint_curve`] paints them, each stem painted once.
 pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, window: &mut Window) {
     let rem_size = window.rem_size();
     let (corner, bend, dash) = (
@@ -419,21 +455,46 @@ pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, win
     let after = |length: Pixels| {
         flow.map(|flow| px(f32::from(flow - length).rem_euclid(f32::from(dash) * 2.)))
     };
-    let end = px(0.);
+    let straight = px(0.);
     for edge in edges {
-        let Some(Junction { x, top, bottom }) = edge.junction else {
-            paint_curve(edge.from, edge.to, color, flow, window);
-            continue;
+        let Junction { x, top, bottom } = match edge.route {
+            Route::Junction(junction) => junction,
+            Route::Curve { start, end } => {
+                // Each upper box's stem, then each arrow's curve, then each
+                // lower box's stem and head.
+                let stem = start.y - edge.from.y;
+                if edge.to_box == 0 && stem > px(0.) {
+                    paint_route(
+                        &[(edge.from, straight), (start, straight)],
+                        color,
+                        flow,
+                        window,
+                    );
+                }
+                let curve = paint_curve(start, end, color, after(stem), window);
+                if edge.from_box == 0 {
+                    if end.y < edge.to.y - ARROW_LENGTH.to_pixels(rem_size) {
+                        let points = [(end, straight)];
+                        paint_arrow(&points, edge.to, color, after(stem + curve), window);
+                    } else {
+                        paint_head(edge.to, color, window);
+                    }
+                }
+                continue;
+            }
         };
         let into = [
-            (edge.from, end),
+            (edge.from, straight),
             (point(edge.from.x, top), corner),
             (point(x, top), bend),
-            (point(x, top + bend), end),
+            (point(x, top + bend), straight),
         ];
-        let down = [(point(x, top + bend), end), (point(x, bottom - bend), end)];
+        let down = [
+            (point(x, top + bend), straight),
+            (point(x, bottom - bend), straight),
+        ];
         let out = [
-            (point(x, bottom - bend), end),
+            (point(x, bottom - bend), straight),
             (point(x, bottom), bend),
             (point(edge.to.x, bottom), corner),
         ];
@@ -472,47 +533,46 @@ fn paint_arrow(
     paint_head(tip, color, window);
 }
 
-/// An arrow as React Flow's default edge between a bottom and a top handle:
-/// a cubic Bézier from `from` that leaves straight down and comes straight
-/// down into the base of a filled arrowhead with its tip at `tip`, its
-/// control points half the drop away. While the tree runs, the line is
-/// dashed, its dashes shifted `flow` along it. Its line, head and dashes
-/// are as big as the rem size the page is drawn at makes them.
+/// A line as React Flow's default edge between a bottom and a top handle
+/// draws it: a cubic Bézier from `from` that leaves straight down and comes
+/// straight down into `to`, its control points half the drop away; and how
+/// long it is at most, its control polygon. While the tree runs, the line is
+/// dashed, its dashes shifted `flow` along it. Its width and dashes are as
+/// big as the rem size the page is drawn at makes them.
 fn paint_curve(
     from: Point<Pixels>,
-    tip: Point<Pixels>,
+    to: Point<Pixels>,
     color: Hsla,
     flow: Option<Pixels>,
     window: &mut Window,
-) {
+) -> Pixels {
     let rem_size = window.rem_size();
-    let base = point(tip.x, tip.y - ARROW_LENGTH.to_pixels(rem_size));
-    let offset = control_offset(base.y - from.y, rem_size);
+    let offset = control_offset(to.y - from.y, rem_size);
     let controls = [
         from,
         point(from.x, from.y + offset),
-        point(base.x, base.y - offset),
-        base,
+        point(to.x, to.y - offset),
+        to,
     ];
+    // The curve is no longer than its control polygon.
+    let length = controls
+        .windows(2)
+        .map(|pair| {
+            let d = pair[1] - pair[0];
+            px((f32::from(d.x).powi(2) + f32::from(d.y).powi(2)).sqrt())
+        })
+        .fold(px(0.), |sum, side| sum + side);
     let mut line = PathBuilder::stroke(EDGE_WIDTH.to_pixels(rem_size));
     if let Some(flow) = flow {
-        // The curve is no longer than its control polygon.
-        let length = controls
-            .windows(2)
-            .map(|pair| {
-                let d = pair[1] - pair[0];
-                px((f32::from(d.x).powi(2) + f32::from(d.y).powi(2)).sqrt())
-            })
-            .fold(px(0.), |sum, side| sum + side);
         let dash = EDGE_DASH.to_pixels(rem_size);
         line = line.dash_array(&flowing_dashes(flow, length, dash));
     }
     line.move_to(from);
-    line.cubic_bezier_to(base, controls[1], controls[2]);
+    line.cubic_bezier_to(to, controls[1], controls[2]);
     if let Ok(path) = line.build() {
         window.paint_path(path, color);
     }
-    paint_head(tip, color, window);
+    length
 }
 
 /// A filled arrowhead with its tip at `tip`, pointing down, as big as the

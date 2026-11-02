@@ -289,7 +289,9 @@ fn arrows_meet_clear_of_a_branchs_edge(cx: &mut TestAppContext) {
     let middle = (source.bottom() + tabs) / 2.;
     let half = unzoomed(JUNCTION_LENGTH) / 2.;
     for edge in edges {
-        let junction = edge.junction.expect("the arrows run together");
+        let Route::Junction(junction) = edge.route else {
+            panic!("the arrows run together: {edge:?}");
+        };
         assert_eq!(junction.top, middle - half);
         assert_eq!(junction.bottom, middle + half);
         assert!(junction.bottom < h.bounds("tree-branch-3-tab".into()).top());
