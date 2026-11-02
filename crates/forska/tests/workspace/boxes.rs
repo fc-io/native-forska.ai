@@ -422,25 +422,17 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     h.include_prompts(&existing[..2]);
     check(&mut h, &[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
 
-    // One classifier: each source to it, running together over it.
+    // One classifier: each source curves into it, with no junction.
     h.include_prompts(&existing[1..2]);
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
-    assert!(
-        edges(&mut h)
-            .iter()
-            .all(|edge| edge.junction.x == edge.to.x)
-    );
+    assert!(edges(&mut h).iter().all(|edge| edge.junction.is_none()));
 
-    // One source and three classifiers: it goes to all three, together
-    // under it before they part.
+    // One source and three classifiers: it curves out to all three, with no
+    // junction.
     h.include_prompts(&existing[1..3]);
     h.switch_on(&[2, 3]);
     check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
-    assert!(
-        edges(&mut h)
-            .iter()
-            .all(|edge| edge.junction.x == edge.from.x)
-    );
+    assert!(edges(&mut h).iter().all(|edge| edge.junction.is_none()));
 
     // No classifiers left, no arrows.
     h.include_prompts(&existing[..3]);
@@ -866,30 +858,26 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
 }
 
 /// Where the arrows `edges` from the row at `row` should run together:
-/// across, under the upper box if there is one, else over the lower box if
-/// there is one, else halfway from the middle of their starts to that of
-/// their tips; down, [`JUNCTION_LENGTH`] about halfway from the lowest
-/// arrow's start to the highest arrowhead's base.
-fn junction(edges: &[Edge], row: usize) -> Junction {
+/// none where one of the rows has one box; else across, halfway from the
+/// middle of their starts to that of their tips, and down,
+/// [`JUNCTION_LENGTH`] about halfway from the lowest arrow's start to the
+/// highest arrowhead's base.
+fn junction(edges: &[Edge], row: usize) -> Option<Junction> {
     let edges: Vec<_> = edges.iter().filter(|edge| edge.row == row).collect();
     let upper: BTreeSet<_> = edges.iter().map(|edge| edge.from_box).collect();
     let lower: BTreeSet<_> = edges.iter().map(|edge| edge.to_box).collect();
+    if upper.len() < 2 || lower.len() < 2 {
+        return None;
+    }
     let middle = |xs: Vec<Pixels>| (*xs.iter().min().unwrap() + *xs.iter().max().unwrap()) / 2.;
-    let x = if upper.len() == 1 {
-        edges[0].from.x
-    } else if lower.len() == 1 {
-        edges[0].to.x
-    } else {
-        let starts = middle(edges.iter().map(|edge| edge.from.x).collect());
-        let tips = middle(edges.iter().map(|edge| edge.to.x).collect());
-        (starts + tips) / 2.
-    };
+    let starts = middle(edges.iter().map(|edge| edge.from.x).collect());
+    let tips = middle(edges.iter().map(|edge| edge.to.x).collect());
     let bottom = edges.iter().map(|edge| edge.from.y).max().unwrap();
     let base = edges.iter().map(|edge| edge.to.y).min().unwrap() - unzoomed(ARROW_LENGTH);
     let (middle, half) = ((bottom + base) / 2., unzoomed(JUNCTION_LENGTH) / 2.);
-    Junction {
-        x,
+    Some(Junction {
+        x: (starts + tips) / 2.,
         top: middle - half,
         bottom: middle + half,
-    }
+    })
 }
