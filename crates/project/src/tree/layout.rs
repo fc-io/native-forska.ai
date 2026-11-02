@@ -17,9 +17,10 @@ pub struct Edge {
     /// The middle of the lower box's top edge, where the arrowhead's tip
     /// is.
     pub to: Point<Pixels>,
-    /// Where it runs down together with the other arrows between the two
-    /// rows.
-    pub junction: Junction,
+    /// Between rows of more than one box each, where it runs down together
+    /// with the other arrows between them. None where one of the rows has
+    /// one box, which the arrows fan out from or into as curves.
+    pub junction: Option<Junction>,
 }
 
 /// Where the arrows between two rows run together, routed as React Flow's
@@ -50,7 +51,8 @@ impl Anchors {
             .iter()
             .filter_map(|(&row, upper)| Some((row, upper, self.rows.get(&(row + 1))?)))
             .flat_map(|(row, upper, lower)| {
-                let junction = junction(upper, lower, lines, rem_size);
+                let junction = (upper.len() > 1 && lower.len() > 1)
+                    .then(|| junction(upper, lower, lines, rem_size));
                 upper.iter().enumerate().flat_map(move |(from_box, from)| {
                     lower.iter().enumerate().map(move |(to_box, to)| Edge {
                         row,
@@ -67,9 +69,8 @@ impl Anchors {
 }
 
 /// Where the arrows from the `upper` boxes to the `lower` ones run together:
-/// across, under the upper box if there is one, else over the lower box if
-/// there is one, else halfway from the middle of the upper boxes to that of
-/// the lower ones; down, [`JUNCTION_LENGTH`] about the middle of the longest
+/// across, halfway from the middle of the upper boxes to that of the lower
+/// ones; down, [`JUNCTION_LENGTH`] about the middle of the longest
 /// stretch from the lowest upper box's bottom to the highest arrowhead's base
 /// that none of the `lines` across the page cross, the lowest of those as
 /// long, and shorter where that leaves no room for a box's corner at
@@ -85,10 +86,7 @@ fn junction(
         let right = boxes.iter().map(|b| b.center().x).max().unwrap_or_default();
         (left + right) / 2.
     };
-    let x = match (upper, lower) {
-        ([one], _) | (_, [one]) => one.center().x,
-        _ => (middle(upper) + middle(lower)) / 2.,
-    };
+    let x = (middle(upper) + middle(lower)) / 2.;
     let bottom = upper.iter().map(|b| b.bottom()).max().unwrap_or_default();
     let base =
         lower.iter().map(|b| b.top()).min().unwrap_or_default() - ARROW_LENGTH.to_pixels(rem_size);
@@ -405,12 +403,12 @@ pub(super) fn paint_dot_grid(
     }
 }
 
-/// The arrows `edges`, routed through their junctions as React Flow's
-/// smooth step edges are: a line from each upper box down, along the
+/// The arrows `edges`: those with a junction routed through it as React
+/// Flow's smooth step edges are, a line from each upper box down, along the
 /// junction's top and down into it, a line down the junction, and an arrow
-/// out along its bottom and down to each lower box, each painted once. The
-/// dashes run on from the first upper box's line, down the junction and out
-/// to the lower boxes.
+/// out along its bottom and down to each lower box, each painted once, the
+/// dashes running on from the first upper box's line, down the junction and
+/// out to the lower boxes; the others as [`paint_curve`] paints them.
 pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, window: &mut Window) {
     let rem_size = window.rem_size();
     let (corner, bend, dash) = (
@@ -423,7 +421,10 @@ pub(super) fn paint_edges(edges: &[Edge], color: Hsla, flow: Option<Pixels>, win
     };
     let end = px(0.);
     for edge in edges {
-        let Junction { x, top, bottom } = edge.junction;
+        let Some(Junction { x, top, bottom }) = edge.junction else {
+            paint_curve(edge.from, edge.to, color, flow, window);
+            continue;
+        };
         let into = [
             (edge.from, end),
             (point(edge.from.x, top), corner),
@@ -468,6 +469,57 @@ fn paint_arrow(
     let base = point(tip.x, tip.y - ARROW_LENGTH.to_pixels(rem_size));
     let points: Vec<_> = points.iter().copied().chain([(base, px(0.))]).collect();
     paint_route(&points, color, flow, window);
+    paint_head(tip, color, window);
+}
+
+/// An arrow as React Flow's default edge between a bottom and a top handle:
+/// a cubic Bézier from `from` that leaves straight down and comes straight
+/// down into the base of a filled arrowhead with its tip at `tip`, its
+/// control points half the drop away. While the tree runs, the line is
+/// dashed, its dashes shifted `flow` along it. Its line, head and dashes
+/// are as big as the rem size the page is drawn at makes them.
+fn paint_curve(
+    from: Point<Pixels>,
+    tip: Point<Pixels>,
+    color: Hsla,
+    flow: Option<Pixels>,
+    window: &mut Window,
+) {
+    let rem_size = window.rem_size();
+    let base = point(tip.x, tip.y - ARROW_LENGTH.to_pixels(rem_size));
+    let offset = control_offset(base.y - from.y, rem_size);
+    let controls = [
+        from,
+        point(from.x, from.y + offset),
+        point(base.x, base.y - offset),
+        base,
+    ];
+    let mut line = PathBuilder::stroke(EDGE_WIDTH.to_pixels(rem_size));
+    if let Some(flow) = flow {
+        // The curve is no longer than its control polygon.
+        let length = controls
+            .windows(2)
+            .map(|pair| {
+                let d = pair[1] - pair[0];
+                px((f32::from(d.x).powi(2) + f32::from(d.y).powi(2)).sqrt())
+            })
+            .fold(px(0.), |sum, side| sum + side);
+        let dash = EDGE_DASH.to_pixels(rem_size);
+        line = line.dash_array(&flowing_dashes(flow, length, dash));
+    }
+    line.move_to(from);
+    line.cubic_bezier_to(base, controls[1], controls[2]);
+    if let Ok(path) = line.build() {
+        window.paint_path(path, color);
+    }
+    paint_head(tip, color, window);
+}
+
+/// A filled arrowhead with its tip at `tip`, pointing down, as big as the
+/// rem size the page is drawn at makes it.
+fn paint_head(tip: Point<Pixels>, color: Hsla, window: &mut Window) {
+    let rem_size = window.rem_size();
+    let base = point(tip.x, tip.y - ARROW_LENGTH.to_pixels(rem_size));
     let half_width = ARROW_WIDTH.to_pixels(rem_size) / 2.;
     let mut head = PathBuilder::fill();
     head.add_polygon(
@@ -583,4 +635,17 @@ pub fn flowing_dashes(flow: Pixels, length: Pixels, dash: Pixels) -> Vec<Pixels>
         covered += dash * 2.;
     }
     dashes
+}
+
+/// How far a Bézier's control points sit from its ends, as React Flow's
+/// `calculateControlOffset` with its default curvature of 0.25: half the
+/// drop, or a loop out and back when the end is above the start, as wide
+/// as `rem_size` makes React Flow's 25px.
+fn control_offset(drop: Pixels, rem_size: Pixels) -> Pixels {
+    if drop >= px(0.) {
+        drop / 2.
+    } else {
+        let scale = rem_size / theme::UI_FONT_SIZE;
+        px(0.25 * 25. * scale * (-f32::from(drop) / scale).sqrt())
+    }
 }
