@@ -428,7 +428,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     check(&mut h, &[(0, 0), (1, 0), (2, 0)]);
     let base = |edge: &Edge| edge.to.y - unzoomed(ARROW_LENGTH);
     for edge in edges(&mut h) {
-        let Route::Curve { start, end } = edge.route else {
+        let Route::Curve { start, end, .. } = edge.route else {
             panic!("a curve: {edge:?}");
         };
         assert_eq!(
@@ -444,7 +444,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     h.switch_on(&[2, 3]);
     check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
     for edge in edges(&mut h) {
-        let Route::Curve { start, end } = edge.route else {
+        let Route::Curve { start, end, .. } = edge.route else {
             panic!("a curve: {edge:?}");
         };
         assert_eq!(start, point(edge.from.x, edge.from.y + unzoomed(FAN_STEM)));
@@ -887,14 +887,20 @@ fn route(edges: &[Edge], edge: &Edge) -> Route {
     let upper: BTreeSet<_> = row.iter().map(|other| other.from_box).collect();
     let lower: BTreeSet<_> = row.iter().map(|other| other.to_box).collect();
     let (stem, lead) = (unzoomed(FAN_STEM), unzoomed(CURVE_LEAD));
-    let (out, into) = match (upper.len(), lower.len()) {
-        (1, 1) => (lead, px(0.)),
-        (1, _) => (stem.max(lead), px(0.)),
-        _ => (lead, stem),
+    let (fans, gathers) = (
+        upper.len() == 1 && lower.len() > 1,
+        lower.len() == 1 && upper.len() > 1,
+    );
+    let (out, into) = match (fans, gathers) {
+        (true, _) => (stem.max(lead), px(0.)),
+        (_, true) => (lead, stem),
+        _ => (lead, px(0.)),
     };
     Route::Curve {
         start: point(edge.from.x, edge.from.y + out),
         end: point(edge.to.x, edge.to.y - unzoomed(ARROW_LENGTH) - into),
+        fans,
+        gathers,
     }
 }
 

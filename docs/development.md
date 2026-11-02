@@ -211,8 +211,8 @@ classifier, they are drawn as React Flow's default edges: a Bézier curve
 from the middle of the source's bottom to the middle of the classifier's
 top, with a filled arrowhead, leaving the source straight down a little
 way before it bends; those that gather into one classifier run together
-down a short straight stem into its arrowhead, and those that fan out from
-one source down one out of it. Between rows of more than one box each, they
+down a short straight stem into its arrowhead, bending round into it, and
+those that fan out from one source down one out of it. Between rows of more than one box each, they
 are routed as React Flow's smooth step edges: down from each source, round
 a tight corner and across to where the arrows run together, round a wider
 one down that together, and the same way out across and down again to
