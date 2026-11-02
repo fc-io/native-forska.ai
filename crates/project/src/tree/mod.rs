@@ -321,7 +321,10 @@ pub const EDGE_CORNER: Rems = rems(0.375);
 pub const JUNCTION_CORNER: Rems = rems(0.5);
 /// How far arrows that fan out from one box, or gather into one, run
 /// together straight down from it, or into its arrowhead.
-pub const FAN_STEM: Rems = rems(0.75);
+pub const FAN_STEM: Rems = rems(0.5);
+/// How far a curved arrow runs straight down out of its box before it
+/// bends, where it doesn't share a [`FAN_STEM`] there.
+pub const CURVE_LEAD: Rems = rems(0.375);
 /// While editing rows, the controls down the page's right side: how far in
 /// from its edge, and their size, under the add buttons' 48px so that the
 /// insert buttons sit in the gaps between rows with room around them.
