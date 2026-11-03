@@ -427,7 +427,8 @@ fn the_untitled_project_comes_back_as_it_was_left(cx: &mut TestAppContext) {
     drop((tree_layout, run));
 
     // After a relaunch, all of it is back as it was: the text as typed,
-    // the layout the rows held, the revision; the run starts paused.
+    // the layout the rows held, the revision; the run paused, as the
+    // rename paused it.
     let _db = relaunch(cx, item, db);
     let item = open_key(cx, ProjectKey::Untitled);
     assert_eq!(typed(cx, &item), broken);
@@ -440,6 +441,79 @@ fn the_untitled_project_comes_back_as_it_was_left(cx: &mut TestAppContext) {
         assert!(!item.run().read(cx).is_running());
     });
     assert_eq!(indicator(cx, &item), Some(Severity::Unsaved));
+}
+
+#[gpui_kit::test]
+fn a_project_left_playing_plays_again_as_it_opens(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = launch(cx, dir.path());
+    let path = dir.path().join("playing.toml");
+    std::fs::write(&path, full_layout().to_toml()).unwrap();
+    let key = ProjectKey::file(&path);
+    let run = |cx: &mut TestAppContext, item: &Entity<TreeItem>| {
+        item.read_with(cx, |item, _| item.run().clone())
+    };
+    let playing = |cx: &mut TestAppContext, item: &Entity<TreeItem>| {
+        item.read_with(cx, |item, cx| item.run().read(cx).is_running())
+    };
+    let revision = |cx: &mut TestAppContext, item: &Entity<TreeItem>| {
+        item.read_with(cx, |item, cx| {
+            let revision = item.revision().read(cx);
+            (revision.number(), revision.hash().clone())
+        })
+    };
+    let toggle = |cx: &mut TestAppContext, item: &Entity<TreeItem>| {
+        run(cx, item).update(cx, |run, cx| run.toggle(cx));
+        cx.run_until_parked();
+    };
+    let continue_playing = |cx: &mut TestAppContext, on: bool| {
+        cx.update(|cx| {
+            settings::user_settings(cx).update(cx, |user, cx| user.set_continue_playing(on, cx))
+        })
+    };
+
+    // Played, then the app stopped: opened again, it plays, on the same
+    // revision, which the run didn't move on.
+    let item = open_key(cx, key.clone());
+    assert!(!playing(cx, &item));
+    toggle(cx, &item);
+    assert!(playing(cx, &item));
+    let played = revision(cx, &item);
+    db = relaunch(cx, item, db);
+    let item = open_key(cx, key.clone());
+    assert!(playing(cx, &item));
+    assert_eq!(revision(cx, &item), played);
+    item.read_with(cx, |item, cx| {
+        assert!(item.run().read(cx).running_since().is_some())
+    });
+
+    // Paused, it opens paused.
+    toggle(cx, &item);
+    assert!(!playing(cx, &item));
+    db = relaunch(cx, item, db);
+    let item = open_key(cx, key.clone());
+    assert!(!playing(cx, &item));
+
+    // With "Continue playing on open" off, a project left playing opens
+    // paused.
+    toggle(cx, &item);
+    continue_playing(cx, false);
+    db = relaunch(cx, item, db);
+    let item = open_key(cx, key.clone());
+    assert!(!playing(cx, &item));
+
+    // Back on, a layout changed meanwhile, as in its file, opens paused, as
+    // any change pauses it.
+    continue_playing(cx, true);
+    toggle(cx, &item);
+    assert!(playing(cx, &item));
+    db = relaunch(cx, item, db);
+    let changed = file_text(&path).replacen("Sources", "Changed", 1);
+    std::fs::write(&path, changed).unwrap();
+    let item = open_key(cx, key);
+    assert!(!playing(cx, &item));
+    assert!(layout_of(cx, &item).to_toml().contains("Changed"));
+    drop((item, db));
 }
 
 #[gpui_kit::test]

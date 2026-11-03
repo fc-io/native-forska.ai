@@ -34,9 +34,13 @@ pub fn open_settings(
 
 type ModelSelect = SelectState<SearchableVec<Model>>;
 
+/// The label of Settings' switch for [`UserSettings::continue_playing`].
+pub const CONTINUE_PLAYING_LABEL: &str = "Continue playing on open";
+
 pub struct SettingsPage {
     scope: SettingsScope,
     focus_handle: FocusHandle,
+    user: Entity<UserSettings>,
     providers: Entity<Providers>,
     project: Entity<ProjectSettings>,
     /// The project page's model selects, one for each role.
@@ -46,8 +50,13 @@ pub struct SettingsPage {
 
 impl SettingsPage {
     pub fn new(scope: SettingsScope, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let SettingsStore { providers, project } = SettingsStore::get(cx);
+        let SettingsStore {
+            user,
+            providers,
+            project,
+        } = SettingsStore::get(cx);
         let mut subscriptions = vec![
+            cx.observe(&user, |_, _, cx| cx.notify()),
             cx.observe(&providers, |_, _, cx| cx.notify()),
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
@@ -89,6 +98,7 @@ impl SettingsPage {
         Self {
             scope,
             focus_handle: cx.focus_handle(),
+            user,
             providers,
             project,
             model_selects,
@@ -100,6 +110,11 @@ impl SettingsPage {
         self.scope
     }
 
+    /// The user's settings the Settings page edits.
+    pub fn user(&self) -> &Entity<UserSettings> {
+        &self.user
+    }
+
     /// The providers the Settings page lists.
     pub fn providers(&self) -> &Entity<Providers> {
         &self.providers
@@ -108,6 +123,70 @@ impl SettingsPage {
     /// The project settings the Project Settings page edits.
     pub fn project(&self) -> &Entity<ProjectSettings> {
         &self.project
+    }
+
+    /// Settings' Projects section: a heading over a row with the switch
+    /// that turns [`UserSettings::continue_playing`] on and off, its label
+    /// and what it does on its left.
+    fn render_projects(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = theme::colors(cx);
+        let on = self.user.read(cx).continue_playing;
+        let user = self.user.downgrade();
+        let switch = div()
+            .id("continue-playing-enabled")
+            .debug_selector(|| "continue-playing-enabled".into())
+            .role(Role::Switch)
+            .aria_label(CONTINUE_PLAYING_LABEL)
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .focusable()
+            .flex_none()
+            .rounded_full()
+            .cursor_pointer()
+            .on_click(move |_, _, cx| {
+                user.update(cx, |user, cx| user.set_continue_playing(!on, cx))
+                    .ok();
+            })
+            .child(list_page::render_switch(
+                "continue-playing".into(),
+                on,
+                colors,
+            ));
+        div()
+            .debug_selector(|| "projects-settings".into())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(list_page::section_heading("Projects", None, colors))
+            .child(
+                list_page::group_rows("projects-settings-list".into(), "Projects", colors).child(
+                    div()
+                        .debug_selector(|| "continue-playing".into())
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_3()
+                        .py_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(div().text_color(colors.text).child(CONTINUE_PLAYING_LABEL))
+                                .child(
+                                    div()
+                                        .text_size(theme::TEXT_UI_SM_SIZE)
+                                        .text_color(colors.text_muted)
+                                        .child(
+                                            "A project that was playing when it closed plays \
+                                             again when it opens.",
+                                        ),
+                                ),
+                        )
+                        .child(switch),
+                ),
+            )
     }
 
     /// Settings' Providers section: a heading with the "Add Provider" button
@@ -352,7 +431,10 @@ impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let sections: Vec<AnyElement> = match self.scope {
-            SettingsScope::User => vec![self.render_providers(cx).into_any_element()],
+            SettingsScope::User => vec![
+                self.render_projects(cx).into_any_element(),
+                self.render_providers(cx).into_any_element(),
+            ],
             SettingsScope::Project => self
                 .model_selects
                 .clone()

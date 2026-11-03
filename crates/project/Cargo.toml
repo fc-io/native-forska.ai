@@ -31,6 +31,8 @@ serde.workspace = true
 # The sample prompts, and the JSON prompt and project files from before
 # they were TOML, which are converted.
 serde_json.workspace = true
+# Whether a project that was playing plays again as it opens.
+settings.workspace = true
 # The project and prompt files, and the 🔬 tab's view of its layout.
 toml.workspace = true
 # Writes a prompt's text as a multi-line string, as `toml` writes strings.

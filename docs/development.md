@@ -266,7 +266,8 @@ with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button
 pauses it. While it runs, the arrows are dashed and the dashes flow towards the
 arrowheads, as React Flow's animated edges do (still, with reduced motion). Any change to the layout pauses it, wherever it is made, and only
-the play button starts it again; with nothing to run, or while a TOML page
+the play button starts it again, or the project opening again on a run it
+was left on (see "Projects"); with nothing to run, or while a TOML page
 holds text that doesn't apply, it is a disabled stop sign. Once the play
 button has first been clicked, the page shows the project's revision right of
 it, or of its place, and never hides it again: "Revision: 3 1f0c7a2", its
@@ -457,8 +458,12 @@ the file is written a second after changes stop, as the window goes to the
 back or closes, and as the app quits. Only a text that is a layout goes to
 the file: while the TOML holds text that doesn't parse, the journal keeps
 it as typed and the file keeps the last layout. Beside the text, the
-journal keeps the layout the rows hold and the project's revision; the run
-isn't kept, and starts paused. Each project is kept under its file's path.
+journal keeps the layout the rows hold, the project's revision and whether
+it is playing: a project left playing, its window closed or the app quit,
+plays again as it opens, on the same revision, while Settings' "Continue
+playing on open" is on (it is by default), unless its layout changed
+meanwhile, as in its file, which pauses it as any change does. Each
+project is kept under its file's path.
 Routes and prompt ids the app doesn't know stay in the file, as they stay
 in the TOML.
 
@@ -755,8 +760,10 @@ The shell is tested in three tiers:
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
    second and never while the TOML doesn't parse, files that aren't
-   layouts refused, and a project keeping the prompt ids and routes the app
-   doesn't know), the app folders (in the data directory, `projects/` made
+   layouts refused, a project keeping the prompt ids and routes the app
+   doesn't know, and one left playing playing again as it opens, but not
+   paused, with "Continue playing on open" off, which a relaunch keeps, or
+   with its layout changed), the app folders (in the data directory, `projects/` made
    as needed, the files of `~/Documents/forska.ai` moved in, none over
    one there, with the projects' records), the prompt files (each kind of answers round-tripping
    through the format, the first launch filling the folder from the sample
@@ -851,8 +858,8 @@ db, ui ← workspace ← editor ┐
                    ← settings ┘ ← project ← agent ← forska
 ```
 
-(`project` needs `editor`, whose code editor shows the 🔬 page's TOML, but
-not `settings`.)
+(`project` needs `editor`, whose code editor shows the 🔬 page's TOML, and
+`settings`, whose "Continue playing on open" a project reads as it opens.)
 
 - `db`: the app's SQLite database and its single background writer: the
   document journal, the session and the mutation outbox (see "Saving").
@@ -872,8 +879,9 @@ not `settings`.)
   and default keymaps do.
 - `editor`: `Buffer`, which journals its edits and writes its file, and
   `Editor`.
-- `settings`: the providers, the models and Project Settings, kept in a
-  store (`lib.rs`), and their pages (`page.rs`), with the sample JSON.
+- `settings`: the user's settings, kept in the database, the providers, the
+  models and Project Settings, kept in a store (`lib.rs`), and their pages
+  (`page.rs`), with the sample JSON.
 - `project`: the 🔬 project's setup and its pages, a folder per feature.
   The model the pages share is at the top: the rows and their kinds
   (`level.rs`), the setup with its run and revision (`setup.rs`) and the

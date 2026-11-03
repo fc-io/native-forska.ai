@@ -2,32 +2,35 @@
 //! Open Settings and Open Project Settings do: a tab for each, shown again
 //! rather than opened twice.
 //!
-//! Settings holds the providers, as the web app's `/providers` page lists
-//! them, each switched on or off. Project Settings holds the models that
-//! make AI suggestions and that AI Classifiers and Analysis or transformation use by
-//! default, picked from the models the web app's project creation page
-//! offers. Both are local for now: [`SAMPLE_PROVIDERS`] and
-//! [`SAMPLE_MODELS`] are copies of the server's `/api/provider-connections`
-//! and `/api/models`, and what is picked lives in entities that outlive the
+//! Settings holds the user's settings for every project ([`UserSettings`]),
+//! kept in the database as they change, then the providers, as the web
+//! app's `/providers` page lists them, each switched on or off. Project
+//! Settings holds the models that make AI suggestions and that AI
+//! Classifiers and Analysis or transformation use by default, picked from
+//! the models the web app's project creation page offers. The providers
+//! and models are local for now: [`SAMPLE_PROVIDERS`] and [`SAMPLE_MODELS`]
+//! are copies of the server's `/api/provider-connections` and
+//! `/api/models`, and what is picked lives in entities that outlive the
 //! pages. Nothing here talks to the API. [`init`] lets each workspace open
 //! the pages.
 //!
-//! It depends on `ui` and `workspace`.
+//! It depends on `db`, `ui` and `workspace`.
 
 mod page;
 
+use db::Db;
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ui::{list_page, select, theme};
 use workspace::{
     Item, Workspace,
     actions::app::{OpenProjectSettings, OpenSettings},
 };
 
-pub use page::{SettingsPage, init, open_settings};
+pub use page::{CONTINUE_PLAYING_LABEL, SettingsPage, init, open_settings};
 
 /// The server's `/api/provider-connections` on 2026-10-17, with only the
 /// fields the page shows.
@@ -390,12 +393,79 @@ impl ProjectSettings {
     }
 }
 
+// MARK: User
+
+/// The key the database keeps the user's settings under, as JSON.
+pub const USER_SETTINGS_KEY: &str = "settings:user";
+
+/// The user's settings, for every project: read from the database ([`Db`])
+/// as the app first needs them, and kept there as each changes. A setting
+/// the database doesn't hold yet is its default.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UserSettings {
+    /// Whether a project that was playing when it closed, or when the app
+    /// quit, plays again as it opens. On by default.
+    pub continue_playing: bool,
+}
+
+impl Default for UserSettings {
+    fn default() -> Self {
+        Self {
+            continue_playing: true,
+        }
+    }
+}
+
+impl UserSettings {
+    /// What the database keeps, or the defaults without one, or where it
+    /// keeps nothing that reads.
+    fn load(cx: &App) -> Self {
+        Db::global(cx)
+            .and_then(|db| db.session(USER_SETTINGS_KEY))
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default()
+    }
+
+    /// Keeps them in the database.
+    fn save(&self, cx: &App) {
+        let Some(db) = Db::global(cx) else {
+            return;
+        };
+        match serde_json::to_string(self) {
+            Ok(json) => db.put_session(USER_SETTINGS_KEY, json),
+            Err(err) => eprintln!("forska: couldn't keep the settings: {err}"),
+        }
+    }
+
+    pub fn set_continue_playing(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.continue_playing != on {
+            self.continue_playing = on;
+            self.save(cx);
+            cx.notify();
+        }
+    }
+}
+
+/// The user's settings, which the Settings page edits.
+pub fn user_settings(cx: &mut App) -> Entity<UserSettings> {
+    SettingsStore::get(cx).user
+}
+
+/// Whether a project that was playing when it closed plays again as it
+/// opens ([`UserSettings::continue_playing`]).
+pub fn continue_playing(cx: &mut App) -> bool {
+    user_settings(cx).read(cx).continue_playing
+}
+
 // MARK: Store
 
 /// The settings the pages edit, one of each for the app, so they outlive
-/// the pages: a stand-in until settings are saved.
+/// the pages: the user's, kept in the database, and the providers and
+/// project settings, a stand-in until they are saved.
 #[derive(Clone)]
 struct SettingsStore {
+    user: Entity<UserSettings>,
     providers: Entity<Providers>,
     project: Entity<ProjectSettings>,
 }
@@ -405,19 +475,64 @@ impl Global for SettingsStore {}
 /// The app's providers and project settings, which the settings pages edit
 /// and the agent panel reads.
 pub fn settings_store(cx: &mut App) -> (Entity<Providers>, Entity<ProjectSettings>) {
-    let SettingsStore { providers, project } = SettingsStore::get(cx);
+    let SettingsStore {
+        providers, project, ..
+    } = SettingsStore::get(cx);
     (providers, project)
 }
 
 impl SettingsStore {
     fn get(cx: &mut App) -> Self {
         if !cx.has_global::<Self>() {
+            let user = UserSettings::load(cx);
             let store = Self {
+                user: cx.new(|_| user),
                 providers: cx.new(|_| Providers::sample()),
                 project: cx.new(|_| ProjectSettings::sample()),
             };
             cx.set_global(store);
         }
         cx.global::<Self>().clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use db::Db;
+    use gpui_kit::TestAppContext;
+
+    use super::{SettingsStore, USER_SETTINGS_KEY, continue_playing, user_settings};
+
+    #[gpui_kit::test]
+    fn the_user_settings_are_kept_in_the_database(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(db::FILE_NAME);
+        let launch = |cx: &mut TestAppContext| {
+            let db = Db::open(&path).unwrap();
+            cx.update(|cx| db.clone().set_global(cx));
+            db
+        };
+
+        // "Continue playing on open" is on until it is turned off.
+        let db = launch(cx);
+        assert!(cx.update(continue_playing));
+        cx.update(|cx| {
+            user_settings(cx).update(cx, |user, cx| user.set_continue_playing(false, cx))
+        });
+        assert!(!cx.update(continue_playing));
+
+        // After a relaunch it is still off.
+        assert!(db.flush(std::time::Duration::from_secs(5)));
+        cx.update(|cx| {
+            cx.remove_global::<SettingsStore>();
+            Db::remove_global(cx);
+        });
+        drop(db);
+        let db = launch(cx);
+        assert!(!cx.update(continue_playing));
+        assert_eq!(
+            db.session(USER_SETTINGS_KEY).as_deref(),
+            Some(r#"{"continue_playing":false}"#)
+        );
     }
 }

@@ -1,7 +1,8 @@
 //! What the tree's pages share: the project's setup, its run and its
-//! revision. The project's state, its layout and its revision, is kept in
-//! the journal as it changes (see [`crate::file`]); its run isn't, and
-//! starts paused when the project opens again.
+//! revision. The project's state, its layout, its revision and whether it
+//! is playing, is kept in the journal as it changes (see [`crate::file`]);
+//! a project that was playing plays again as it opens, unless Settings
+//! turns that off.
 
 use std::time::Instant;
 
@@ -43,10 +44,12 @@ impl ProjectSetup {
 /// in its data sources' records. A run is of the layout it started on: any
 /// change to the layout pauses it, made on the 🔬 page, a level's or a
 /// row's page or in the JSON, and it starts again only from the play
-/// button.
+/// button, or as the project opens again, if it was playing when it closed
+/// ([`Self::resume`]).
 pub struct Run {
     running: bool,
-    /// When the play button last started the run.
+    /// When the play button last started the run, or the project opened
+    /// on it.
     since: Option<Instant>,
     /// Whether there has been something to run, since when the play button
     /// shows, if only as a stop sign.
@@ -127,6 +130,18 @@ impl Run {
         } else {
             return;
         }
+        cx.notify();
+    }
+
+    /// Runs the tree again as the project opens, if there is something to
+    /// run: the run it was left on, of the revision's layout, so it makes
+    /// no new revision.
+    pub fn resume(&mut self, cx: &mut Context<Self>) {
+        if self.running || !self.can_run(cx) {
+            return;
+        }
+        self.running = true;
+        self.since = Some(cx.background_executor().now());
         cx.notify();
     }
 }

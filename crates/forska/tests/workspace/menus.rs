@@ -369,6 +369,26 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     h.click(switch, MouseButton::Left);
     assert!(h.cx.read(|cx| providers.read(cx).providers()[0].enabled));
 
+    // Above the providers, a Projects section's switch turns "Continue
+    // playing on open" off and on again; it starts on.
+    let user = h.cx.read(|cx| settings.read(cx).user().clone());
+    let continue_playing = |h: &mut Harness| h.cx.read(|cx| user.read(cx).continue_playing);
+    assert!(continue_playing(&mut h));
+    let projects = h.bounds("projects-settings".into());
+    let row = h.bounds("continue-playing".into());
+    assert!(projects.contains(&row.center()) && projects.bottom() < section.top());
+    let on = h.bounds("continue-playing-thumb".into());
+    let switch = h.bounds("continue-playing-enabled".into());
+    assert!(
+        (row.right() - switch.right()).abs() <= px(12.5),
+        "{switch:?}"
+    );
+    h.click(switch.center(), MouseButton::Left);
+    assert!(!continue_playing(&mut h));
+    assert!(h.bounds("continue-playing-thumb".into()).left() < on.left());
+    h.click(switch.center(), MouseButton::Left);
+    assert!(continue_playing(&mut h));
+
     // Project Settings has an AI suggestions section and, under it, a
     // Default AI Classifier model section and a Default Analysis or transformation
     // model section, each "Using model:" and a select of the models in the
