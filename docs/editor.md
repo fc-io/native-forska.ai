@@ -28,7 +28,7 @@ and YAML by file extension; other files are plain text.
   buffer, and do the same: the save dialog, starting in Documents,
   gives it its first file, and the tab is that file's, saving itself, from
   then on. On an editor with a file they are greyed out and their keys do
-  nothing. On the untitled 🔬 tab they save the project (see "Projects").
+  nothing. On the untitled 🔬 tab they save the project (see [Projects](projects.md)).
 - The tab's start slot, where Zed shows its dot, shows Zed's unsaved dot,
   in the accent colour, on an untitled buffer ("Not saved to a file"; a
   click is Save), and otherwise one only when the editor needs the user:
@@ -93,7 +93,7 @@ Open Settings Folder, which opens the folder of the project files
 (`projects/` in the app data directory) in Finder, File Explorer or the
 Linux desktop's file manager, with or without a window open; File, with Create New
 Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… keys
-(see "Projects"), then Save (`⌘S`) and Save As… (`⇧⌘S`), on only while
+(see [Projects](projects.md)), then Save (`⌘S`) and Save As… (`⇧⌘S`), on only while
 the active tab of the window in front has never been saved to a file,
 Rename Project…, on only in a project window, and Close Window, and no New File or Open…: a new untitled editor comes
 from a pane's "+" menu or a double-click on its tab bar, as in Zed; and
@@ -115,7 +115,7 @@ doesn't apply there, as the macOS menu bar does.
 
 The Settings page (`crates/settings/`) starts with a Projects section: a
 switch for "Continue playing on open", on by default, with which a project
-left playing plays again as it opens (see "Projects" in `development.md`),
+left playing plays again as it opens (see [Projects](projects.md)),
 kept in the database's session table under `settings:user`, as JSON. Under
 it, it lists the providers as the web app's
 `/providers` page does: each with its kind, a switch to turn it on or off,
