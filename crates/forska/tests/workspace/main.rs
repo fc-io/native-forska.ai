@@ -6,6 +6,7 @@ mod add_boxes;
 mod analyses;
 mod analysis_page;
 mod app_folders;
+mod article_page;
 mod boxes;
 mod branch_rows;
 mod branches;

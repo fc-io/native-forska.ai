@@ -86,7 +86,8 @@ fn classifier_filters(
 /// records the row receives from the sources that are on, through the rows
 /// above it (see [`Self::received_records`]), and the
 /// filters, with a select of the answers of each AI Classifier that feeds
-/// the row (see [`answer_filters`]), then the table. The selects open on the answers
+/// the row (see [`answer_filters`]), then the table, whose titles open
+/// their articles' pages (see [`open_article_page`]). The selects open on the answers
 /// the row's Filter keeps, and "Save Configuration" makes those picked
 /// the ones it keeps, as its settings page then shows. The pages of
 /// Deduplicate and Count records have no selects, as they keep no answers:
@@ -100,6 +101,8 @@ pub struct AnalysisPage {
     row: usize,
     analysis: Analysis,
     reviews: Entity<ReviewsView>,
+    /// The workspace the tab is in, where the titles open their articles.
+    workspace: Option<WeakEntity<Workspace>>,
     focus_handle: FocusHandle,
     _observe: [Subscription; 5],
 }
@@ -146,14 +149,22 @@ impl AnalysisPage {
                 cx.observe_in(&setup.ai_classifiers, window, move |this, _, window, cx| {
                     changed(this, window, cx)
                 }),
-                cx.subscribe(&reviews, |this, _, event: &ReviewsEvent, cx| match event {
-                    ReviewsEvent::SaveAnswers => this.save_answers(cx),
-                }),
+                cx.subscribe_in(
+                    &reviews,
+                    window,
+                    |this, _, event, window, cx| match *event {
+                        ReviewsEvent::SaveAnswers => this.save_answers(cx),
+                        ReviewsEvent::OpenArticle(article) => {
+                            this.open_article(article, window, cx)
+                        }
+                    },
+                ),
             ],
             setup,
             row,
             analysis,
             reviews,
+            workspace: None,
             focus_handle: cx.focus_handle(),
         };
         page.sync_records(cx);
@@ -241,6 +252,22 @@ impl AnalysisPage {
         });
     }
 
+    /// Opens the page of the article `article`, by its index among the
+    /// sample's, after the active tab, or shows it where it is open.
+    fn open_article(&self, article: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(workspace) = self.workspace.clone() else {
+            return;
+        };
+        // After this update: activating the page deactivates this tab.
+        window.defer(cx, move |window, cx| {
+            workspace
+                .update(cx, |workspace, cx| {
+                    open_article_page(workspace, article, window, cx)
+                })
+                .ok();
+        });
+    }
+
     /// The id of the row the page is for.
     pub fn row(&self) -> usize {
         self.row
@@ -306,6 +333,15 @@ impl Item for AnalysisPage {
 
     fn can_split(&self) -> bool {
         true
+    }
+
+    fn added_to_workspace(
+        &mut self,
+        workspace: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) {
+        self.workspace = Some(workspace.weak_handle());
     }
 
     /// A split's clone starts with the page's filters.

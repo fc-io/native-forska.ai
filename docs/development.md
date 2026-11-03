@@ -183,9 +183,11 @@ row running nothing, or an inserted row with no type), by name. Records
 flow as the 🔬 page counts them, and with sets of tabs, any way through
 them that feeds the row will do. Once it is fed, it lists the records the analysis
 judged (`crates/project/src/reviews/`), after the web app's reviews page for those the
-LLM assessed (`/projects/:id/reviews-llm`), cut down, on mock data for now:
-100 articles on antibiotic stewardship, the sample prompts' topic, in the
-shape of the server's `/api/articles/reviews` rows. It lists the records of
+LLM assessed (`/projects/:id/reviews-llm`), cut down, on a copy of the
+local server's data for now: 100 of the articles on antibiotic stewardship
+that the project of the Covidence import "cov | GPT 5.5 xhigh | 3" judged,
+in the shape of the server's `/api/articles/reviews` rows, and what their
+article pages show (`/api/projectsreview`). It lists the records of
 them its row receives, as the 🔬 page counts them (below): those of the
 sources that are on, an article once for each source that holds it until a
 Deduplicate row above keeps one, newest first, an article's copies
@@ -204,7 +206,20 @@ Duplicate badges, the source that sent the record, the journal and the day it wa
 title takes the room the other columns leave; in a pane narrower than
 them, the table scrolls sideways, and a sideways scroll over it moves it
 alone. A change to the filters starts again from the first page, nothing
-checked, and a split's clone starts with the page's filters. Arrows run from each data source's box down
+checked, and a split's clone starts with the page's filters. A title is a
+link to its article's page (`crates/project/src/reviews/article_page.rs`),
+after the web app's (`/projects/:id/reviews-llm/:articleId`), which it
+opens after the active tab, or shows where it is open; its tab reads the
+title, cut short. On the left, the other records Covidence holds of the
+article's study, if any, its own marked; the title; its id at its source,
+a link that opens in the browser; its authors; the metadata the model was
+sent; and its abstract. On the right, the LLM assessment, which its
+chevron folds: its decision on the whole article beside the human
+reviewers', tinted by how they stand, then its answer to each prompt
+(the prompt's heading and text, the model, its thinking level, chunking,
+what of the article it was sent, the answer coloured by how it stands with
+the human reviewers', why and what it quoted), and under it each human
+reviewer's answers. The columns stack in a narrow pane. Arrows run from each data source's box down
 to each AI Classifier's, as every classifier screens every source's records (the
 server's judge queue cross-joins them). From one source, or into one
 classifier, they are drawn as React Flow's default edges: a Bézier curve
@@ -249,11 +264,12 @@ open, in the row's top left corner, level with the top of its boxes. Under it
 come the records the row received and forwarded ("Total records received:",
 "Total records forwarded:"; the last row only receives, and the data sources'
 row shows what they hold in all, "Total records:"), faked for now
-(`crates/project/src/records.rs`): the data sources hold the 100 mock
+(`crates/project/src/records.rs`): the data sources hold the 100 sample
 articles the analysis page lists, a record each, Europe PMC preprints 20, Europe PMC PubMed
 Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
 three sources, so that 50 of their 150 records are duplicates; a Covidence
-import holds the 24 a Covidence import brought in, other sources none. An
+import holds those a Covidence import brought in, all 100, other sources
+none. An
 AI Classifier or Analysis or transformation row forwards all it receives, but Deduplicate
 one record of each article: with PubMed Mirror and OpenAlex on, it gets
 130, finds 30 duplicates and forwards 100. The Filter forwards the records
@@ -705,7 +721,10 @@ The shell is tested in three tiers:
    following the prompts, and "Save Configuration" making the answers
    picked those the Filter keeps, which a page opened anew starts on),
    selecting rows, the
-   table scrolling sideways, and a split keeping the filters; and in
+   table scrolling sideways, a split keeping the filters, and a title
+   opening its article's page, or showing it where it is open, with its
+   LLM assessment folding, the human reviewers' decision and the study's
+   other records; and in
    the editor,
    typing, the file written a second after typing stops and at once on a
    tab switch, focus loss, closing a tab or the window, never a prompt, no
@@ -756,7 +775,8 @@ The shell is tested in three tiers:
    focused, zooming itself and not the pages. Unit tests cover the snapshot
    builder, the stream parser on output recorded from `claude`, zoom's
    steps, limits and resets, a textarea showing its whole text as it
-   opens (`crates/ui/tests/`), the mock reviews and their filters, what an
+   opens (`crates/ui/tests/`), the sample reviews and their filters, the
+   article details and how their answers stand with the human reviewers', what an
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
    second and never while the TOML doesn't parse, files that aren't
@@ -780,7 +800,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-three states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-four states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -819,7 +839,8 @@ The shell is tested in three tiers:
    Custom text picked; and the Filter settings page, as it opens, in a
    branch, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one; Count records' box
-   with the count; and Deduplicate's with the duplicates and the rest) are
+   with the count; and Deduplicate's with the duplicates and the rest; and
+   an article's page) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

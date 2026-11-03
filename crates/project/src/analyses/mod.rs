@@ -35,7 +35,7 @@ use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
     records::{KeptAnswers, RecordCounts, record_flow},
-    reviews::{AnswerFilter, ListedRecord, ReviewsEvent, ReviewsView},
+    reviews::{AnswerFilter, ListedRecord, ReviewsEvent, ReviewsView, open_article_page},
     setup::{ProjectSetup, box_count, record_rows},
 };
 

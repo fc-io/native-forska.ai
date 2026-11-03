@@ -17,6 +17,7 @@ use project::{
     analyses::{Analysis, AnalysisPage, TextKeep, classifiers_above, open_analysis_settings},
     data_sources::DataSource,
     level::LevelKind,
+    reviews::open_article_page,
     tree::TreeItem,
 };
 use workspace::{
@@ -424,6 +425,20 @@ impl Shot {
                 let id = tree.read(cx).levels(cx)[ix].id;
                 workspace.update(cx, |workspace, cx| {
                     open_analysis_settings(workspace, setup, id, Analysis::AiFilter, window, cx)
+                })
+            })
+            .unwrap();
+        self.draw();
+    }
+
+    /// Shows the page of the sample's article at `ix`, as its title on the
+    /// Filter analysis page does.
+    fn show_article(&mut self, ix: usize) {
+        let workspace = self._workspace.clone();
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    open_article_page(workspace, ix, window, cx)
                 })
             })
             .unwrap();
