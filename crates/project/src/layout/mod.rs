@@ -86,6 +86,15 @@
 //! keeps the rest. For a prompt the library doesn't have, it holds what is
 //! set, as it is.
 //!
+//! A row running Compare lists the ids of the projects it compares with in
+//! `compare_with` (see [`crate::analyses::compare`]): the catalogue's in
+//! its order, then those imported, then ids the app doesn't know, which
+//! stay. The projects imported on its settings page are its
+//! `[[rows.imported_projects]]` tables, each with its `id`, `name`, `kind`
+//! (`"ai"`, `"human"` or `"conflict_resolution"`) and the `file` it came
+//! from. Either is left out while empty, and only rows running Compare have
+//! them.
+//!
 //! A set of branches (see [`crate::branches`]) is an item among the rows, in
 //! its place, which has `branches` and nothing else: its tabs, two or
 //! more, `[[rows.branches]]` tables, each with its id, name and `rows`,
@@ -140,7 +149,10 @@ use workspace::Workspace;
 
 use crate::{
     ai_classifiers::Prompts,
-    analyses::{Analyses, Analysis},
+    analyses::{
+        Analyses, Analysis,
+        compare::{ImportedProject, catalogue},
+    },
     branches::{
         Branch, BranchSet, DEFAULT_BRANCH_ID, Item, MAX_BRANCH_ID, Tree, TreeRow, branch_name,
     },
@@ -242,7 +254,9 @@ struct ItemFields {
     data_sources: Option<Vec<String>>,
     prompts: Option<Vec<String>>,
     analysis: Option<Analysis>,
+    compare_with: Option<Vec<String>>,
     keep: Option<Vec<Kept>>,
+    imported_projects: Option<Vec<ImportedProject>>,
     #[serde(alias = "groups")]
     branches: Option<Vec<BranchToml>>,
 }
@@ -274,7 +288,9 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
                 ("data_sources", fields.data_sources.is_some()),
                 ("prompts", fields.prompts.is_some()),
                 ("analysis", fields.analysis.is_some()),
+                ("compare_with", fields.compare_with.is_some()),
                 ("keep", fields.keep.is_some()),
+                ("imported_projects", fields.imported_projects.is_some()),
             ];
             return match row_fields.into_iter().find(|(_, set)| *set) {
                 Some((field, _)) => Err(de::Error::unknown_field(field, &["branches"])),
@@ -288,7 +304,9 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
             data_sources: fields.data_sources,
             prompts: fields.prompts,
             analysis: fields.analysis,
+            compare_with: fields.compare_with,
             keep: fields.keep,
+            imported_projects: fields.imported_projects,
         }))
     }
 }
@@ -411,10 +429,17 @@ pub struct LayoutRow {
     /// none, and on every other row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub analysis: Option<Analysis>,
+    /// On a row running Compare, the ids of the projects it compares with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compare_with: Option<Vec<String>>,
     /// On a row running the Filter, the answers it keeps of each AI
     /// Classifier it has any picked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep: Option<Vec<Kept>>,
+    /// On a row running Compare, the projects imported on its settings
+    /// page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imported_projects: Option<Vec<ImportedProject>>,
 }
 
 /// What a Filter keeps of an AI Classifier: its row's id, its prompt's
@@ -459,6 +484,11 @@ impl LayoutRow {
     /// Whether it is an Analysis or transformation row running the Filter.
     pub fn runs_ai_filter(&self) -> bool {
         self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Analysis::AiFilter)
+    }
+
+    /// Whether it is an Analysis or transformation row running Compare.
+    pub fn runs_compare(&self) -> bool {
+        self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Analysis::Compare)
     }
 }
 
@@ -545,6 +575,24 @@ impl Layout {
                 return Err(format!(
                     "row {id}: only rows running the Filter have `keep`"
                 ));
+            }
+            if (row.compare_with.is_some() || row.imported_projects.is_some())
+                && !row.runs_compare()
+            {
+                return Err(format!(
+                    "row {id}: only rows running Compare have `compare_with` and \
+                     `imported_projects`"
+                ));
+            }
+            let mut imported = HashSet::new();
+            for project in row.imported_projects.iter().flatten() {
+                let known = catalogue().iter().any(|known| known.id == project.id);
+                if project.id.trim().is_empty() || known || !imported.insert(&project.id) {
+                    return Err(format!(
+                        "row {id}: an imported project's id is its own, not \"{}\"",
+                        project.id
+                    ));
+                }
             }
             for kept in row.keep.iter().flatten() {
                 let ways = [&kept.includes, &kept.regex, &kept.judge];

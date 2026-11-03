@@ -1,5 +1,6 @@
 //! The demo workspace in GPUI's headless app, and what the snapshots do to it.
 
+mod compare;
 mod trials;
 
 use std::sync::Arc;
@@ -29,7 +30,12 @@ use workspace::{
 
 use crate::snapshot;
 
-pub use trials::trials;
+/// Every snapshot, in order.
+pub fn trials() -> Vec<Trial> {
+    let mut trials = trials::trials();
+    trials.extend(compare::trials());
+    trials
+}
 
 /// The window size, in logical pixels.
 const WIDTH: f32 = 1280.;

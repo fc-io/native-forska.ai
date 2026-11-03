@@ -22,7 +22,7 @@ use project::{
     level::LevelKind,
     records::{
         EUROPE_PMC_PREPRINTS_ROUTE, EUROPE_PMC_PUBMED_ROUTE, KeptAnswers, OPENALEX_ROUTE,
-        RecordRow, format_count, record_counts, source_records,
+        RecordRow, format_count, record_counts, record_flow, source_records,
     },
     reviews::{AnswerFilter, Reviews},
     tree::TreeItem,
@@ -397,24 +397,24 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
             })
             .collect()
     };
-    let counts = record_counts(
-        &rows
-            .iter()
-            .enumerate()
-            .map(|(ix, row)| RecordRow {
-                kind: row.kind,
-                boxes: boxes(row),
-                sources: row
-                    .data_sources
-                    .iter()
-                    .flatten()
-                    .map(|route| route.clone().into())
-                    .collect(),
-                analysis: row.analysis,
-                kept: kept(ix, row),
-            })
-            .collect::<Vec<_>>(),
-    );
+    let record_rows: Vec<RecordRow> = rows
+        .iter()
+        .enumerate()
+        .map(|(ix, row)| RecordRow {
+            kind: row.kind,
+            boxes: boxes(row),
+            sources: row
+                .data_sources
+                .iter()
+                .flatten()
+                .map(|route| route.clone().into())
+                .collect(),
+            analysis: row.analysis,
+            kept: kept(ix, row),
+        })
+        .collect();
+    let counts = record_counts(&record_rows);
+    let flow = record_flow(&record_rows);
     let held = |route: &str| format_count(source_records(route).len() as u64);
     out.push_str(&format!(
         "Rows from the top. Records flow down from the data sources, through each \
@@ -428,7 +428,9 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          Deduplicate keeps one record of each article and forwards those, and one running \
          the Filter forwards those whose articles give, to each AI Classifier prompt with \
          answers picked, one of them (each article's answer to a prompt is made up, the \
-         same each time).\n\n",
+         same each time). One running Compare forwards all it receives, and compares the \
+         answers the AI Classifiers above it give with the judgments of other forska.ai \
+         projects, AI, human screenings or conflict resolutions, made up too.\n\n",
         held(EUROPE_PMC_PREPRINTS_ROUTE),
         held(EUROPE_PMC_PUBMED_ROUTE),
         held(OPENALEX_ROUTE),
@@ -495,6 +497,10 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     ));
                     if analysis == Analysis::AiFilter {
                         render_kept(row.keep.as_deref().unwrap_or_default(), &prompt_names, out);
+                    }
+                    if analysis == Analysis::Compare {
+                        let received = &flow[ix].received;
+                        compare::render_compare(row, &rows[..ix], received, snapshot, out);
                     }
                     let shown: Vec<String> = analysis
                         .box_counts(*counts)
@@ -847,5 +853,6 @@ pub fn fenced(language: &str, text: &str) -> String {
     format!("{fence}{language}\n{text}{newline}{fence}\n")
 }
 
+mod compare;
 #[cfg(test)]
 mod tests;

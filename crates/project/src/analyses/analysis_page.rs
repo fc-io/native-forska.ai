@@ -4,7 +4,8 @@ use super::*;
 
 /// Shows the page of `analysis` for the row `row`, as its box's eye button
 /// does: the open one, in the active pane first, else a new one after the
-/// active pane's active tab.
+/// active pane's active tab. Compare's is a page of its own (see
+/// [`ComparePage`]).
 pub fn open_analysis_page(
     workspace: &mut Workspace,
     setup: ProjectSetup,
@@ -13,6 +14,16 @@ pub fn open_analysis_page(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
+    if analysis == Analysis::Compare {
+        let weak = workspace.weak_handle();
+        workspace.show_or_add_item(
+            |page: &ComparePage| page.row() == row,
+            |window, cx| ComparePage::new(setup, row, weak, window, cx),
+            window,
+            cx,
+        );
+        return;
+    }
     workspace.show_or_add_item(
         |page: &AnalysisPage| page.row == row && page.analysis == analysis,
         |window, cx| AnalysisPage::new(setup, row, analysis, window, cx),
@@ -179,36 +190,9 @@ impl AnalysisPage {
             .update(cx, |reviews, cx| reviews.set_records(records, cx));
     }
 
-    /// The records the row receives as they flow down the rows above it
-    /// (see [`record_flow`]), each with the name of the source that sent
-    /// it: on the first way through the tabs that holds it, as every way
-    /// through it has the same rows above it.
+    /// The records the row receives (see [`received_records`]).
     pub fn received_records(&self, cx: &App) -> Vec<ListedRecord> {
-        let paths = self.setup.levels.read(cx).tree().paths();
-        let Some(above) = paths.iter().find_map(|path| {
-            let at = path.iter().position(|level| level.id == self.row)?;
-            Some(&path[..=at])
-        }) else {
-            return Vec::new();
-        };
-        let rows = record_rows(above.iter().copied(), &self.setup, cx);
-        let sources = self.setup.data_sources.read(cx).sources();
-        let name = |route: &SharedString| {
-            sources
-                .iter()
-                .find(|source| source.route == *route)
-                .map_or_else(|| route.clone(), |source| source.display_name())
-        };
-        record_flow(&rows)
-            .pop()
-            .map(|records| records.received)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|record| ListedRecord {
-                article: record.article,
-                source: Some(name(&record.source)),
-            })
-            .collect()
+        received_records(&self.setup, self.row, cx)
     }
 
     /// Gives the list the answer filters of the AI Classifiers added, and
@@ -290,34 +274,77 @@ impl AnalysisPage {
         runs.then(|| level.name.clone())
     }
 
-    /// What keeps the row from receiving records to analyse: nothing once
-    /// any way through the tabs that holds it feeds it, else what the way
-    /// that lacks least lacks, the first such.
+    /// What keeps the row from receiving records to analyse (see
+    /// [`row_missing`]).
     pub fn missing(&self, cx: &App) -> Vec<Missing> {
-        let paths = self.setup.levels.read(cx).tree().paths();
-        let mut lacks = paths.iter().filter_map(|path| {
-            let at = path.iter().position(|level| level.id == self.row)?;
-            let rows: Vec<PathRow> = path[..=at]
-                .iter()
-                .map(|level| PathRow {
-                    kind: level.kind,
-                    boxes: level
-                        .kind
-                        .map_or(0, |kind| box_count(kind, level.id, &self.setup, cx)),
-                    name: level.name.clone(),
-                })
-                .collect();
-            Some(missing(&rows, self.analysis))
-        });
-        let first = lacks.next().unwrap_or_default();
-        lacks.fold(first, |least, lack| {
-            if lack.len() < least.len() {
-                lack
-            } else {
-                least
-            }
-        })
+        row_missing(&self.setup, self.row, self.analysis, cx)
     }
+}
+
+/// The records the row `row` receives as they flow down the rows above it
+/// (see [`record_flow`]), each with the name of the source that sent it:
+/// on the first way through the tabs that holds it, as every way through
+/// it has the same rows above it.
+pub(super) fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ListedRecord> {
+    let paths = setup.levels.read(cx).tree().paths();
+    let Some(above) = paths.iter().find_map(|path| {
+        let at = path.iter().position(|level| level.id == row)?;
+        Some(&path[..=at])
+    }) else {
+        return Vec::new();
+    };
+    let rows = record_rows(above.iter().copied(), setup, cx);
+    let sources = setup.data_sources.read(cx).sources();
+    let name = |route: &SharedString| {
+        sources
+            .iter()
+            .find(|source| source.route == *route)
+            .map_or_else(|| route.clone(), |source| source.display_name())
+    };
+    record_flow(&rows)
+        .pop()
+        .map(|records| records.received)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|record| ListedRecord {
+            article: record.article,
+            source: Some(name(&record.source)),
+        })
+        .collect()
+}
+
+/// What keeps the row `row` from receiving records for `analysis` to work
+/// on: nothing once any way through the tabs that holds it feeds it, else
+/// what the way that lacks least lacks, the first such.
+pub(super) fn row_missing(
+    setup: &ProjectSetup,
+    row: usize,
+    analysis: Analysis,
+    cx: &App,
+) -> Vec<Missing> {
+    let paths = setup.levels.read(cx).tree().paths();
+    let mut lacks = paths.iter().filter_map(|path| {
+        let at = path.iter().position(|level| level.id == row)?;
+        let rows: Vec<PathRow> = path[..=at]
+            .iter()
+            .map(|level| PathRow {
+                kind: level.kind,
+                boxes: level
+                    .kind
+                    .map_or(0, |kind| box_count(kind, level.id, setup, cx)),
+                name: level.name.clone(),
+            })
+            .collect();
+        Some(missing(&rows, analysis))
+    });
+    let first = lacks.next().unwrap_or_default();
+    lacks.fold(first, |least, lack| {
+        if lack.len() < least.len() {
+            lack
+        } else {
+            least
+        }
+    })
 }
 
 impl Focusable for AnalysisPage {
@@ -355,12 +382,12 @@ impl Item for AnalysisPage {
 
 /// A notice in a bordered box: `heading` over `text`, then any `items`, a
 /// line each.
-fn notice(
+pub(super) fn notice(
     heading: &'static str,
     text: String,
     items: Vec<String>,
     colors: theme::ThemeColors,
-) -> impl IntoElement {
+) -> Div {
     let list = !items.is_empty();
     let items = items.into_iter().enumerate().map(move |(ix, item)| {
         div()
@@ -421,7 +448,7 @@ impl Render for AnalysisPage {
                     )
                     .into_any_element()
                 } else {
-                    let through = if self.analysis.keeps_answers() {
+                    let through = if self.analysis.needs_classifier() {
                         " through an AI Classifier"
                     } else {
                         ""

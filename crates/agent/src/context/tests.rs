@@ -47,6 +47,8 @@ fn snapshot() -> AppSnapshot {
                     data_sources: Some(vec![PREPRINTS.into(), PUBMED.into()]),
                     prompts: None,
                     analysis: None,
+                    compare_with: None,
+                    imported_projects: None,
                     keep: None,
                 },
                 LayoutRow {
@@ -56,6 +58,8 @@ fn snapshot() -> AppSnapshot {
                     data_sources: None,
                     prompts: Some(vec!["p1".into()]),
                     analysis: None,
+                    compare_with: None,
+                    imported_projects: None,
                     keep: None,
                 },
                 LayoutRow {
@@ -65,6 +69,8 @@ fn snapshot() -> AppSnapshot {
                     data_sources: None,
                     prompts: None,
                     analysis: Some(Analysis::AiFilter),
+                    compare_with: None,
+                    imported_projects: None,
                     keep: Some(vec![
                         Kept {
                             row: 2,
@@ -201,6 +207,48 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
     let context = with(None);
     assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));
     assert!(context.contains("- \"Filter\" (no row runs it): "));
+}
+
+#[test]
+fn a_compare_row_says_what_it_compares_with_and_how_they_agree() {
+    use project::analyses::compare::{ImportedProject, ProjectKind};
+    let with = |compare_with: Option<Vec<String>>| {
+        let mut snapshot = snapshot();
+        if let Some(Item::Row(row)) = snapshot
+            .layout
+            .as_mut()
+            .and_then(|layout| layout.tree.top.branches[0].items.get_mut(2))
+        {
+            row.analysis = Some(Analysis::Compare);
+            row.keep = None;
+            row.compare_with = compare_with;
+            row.imported_projects = Some(vec![ImportedProject {
+                id: "imported-1".into(),
+                name: "review 412".into(),
+                kind: ProjectKind::Human,
+                file: Some("review 412.csv".into()),
+            }]);
+        }
+        render_context(&snapshot)
+    };
+    let context = with(None);
+    assert!(context.contains(concat!(
+        "   - Imported project \"review 412\" (id imported-1, Human, from review 412.csv)\n",
+        "   - Compares with no project yet: its Compare settings page picks them.\n",
+    )));
+    let context = with(Some(vec!["stewardship-opus".into(), "imported-1".into()]));
+    assert!(context.contains(
+        "   - Compares this row's answers with \"Stewardship screening | Opus 5.5\" (AI, \
+         Claude Opus 5.5 (effort: high)), \"review 412\" (Human)\n"
+    ));
+    // The 80 records are of 70 articles.
+    assert!(context.contains("   - Project stats over the 70 articles the row receives"));
+    assert!(context.contains("     - This row vs \"Stewardship screening | Opus 5.5\": overlap "));
+    assert!(context.contains("     - This row vs \"review 412\": overlap "));
+    assert!(
+        context.contains("     - \"Stewardship screening | Opus 5.5\" vs \"review 412\": overlap ")
+    );
+    assert!(context.contains("- \"Compare\" (run by row \"3 Thiamine Sorbonne\"): "));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! The analyses an Analysis or transformation row can run on the records it receives, as
 //! its Analysis or transformation page offers them, one at a time: the Filter,
-//! Deduplicate and Count records. The page lists them as the AI Classifier
+//! Deduplicate, Count records and Compare (see [`compare`]). The page lists them as the AI Classifier
 //! page lists its prompts, each with a switch, and switching one on
 //! switches off the one the row ran.
 //!
@@ -18,6 +18,7 @@
 //! nothing here talks to the API: the page lists mock articles.
 
 mod analysis_page;
+pub mod compare;
 mod page;
 mod settings_page;
 
@@ -40,6 +41,7 @@ use crate::{
 };
 
 pub use analysis_page::{AnalysisPage, answer_filters, kept_answers, open_analysis_page};
+pub use compare::{ComparePage, CompareSettings, CompareSettingsPage};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,
@@ -73,11 +75,20 @@ pub enum Analysis {
     /// Counts the records and passes them all on.
     #[serde(rename = "count_records")]
     CountRecords,
+    /// Compares the AI Classifiers' answers with other forska.ai projects'
+    /// judgments, and passes every record on.
+    #[serde(rename = "compare")]
+    Compare,
 }
 
 impl Analysis {
     /// Every analysis, in the Analysis or transformation page's order.
-    pub const ALL: [Self; 3] = [Self::AiFilter, Self::Deduplicate, Self::CountRecords];
+    pub const ALL: [Self; 4] = [
+        Self::AiFilter,
+        Self::Deduplicate,
+        Self::CountRecords,
+        Self::Compare,
+    ];
 
     /// Its name, on the Analysis or transformation page and on its box.
     pub fn name(self) -> &'static str {
@@ -85,6 +96,7 @@ impl Analysis {
             Self::AiFilter => "Filter",
             Self::Deduplicate => "Deduplicate",
             Self::CountRecords => "Count records",
+            Self::Compare => "Compare",
         }
     }
 
@@ -94,6 +106,10 @@ impl Analysis {
             Self::AiFilter => "Keep the records that meet your criteria and filter out the rest.",
             Self::Deduplicate => "Keep one record of each study and filter out its duplicates.",
             Self::CountRecords => "Count the records and pass them all on.",
+            Self::Compare => {
+                "Compare the AI Classifiers' answers with other projects' judgments, AI, human \
+                 or conflict resolutions, and pass every record on."
+            }
         }
     }
 
@@ -101,6 +117,13 @@ impl Analysis {
     /// which its pages pick: only the Filter does.
     pub fn keeps_answers(self) -> bool {
         self == Self::AiFilter
+    }
+
+    /// Whether it works on the answers of the AI Classifiers that feed its
+    /// row, so that its row needs one above it: the Filter keeps some, and
+    /// Compare compares them.
+    pub fn needs_classifier(self) -> bool {
+        matches!(self, Self::AiFilter | Self::Compare)
     }
 
     /// Whether its box on the 🔬 page shows counts of records in place of
@@ -119,7 +142,7 @@ impl Analysis {
     pub fn box_counts(self, counts: RecordCounts) -> Vec<(Option<&'static str>, u64)> {
         let received = counts.received.unwrap_or_default();
         match self {
-            Self::AiFilter => Vec::new(),
+            Self::AiFilter | Self::Compare => Vec::new(),
             Self::CountRecords => vec![(None, received)],
             Self::Deduplicate => vec![
                 (Some(DUPLICATES_LABEL), received.saturating_sub(counts.kept)),
@@ -132,7 +155,7 @@ impl Analysis {
     /// the Filter.
     pub fn nothing_to_set(self) -> Option<&'static str> {
         match self {
-            Self::AiFilter => None,
+            Self::AiFilter | Self::Compare => None,
             Self::Deduplicate => Some(
                 "Nothing to set yet: Deduplicate keeps one record of each study the row receives.",
             ),
@@ -149,6 +172,7 @@ impl Analysis {
             Self::AiFilter => "Filter analysis",
             Self::Deduplicate => "Deduplicate analysis",
             Self::CountRecords => "Count records analysis",
+            Self::Compare => "Compare analysis",
         }
     }
 
@@ -159,6 +183,7 @@ impl Analysis {
             Self::AiFilter => "Show Filter analysis",
             Self::Deduplicate => "Show Deduplicate analysis",
             Self::CountRecords => "Show Count records analysis",
+            Self::Compare => "Show Compare analysis",
         }
     }
 
@@ -168,6 +193,7 @@ impl Analysis {
             Self::AiFilter => "Filter settings",
             Self::Deduplicate => "Deduplicate settings",
             Self::CountRecords => "Count records settings",
+            Self::Compare => "Compare settings",
         }
     }
 
@@ -178,6 +204,7 @@ impl Analysis {
             Self::AiFilter => "Show Filter settings",
             Self::Deduplicate => "Show Deduplicate settings",
             Self::CountRecords => "Show Count records settings",
+            Self::Compare => "Show Compare settings",
         }
     }
 
@@ -187,6 +214,7 @@ impl Analysis {
             Self::AiFilter => icons::FILTER,
             Self::Deduplicate => icons::COPIES,
             Self::CountRecords => icons::HASH,
+            Self::Compare => icons::COMPARE,
         }
     }
 }
@@ -321,7 +349,7 @@ pub fn regex_error(pattern: &str) -> Option<String> {
 }
 
 /// The analysis each Analysis or transformation row runs, by the row's id: at most one;
-/// and the answers its Filter keeps.
+/// the answers its Filter keeps; and what its Compare compares with.
 #[derive(Default)]
 pub struct Analyses {
     chosen: HashMap<usize, Analysis>,
@@ -329,6 +357,9 @@ pub struct Analyses {
     /// Classifier. They stay while the row runs no analysis, or the AI
     /// Classifier is gone, for when it is back.
     kept: HashMap<usize, HashMap<ClassifierId, Keep>>,
+    /// What each row's Compare compares with, by the row's id, kept as
+    /// what its Filter keeps is (see [`compare`]).
+    compare: HashMap<usize, CompareSettings>,
 }
 
 impl Analyses {
@@ -511,10 +542,15 @@ impl Analyses {
     }
 
     /// Makes the row `to` run what the row `from` runs, keeping the same
-    /// answers, as a copy of the row does.
+    /// answers and comparing with the same projects, as a copy of the row
+    /// does.
     pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         if let Some(kept) = self.kept.get(&from).cloned() {
             self.kept.insert(to, kept);
+            cx.notify();
+        }
+        if let Some(compare) = self.compare.get(&from).cloned() {
+            self.compare.insert(to, compare);
             cx.notify();
         }
         if let Some(analysis) = self.analysis(from) {
@@ -582,8 +618,8 @@ impl Missing {
 /// What the last row of `path`, from the data sources row down, lacks to
 /// receive records for `analysis` to work on: none once the data sources
 /// row has a source on and every row between passes records on, and for an
-/// analysis that keeps AI Classifiers' answers, the Filter, at least one
-/// of them an AI Classifier. The others take the records as the data
+/// analysis that works on AI Classifiers' answers, the Filter and Compare,
+/// at least one of them an AI Classifier. The others take the records as the data
 /// sources send them, or through any rows between, Analysis or transformation rows too.
 /// Records flow as the 🔬 page counts them (see
 /// [`record_counts`](crate::records::record_counts)): a row passes on what it receives only while it has
@@ -597,7 +633,7 @@ pub fn missing(path: &[PathRow], analysis: Analysis) -> Vec<Missing> {
     if sources.boxes == 0 {
         missing.push(Missing::DataSource);
     }
-    if analysis.keeps_answers()
+    if analysis.needs_classifier()
         && !between
             .iter()
             .any(|row| row.kind == Some(LevelKind::AiClassifiers))

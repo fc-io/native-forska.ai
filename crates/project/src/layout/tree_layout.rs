@@ -1,7 +1,7 @@
 //! The layout and the TOML views' text, kept by the 🔬 tab, and reading the text back into a layout.
 
 use super::*;
-use crate::analyses::{ClassifierId, Keep, KeepOptions, TextKeep};
+use crate::analyses::{ClassifierId, CompareSettings, Keep, KeepOptions, TextKeep};
 
 /// The project's layout and the TOML views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
@@ -237,6 +237,10 @@ impl TreeLayout {
                     row.analysis,
                 );
                 resolved.keep = row.keep.clone();
+                if row.runs_compare() {
+                    (resolved.compare_with, resolved.imported_projects) =
+                        compare_fields(&compare_settings_of(row));
+                }
                 resolved
             }),
         };
@@ -290,6 +294,9 @@ impl TreeLayout {
                     .update(cx, |prompts, cx| prompts.set_included(row.id, keys(), cx)),
                 Some(LevelKind::AiAnalysis) => self.analyses.update(cx, |analyses, cx| {
                     analyses.set(row.id, row.analysis, cx);
+                    if row.runs_compare() {
+                        analyses.set_compare_settings(row.id, compare_settings_of(row), cx);
+                    }
                     if row.runs_ai_filter() {
                         let kept = row
                             .keep
@@ -352,7 +359,7 @@ pub(crate) fn read(
                 Some(LevelKind::DataSources) => sources.missing_routes(row),
                 _ => classifiers.missing_ids(row),
             };
-            layout_row(
+            let mut layout_row = layout_row(
                 row,
                 level.name.to_string(),
                 level.kind,
@@ -364,7 +371,12 @@ pub(crate) fn read(
                 },
                 missing.into_iter().map(String::from).collect(),
                 analyses.analysis(row),
-            )
+            );
+            if layout_row.runs_compare() {
+                let settings = analyses.compare_settings(row).cloned().unwrap_or_default();
+                (layout_row.compare_with, layout_row.imported_projects) = compare_fields(&settings);
+            }
+            layout_row
         }),
     };
     with_kept(layout, classifiers, |row, classifier| {
@@ -396,6 +408,33 @@ fn filter_classifiers(
             (options != Some(KeepOptions::Every)).then_some((ClassifierId { row, prompt }, options))
         })
         .collect()
+}
+
+/// What a row running Compare with `settings` holds: the ids of the
+/// projects picked, in their order (see [`CompareSettings::selected_ids`]),
+/// and the projects imported, each none while empty.
+fn compare_fields(
+    settings: &CompareSettings,
+) -> (Option<Vec<String>>, Option<Vec<ImportedProject>>) {
+    let ids = settings.selected_ids();
+    let imported = &settings.imported;
+    (
+        (!ids.is_empty()).then_some(ids),
+        (!imported.is_empty()).then(|| imported.clone()),
+    )
+}
+
+/// What the `compare_with` and `imported_projects` of `row` set.
+fn compare_settings_of(row: &LayoutRow) -> CompareSettings {
+    CompareSettings {
+        selected: row
+            .compare_with
+            .iter()
+            .flatten()
+            .map(|id| SharedString::from(id.clone()))
+            .collect(),
+        imported: row.imported_projects.clone().unwrap_or_default(),
+    }
 }
 
 /// What a `keep` entry says to keep: its answers, its text way and its
@@ -518,7 +557,9 @@ pub(crate) fn fresh(levels: &Levels) -> Layout {
             data_sources: (level.kind == Some(LevelKind::DataSources)).then(Vec::new),
             prompts: (level.kind == Some(LevelKind::AiClassifiers)).then(Vec::new),
             analysis: None,
+            compare_with: None,
             keep: None,
+            imported_projects: None,
         }),
     }
 }
@@ -545,7 +586,9 @@ fn layout_row(
         data_sources: None,
         prompts: None,
         analysis: None,
+        compare_with: None,
         keep: None,
+        imported_projects: None,
     };
     match kind {
         Some(LevelKind::DataSources) => {

@@ -206,6 +206,8 @@ fn an_edit_to_the_toml_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
                 data_sources: None,
                 prompts: None,
                 analysis: None,
+                compare_with: None,
+                imported_projects: None,
                 keep: None,
             },
         );
@@ -469,6 +471,8 @@ fn the_toml_mirrors_the_tree_and_edits_to_it_apply(cx: &mut TestAppContext) {
         data_sources: None,
         prompts: None,
         analysis: None,
+        compare_with: None,
+        imported_projects: None,
         keep: None,
     };
     merged.tree.top.branches[0].items.push(Item::Row(after));

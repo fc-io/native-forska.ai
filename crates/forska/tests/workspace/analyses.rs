@@ -26,7 +26,8 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
         [
             Analysis::AiFilter,
             Analysis::Deduplicate,
-            Analysis::CountRecords
+            Analysis::CountRecords,
+            Analysis::Compare
         ]
     );
 
@@ -50,7 +51,9 @@ fn the_ai_analysis_page_picks_one_analysis_whose_box_shows_its_pages(cx: &mut Te
     assert!(h.drawn("analysis-1-name".into()));
     assert!(h.drawn("analysis-2-icon".into()));
     assert!(h.drawn("analysis-2-name".into()));
-    assert!(!h.drawn("analysis-3".into()));
+    assert!(h.drawn("analysis-3-icon".into()));
+    assert!(h.drawn("analysis-3-name".into()));
+    assert!(!h.drawn("analysis-4".into()));
 
     // Its switch makes the row run it, and switches it off again: one at a
     // time, or none.

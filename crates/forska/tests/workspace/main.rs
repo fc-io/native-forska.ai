@@ -10,6 +10,7 @@ mod article_page;
 mod boxes;
 mod branch_rows;
 mod branches;
+mod compare;
 mod menus;
 mod pages;
 mod panes;

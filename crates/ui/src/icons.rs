@@ -76,6 +76,10 @@ pub const COPIES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16"
 /// page.
 pub const HASH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6.6 3L5.4 13M10.6 3L9.4 13M3.5 6.2H13M3 9.8H12.5" stroke="black" stroke-width="1.2" stroke-linecap="round"/></svg>"#;
 
+/// Two arrows, one each way, after Lucide's `arrow-left-right`: Compare on
+/// the Analysis or transformation page.
+pub const COMPARE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 5.5H12.5M10 3L12.5 5.5L10 8" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 10.5H3.5M6 8L3.5 10.5L6 13" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
+
 pub const SPLIT:&[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.1" width="10.8" height="9.8" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M8 3.1V12.9" stroke="black" stroke-width="1.2"/></svg>"#;
 
 // The 🔬 page's row editing, which Zed has no icons for: Fluent UI System
