@@ -707,7 +707,7 @@ pub fn trials() -> Vec<Trial> {
         }),
         // A Covidence import on: its eye clicked, the "Filter analysis"
         // page, after the 🔬 tab, under the row's name: the import's records
-        // of the mock articles, after the web app's reviews page, the
+        // of the sample articles, after the web app's reviews page, the
         // filters over them.
         tree_snapshot("70-filter-analysis-page", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
@@ -740,15 +740,15 @@ pub fn trials() -> Vec<Trial> {
             shot.click(point(px(685.), px(552.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // September 2026's upload days picked, and the calendar button,
+        // October 2026's upload days picked, and the calendar button,
         // which shows them, clicked again: the calendar opens under it
-        // on September with the days picked, and "Clear Dates".
+        // on October with the days picked, and "Clear Dates".
         tree_snapshot("73-filter-analysis-dates", false, |shot| {
             shot.add_source_on("cov | GPT 5.5 xhigh | 1");
             shot.include_prompts(1);
             shot.run_ai_filter(2);
             shot.click(point(px(685.), px(552.)));
-            shot.pick_upload_days("2026-09-01", "2026-09-30");
+            shot.pick_upload_days("2026-10-01", "2026-10-31");
             // The calendar button, at about 805 by 247, under the answer
             // filter.
             shot.click(point(px(805.), px(247.)));
@@ -893,6 +893,13 @@ pub fn trials() -> Vec<Trial> {
             shot.include_prompts(1);
             shot.run_analysis(2, Analysis::Deduplicate);
             shot.move_to(point(px(640.), px(700.)), None);
+        }),
+        // An article's page, as its title on the Filter analysis page shows
+        // it: one whose study Covidence holds two records of, the human
+        // reviewers' decision agreeing with the LLM's, its six judgments.
+        tree_snapshot("84-article-page", false, |shot| {
+            shot.show_article(92);
+            shot.move_to(point(px(120.), px(400.)), None);
         }),
     ]
 }

@@ -1,5 +1,6 @@
 //! The Filter analysis page's table of records: a header row, then a row
-//! for each shown record, its article's and the source that sent it.
+//! for each shown record, its article's and the source that sent it. A
+//! title is a link to its article's page.
 
 use super::*;
 
@@ -106,7 +107,8 @@ impl ReviewsView {
     ) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         let ListedRecord { article, source } = &self.records[record];
-        let article = &self.reviews.articles[*article];
+        let article_ix = *article;
+        let article = &self.reviews.articles[article_ix];
         let title = article.title();
         let checked = self.all_matching || self.selected.contains(&record);
         let dash = || div().text_color(colors.text_disabled).child("—");
@@ -130,11 +132,24 @@ impl ReviewsView {
             .gap_1p5()
             .child(
                 div()
+                    .id(ElementId::NamedInteger(
+                        "reviews-row-title".into(),
+                        ix as u64,
+                    ))
                     .debug_selector(move || format!("reviews-row-{ix}-title"))
-                    .text_color(colors.text)
+                    .role(Role::Link)
+                    .aria_label(title.clone())
+                    .focusable()
+                    .text_color(colors.text_accent)
+                    .cursor_pointer()
+                    .hover(|style| style.underline())
+                    .focus_visible(|style| style.underline())
                     .line_clamp(TITLE_LINES)
                     .text_ellipsis()
-                    .child(title.clone()),
+                    .child(title.clone())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.open_article(article_ix, cx)
+                    })),
             )
             .when(!badges.is_empty(), |cell| {
                 cell.child(
@@ -224,18 +239,4 @@ fn cell(id: ElementId, width: Option<Rems>) -> Stateful<Div> {
         Some(width) => cell.w(width).flex_none(),
         None => cell.flex_1().min_w(TITLE_MIN_WIDTH),
     })
-}
-
-/// A small rounded label in a tinted box.
-fn badge(label: SharedString, tone: Tone, colors: theme::ThemeColors) -> Div {
-    div()
-        .flex_none()
-        .px_2()
-        .py(rems(0.0625))
-        .rounded_full()
-        .bg(tone.background(colors))
-        .text_size(theme::TEXT_UI_SM_SIZE)
-        .text_color(tone.foreground(colors))
-        .whitespace_nowrap()
-        .child(label)
 }

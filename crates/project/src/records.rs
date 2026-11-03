@@ -39,8 +39,9 @@ pub fn format_count(count: u64) -> String {
 /// the last six and Europe PMC preprints the first and the sixth: 70, 60
 /// and 20 records, which hold each of the 100 articles once at least, and
 /// 40 of them in two or three, so that 50 of the 150 records are
-/// duplicates. A Covidence import holds the 24 articles a Covidence import
-/// brought in; any other source none.
+/// duplicates. A Covidence import holds the articles a Covidence import
+/// brought in, all 100, as they came from "cov | GPT 5.5 xhigh | 3"; any
+/// other source none.
 pub fn source_records(route: &str) -> Vec<usize> {
     let holds: fn(usize, bool) -> bool = match route {
         OPENALEX_ROUTE => |ix, _| ix % 10 < 7,
@@ -255,8 +256,9 @@ mod tests {
         for route in [PREPRINTS, PUBMED, OPENALEX] {
             assert_eq!(held(&[route]).len(), count(route), "{route}");
         }
-        // A Covidence import holds what Covidence brought in; others none.
-        assert_eq!(count("covidence:2f8434fd"), 24);
+        // A Covidence import holds what Covidence brought in, all of them;
+        // others none.
+        assert_eq!(count("covidence:2f8434fd"), 100);
         assert_eq!(count("imported-file:a.ris"), 0);
     }
 

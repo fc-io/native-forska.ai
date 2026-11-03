@@ -67,6 +67,9 @@ pub enum ReviewsEvent {
     /// "Save Configuration" was clicked: the answers picked are to be those
     /// the analysis keeps.
     SaveAnswers,
+    /// A title was clicked: the page of its article, by its index among the
+    /// sample's, is to open, or show where it is open.
+    OpenArticle(usize),
 }
 
 impl EventEmitter<ReviewsEvent> for ReviewsView {}
@@ -250,6 +253,12 @@ impl ReviewsView {
     /// Asks the page to make the answers picked those the analysis keeps.
     pub fn save_answers(&mut self, cx: &mut Context<Self>) {
         cx.emit(ReviewsEvent::SaveAnswers);
+    }
+
+    /// Asks the page to open the page of the article `article`, by its
+    /// index among the sample's, as its title does.
+    pub fn open_article(&mut self, article: usize, cx: &mut Context<Self>) {
+        cx.emit(ReviewsEvent::OpenArticle(article));
     }
 
     pub fn query(&self) -> &ReviewQuery {

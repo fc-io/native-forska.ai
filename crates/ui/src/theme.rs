@@ -96,6 +96,10 @@ pub struct ThemeColors {
     pub error_background: Hsla,
     pub warning: Hsla,
     pub warning_background: Hsla,
+    /// Zed's `success` status color and its background: an article page's
+    /// answers that agree with the human reviewers'.
+    pub success: Hsla,
+    pub success_background: Hsla,
     /// Zed's `element.background`, for filled buttons.
     pub element_background: Hsla,
     /// A select's fill, and under the pointer: lighter than the inputs',
@@ -157,6 +161,8 @@ impl ThemeColors {
             error_background: rgba(0xd072771a).into(),
             warning: rgba(0xdec184ff).into(),
             warning_background: rgba(0xdec1841a).into(),
+            success: rgba(0xa1c181ff).into(),
+            success_background: rgba(0xa1c1811a).into(),
             element_background: rgba(0x2e343eff).into(),
             select_background: rgba(0x3b414dff).into(),
             select_hover_background: rgba(0x454a56ff).into(),

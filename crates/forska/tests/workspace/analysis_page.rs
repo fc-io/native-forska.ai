@@ -16,7 +16,7 @@ const OPENALEX: usize = 2;
 /// The Filter analysis page of a row running the Filter, shown from its
 /// box's eye button, and the list on it: the 130 records of the Europe PMC
 /// PubMed Mirror and OpenAlex, 30 of them copies.
-fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<ReviewsView>) {
+pub(super) fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<ReviewsView>) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
     h.switch_on(&[PUBMED, OPENALEX]);
@@ -304,7 +304,7 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
     h.cx.update(|_, cx| {
         calendar.update(cx, |calendar, cx| {
-            calendar.activate_date(day("2026-09-01"), cx)
+            calendar.activate_date(day("2026-10-01"), cx)
         })
     });
     h.draw();
@@ -312,7 +312,7 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     assert_eq!(read(&mut h).0, 130);
     h.cx.update(|_, cx| {
         calendar.update(cx, |calendar, cx| {
-            calendar.activate_date(day("2026-09-30"), cx)
+            calendar.activate_date(day("2026-10-31"), cx)
         })
     });
     h.draw();
@@ -322,14 +322,15 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
         let view = reviews.read(cx);
         assert_eq!(
             (view.query().from, view.query().to),
-            (Some(day("2026-09-01")), Some(day("2026-09-30")))
+            (Some(day("2026-10-01")), Some(day("2026-10-31")))
         );
         assert!(view.results().all(|article| {
             article.uploaded().is_some_and(|uploaded| {
-                day("2026-09-01") <= uploaded && uploaded <= day("2026-09-30")
+                day("2026-10-01") <= uploaded && uploaded <= day("2026-10-31")
             })
         }));
     });
+    // All but the record of the article with no upload day.
     let between = read(&mut h).0;
     assert!(0 < between && between < 130);
     let dates = h.bounds("reviews-dates".into()).center();
@@ -344,13 +345,13 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     let search = h.cx.read(|cx| reviews.read(cx).search().clone());
     h.cx.update(|window, cx| window.focus(&search.read(cx).focus_handle(cx), cx));
     h.draw();
-    h.cx.simulate_input("procalcitonin");
-    assert_eq!(h.cx.read(|cx| search.read(cx).value()), "procalcitonin");
+    h.cx.simulate_input("antimicrobial");
+    assert_eq!(h.cx.read(|cx| search.read(cx).value()), "antimicrobial");
     assert_eq!(read(&mut h).0, 130);
     h.keys("enter");
     assert_eq!(
         h.cx.read(|cx| reviews.read(cx).query().search.clone()),
-        "procalcitonin"
+        "antimicrobial"
     );
     let found = read(&mut h).0;
     assert!(0 < found && found < 130);
@@ -359,7 +360,7 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
             reviews
                 .read(cx)
                 .results()
-                .all(|article| { article.title().to_lowercase().contains("procalcitonin") })
+                .all(|article| { article.title().to_lowercase().contains("antimicrobial") })
         );
     });
     h.cx.simulate_input(" zebra");
@@ -650,8 +651,8 @@ fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
     let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
     h.cx.update(|_, cx| {
         calendar.update(cx, |calendar, cx| {
-            calendar.activate_date(day("2026-09-01"), cx);
-            calendar.activate_date(day("2026-09-30"), cx);
+            calendar.activate_date(day("2026-10-01"), cx);
+            calendar.activate_date(day("2026-10-31"), cx);
         })
     });
     h.draw();

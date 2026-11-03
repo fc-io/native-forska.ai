@@ -3,12 +3,13 @@
 //! cut down: a select of each AI Classifier's answers, then under a line a
 //! title search and a range of upload days over a table of records, each
 //! with its article's title, the source that sent it, the article's journal
-//! and the day it was uploaded.
+//! and the day it was uploaded. A title opens its article's page (see
+//! [`ArticlePage`]).
 //!
-//! The list is mock data for now: [`SAMPLE_REVIEWS`] holds 100 articles in
-//! the shape of the server's `/api/articles/reviews` rows, and each
-//! article's answer to a prompt is made up from the two (see
-//! [`Article::answer`]). The list shows the records of them that its
+//! The list is a copy for now: [`SAMPLE_REVIEWS`] holds 100 articles in the
+//! shape of the server's `/api/articles/reviews` rows, and [`details`] what
+//! their pages show, and each article's answer to an AI Classifier's prompt
+//! is made up from the two (see [`Article::answer`]). The list shows the records of them that its
 //! analysis's row receives, each with the source that sent it (see
 //! [`ListedRecord`], [`crate::records`]), an article as many times as its
 //! records come down. [`ReviewQuery`] narrows them as the server's review
@@ -18,6 +19,8 @@
 //! those its analysis keeps (see [`ReviewsEvent`]). Its buttons for
 //! selected rows don't act yet.
 
+mod article_page;
+pub mod details;
 mod view;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -35,14 +38,22 @@ use serde::Deserialize;
 use ui::multi_select::{self, MultiSelectEvent, MultiSelectState};
 use ui::{icons, theme};
 
+pub use article_page::{
+    ARTICLE_PAGE_TITLE, ArticlePage, JUDGMENTS_LABEL, SUMMARY_LABEL, open_article_page,
+};
+pub use details::ArticleDetails;
 pub use view::{
     ALL_LOADED_LABEL, ANSWERS_LABEL, ANSWERS_PLACEHOLDER, ANSWERS_SAVED_LABEL, CLEAR_DATES_LABEL,
     DATES_LABEL, LOAD_MORE_LABEL, ReviewsEvent, ReviewsView, SAVE_ANSWERS_LABEL, SEARCH_LABEL,
     SELECT_ALL_LABEL, TABLE_LABEL,
 };
 
-/// Mock reviews: 100 articles about antibiotic stewardship, the topic of
-/// the sample prompts, newest first.
+/// The reviews: 100 of the articles the local server's project
+/// `4fd90202-75dd-4a7d-8612-c307e5407efa` judged, on antibiotic
+/// stewardship, from its Covidence import "cov | GPT 5.5 xhigh | 3", newest
+/// first, as of 2026-11-03: four with a study decision conflict, twelve
+/// with duplicate study records, the rest as they came, with only the
+/// fields the list reads.
 pub const SAMPLE_REVIEWS: &str = include_str!("sample_reviews.json");
 
 /// How many articles a page holds: the web page's first page size.
@@ -136,7 +147,7 @@ impl Reviews {
         Ok(Self { articles })
     }
 
-    /// The mock reviews, parsed once.
+    /// The sample reviews, parsed once.
     pub fn sample() -> &'static Self {
         static SAMPLE: LazyLock<Reviews> =
             LazyLock::new(|| Reviews::parse(SAMPLE_REVIEWS).expect("the sample reviews parse"));
@@ -144,9 +155,11 @@ impl Reviews {
     }
 }
 
-/// How a badge under a title reads.
+/// How a badge, such as one under a title, reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
+    Neutral,
+    Success,
     Warning,
     Error,
 }
@@ -154,6 +167,8 @@ pub enum Tone {
 impl Tone {
     fn foreground(self, colors: theme::ThemeColors) -> Hsla {
         match self {
+            Self::Neutral => colors.text_muted,
+            Self::Success => colors.success,
             Self::Warning => colors.warning,
             Self::Error => colors.error,
         }
@@ -161,10 +176,26 @@ impl Tone {
 
     fn background(self, colors: theme::ThemeColors) -> Hsla {
         match self {
+            Self::Neutral => colors.element_background,
+            Self::Success => colors.success_background,
             Self::Warning => colors.warning_background,
             Self::Error => colors.error_background,
         }
     }
+}
+
+/// A small rounded label in a tinted box.
+fn badge(label: impl Into<SharedString>, tone: Tone, colors: theme::ThemeColors) -> Div {
+    div()
+        .flex_none()
+        .px_2()
+        .py(rems(0.0625))
+        .rounded_full()
+        .bg(tone.background(colors))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(tone.foreground(colors))
+        .whitespace_nowrap()
+        .child(label.into())
 }
 
 impl Article {
@@ -440,14 +471,18 @@ mod tests {
         assert_eq!(articles.len(), 100);
         let ids: HashSet<_> = articles.iter().map(|article| &article.id).collect();
         assert_eq!(ids.len(), 100);
-        assert!(articles.iter().all(|article| article.uploaded().is_some()));
+        // The server has an upload day for each but one.
+        let undated = articles
+            .iter()
+            .filter(|article| article.uploaded().is_none());
+        assert_eq!(undated.count(), 1);
         assert_eq!(count(&ReviewQuery::default()), 100);
     }
 
     #[test]
     fn the_search_wants_every_word_in_the_title() {
         let mut query = ReviewQuery {
-            search: "PROCALCITONIN".into(),
+            search: "ANTIMICROBIAL".into(),
             ..Default::default()
         };
         let found = query.apply(&sample().articles, &[]);
@@ -456,28 +491,40 @@ mod tests {
             assert!(
                 sample().articles[*ix]
                     .search_title
-                    .contains("procalcitonin")
+                    .contains("antimicrobial")
             );
         }
-        query.search = "procalcitonin sepsis".into();
+        query.search = "antimicrobial stewardship".into();
         let narrower = count(&query);
-        assert!(narrower < found.len());
-        query.search = "procalcitonin zebra".into();
+        assert!(0 < narrower && narrower < found.len());
+        query.search = "antimicrobial zebra".into();
         assert_eq!(count(&query), 0);
     }
 
     #[test]
     fn the_dates_keep_the_days_between_them() {
+        // The sample's articles were all uploaded on one day, so these are
+        // uploaded on others.
+        let uploads = ["2026-10-01", "2026-09-20", "2026-09-10", "2026-08-30"];
+        let data: Vec<String> = uploads
+            .iter()
+            .enumerate()
+            .map(|(ix, day)| {
+                format!(r#"{{"id": "{ix}", "articleCreatedAt": "{day}T12:00:00.000Z"}}"#)
+            })
+            .collect();
+        let reviews = Reviews::parse(&format!(r#"{{"data": [{}]}}"#, data.join(","))).unwrap();
+        let count = |query: &ReviewQuery| query.apply(&reviews.articles, &[]).len();
         let mut query = ReviewQuery {
             from: Some(day("2026-09-01")),
             ..Default::default()
         };
-        let since = query.apply(&sample().articles, &[]);
-        assert!(!since.is_empty() && since.len() < 100);
+        let since = query.apply(&reviews.articles, &[]);
+        assert_eq!(since, [0, 1, 2]);
         assert!(
             since
                 .iter()
-                .all(|&ix| sample().articles[ix].uploaded() >= Some(day("2026-09-01")))
+                .all(|&ix| reviews.articles[ix].uploaded() >= Some(day("2026-09-01")))
         );
         assert_eq!(query.dates_label().as_deref(), Some("From 2026-09-01"));
         query.to = Some(day("2026-09-15"));
