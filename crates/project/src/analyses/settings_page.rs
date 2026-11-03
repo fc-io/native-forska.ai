@@ -38,7 +38,7 @@ use workspace::{Item, Workspace};
 
 use crate::{
     ai_classifiers::Classifications,
-    analyses::{Analysis, ClassifierId, KeepOptions, TextKeep, regex_error},
+    analyses::{Analysis, ClassifierId, CompareSettingsPage, KeepOptions, TextKeep, regex_error},
     branches::Branch,
     level::{Level, LevelKind},
     setup::ProjectSetup,
@@ -695,7 +695,8 @@ fn way_name(way: TextKeep) -> &'static str {
 
 /// Shows the settings page of `analysis` for the row `row`, as its box's
 /// cog wheel does: the open one, in the active pane first, else a new one
-/// after the active pane's active tab.
+/// after the active pane's active tab. Compare's is a page of its own (see
+/// [`CompareSettingsPage`]).
 pub fn open_analysis_settings(
     workspace: &mut Workspace,
     setup: ProjectSetup,
@@ -704,6 +705,15 @@ pub fn open_analysis_settings(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
+    if analysis == Analysis::Compare {
+        workspace.show_or_add_item(
+            |page: &CompareSettingsPage| page.row() == row,
+            |window, cx| CompareSettingsPage::new(setup, row, window, cx),
+            window,
+            cx,
+        );
+        return;
+    }
     workspace.show_or_add_item(
         |page: &AnalysisSettingsPage| page.row == row && page.analysis == analysis,
         |window, cx| AnalysisSettingsPage::new(setup, row, analysis, window, cx),

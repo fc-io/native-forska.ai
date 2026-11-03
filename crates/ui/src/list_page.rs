@@ -349,11 +349,6 @@ pub fn checkbox(
     show_label: bool,
     colors: theme::ThemeColors,
 ) -> Stateful<Div> {
-    let mark = match state {
-        Toggled::True => Some(icons::CHECK),
-        Toggled::Mixed => Some(icons::DASH),
-        _ => None,
-    };
     div()
         .id(id)
         .role(Role::CheckBox)
@@ -368,31 +363,41 @@ pub fn checkbox(
         .cursor_pointer()
         .text_color(colors.text)
         .focus_visible(|style| style.bg(colors.ghost_element_hover))
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(CHECKBOX_SIZE)
-                .rounded(rems(0.1875))
-                .border_1()
-                .map(|check| match mark {
-                    Some(_) => check
-                        .border_color(colors.switch_on_background)
-                        .bg(colors.switch_on_background),
-                    None => check
-                        .border_color(colors.border)
-                        .bg(colors.element_background),
-                })
-                .children(mark.map(|mark| {
-                    Icon::default()
-                        .data(mark)
-                        .size(rems(0.75))
-                        .text_color(colors.editor_background)
-                })),
-        )
+        .child(check_box(state, colors))
         .when(show_label, |checkbox| checkbox.child(label))
+}
+
+/// The box of a [`checkbox`], alone, for a row that is a checkbox as a
+/// whole: filled with the accent colour and ticked while checked, holding a
+/// dash while mixed.
+pub fn check_box(state: Toggled, colors: theme::ThemeColors) -> Div {
+    let mark = match state {
+        Toggled::True => Some(icons::CHECK),
+        Toggled::Mixed => Some(icons::DASH),
+        _ => None,
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(CHECKBOX_SIZE)
+        .rounded(rems(0.1875))
+        .border_1()
+        .map(|check| match mark {
+            Some(_) => check
+                .border_color(colors.switch_on_background)
+                .bg(colors.switch_on_background),
+            None => check
+                .border_color(colors.border)
+                .bg(colors.element_background),
+        })
+        .children(mark.map(|mark| {
+            Icon::default()
+                .data(mark)
+                .size(rems(0.75))
+                .text_color(colors.editor_background)
+        }))
 }
 
 /// A radio button in the manner of [`checkbox`]: a round box, filled with

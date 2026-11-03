@@ -125,7 +125,7 @@ in the app folders and first filled from a local copy of the server's
 `/api/prompts`; which a row includes is the project's. The Analysis or transformation
 page (`crates/project/src/analyses/`) lists the analyses a row can run, as the AI
 Classifier page lists its prompts, under "Analyses": the Filter,
-Deduplicate and Count records, each with an icon, what it does and a switch. A row runs one at a time, so
+Deduplicate, Count records and Compare, each with an icon, what it does and a switch. A row runs one at a time, so
 switching one on switches off the one it ran, and switching it off leaves
 none. The row's analysis shows on the 🔬 page's Analysis or transformation level as a box
 named after it, the arrows running into it, with the remove button, and
@@ -172,8 +172,43 @@ offer, say every answer is kept. What is set is the row's, kept while the
 AI Classifier or the analysis is gone, copied with the row, and in the
 TOML as the row's `[[rows.keep]]` tables (`answers`; one of `includes`,
 `regex` and `judge`; or `from` and `to`). Once the row no longer runs the analysis, its
-analysis and settings pages say it was removed. Until a
-data source feeds the row, through an AI Classifier for the Filter (Deduplicate
+analysis and settings pages say it was removed.
+Compare (`crates/project/src/analyses/compare/`) sets the row's answers
+beside other forska.ai projects' judgments, after the web app's Compare
+Project Judgments page, and passes every record on. Its box has the
+Filter's three buttons, for "Compare analysis" and "Compare settings". Its
+settings page lists the projects to compare with as cards, in one list
+whoever judged: AI projects with their models' badges, human screenings
+and conflict resolutions alike, each with a badge of its kind, what it
+judged and by whom; a click on a card picks it, and the list's heading
+says how many are. "Import Project…" top right asks for files in the
+system's open dialog, a forska.ai project export or a Covidence export,
+and adds the project in each after the others, picked, named for its file
+and of the kind its name suggests (conflict resolutions if it says so, a
+human screening for a Covidence export or a table, else an AI project),
+which radio buttons on its card change; a file imported before is picked
+again, and the card's Remove takes it out. The projects are mock, as are
+their answers: the row's answer to an article is its AI Classifiers'
+together (no if one says no, else maybe if one does, else yes), and each
+project's agrees with it at the project's own rate, the same each time,
+and is missing for the articles it didn't judge; a conflict resolution
+judges a few, yes or no. Once a project is picked, the Compare analysis
+page shows "Project Stats", a line for each pair, the row against each
+project, then each project against each human screening or conflict
+resolution picked: the articles both answered, those they answer
+differently, the true conflicts (Include against Exclude, yes and maybe
+being Include), Cohen's kappa of Include and Exclude, and the sensitivity
+and specificity against the second, the reference, "N/A" where there is
+nothing to go on. Under it, "Article Judgments": the articles the row
+receives, once each, with a column for the row and one for each project,
+"–" where one has no answer, those whose judges conflict tinted red and
+those two or more agree on green, narrowed by the title search and "All
+articles", "Conflicts" or "Agreements". With no project picked, it says
+so, with a button to the settings page. What is picked and imported is
+the row's, kept as what a Filter keeps is, and in the TOML as the row's
+`compare_with` and `[[rows.imported_projects]]` tables (`id`, `name`,
+`kind` and `file`). Until a
+data source feeds the row, through an AI Classifier for the Filter and Compare (Deduplicate
 and Count records take the data sources' records straight, or through
 Analysis or transformation rows), the analysis
 page says what is missing instead, a line each: a data source to
@@ -380,7 +415,7 @@ page did. The TOML lists the rows from the top, a `[[rows]]` table each, with
 its id, name and kind (`data_sources`, `ai_classifier`, `ai_analysis`, or no
 `kind` for a new row), the routes of the data sources that are on, the ids of
 the prompts each AI Classifier row includes and the analysis each Analysis or transformation
-row runs (`analysis = "ai_filter"`, `"deduplicate"` or `"count_records"`, or none). TOML has no null: what is none
+row runs (`analysis = "ai_filter"`, `"deduplicate"`, `"count_records"` or `"compare"`, or none). TOML has no null: what is none
 is left out. A set of branches is an item among the rows, the last of its
 sequence, a `[[rows]]` table with `[[rows.branches]]` tables and nothing
 else, each branch with its id, name and its own `[[rows.branches.rows]]`.
@@ -526,7 +561,11 @@ The shell is tested in three tiers:
    and
    the AI Classifier page's prompts, and the Analysis or transformation page's analyses,
    one to a row, whose box's eye, cog wheel and "…" menu show the Filter
-   analysis and Analysis or transformation pages or take the analysis out, and the Filter
+   analysis and Analysis or transformation pages or take the analysis out,
+   Compare's pages, the projects its settings page picks, imports from the
+   open dialog, changes the kind of and removes, as the TOML has them, and
+   its page's statistics and articles, narrowed by title and by whether
+   their judges agree, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
    page, "Load More", the calendar's upload days, the title search,
@@ -591,7 +630,9 @@ The shell is tested in three tiers:
    builder, the stream parser on output recorded from `claude`, zoom's
    steps, limits and resets, a textarea showing its whole text as it
    opens (`crates/ui/tests/`), the sample reviews and their filters, the
-   article details and how their answers stand with the human reviewers', what an
+   article details and how their answers stand with the human reviewers',
+   Compare's made-up answers and its statistics (Cohen's kappa,
+   sensitivity and specificity), what an
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
    second and never while the TOML doesn't parse, files that aren't
@@ -615,7 +656,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-four states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-seven states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -654,8 +695,9 @@ The shell is tested in three tiers:
    Custom text picked; and the Filter settings page, as it opens, in a
    branch, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one; Count records' box
-   with the count; and Deduplicate's with the duplicates and the rest; and
-   an article's page) are
+   with the count; Deduplicate's with the duplicates and the rest; an
+   article's page; and Compare's box, its page comparing with three
+   projects, and its settings page with a project imported) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

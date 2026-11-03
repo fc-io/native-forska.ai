@@ -1,5 +1,6 @@
 use super::{Kept, Layout, LayoutRow};
 use crate::analyses::Analysis;
+use crate::analyses::compare::{ImportedProject, ProjectKind};
 use crate::branches::{Branch, BranchSet, Item, Tree};
 use crate::level::LevelKind;
 
@@ -18,7 +19,9 @@ fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
             .then_some(boxes)
             .flatten(),
         analysis: None,
+        compare_with: None,
         keep: None,
+        imported_projects: None,
     }
 }
 
@@ -640,6 +643,66 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
 }
 
 #[test]
+fn a_compare_row_lists_the_projects_it_compares_with_and_those_imported() {
+    let first = r#"{ id = 1, kind = "data_sources", data_sources = ["a"] }"#;
+    let layout = Layout::parse(&format!(
+        r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", analysis = "compare" }}]"#
+    ))
+    .unwrap();
+    assert_eq!(layout.rows()[1].analysis, Some(Analysis::Compare));
+    assert!(layout.can_run());
+    let mut layout = sample();
+    if let Item::Row(row) = &mut layout.tree.top.branches[0].items[3] {
+        row.analysis = Some(Analysis::Compare);
+        row.compare_with = Some(vec!["stewardship-opus".into(), "imported-1".into()]);
+        row.imported_projects = Some(vec![ImportedProject {
+            id: "imported-1".into(),
+            name: "review_412".into(),
+            kind: ProjectKind::Human,
+            file: Some("review_412.csv".into()),
+        }]);
+    }
+    let toml = layout.to_toml();
+    assert!(
+        toml.ends_with(
+            "analysis = \"compare\"\ncompare_with = [\n    \"stewardship-opus\",\n    \
+             \"imported-1\",\n]\n\n[[rows.imported_projects]]\nid = \"imported-1\"\n\
+             name = \"review_412\"\nkind = \"human\"\nfile = \"review_412.csv\"\n"
+        ),
+        "{toml}"
+    );
+    assert_round_trips(&layout);
+
+    // Only rows running Compare have them, and an imported project's id
+    // is its own.
+    let compare = |fields: &str| {
+        Layout::parse(&format!(
+            r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", {fields} }}]"#
+        ))
+    };
+    let error = compare(r#"analysis = "ai_filter", compare_with = ["x"]"#).unwrap_err();
+    assert!(error.contains("only rows running Compare"), "{error}");
+    let imported = |id: &str| {
+        format!(
+            r#"analysis = "compare", imported_projects = [{{ id = "{id}", name = "a", kind = "ai" }}, {{ id = "imported-1", name = "b", kind = "conflict_resolution" }}]"#
+        )
+    };
+    assert!(compare(&imported("imported-2")).is_ok());
+    for id in ["imported-1", "stewardship-gpt", " "] {
+        let error = compare(&imported(id)).unwrap_err();
+        assert!(
+            error.contains("an imported project's id is its own"),
+            "{error}"
+        );
+    }
+    let error = compare(
+        r#"analysis = "compare", imported_projects = [{ id = "i", name = "a", kind = "robot" }]"#,
+    )
+    .unwrap_err();
+    assert!(error.contains("robot"), "{error}");
+}
+
+#[test]
 fn a_missing_name_list_or_kind_is_empty() {
     let layout = Layout::parse("rows = [{ id = 1, kind = \"data_sources\" }, { id = 2 }]").unwrap();
     let rows = rows_of(&layout);
@@ -766,7 +829,8 @@ fn a_mistake_in_the_toml_is_told_at_its_line_and_column() {
         (
             format!("{sources}id = 2\ncolour = \"red\"\n"),
             "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, \
-             `prompts`, `analysis`, `keep`, `branches`, `groups` at line 7 column 1",
+             `prompts`, `analysis`, `compare_with`, `keep`, `imported_projects`, `branches`, \
+             `groups` at line 7 column 1",
         ),
         (
             format!("{sources}id = 2\n\n[[rows.keep]]\nrow = 1\n"),
