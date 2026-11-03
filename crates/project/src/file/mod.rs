@@ -37,8 +37,10 @@
 //! that fails is tried again after 1, 2, 4… seconds, up to a minute apart.
 //! Only a text that is a layout goes to the file: while the TOML view holds
 //! text that doesn't parse, the journal keeps it as typed and the file the
-//! last layout. Beside the text, the journal keeps the layout the rows hold
-//! and the project's revision; the run isn't kept, and starts paused. Each
+//! last layout. Beside the text, the journal keeps the layout the rows hold,
+//! the project's revision and whether it is playing: a project that was
+//! playing plays again as it opens, while Settings' "Continue playing on
+//! open" is on, unless its layout changed meanwhile. Each
 //! project is kept under its file's path, and the launch window's, which
 //! has no file, as the untitled project ([`ProjectKey`]).
 //!

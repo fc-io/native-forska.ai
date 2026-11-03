@@ -113,14 +113,18 @@ closes it. A menu lists the Settings submenu's items in its place, as
 Zed's does, each with its key where the focus was, and greys out what
 doesn't apply there, as the macOS menu bar does.
 
-The Settings page (`crates/settings/`) lists the providers as the web app's
+The Settings page (`crates/settings/`) starts with a Projects section: a
+switch for "Continue playing on open", on by default, with which a project
+left playing plays again as it opens (see "Projects" in `development.md`),
+kept in the database's session table under `settings:user`, as JSON. Under
+it, it lists the providers as the web app's
 `/providers` page does: each with its kind, a switch to turn it on or off,
 its details (base URL, auth, the prompts in progress limit, secret, worker
 URLs, last check and, for SGLang and vLLM, the worker mode) and its Open,
 Test, Sync Models and Remove buttons, under a Providers heading with "Add
 Provider" on its right. The Project Settings page has three sections, AI
 suggestions, Default AI Classifier model and Default Analysis or transformation model,
-each "Using model:" and a select of the models, in the order of the web app's project creation page. Both are local copies of the server's
+each "Using model:" and a select of the models, in the order of the web app's project creation page. The providers and models are local copies of the server's
 `/api/provider-connections` and `/api/models`; what is picked outlives the
 pages, and the buttons don't act yet.
 

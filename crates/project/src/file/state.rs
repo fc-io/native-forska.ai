@@ -1,8 +1,9 @@
 //! Where a project is kept ([`ProjectState`]): its text, an editor buffer
 //! journaled as it changes and written to its file, while it is a layout,
-//! the file named for the project's name and following it; its layout and
-//! its revision, beside the text in the journal; and how a project opens
-//! on them again ([`read_project`], [`TreeItem::for_project`]).
+//! the file named for the project's name and following it; its layout, its
+//! revision and whether it is playing, beside the text in the journal; and
+//! how a project opens on them again ([`read_project`],
+//! [`TreeItem::for_project`]).
 
 use std::{
     io,
@@ -26,7 +27,7 @@ use crate::{
     app_folders::projects_directory,
     layout::{Layout, LayoutRow, TreeLayout, TreeLayoutEvent},
     level::Levels,
-    setup::Revision,
+    setup::{Revision, Run},
     tree::TreeItem,
 };
 
@@ -79,8 +80,8 @@ pub fn is_project_document(id: &str) -> bool {
     id.starts_with(DOCUMENT_PREFIX)
 }
 
-/// A project's layout and revision as the journal keeps them, beside its
-/// text.
+/// A project's layout, revision and run as the journal keeps them, beside
+/// its text.
 #[derive(Serialize, Deserialize)]
 struct SavedState {
     /// The layout the rows hold, as TOML: the text's, or while the text
@@ -88,6 +89,9 @@ struct SavedState {
     layout: String,
     /// The revision, once the tree has run.
     revision: Option<SavedRevision>,
+    /// Whether the tree was playing; not kept before it was.
+    #[serde(default)]
+    playing: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -191,8 +195,11 @@ fn opening_layout(
 impl TreeItem {
     /// A 🔬 tab on the project `source` read, on its latest state: its text
     /// as it was kept, typed and all, the layout the rows held and its
-    /// revision; the run starts paused. Its changes are kept from then on
-    /// (see [`ProjectState`]).
+    /// revision; playing, if it was when it closed and Settings' "Continue
+    /// playing on open" is on, unless the layout isn't the revision's any
+    /// more, as when its file changed meanwhile, which pauses it as any
+    /// change does. Its changes are kept from then on (see
+    /// [`ProjectState`]).
     pub fn for_project(source: ProjectSource, cx: &mut Context<Self>) -> Self {
         let new = source.is_new();
         let ProjectSource {
@@ -220,15 +227,26 @@ impl TreeItem {
                 tree_layout.restore(layout, cx)
             }
         });
-        let run = saved.and_then(|saved| saved.revision);
-        if let Some(run) = run
-            && let Ok(layout) = Layout::parse(&run.layout)
+        let (playing, last_run) =
+            saved.map_or((false, None), |saved| (saved.playing, saved.revision));
+        if let Some(last_run) = last_run
+            && let Ok(layout) = Layout::parse(&last_run.layout)
         {
             revision.update(cx, |revision, cx| {
-                revision.restore(run.number, run.hash.into(), layout, cx)
+                revision.restore(last_run.number, last_run.hash.into(), layout, cx)
             });
         }
-        let state = cx.new(|cx| ProjectState::new(key, tree_layout, revision, cx));
+        let run = item.run().clone();
+        let unchanged = revision.read(cx).layout_run() == Some(tree_layout.read(cx).layout());
+        if playing && unchanged && settings::continue_playing(cx) {
+            // After the change the layout just reported as it opened, which
+            // would pause it.
+            let run = run.downgrade();
+            cx.defer(move |cx| {
+                run.update(cx, |run, cx| run.resume(cx)).ok();
+            });
+        }
+        let state = cx.new(|cx| ProjectState::new(key, tree_layout, revision, run, cx));
         item.set_project_state(Some(state), cx);
         item
     }
@@ -298,19 +316,23 @@ fn file_name(path: &Path) -> String {
 }
 
 /// Where a project is kept, as an app window's 🔬 tab shows it: its text,
-/// its layout and its revision go to the journal as they change, and its
-/// text to its file, if it has one, while it is a layout (see the module's
-/// docs). The file is named for the project's name, and follows it
-/// ([`Self::follow_name`]). The tab shows its dot ([`Self::indicator`]).
+/// its layout, its revision and whether it is playing go to the journal as
+/// they change, and its text to its file, if it has one, while it is a
+/// layout (see the module's docs). The file is named for the project's
+/// name, and follows it ([`Self::follow_name`]). The tab shows its dot
+/// ([`Self::indicator`]).
 pub struct ProjectState {
     key: ProjectKey,
     layout: Entity<TreeLayout>,
     revision: Entity<Revision>,
+    run: Entity<Run>,
+    /// Whether the tree was playing, as last kept.
+    playing: bool,
     /// The project's name, as last reported.
     name: Option<String>,
     /// The move to the file named for a new name, once changes stop.
     follow: Option<Task<()>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 /// What a [`ProjectState`] reports.
@@ -326,12 +348,13 @@ pub enum ProjectStateEvent {
 impl EventEmitter<ProjectStateEvent> for ProjectState {}
 
 impl ProjectState {
-    /// Keeps the project `key`, whose layout and text `layout` holds and
-    /// whose revision `revision` is, from now on.
+    /// Keeps the project `key`, whose layout and text `layout` holds, whose
+    /// revision `revision` is and whose run `run` is, from now on.
     pub fn new(
         key: ProjectKey,
         layout: Entity<TreeLayout>,
         revision: Entity<Revision>,
+        run: Entity<Run>,
         cx: &mut Context<Self>,
     ) -> Self {
         let text = layout.read(cx).text().clone();
@@ -343,6 +366,13 @@ impl ProjectState {
                 this.take_name(cx);
             }),
             cx.observe(&revision, |this, _, cx| this.save(cx)),
+            cx.observe(&run, |this, run, cx| {
+                let playing = run.read(cx).is_running();
+                if playing != this.playing {
+                    this.playing = playing;
+                    this.save(cx);
+                }
+            }),
             cx.subscribe(&text, |this, _, event: &BufferEvent, cx| {
                 if let BufferEvent::FileChanged = event {
                     this.took_file(cx)
@@ -352,10 +382,13 @@ impl ProjectState {
             cx.observe(&text, |_, _, cx| cx.notify()),
         ];
         let name = layout.read(cx).name().map(String::from);
+        let playing = run.read(cx).is_running();
         let state = Self {
             key,
             layout,
             revision,
+            run,
+            playing,
             name,
             follow: None,
             _subscriptions: subscriptions,
@@ -384,7 +417,8 @@ impl ProjectState {
         !self.text(cx).read(cx).has_unwritten_edits()
     }
 
-    /// Keeps the layout and the revision in the journal, beside the text.
+    /// Keeps the layout, the revision and whether the tree is playing in
+    /// the journal, beside the text.
     fn save(&self, cx: &App) {
         let Some(db) = Db::global(cx) else {
             return;
@@ -397,6 +431,7 @@ impl ProjectState {
                 hash: revision.hash().to_string(),
                 layout: layout.to_toml(),
             }),
+            playing: self.run.read(cx).is_running(),
         };
         match serde_json::to_string(&saved) {
             Ok(json) => db.put_session(&self.key.state_key(), json),
