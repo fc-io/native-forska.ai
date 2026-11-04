@@ -61,6 +61,7 @@ pub mod convert;
 pub mod folder;
 mod name_dialog;
 mod picker;
+pub mod seed;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -79,6 +80,7 @@ pub use folder::{
 };
 pub use name_dialog::{NAME_FIELD_LABEL, open_name_dialog};
 pub use picker::{PICKER_SEARCH_LABEL, ProjectPicker, open_project_picker};
+pub use seed::{SEEDED_PROJECTS, SEEDED_RECORD, seed_projects, seeded_layouts};
 pub use state::{
     ProjectKey, ProjectSource, ProjectState, ProjectStateEvent, UNPARSED_MESSAGE, UNSAVED_LABEL,
     forget_project, is_project_document, move_project, read_project,

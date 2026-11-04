@@ -8,43 +8,59 @@
 //! project's model, the human reviewers' screening, or the conflict
 //! resolutions that settled where the AI and the humans disagreed. Each is
 //! a [`CompareProject`] of its [`ProjectKind`], picked on the row's
-//! settings page (see [`CompareSettingsPage`]) from a catalogue of the
-//! user's projects ([`catalogue`]) or imported there from a file. What is picked,
-//! and what was imported, lives in the [`Analyses`] entity by the row's id,
-//! as what a Filter keeps does, and in the TOML as the row's
-//! `compare_with` and `[[rows.imported_projects]]`.
+//! settings page (see [`CompareSettingsPage`]) from the user's projects,
+//! the files in the app folders' `projects/` but the one open
+//! ([`listed_projects`]), each of the kind its rows make it: a conflict
+//! resolution if it has a conflict resolution box, a human screening if it
+//! has a human screening box, and otherwise an AI project, with the model
+//! of its last AI Classifier row. "Import Project…" there writes the file
+//! picked into `projects/` as a project ([`import_project`]) and picks it.
+//! What is picked lives in the [`Analyses`] entity by the row's id, as what
+//! a Filter keeps does, and in the TOML as the row's `compare_with`, by the
+//! project files' stems. Builds before compared with a catalogue in the
+//! code, whose projects are now seeded as files ([`seeded_projects`]):
+//! their ids still pick them ([`current_id`]). They kept the projects
+//! imported in the row's TOML, its `[[rows.imported_projects]]`, which
+//! still reads and shows.
 //!
 //! Nothing here talks to the API: the answers are a copy of the local
 //! server's. The row stands for the project "cov 8 | ai revision 26-10-21"
 //! that judged the sample articles with GPT-6-Astra, and its answer to an
-//! article is that project's decision (see [`row_answer`]). The catalogue's
-//! projects answer as they did on the server: "cov 8 | opus 5.5 load test
-//! 26-10-23" on the same prompts with Claude Opus 5.5, the human screening
-//! and the conflict resolutions (see [`ArticleDetails::compared`]). A
-//! project imported from a file answers made up, the same each time,
-//! agreeing with the row's at the project's rate and missing for some
-//! articles (see [`CompareProject::answer`]). The page (see [`ComparePage`]) shows the
-//! statistics of each pair (see [`pair_stats`]) and the judgments
-//! article by article.
+//! article is that project's decision (see [`row_answer`]). A project
+//! file's answers are its last judge's (see [`JudgeRow::verdict`]): the
+//! sample's where the sample has them, as for the seeded "cov 8 | opus 5.5
+//! load test 26-10-23" on the same prompts with Claude Opus 5.5, the human
+//! screening and the conflict resolutions (see [`ArticleDetails::compared`]),
+//! and otherwise made up. A project imported before answers made up, the
+//! same each time, agreeing with the row's at the project's rate and
+//! missing for some articles (see [`CompareProject::answer`]). The page
+//! (see [`ComparePage`]) shows the statistics of each pair (see
+//! [`pair_stats`]) and the judgments article by article.
 
 mod page;
+mod projects;
 mod settings_page;
 #[cfg(test)]
 mod tests;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::Arc;
 
 use gpui_kit::{Context, SharedString};
 use serde::{Deserialize, Serialize};
 
 use super::Analyses;
+use crate::human_classifiers::JudgeRow;
 use crate::reviews::{AnswerFilter, Article, ArticleDetails, Reviews};
 
 pub use page::{
     ARTICLES_LABEL, ComparePage, DIFFERENCE_LABEL, Difference, NO_PROJECTS_HEADING,
     OPEN_SETTINGS_LABEL, STATS_LABEL, stats_values,
+};
+pub use projects::{
+    CONFLICT_RESOLUTIONS, HUMAN_SCREENING, LEGACY_IDS, OPUS_PROJECT, compare_project, current_id,
+    import_project, listed_for, listed_projects, seeded_projects,
 };
 pub use settings_page::{CompareSettingsPage, IMPORT_LABEL, PROJECTS_LABEL};
 
@@ -126,7 +142,7 @@ impl ProjectKind {
 }
 
 /// A project whose judgments a Compare row can compare its answers with:
-/// one of the catalogue's or one imported on its settings page.
+/// a project file's, or one imported by builds before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompareProject {
     pub id: SharedString,
@@ -145,11 +161,15 @@ pub struct CompareProject {
 }
 
 /// Where a project's answers come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Answers {
-    /// The sample's: what the project answered each article on the server
-    /// (see [`ArticleDetails::compared`]).
-    Sample,
+    /// A project file's: those of its judge at `at` of its rows' `judges`
+    /// (see [`JudgeRow::verdict`]), which are the sample's where the sample
+    /// has them, as it does for the projects seeded from it.
+    Judges {
+        judges: Arc<Vec<JudgeRow>>,
+        at: Option<usize>,
+    },
     /// Made up, for a project imported from a file: how often its answer is
     /// the row's, and how many of the articles it has an answer for, in
     /// thousandths.
@@ -157,23 +177,23 @@ enum Answers {
 }
 
 impl CompareProject {
-    /// Its answer to `article`. A catalogue project's is the one it gave on
-    /// the server, if it gave one. An imported project's is made up, the
+    /// Its answer to `article`. A project file's is its last judge's, if it
+    /// gives one. A project imported before's is made up, the
     /// same each time: none for the articles it doesn't cover, and of the
     /// others, `reference`'s at its rate of agreement, else another answer.
     /// A conflict resolution answers yes or no, a maybe its yes. Where the
     /// row has no answer, the reference is one made up for the article
     /// alone.
     pub fn answer(&self, article: &Article, reference: Option<Answer>) -> Option<Answer> {
-        let (agreement, coverage) = match self.answers {
-            Answers::Sample => {
-                let details = ArticleDetails::sample(&article.id)?;
-                return Answer::of(details.compared.get(&self.id)?);
+        let (agreement, coverage) = match &self.answers {
+            Answers::Judges { judges, at } => {
+                let at = (*at)?;
+                return judges[at].verdict(&judges[..at], article)?.answer();
             }
             Answers::MadeUp {
                 agreement,
                 coverage,
-            } => (agreement, coverage),
+            } => (*agreement, *coverage),
         };
         if draw(article, &self.id, "covers") >= coverage {
             return None;
@@ -197,7 +217,7 @@ impl CompareProject {
 /// A number from 0 to 999 made up from `article`, `project` and `salt`,
 /// the same each time: FNV-1a, which unlike std's hasher never changes
 /// between builds.
-fn draw(article: &Article, project: &str, salt: &str) -> u32 {
+pub(crate) fn draw(article: &Article, project: &str, salt: &str) -> u32 {
     let bytes = [
         article.id.as_bytes(),
         &[0xff],
@@ -217,7 +237,7 @@ fn draw(article: &Article, project: &str, salt: &str) -> u32 {
 
 /// An answer made up for `article` alone, for a project to agree with where
 /// the row has none: no for most articles, as screening goes.
-fn made_up_answer(article: &Article) -> Answer {
+pub(crate) fn made_up_answer(article: &Article) -> Answer {
     match draw(article, "", "reference") {
         0..300 => Answer::Yes,
         300..450 => Answer::Maybe,
@@ -539,50 +559,47 @@ impl ImportedProject {
 }
 
 /// What a Compare row compares with: the projects picked, by id, and those
-/// imported on its settings page.
+/// imported on its settings page by builds before, which kept them in the
+/// row's TOML rather than in project files.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompareSettings {
-    /// The ids of the projects picked, the catalogue's or imported; also
-    /// those of projects the app doesn't know, which the TOML keeps.
+    /// The ids of the projects picked, the project files' stems or those
+    /// imported before; also those of projects the app doesn't know, which
+    /// the TOML keeps.
     pub selected: HashSet<SharedString>,
     pub imported: Vec<ImportedProject>,
 }
 
 impl CompareSettings {
-    /// The projects to pick from: the catalogue's, then those imported.
-    pub fn projects(&self) -> Vec<CompareProject> {
-        catalogue()
-            .iter()
-            .cloned()
+    /// The projects to pick from: those `listed` (see [`listed_projects`]),
+    /// then those imported before.
+    pub fn projects(&self, listed: Vec<CompareProject>) -> Vec<CompareProject> {
+        listed
+            .into_iter()
             .chain(self.imported.iter().map(ImportedProject::project))
             .collect()
     }
 
     /// The projects picked, in [`Self::projects`]' order.
-    pub fn compared(&self) -> Vec<CompareProject> {
-        self.projects()
+    pub fn compared(&self, listed: Vec<CompareProject>) -> Vec<CompareProject> {
+        self.projects(listed)
             .into_iter()
             .filter(|project| self.selected.contains(&project.id))
             .collect()
     }
 
-    /// The ids picked, as the TOML lists them: those of [`Self::projects`]
-    /// in its order, then those the app doesn't know, sorted.
+    /// The ids picked, as the TOML lists them, sorted, an id of the
+    /// catalogue builds before had as the stem of the file its project is
+    /// seeded in (see [`current_id`]).
     pub fn selected_ids(&self) -> Vec<String> {
-        let projects = self.projects();
-        let mut unknown: Vec<String> = self
+        let mut ids: Vec<String> = self
             .selected
             .iter()
-            .filter(|id| !projects.iter().any(|project| project.id == **id))
-            .map(ToString::to_string)
+            .map(|id| current_id(id).to_string())
             .collect();
-        unknown.sort();
-        projects
-            .iter()
-            .filter(|project| self.selected.contains(&project.id))
-            .map(|project| project.id.to_string())
-            .chain(unknown)
-            .collect()
+        ids.sort();
+        ids.dedup();
+        ids
     }
 
     /// The id of the next project imported: "imported-" and a number one
@@ -598,84 +615,39 @@ impl CompareSettings {
     }
 }
 
-/// The ids of the catalogue's projects.
-pub const OPUS_PROJECT: &str = "cov8-opus";
-pub const HUMAN_SCREENING: &str = "human-screening";
-pub const CONFLICT_RESOLUTIONS: &str = "conflict-resolutions";
-
-/// The projects the row can compare with, copied from the local server:
-/// the AI project that judged the sample articles with Claude Opus 5.5 on
-/// the same six prompts as the row's, and, from the server's comparison of
-/// the row's project with the human screening, the human reviewers'
-/// decisions and the resolutions of their conflicts with the AI.
-pub fn catalogue() -> &'static [CompareProject] {
-    static CATALOGUE: LazyLock<Vec<CompareProject>> = LazyLock::new(|| {
-        let project = |id: &'static str,
-                       name: &'static str,
-                       kind,
-                       model: Option<&'static str>,
-                       judged_by: &'static str,
-                       notes: &'static str| CompareProject {
-            id: id.into(),
-            name: name.into(),
-            kind,
-            model: model.map(Into::into),
-            content: "Title + abstract".into(),
-            judged_by: judged_by.into(),
-            notes: Some(notes.into()),
-            file: None,
-            answers: Answers::Sample,
-        };
-        vec![
-            project(
-                OPUS_PROJECT,
-                "cov 8 | opus 5.5 load test 26-10-23",
-                ProjectKind::Ai,
-                Some("Claude Opus 5.5 (effort: high)"),
-                "6 prompts",
-                "The same six prompts as this row's, screening_v5.",
-            ),
-            project(
-                HUMAN_SCREENING,
-                "Human screening",
-                ProjectKind::Human,
-                None,
-                "Reviewers' decisions",
-                "The human reviewers' decision on each article.",
-            ),
-            project(
-                CONFLICT_RESOLUTIONS,
-                "Conflict resolutions",
-                ProjectKind::ConflictResolution,
-                None,
-                "1 reviewer",
-                "The decisions that settled where the AI and the human screening disagreed.",
-            ),
-        ]
-    });
-    &CATALOGUE
-}
-
 impl Analyses {
     /// What the Compare of the row `row` compares with, if anything is set.
     pub fn compare_settings(&self, row: usize) -> Option<&CompareSettings> {
         self.compare.get(&row)
     }
 
-    /// The projects the Compare of the row `row` can compare with: the
-    /// catalogue's, then those imported on its settings page.
-    pub fn compare_projects(&self, row: usize) -> Vec<CompareProject> {
-        self.compare_settings(row)
-            .map(CompareSettings::projects)
-            .unwrap_or_else(|| catalogue().to_vec())
+    /// The projects the Compare of the row `row` can compare with: those
+    /// `listed` (see [`listed_projects`]), then those imported before.
+    pub fn compare_projects(&self, row: usize, listed: Vec<CompareProject>) -> Vec<CompareProject> {
+        match self.compare_settings(row) {
+            Some(settings) => settings.projects(listed),
+            None => listed,
+        }
     }
 
-    /// The projects the Compare of the row `row` compares with, in the
-    /// settings page's order.
-    pub fn compared_projects(&self, row: usize) -> Vec<CompareProject> {
+    /// The projects the Compare of the row `row` compares with, of those
+    /// `listed` and imported before, in the settings page's order.
+    pub fn compared_projects(
+        &self,
+        row: usize,
+        listed: Vec<CompareProject>,
+    ) -> Vec<CompareProject> {
         self.compare_settings(row)
-            .map(CompareSettings::compared)
+            .map(|settings| settings.compared(listed))
             .unwrap_or_default()
+    }
+
+    /// Picks the project `id` for the Compare of the row `row` to compare
+    /// with, as importing it does.
+    pub fn pick_compared(&mut self, row: usize, id: SharedString, cx: &mut Context<Self>) {
+        if self.compare.entry(row).or_default().selected.insert(id) {
+            cx.notify();
+        }
     }
 
     /// Whether the Compare of the row `row` compares with the project `id`.

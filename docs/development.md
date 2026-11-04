@@ -175,31 +175,67 @@ AI Classifier or the analysis is gone, copied with the row, and in the
 TOML as the row's `[[rows.keep]]` tables (`answers`; one of `includes`,
 `regex` and `judge`; or `from` and `to`). Once the row no longer runs the analysis, its
 analysis and settings pages say it was removed.
+Human classification rows (`crates/project/src/human_classifiers/`) hold
+decisions made by people rather than a model, where AI Classifiers sit:
+their page, "Human classification", offers two kinds of box, one to a
+row, each with an icon, what it holds and a switch: "Human screening",
+the reviewers' decision on each record, and "Conflict resolution", the
+decisions that settle where the judges above it disagree, the AI
+Classifier rows and human screenings on its way through the tabs. The
+box has the Filter's three buttons and, under its name, how many
+decisions it holds and by how many reviewers ("100 decisions · 1
+reviewer") or how many conflicts it settled ("62 conflicts settled").
+Its cog wheel shows its settings page: where its decisions come from,
+the sample's or a file's, which the header's "Import Decisions…" or
+"Import Resolutions…" asks for in the system's open dialog (a Covidence,
+CSV or RIS export) and "Use Sample" goes back from; for a human
+screening, its reviewers, the sample's by name or, for a file, how many
+(1 to 4); for a conflict resolution, the judges above it to settle, a
+check box card each, and who resolved them (a third reviewer, the
+reviewers together, a senior reviewer). Its eye shows its page, a table
+of the sample articles: each reviewer's decision and the screening's,
+"split" where a file's reviewers disagree, or each judge's it settles,
+"conflict" or "agree", and the resolution, the rows in conflict tinted
+red. The sample's decisions are the local server's human screening and
+conflict resolutions; a file isn't read yet, and its decisions are made
+up, the same each time. The TOML holds the box in the row's
+`[rows.human]` table (see `crates/project/src/layout/mod.rs`).
 Compare (`crates/project/src/analyses/compare/`) sets the row's answers
 beside other forska.ai projects' judgments, after the web app's Compare
 Project Judgments page, and passes every record on. Its box has the
 Filter's three buttons, for "Compare analysis" and "Compare settings". Its
-settings page lists the projects to compare with as cards, in one list
-whoever judged: AI projects with their models' badges, human screenings
-and conflict resolutions alike, each with a badge of its kind, what it
-judged and by whom; a click on a card picks it, and the list's heading
-says how many are. "Import Project…" top right asks for files in the
-system's open dialog, a forska.ai project export or a table of
-reviewers' decisions, and adds the project in each after the others,
-picked, named for its file and of the kind its name suggests (conflict
-resolutions if it says so, a human screening for a CSV, RIS or XML table,
-else an AI project), which radio buttons on its card change; a file
-imported before is picked again, and the card's Remove takes it out. The
-row and the catalogue's three projects answer as on the local server: the
-row stands for the project "cov 8 | ai revision 26-10-21" that judged the
-sample articles with GPT-6-Astra, and its answer to an article is that
-project's decision; the catalogue holds "cov 8 | opus 5.5 load test
-26-10-23", which judged them with Claude Opus 5.5 on the same six
-prompts, the human screening, and the conflict resolutions that settled
-where the AI and the humans disagreed, yes or no, each with an answer
-for every sample article. An imported project's answers are made up:
-they agree with the row's at a rate of the project's kind, the same each
-time, and are missing for some articles. Once a project is picked, the Compare analysis
+settings page lists the projects to compare with as cards, the project
+files in the app folders' `projects/` but the open one's (see
+[Projects](projects.md)), by name, in one list whoever judged, each of
+the kind its rows make it: a conflict resolution if it has a conflict
+resolution box, a human screening if it has a human screening box, else
+an AI project, with its last AI Classifier row's model as a badge; each
+with a badge of its kind, what it judged and by whom; a click on a card
+picks it, and the list's heading says how many are. The TOML's
+`compare_with` lists them by their files' stems, sorted; the ids of the
+catalogue in the code that builds before compared with (`cov8-opus`,
+`human-screening`, `conflict-resolutions`) pick the projects seeded from
+it. "Import Project…" top right asks for files in the system's open
+dialog, a forska.ai project export or a table of reviewers' decisions,
+and writes each into `projects/` as a project, picked: a forska.ai
+project file as it is, any other named for the file, of the kind its
+name suggests (conflict resolutions if it says so, a human screening for
+a CSV, RIS or XML table, else an AI project), its decisions the file's.
+Without app folders, as in tests, the list is the seeded projects', and
+an import is kept in the row's TOML, as builds before kept it, its card
+with radio buttons for its kind and a Remove button. The row and the
+seeded projects answer as on the local server: the row stands for the
+project "cov 8 | ai revision 26-10-21" that judged the sample articles
+with GPT-6-Astra, and its answer to an article is that project's
+decision; "cov 8 | opus 5.5 load test 26-10-23" judged them with Claude
+Opus 5.5 on the same six prompts, and "Human screening" and "Conflict
+resolutions" hold the human screening and the conflict resolutions that
+settled where the AI and the humans disagreed, yes or no, each with an
+answer for every sample article. A project's answers are its last
+judge's, the sample's where the sample has them (for an AI Classifier
+row, by its model) and otherwise made up: they agree with the row's at a
+rate of the project's kind, the same each time, and are missing for some
+articles. Once a project is picked, the Compare analysis
 page shows "Project Stats", a line for each pair, the row against each
 project, then each project against each human screening or conflict
 resolution picked: the articles both answered, those they answer
@@ -290,13 +326,14 @@ each row's right end, a "…" button opens the row's menu: "Add Row Above" and
 row), and "Row Settings" opens the row's Row Settings page
 (`crates/project/src/rows/settings_page.rs`), or shows it where it is open: "Row Settings: <name>",
 with the row's name to change under "Row Name" and, on every row but the data
-sources', a select of its type, AI Classifier or Analysis or transformation, which makes it one.
+sources', a select of its type, AI Classifier, Human classification or Analysis or transformation, which makes it one.
 A new row's
-two add boxes, "Add AI Classifier" and "Add analysis or transformation", do that too: a
+three add boxes, "Add AI Classifier", "Add human classification" and "Add analysis or transformation", do that too: a
 click makes the row that type and shows its Row Settings page, the type
 picked. An AI Classifier
 row's page then shows what its AI Classifier page does: the new prompt to write,
-with "Add Prompt", and the saved prompts with their switches; an AI
+with "Add Prompt", and the saved prompts with their switches; a human
+classification row's, what its Human classification page does; an AI
 analysis row's, what its Analysis or transformation page does. Each AI Classifier row
 includes its own prompts, from the project's, and the arrows run from the data
 sources to the AI Classifier row just under them. Last in the menu, on every row
@@ -316,7 +353,7 @@ articles the analysis page lists, a record each, Europe PMC preprints 20, Europe
 Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
 three sources, so that 50 of their 150 records are duplicates; other
 sources hold none. An
-AI Classifier or Analysis or transformation row forwards all it receives, but Deduplicate
+AI Classifier, human classification or Analysis or transformation row forwards all it receives, but Deduplicate
 one record of each article: with PubMed Mirror and OpenAlex on, it gets
 130, finds 30 duplicates and forwards 100. The Filter forwards the records
 whose articles give, to each AI Classifier with answers picked on its
@@ -576,7 +613,9 @@ The shell is tested in three tiers:
    Compare's pages, the projects its settings page picks, imports from the
    open dialog, changes the kind of and removes, as the TOML has them, and
    its page's statistics and articles, narrowed by title and by whether
-   their judges agree, and the Filter
+   their judges agree, a human classification row added from an inserted
+   row's add box, its box's eye, cog wheel and "…" menu, its settings
+   page's import and judges, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
    page, "Load More", the calendar's upload days, the title search,
@@ -643,7 +682,10 @@ The shell is tested in three tiers:
    opens (`crates/ui/tests/`), the sample reviews and their filters, the
    article details and how their answers stand with the human reviewers',
    Compare's made-up answers and its statistics (Cohen's kappa,
-   sensitivity and specificity), what an
+   sensitivity and specificity), the projects it makes of project files
+   and of files imported, the human classification boxes' TOML, their
+   sample and made-up decisions and counts, the seeded projects (written
+   once, a deleted one staying deleted, and opening with their boxes), what an
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
    second and never while the TOML doesn't parse, files that aren't
@@ -667,7 +709,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Eighty-seven states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Ninety-three states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -707,8 +749,11 @@ The shell is tested in three tiers:
    branch, with answers picked to keep, a range slider and an LLM
    judging any text, and with a regex that isn't one; Count records' box
    with the count; Deduplicate's with the duplicates and the rest; an
-   article's page; and Compare's box, its page comparing with three
-   projects, and its settings page with a project imported) are
+   article's page; Compare's box, its page comparing with three
+   projects, and its settings page with a project imported; and the
+   seeded "Human screening" and "Conflict resolutions" projects' 🔬 pages
+   with their human classification boxes, each box's settings page and
+   its page) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
@@ -781,7 +826,7 @@ db, ui ← workspace ← editor ┐
   files, and `convert.rs`, which converts the JSON files from before they
   were TOML), `branches/`, `rows/`, `data_sources/`, `ai_classifiers/` (with the
   prompt library, `library/`, and its files' format, `prompt_file.rs`),
-  `analyses/` and `reviews/`. `app_folders.rs` says where the app folders
+  `human_classifiers/`, `analyses/` and `reviews/`. `app_folders.rs` says where the app folders
   are, and moves those of builds before out of Documents.
 - `agent`: the agent panel, its snapshot of the app, its backend trait and
   the Claude Code backend.

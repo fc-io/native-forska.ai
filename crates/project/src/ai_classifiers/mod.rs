@@ -160,6 +160,9 @@ pub struct Prompts {
     /// By the id of the row that includes them, with those of prompts the
     /// library doesn't have.
     included: HashMap<usize, HashSet<SharedString>>,
+    /// By the id of the row, the model that judges with its prompts, as its
+    /// TOML's `model` names it: none for the model Project Settings picks.
+    models: HashMap<usize, SharedString>,
     open_groups: HashSet<PromptGroup>,
     expanded: HashSet<SharedString>,
     /// Made when a page first shows it, as its fields need a window.
@@ -176,6 +179,7 @@ impl Prompts {
             prompts: library.read(cx).prompts().clone(),
             library,
             included: HashMap::default(),
+            models: HashMap::default(),
             open_groups: HashSet::from([PromptGroup::Existing]),
             expanded: HashSet::default(),
             draft: None,
@@ -315,6 +319,27 @@ impl Prompts {
     pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         if let Some(ids) = self.included.get(&from).cloned() {
             self.included.insert(to, ids);
+            cx.notify();
+        }
+        if let Some(model) = self.models.get(&from).cloned() {
+            self.models.insert(to, model);
+            cx.notify();
+        }
+    }
+
+    /// The model the row `row` judges with, if its TOML names one.
+    pub fn model(&self, row: usize) -> Option<&SharedString> {
+        self.models.get(&row)
+    }
+
+    /// Makes `model` the one the row `row` judges with, or with none, the
+    /// one Project Settings picks, as its TOML's `model` says.
+    pub fn set_model(&mut self, row: usize, model: Option<SharedString>, cx: &mut Context<Self>) {
+        let changed = match model {
+            Some(model) => self.models.insert(row, model.clone()) != Some(model),
+            None => self.models.remove(&row).is_some(),
+        };
+        if changed {
             cx.notify();
         }
     }

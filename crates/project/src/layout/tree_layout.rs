@@ -1,7 +1,9 @@
 //! The layout and the TOML views' text, kept by the 🔬 tab, and reading the text back into a layout.
 
 use super::*;
-use crate::analyses::{ClassifierId, CompareSettings, Keep, KeepOptions, TextKeep};
+use crate::analyses::{
+    ClassifierId, CompareSettings, Keep, KeepOptions, TextKeep, compare::current_id,
+};
 
 /// The project's layout and the TOML views' text, which the 🔬 tab owns
 /// with the rest of its setup. It reports each change to the layout,
@@ -18,8 +20,9 @@ pub struct TreeLayout {
     levels: Entity<Levels>,
     data_sources: Entity<DataSources>,
     ai_classifiers: Entity<Prompts>,
+    human_classifiers: Entity<HumanClassifiers>,
     analyses: Entity<Analyses>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 /// What a [`TreeLayout`] reports.
@@ -40,6 +43,7 @@ impl TreeLayout {
         levels: Entity<Levels>,
         data_sources: Entity<DataSources>,
         ai_classifiers: Entity<Prompts>,
+        human_classifiers: Entity<HumanClassifiers>,
         analyses: Entity<Analyses>,
         text: Option<Entity<Buffer>>,
         cx: &mut Context<Self>,
@@ -48,6 +52,7 @@ impl TreeLayout {
             levels.read(cx),
             data_sources.read(cx),
             ai_classifiers.read(cx),
+            human_classifiers.read(cx),
             analyses.read(cx),
         );
         let text = text.unwrap_or_else(|| cx.new(|cx| Buffer::new(&layout.to_toml(), None, cx)));
@@ -55,6 +60,7 @@ impl TreeLayout {
             cx.observe(&levels, |this, _, cx| this.refresh(cx)),
             cx.observe(&data_sources, |this, _, cx| this.refresh(cx)),
             cx.observe(&ai_classifiers, |this, _, cx| this.refresh(cx)),
+            cx.observe(&human_classifiers, |this, _, cx| this.refresh(cx)),
             cx.observe(&analyses, |this, _, cx| this.refresh(cx)),
             // A view's edit, or the file's text read back, not the layout
             // written here.
@@ -74,6 +80,7 @@ impl TreeLayout {
             levels,
             data_sources,
             ai_classifiers,
+            human_classifiers,
             analyses,
             _subscriptions: subscriptions,
         }
@@ -157,6 +164,7 @@ impl TreeLayout {
             self.levels.read(cx),
             self.data_sources.read(cx),
             self.ai_classifiers.read(cx),
+            self.human_classifiers.read(cx),
             self.analyses.read(cx),
         );
         layout.name = self.layout.name.clone();
@@ -237,6 +245,12 @@ impl TreeLayout {
                     row.analysis,
                 );
                 resolved.keep = row.keep.clone();
+                if row.kind == Some(LevelKind::AiClassifiers) {
+                    resolved.model = row.model.clone();
+                }
+                if row.kind == Some(LevelKind::HumanClassifiers) {
+                    resolved.human = row.human.clone();
+                }
                 if row.runs_compare() {
                     (resolved.compare_with, resolved.imported_projects) =
                         compare_fields(&compare_settings_of(row));
@@ -289,9 +303,13 @@ impl TreeLayout {
                 Some(LevelKind::DataSources) => self
                     .data_sources
                     .update(cx, |sources, cx| sources.set_enabled(row.id, keys(), cx)),
-                Some(LevelKind::AiClassifiers) => self
-                    .ai_classifiers
-                    .update(cx, |prompts, cx| prompts.set_included(row.id, keys(), cx)),
+                Some(LevelKind::AiClassifiers) => self.ai_classifiers.update(cx, |prompts, cx| {
+                    prompts.set_included(row.id, keys(), cx);
+                    prompts.set_model(row.id, row.model.clone().map(Into::into), cx);
+                }),
+                Some(LevelKind::HumanClassifiers) => self
+                    .human_classifiers
+                    .update(cx, |humans, cx| humans.set(row.id, row.human.clone(), cx)),
                 Some(LevelKind::AiAnalysis) => self.analyses.update(cx, |analyses, cx| {
                     analyses.set(row.id, row.analysis, cx);
                     if row.runs_compare() {
@@ -349,6 +367,7 @@ pub(crate) fn read(
     levels: &Levels,
     sources: &DataSources,
     classifiers: &Prompts,
+    humans: &HumanClassifiers,
     analyses: &Analyses,
 ) -> Layout {
     let layout = Layout {
@@ -372,6 +391,13 @@ pub(crate) fn read(
                 missing.into_iter().map(String::from).collect(),
                 analyses.analysis(row),
             );
+            match level.kind {
+                Some(LevelKind::AiClassifiers) => {
+                    layout_row.model = classifiers.model(row).map(ToString::to_string)
+                }
+                Some(LevelKind::HumanClassifiers) => layout_row.human = humans.human(row).cloned(),
+                _ => {}
+            }
             if layout_row.runs_compare() {
                 let settings = analyses.compare_settings(row).cloned().unwrap_or_default();
                 (layout_row.compare_with, layout_row.imported_projects) = compare_fields(&settings);
@@ -431,7 +457,7 @@ fn compare_settings_of(row: &LayoutRow) -> CompareSettings {
             .compare_with
             .iter()
             .flatten()
-            .map(|id| SharedString::from(id.clone()))
+            .map(|id| SharedString::from(current_id(id).to_string()))
             .collect(),
         imported: row.imported_projects.clone().unwrap_or_default(),
     }
@@ -556,10 +582,12 @@ pub(crate) fn fresh(levels: &Levels) -> Layout {
             kind: level.kind,
             data_sources: (level.kind == Some(LevelKind::DataSources)).then(Vec::new),
             prompts: (level.kind == Some(LevelKind::AiClassifiers)).then(Vec::new),
+            model: None,
             analysis: None,
             compare_with: None,
             keep: None,
             imported_projects: None,
+            human: None,
         }),
     }
 }
@@ -585,10 +613,12 @@ fn layout_row(
         kind,
         data_sources: None,
         prompts: None,
+        model: None,
         analysis: None,
         compare_with: None,
         keep: None,
         imported_projects: None,
+        human: None,
     };
     match kind {
         Some(LevelKind::DataSources) => {
@@ -613,7 +643,7 @@ fn layout_row(
             )
         }
         Some(LevelKind::AiAnalysis) => row.analysis = analysis,
-        None => {}
+        Some(LevelKind::HumanClassifiers) | None => {}
     }
     row
 }

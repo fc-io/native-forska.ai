@@ -12,6 +12,7 @@ use crate::{
     ai_classifiers::Prompts,
     analyses::{Analyses, Analysis, kept_answers},
     data_sources::DataSources,
+    human_classifiers::{HumanClassifiers, HumanKind},
     layout::{Layout, TreeLayout, TreeLayoutEvent},
     level::{Level, LevelKind, Levels},
     records::RecordRow,
@@ -19,7 +20,8 @@ use crate::{
 
 /// What a project is set up with: the tree's rows, its layout, whether it
 /// runs, its revision, and on the level pages its data sources, the
-/// prompts of its AI Classifiers and the analyses of its Analysis or transformation rows.
+/// prompts of its AI Classifiers, the boxes of its human classification
+/// rows and the analyses of its Analysis or transformation rows.
 /// The 🔬 tab owns it, so it outlives the pages.
 #[derive(Clone)]
 pub struct ProjectSetup {
@@ -30,6 +32,7 @@ pub struct ProjectSetup {
     pub revision: Entity<Revision>,
     pub data_sources: Entity<DataSources>,
     pub ai_classifiers: Entity<Prompts>,
+    pub human_classifiers: Entity<HumanClassifiers>,
     pub analyses: Entity<Analyses>,
 }
 
@@ -234,14 +237,17 @@ fn new_hash() -> SharedString {
 }
 
 /// Something a level's page has chosen, shown as a box on the level: a data
-/// source that is on, a prompt that is included, or the analysis the row
-/// runs.
+/// source that is on, a prompt that is included, a human classification
+/// box, or the analysis the row runs.
 pub(crate) struct Chosen {
-    /// The source's route, the prompt's id or the analysis's name.
+    /// The source's route, the prompt's id, or the box's or the analysis's
+    /// name.
     pub(crate) key: SharedString,
     pub(crate) name: SharedString,
     /// On an Analysis or transformation row, the analysis.
     pub(crate) analysis: Option<Analysis>,
+    /// On a human classification row, the box's kind.
+    pub(crate) human: Option<HumanKind>,
 }
 
 /// Each of `levels` as records flow down through it (see
@@ -293,7 +299,8 @@ pub fn box_count(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) ->
 
 /// What the row `row`, of `kind`, has chosen on its page, in the page's
 /// order: the data sources that are on, by name, the prompts it includes,
-/// by heading, or the analysis it runs, by name.
+/// by heading, its human classification box, by its kind's name, or the
+/// analysis it runs, by name.
 pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> Vec<Chosen> {
     match kind {
         LevelKind::DataSources => setup
@@ -304,6 +311,7 @@ pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App
                 key: source.route.clone(),
                 name: source.display_name(),
                 analysis: None,
+                human: None,
             })
             .collect(),
         LevelKind::AiClassifiers => setup
@@ -314,7 +322,20 @@ pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App
                 key: prompt.id.clone(),
                 name: prompt.title(),
                 analysis: None,
+                human: None,
             })
+            .collect(),
+        LevelKind::HumanClassifiers => setup
+            .human_classifiers
+            .read(cx)
+            .kind(row)
+            .map(|kind| Chosen {
+                key: kind.name().into(),
+                name: kind.name().into(),
+                analysis: None,
+                human: Some(kind),
+            })
+            .into_iter()
             .collect(),
         LevelKind::AiAnalysis => setup
             .analyses
@@ -324,6 +345,7 @@ pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App
                 key: analysis.name().into(),
                 name: analysis.name().into(),
                 analysis: Some(analysis),
+                human: None,
             })
             .into_iter()
             .collect(),

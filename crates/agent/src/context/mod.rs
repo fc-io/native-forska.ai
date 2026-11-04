@@ -16,8 +16,12 @@ use editor::Editor;
 use gpui_kit::*;
 use project::{
     ai_classifiers::{Classifications, PromptGroup, Prompts},
-    analyses::Analysis,
+    analyses::{
+        Analysis,
+        compare::{CompareProject, listed_for},
+    },
     data_sources::ImportGroup,
+    human_classifiers::{HumanKind, JudgeRow, count_line},
     layout::{Kept, Layout},
     level::LevelKind,
     records::{
@@ -67,6 +71,9 @@ pub struct AppSnapshot {
     pub tabs: Vec<TabSnapshot>,
     /// The text of each buffer an editor tab shows, once each.
     pub documents: Vec<DocumentSnapshot>,
+    /// The projects a Compare row can compare with: the other project
+    /// files.
+    pub compare_projects: Vec<CompareProject>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,6 +172,7 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
         let layout = setup.layout.read(cx);
         snapshot.layout = Some(layout.layout().clone());
         snapshot.layout_error = layout.error().map(ToString::to_string);
+        snapshot.compare_projects = listed_for(&setup, cx);
         snapshot.running = setup.run.read(cx).is_running();
         let revision = setup.revision.read(cx);
         snapshot.revision = revision
@@ -434,7 +442,15 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          other forska.ai projects: the project \"cov 8 | opus 5.5 load test 26-10-23\" \
          (Claude Opus 5.5) on the same six prompts, the human screening, and the \
          resolutions of the conflicts between the AI and the humans, all copied from \
-         the server; the projects imported from files answer made up.\n\n",
+         the server; the projects imported from files answer made up. Those projects \
+         are project files of their own, in the app folders' projects/ (Compare lists \
+         every other project there), seeded once from the sample. A human \
+         classification row forwards all it receives too: its box is a human \
+         screening, the reviewers' decision on each article, or a conflict \
+         resolution, the decisions that settle where the judges above it (AI \
+         Classifier rows and human screenings) disagree; their decisions are the \
+         sample's (the server's human screening and conflict resolutions), or made up \
+         for a file imported on the box's settings page.\n\n",
         held(EUROPE_PMC_PREPRINTS_ROUTE),
         held(EUROPE_PMC_PUBMED_ROUTE),
         held(OPENALEX_ROUTE),
@@ -452,8 +468,12 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         let kind = match row.kind {
             Some(LevelKind::DataSources) => "data sources",
             Some(LevelKind::AiClassifiers) => "AI Classifier",
+            Some(LevelKind::HumanClassifiers) => "human classification",
             Some(LevelKind::AiAnalysis) => "Analysis or transformation",
-            None => "new row, type not picked yet (AI Classifier, or Analysis or transformation)",
+            None => {
+                "new row, type not picked yet (AI Classifier, human classification, or \
+                 Analysis or transformation)"
+            }
         };
         out.push_str(&format!(
             "{}. Row \"{}\" (id {}, {kind})\n",
@@ -490,7 +510,48 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                         .unwrap_or_else(|| id.clone());
                     out.push_str(&format!("   - Prompt \"{name}\" (id {id})\n"));
                 }
+                if let Some(model) = &row.model {
+                    out.push_str(&format!("   - Judges with the model \"{model}\"\n"));
+                }
             }
+            Some(LevelKind::HumanClassifiers) => match &row.human {
+                Some(human) => {
+                    let above: Vec<JudgeRow> = rows[..ix]
+                        .iter()
+                        .filter_map(JudgeRow::of_layout)
+                        .filter(JudgeRow::is_settleable)
+                        .collect();
+                    let source = match &human.file {
+                        Some(file) => format!("imported from {file}, made up"),
+                        None => "the sample's".into(),
+                    };
+                    out.push_str(&format!(
+                        "   - Box \"{}\": {}; decisions {source}; its box shows: {}\n",
+                        human.kind.name(),
+                        human.kind.description(),
+                        count_line(human, &above)
+                    ));
+                    if human.kind == HumanKind::Screening {
+                        let names: Vec<String> =
+                            human.reviewer_names().iter().map(|n| format!("\"{n}\"")).collect();
+                        out.push_str(&format!("   - Reviewers: {}\n", names.join(", ")));
+                    } else {
+                        let settled: Vec<String> = human
+                            .settled(&above)
+                            .iter()
+                            .map(|judge| format!("\"{}\" (id {})", judge.name, judge.row))
+                            .collect();
+                        out.push_str(&format!(
+                            "   - Settles: {}; resolved by {}\n",
+                            if settled.is_empty() { "no judge above yet".into() } else { settled.join(", ") },
+                            human.resolved_by.unwrap_or_default().label().to_lowercase()
+                        ));
+                    }
+                }
+                None => out.push_str(
+                    "   - No box yet: its page offers a human screening or a conflict resolution.\n",
+                ),
+            },
             Some(LevelKind::AiAnalysis) => match row.analysis {
                 Some(analysis) => {
                     out.push_str(&format!(

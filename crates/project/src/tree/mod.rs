@@ -222,6 +222,9 @@ use crate::{
     },
     data_sources::{self, DataSources, DataSourcesPageEvent},
     file::ProjectState,
+    human_classifiers::{
+        self, HumanClassifiers, HumanKind, REMOVE_HUMAN_LABEL, open_human_page, open_human_settings,
+    },
     layout::{TomlView, TreeLayout},
     level::{BranchRemoved, Level, LevelKind, Levels},
     records::{RecordCounts, format_count, record_counts},
@@ -441,6 +444,7 @@ impl LevelKind {
         match self {
             Self::DataSources => TreeEvent::AddDataSource,
             Self::AiClassifiers => TreeEvent::AddAiClassifier,
+            Self::HumanClassifiers => TreeEvent::AddHumanClassification,
             Self::AiAnalysis => TreeEvent::AddAiAnalysis,
         }
     }
@@ -452,6 +456,7 @@ pub enum TreeEvent {
     /// or space.
     AddDataSource,
     AddAiClassifier,
+    AddHumanClassification,
     AddAiAnalysis,
 }
 
@@ -509,7 +514,7 @@ pub struct TreeItem {
     /// clone shares.
     state: Option<Entity<ProjectState>>,
     _observe_state: Option<Subscription>,
-    _observe_setup: [Subscription; 8],
+    _observe_setup: [Subscription; 9],
 }
 
 /// Where a frame drew the branches' borders or the rows' bands, by the id of

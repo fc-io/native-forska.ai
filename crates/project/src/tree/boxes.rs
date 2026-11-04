@@ -1,6 +1,45 @@
-//! A row's boxes: the chosen ones, the add box and plus button, and an analysis's buttons.
+//! A row's boxes: the chosen ones, the add box and plus button, and an
+//! analysis's or a human classification's buttons.
 
 use super::*;
+
+/// What a box's eye, cog wheel and "…" menu show: an analysis's pages, or a
+/// human classification box's.
+#[derive(Clone, Copy)]
+enum BoxPages {
+    Analysis(Analysis),
+    Human(HumanKind),
+}
+
+impl BoxPages {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Analysis(analysis) => analysis.name(),
+            Self::Human(kind) => kind.name(),
+        }
+    }
+
+    fn show_label(self) -> &'static str {
+        match self {
+            Self::Analysis(analysis) => analysis.show_label(),
+            Self::Human(kind) => kind.show_label(),
+        }
+    }
+
+    fn settings_label(self) -> &'static str {
+        match self {
+            Self::Analysis(analysis) => analysis.settings_label(),
+            Self::Human(kind) => kind.settings_label(),
+        }
+    }
+
+    fn remove_label(self) -> &'static str {
+        match self {
+            Self::Analysis(_) => REMOVE_ANALYSIS_LABEL,
+            Self::Human(_) => REMOVE_HUMAN_LABEL,
+        }
+    }
+}
 
 /// What a level's line of boxes shows, laid out in `size` at `rem_size`:
 /// the boxes chosen, and the records the row receives and keeps, which the
@@ -142,6 +181,10 @@ impl TreeItem {
                 .setup
                 .ai_classifiers
                 .update(cx, |prompts, cx| prompts.exclude(at.id, key, cx)),
+            LevelKind::HumanClassifiers => self
+                .setup
+                .human_classifiers
+                .update(cx, |humans, cx| humans.set(at.id, None, cx)),
             LevelKind::AiAnalysis => self
                 .setup
                 .analyses
@@ -172,6 +215,7 @@ impl TreeItem {
             key,
             name,
             analysis,
+            human,
         } = chosen;
         // A prompt's box, on an AI Classifier row, opens its page, and the
         // box of an analysis that shows counts its settings page; the other
@@ -186,9 +230,22 @@ impl TreeItem {
             .into_iter()
             .map(|(label, count)| (label, format_count(count).into()))
             .collect();
-        let buttons = analysis
-            .filter(|analysis| !analysis.shows_counts())
-            .map(|analysis| self.render_analysis_buttons(at, n, analysis, cx));
+        let pages = match (analysis, human) {
+            (Some(analysis), _) if !analysis.shows_counts() => Some(BoxPages::Analysis(analysis)),
+            (_, Some(kind)) => Some(BoxPages::Human(kind)),
+            _ => None,
+        };
+        let buttons = pages.map(|pages| self.render_box_buttons(at, n, pages, cx));
+        // A human classification box says under its name how many decisions
+        // it holds, or conflicts it settled.
+        let line = human
+            .and_then(|_| {
+                let setup = &self.setup;
+                let human = setup.human_classifiers.read(cx).human(at.id)?.clone();
+                let above = human_classifiers::judges_above(setup, at.id, cx);
+                Some(human_classifiers::count_line(&human, &above))
+            })
+            .map(SharedString::from);
         // The stack is painted first, under the box. The button is the
         // box's sibling, painted after it, not its child: GPUI paints an
         // element's border over its children, and the box's corner must not
@@ -232,6 +289,7 @@ impl TreeItem {
                             }))
                     })
                     .when_some(more.clone(), |this, more| this.aria_description(more))
+                    .when_some(line.clone(), |this, line| this.aria_description(line))
                     .when(!counts.is_empty(), |this| {
                         let lines: Vec<String> = counts
                             .iter()
@@ -256,6 +314,18 @@ impl TreeItem {
                             .text_ellipsis()
                             .child(name.clone()),
                     )
+                    .when_some(line, |this, line| {
+                        this.child(
+                            div()
+                                .debug_selector(move || format!("tree-level-{ix}-node-{n}-line"))
+                                .w_full()
+                                .text_center()
+                                .truncate()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_muted)
+                                .child(line),
+                        )
+                    })
                     .when_some(more, |this, more| {
                         this.child(
                             div()
@@ -328,15 +398,15 @@ impl TreeItem {
             )
     }
 
-    /// An Analysis or transformation box's square buttons, side by side under its name: an
-    /// eye that shows the analysis's page, a cog wheel that shows its
-    /// settings page, and a "…" button whose menu does the same or takes the
-    /// analysis out of the row.
-    fn render_analysis_buttons(
+    /// An Analysis or transformation box's or a human classification box's
+    /// square buttons, side by side under its name: an eye that shows its
+    /// page, a cog wheel that shows its settings page, and a "…" button
+    /// whose menu does the same or takes it out of the row.
+    fn render_box_buttons(
         &self,
         at: RowRef,
         n: usize,
-        analysis: Analysis,
+        pages: BoxPages,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let RowRef { ix, id, .. } = at;
@@ -350,21 +420,18 @@ impl TreeItem {
             )
             .debug_selector(move || format!("tree-level-{ix}-node-{n}-{name}"))
         };
-        let show = button("show", icons::EYE, analysis.show_label().into()).on_click(cx.listener(
-            move |this, _: &ClickEvent, window, cx| this.show_analysis(at, analysis, window, cx),
+        let show = button("show", icons::EYE, pages.show_label().into()).on_click(cx.listener(
+            move |this, _: &ClickEvent, window, cx| this.show_pages(at, pages, false, window, cx),
         ));
-        let settings = button(
-            "settings",
-            icons::SETTINGS,
-            analysis.settings_label().into(),
-        )
-        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-            this.show_analysis_settings(at, analysis, window, cx)
-        }));
+        let settings = button("settings", icons::SETTINGS, pages.settings_label().into()).on_click(
+            cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.show_pages(at, pages, true, window, cx)
+            }),
+        );
         let actions = button(
             "actions",
             icons::ELLIPSIS,
-            format!("Actions for {}", analysis.name()).into(),
+            format!("Actions for {}", pages.name()).into(),
         );
         let (tree, focus) = (cx.weak_entity(), self.focus_handle.clone());
         let actions = RowActionsButton {
@@ -372,29 +439,31 @@ impl TreeItem {
             open: false,
         }
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu: PopupMenu, _, _| {
-            type Action = fn(&mut TreeItem, RowRef, Analysis, &mut Window, &mut Context<TreeItem>);
+            type Action = fn(&mut TreeItem, RowRef, BoxPages, &mut Window, &mut Context<TreeItem>);
             let entry = |label, action: Action| {
                 let tree = tree.clone();
                 menu_entry(label, None, focus.clone()).on_click(move |_, window, cx| {
-                    tree.update(cx, |tree, cx| action(tree, at, analysis, window, cx))
+                    tree.update(cx, |tree, cx| action(tree, at, pages, window, cx))
                         .ok();
                 })
             };
-            menu.item(entry(analysis.show_label(), Self::show_analysis))
-                .item(entry(
-                    analysis.settings_label(),
-                    Self::show_analysis_settings,
-                ))
-                .separator()
-                .item(entry(
-                    REMOVE_ANALYSIS_LABEL,
-                    |tree, at, analysis, window, cx| {
-                        // The page keeps the focus as the "…" button, which had
-                        // it, goes.
-                        window.focus(&tree.focus_handle, cx);
-                        tree.unchoose(at, &analysis.name().into(), cx)
-                    },
-                ))
+            menu.item(entry(pages.show_label(), |tree, at, pages, window, cx| {
+                tree.show_pages(at, pages, false, window, cx)
+            }))
+            .item(entry(
+                pages.settings_label(),
+                |tree, at, pages, window, cx| tree.show_pages(at, pages, true, window, cx),
+            ))
+            .separator()
+            .item(entry(
+                pages.remove_label(),
+                |tree, at, pages, window, cx| {
+                    // The page keeps the focus as the "…" button, which had
+                    // it, goes.
+                    window.focus(&tree.focus_handle, cx);
+                    tree.unchoose(at, &pages.name().into(), cx)
+                },
+            ))
         });
         div()
             .flex()
@@ -479,17 +548,31 @@ impl TreeItem {
         });
     }
 
-    /// Shows the page of `analysis`, which the row `at` runs, as its box's
-    /// eye button does: the open one, or a new one.
-    fn show_analysis(
+    /// Shows the page of the box of the row `at`, as its eye button does,
+    /// or with `settings`, its settings page, as its cog wheel does: the
+    /// open one, or a new one.
+    fn show_pages(
         &mut self,
         at: RowRef,
-        analysis: Analysis,
+        pages: BoxPages,
+        settings: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.in_workspace(window, cx, move |workspace, setup, window, cx| {
-            open_analysis_page(workspace, setup, at.id, analysis, window, cx)
+            let row = at.id;
+            match (pages, settings) {
+                (BoxPages::Analysis(analysis), false) => {
+                    open_analysis_page(workspace, setup, row, analysis, window, cx)
+                }
+                (BoxPages::Analysis(analysis), true) => {
+                    open_analysis_settings(workspace, setup, row, analysis, window, cx)
+                }
+                (BoxPages::Human(_), false) => open_human_page(workspace, setup, row, window, cx),
+                (BoxPages::Human(_), true) => {
+                    open_human_settings(workspace, setup, row, window, cx)
+                }
+            }
         });
     }
 

@@ -579,7 +579,8 @@ pub enum Missing {
     Classifier,
     /// A row above it, called `name`, has nothing chosen, so it passes no
     /// records on: an inserted row with no type yet, an AI Classifier that
-    /// includes no prompt or an Analysis or transformation row that runs nothing.
+    /// includes no prompt, a human classification row without a box or an
+    /// Analysis or transformation row that runs nothing.
     Empty {
         name: SharedString,
         kind: Option<LevelKind>,
@@ -600,6 +601,13 @@ impl Missing {
                 name,
                 kind: Some(LevelKind::AiClassifiers),
             } => format!("Include a prompt in the AI Classifier row \u{201c}{name}\u{201d}."),
+            Self::Empty {
+                name,
+                kind: Some(LevelKind::HumanClassifiers),
+            } => format!(
+                "Pick a human screening or a conflict resolution for the human classification \
+                 row \u{201c}{name}\u{201d}: it passes no records on yet."
+            ),
             Self::Empty {
                 name,
                 kind: Some(LevelKind::AiAnalysis),

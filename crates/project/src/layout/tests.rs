@@ -22,6 +22,8 @@ fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
         compare_with: None,
         keep: None,
         imported_projects: None,
+        model: None,
+        human: None,
     }
 }
 
@@ -829,8 +831,8 @@ fn a_mistake_in_the_toml_is_told_at_its_line_and_column() {
         (
             format!("{sources}id = 2\ncolour = \"red\"\n"),
             "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, \
-             `prompts`, `analysis`, `compare_with`, `keep`, `imported_projects`, `branches`, \
-             `groups` at line 7 column 1",
+             `prompts`, `model`, `analysis`, `compare_with`, `keep`, `imported_projects`, \
+             `human`, `branches`, `groups` at line 7 column 1",
         ),
         (
             format!("{sources}id = 2\n\n[[rows.keep]]\nrow = 1\n"),

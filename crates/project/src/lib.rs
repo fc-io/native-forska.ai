@@ -7,8 +7,9 @@
 //! `mod.rs` and its pages beside it: [`tree`] is the 🔬 page, [`layout`]
 //! its TOML, [`file`] the project files that TOML is kept in, [`branches`]
 //! the tabbed branches of rows, [`rows`] a row's name and settings, and
-//! [`data_sources`], [`ai_classifiers`], [`analyses`] and [`reviews`] what
-//! a row draws on, screens with, runs and judged. [`app_folders`] is where
+//! [`data_sources`], [`ai_classifiers`], [`human_classifiers`], [`analyses`]
+//! and [`reviews`] what a row draws on, screens with, has people decide,
+//! runs and judged. [`app_folders`] is where
 //! the project files and the AI Classifier prompts are kept, and [`slug`]
 //! how both are named.
 //!
@@ -21,6 +22,7 @@ pub mod app_folders;
 pub mod branches;
 pub mod data_sources;
 pub mod file;
+pub mod human_classifiers;
 pub mod layout;
 pub mod level;
 pub mod records;

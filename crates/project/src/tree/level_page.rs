@@ -23,15 +23,16 @@ pub fn open_level_page(
 
 /// A level's page, opened from its add box. The Data Source page lists the
 /// data sources to switch on, the AI Classifier page the prompts the row
-/// includes and new ones to write, and the Analysis or transformation page the analyses,
-/// of which the row runs one at a time.
+/// includes and new ones to write, the Human classification page the kinds
+/// of box, of which the row holds one, and the Analysis or transformation
+/// page the analyses, of which the row runs one at a time.
 pub struct LevelPage {
     kind: LevelKind,
     /// The id of the row whose add box opened it.
     row: usize,
     setup: ProjectSetup,
     focus_handle: FocusHandle,
-    _observe: [Subscription; 3],
+    _observe: [Subscription; 4],
 }
 
 impl LevelPage {
@@ -53,6 +54,7 @@ impl LevelPage {
             _observe: [
                 cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
                 cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+                cx.observe(&setup.human_classifiers, |_, _, cx| cx.notify()),
                 cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
             ],
             setup,
@@ -109,6 +111,11 @@ impl Render for LevelPage {
             )),
             LevelKind::AiClassifiers => page.child(ai_classifiers::render_page(
                 &self.setup.ai_classifiers,
+                self.row,
+                cx,
+            )),
+            LevelKind::HumanClassifiers => page.child(human_classifiers::render_page(
+                &self.setup.human_classifiers,
                 self.row,
                 cx,
             )),

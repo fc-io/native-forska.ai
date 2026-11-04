@@ -315,7 +315,11 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     });
     assert_eq!(
         ROW_TYPES.map(LevelKind::page_title),
-        ["AI Classifier", "Analysis or transformation"]
+        [
+            "AI Classifier",
+            "Human classification",
+            "Analysis or transformation"
+        ]
     );
 
     // The data sources' row has a name but no type to pick.
@@ -359,7 +363,7 @@ fn a_rows_settings_page_picks_its_type_and_its_ai_classifiers_prompts(cx: &mut T
     // Classifier's part goes, and so does its box on the 🔬 page, though the
     // prompt stays the row's.
     settings(&mut h, 1);
-    pick(&mut h, "down enter");
+    pick(&mut h, "down down enter");
     assert_eq!(
         picked(&mut h).as_deref(),
         Some("Analysis or transformation")

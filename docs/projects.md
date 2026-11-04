@@ -127,6 +127,22 @@ project files (see "Projects"), and `classification_prompts/`, the AI
 Classifier prompts, a TOML file each. Save on an untitled editor starts in
 Documents.
 
+At launch, `projects/` is seeded with the projects a Compare row compared
+with in builds before, from a catalogue in the code, now project files of
+their own (`crates/project/src/file/seed/`, `crates/project/src/file/seed.rs`),
+each answering the sample articles as on the local server: "cov 8 | opus
+5.5 load test 26-10-23", the sample's data sources, an AI Classifier row
+of the six screening prompts judged with Claude Opus 5.5 (its `model`) and
+Deduplicate; "Human screening", the data sources and a human
+classification row holding the reviewers' human screening; and "Conflict
+resolutions", the data sources, the AI Classifiers the sample's project
+judged with (GPT-6-Astra), the human screening, and a conflict resolution
+that settles the two. Each is written once, into a `projects/` that is new
+or there already, unless a file there has its name, and recorded in
+`seeded_projects.toml` beside the folders, so a project the user deletes
+doesn't come back. Compare lists every project in `projects/` but the one
+open, and its "Import Project…" writes the file picked there as a project.
+
 Builds before kept both in `~/Documents/forska.ai` (the home directory's
 `forska.ai` where there is no Documents). At launch, before the prompts
 and projects load, and unless `FORSKA_DATA_DIR` is set, each file in them

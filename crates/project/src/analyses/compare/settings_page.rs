@@ -1,11 +1,16 @@
 //! The Compare settings page, which the cog wheel on a Compare box shows:
-//! the forska.ai projects to compare the row's answers with, a card each to
-//! pick, in one list whoever judged: AI projects with their models, human
-//! screenings and conflict resolutions, then those imported. "Import
+//! the forska.ai projects to compare the row's answers with, the project
+//! files in `projects/` but the open one's, a card each to pick, in one
+//! list whoever judged: AI projects with their models, human screenings and
+//! conflict resolutions, then those imported by builds before. "Import
 //! Project…" top right asks for a file in the system's open dialog, a
-//! forska.ai project export or a table of reviewers' decisions, and adds
-//! the project in it to the list, picked; its card offers its kind, as the file's name
-//! suggested it, to change, and a button that takes it out again.
+//! forska.ai project export or a table of reviewers' decisions, writes it
+//! into `projects/` as a project of the kind its name says (see
+//! [`super::import_project`]) and picks it. Without app folders, as in
+//! tests, the list is the seeded projects', and an import is kept in the
+//! row's TOML, as builds before kept it: its card offers its kind, as the
+//! file's name suggested it, to change, and a button that takes it out
+//! again.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -13,9 +18,9 @@ use ui::{list_page, theme};
 use workspace::Item;
 
 use super::page::kind_badge;
-use super::{CompareProject, ProjectKind};
-use crate::analyses::Analysis;
+use super::{CompareProject, ProjectKind, import_project, listed_for};
 use crate::setup::ProjectSetup;
+use crate::{analyses::Analysis, app_folders::AppFolders};
 
 /// The header's button that imports a project from a file, and what screen
 /// readers call it.
@@ -24,9 +29,10 @@ pub const IMPORT_LABEL: &str = "Import Project\u{2026}";
 pub const PROJECTS_LABEL: &str = "Projects to compare with";
 
 /// What the page says over the projects.
-const PROJECTS_DESCRIPTION: &str = "The row's answers are compared with each project picked. \
-     AI projects, human screenings and conflict resolutions are all projects; import one from \
-     a forska.ai project export or a table of reviewers' decisions with Import Project\u{2026}";
+const PROJECTS_DESCRIPTION: &str = "The row's answers are compared with each project picked: \
+     your other projects, AI projects, human screenings and conflict resolutions alike, each of \
+     the kind its rows make it. Import Project\u{2026} adds one from a forska.ai project export \
+     or a table of reviewers' decisions, as a project of its own.";
 
 /// The settings page of the Compare a row runs.
 pub struct CompareSettingsPage {
@@ -55,9 +61,31 @@ impl CompareSettingsPage {
         self.row
     }
 
-    /// Asks for the files of projects to import in the system's open
-    /// dialog, and imports each, picked (see
+    /// Imports the files at `paths` as projects, each picked: into
+    /// `projects/` as project files (see [`import_project`]), or without
+    /// app folders into the row's TOML (see
     /// [`Analyses::import_projects`](crate::analyses::Analyses::import_projects)).
+    pub fn import_paths(&self, paths: &[std::path::PathBuf], cx: &mut App) {
+        let (analyses, row) = (self.setup.analyses.clone(), self.row);
+        let Some(dir) = AppFolders::global(cx).map(AppFolders::projects) else {
+            analyses.update(cx, |analyses, cx| {
+                analyses.import_projects(row, paths, cx);
+            });
+            return;
+        };
+        for path in paths {
+            match import_project(&dir, path) {
+                Ok(file) => {
+                    let id = crate::file::file_stem(&file).into();
+                    analyses.update(cx, |analyses, cx| analyses.pick_compared(row, id, cx));
+                }
+                Err(err) => eprintln!("forska: couldn't import {}: {err}", path.display()),
+            }
+        }
+    }
+
+    /// Asks for the files of projects to import in the system's open
+    /// dialog, and imports each, picked (see [`Self::import_paths`]).
     pub fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -65,14 +93,12 @@ impl CompareSettingsPage {
             multiple: true,
             prompt: Some("Import".into()),
         });
-        let (analyses, row) = (self.setup.analyses.clone(), self.row);
-        cx.spawn_in(window, async move |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let Some(paths) = picked.await.ok().and_then(Result::ok).flatten() else {
                 return;
             };
-            analyses.update(cx, |analyses, cx| {
-                analyses.import_projects(row, &paths, cx);
-            });
+            this.update(cx, |this, cx| this.import_paths(&paths, cx))
+                .ok();
         })
         .detach();
     }
@@ -89,8 +115,9 @@ impl CompareSettingsPage {
     /// many are picked, then a card for each project.
     fn render_projects(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
+        let listed = listed_for(&self.setup, cx);
         let analyses = self.setup.analyses.read(cx);
-        let projects = analyses.compare_projects(self.row);
+        let projects = analyses.compare_projects(self.row, listed);
         let picked = projects
             .iter()
             .filter(|project| analyses.is_compared(self.row, &project.id))

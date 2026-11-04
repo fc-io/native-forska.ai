@@ -23,11 +23,15 @@ pub fn render_page<V: 'static>(
 /// included".
 fn summary(classifiers: &Entity<Prompts>, row: usize, cx: &App) -> String {
     let model = classifiers.read(cx);
-    format!(
+    let included = format!(
         "{} of {} included",
         model.included_count(row),
         model.prompts().len()
-    )
+    );
+    match model.model(row) {
+        Some(judge) => format!("{included} \u{b7} {judge}"),
+        None => included,
+    }
 }
 
 /// "Add Prompt", which adds the new prompt to the saved prompts, included
