@@ -422,20 +422,23 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          page counts them: sample articles on antibiotic stewardship, spread over \
          the sources, a record each, so that an article two or three sources hold \
          comes down as two or three records. Europe PMC preprints hold {} records, \
-         Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; a \
-         Covidence import holds {}, other sources none. An AI Classifier row and an \
+         Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; other \
+         sources hold none. An AI Classifier row and an \
          Analysis or transformation row forward all the records they receive, but one running \
          Deduplicate keeps one record of each article and forwards those, and one running \
          the Filter forwards those whose articles give, to each AI Classifier prompt with \
          answers picked, one of them (each article's answer to a prompt is made up, the \
          same each time). One running Compare forwards all it receives, and compares the \
-         answers the AI Classifiers above it give with the judgments of other forska.ai \
-         projects, AI, human screenings or conflict resolutions, made up too.\n\n",
+         answers the AI Classifiers above it give, the decisions the project \"cov 8 | ai \
+         revision 26-10-21\" (GPT-6-Astra) made on the articles, with the judgments of \
+         other forska.ai projects: the project \"cov 8 | opus 5.5 load test 26-10-23\" \
+         (Claude Opus 5.5) on the same six prompts, the human screening, and the \
+         resolutions of the conflicts between the AI and the humans, all copied from \
+         the server; the projects imported from files answer made up.\n\n",
         held(EUROPE_PMC_PREPRINTS_ROUTE),
         held(EUROPE_PMC_PUBMED_ROUTE),
         held(OPENALEX_ROUTE),
         format_count(Reviews::sample().articles.len() as u64),
-        held("covidence:"),
     ));
     if layout.tree.branches().len() > 1 {
         out.push_str(

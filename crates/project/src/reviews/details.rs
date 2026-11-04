@@ -1,13 +1,16 @@
 //! What an article's page shows of it, after the web app's review detail
 //! (`/api/projectsreview`, shown at `/projects/:id/reviews-llm/:articleId`):
 //! its authors, abstract and metadata, the LLM's judgments with their
-//! explanations and quotes, the human reviewers' answers, and the other
-//! records of its study that Covidence holds.
+//! explanations and quotes, and the human reviewers' answers; and what
+//! the projects a Compare row compares with answered it.
 //!
 //! The details are a copy for now: [`SAMPLE_ARTICLES`] holds the server's
-//! details of each article in [`super::SAMPLE_REVIEWS`], with the prompts
-//! the judgments answer listed once instead of in each judgment. They are
-//! parsed the first time a page asks for them.
+//! details of each article in [`super::SAMPLE_REVIEWS`] in the project
+//! "cov 8 | ai revision 26-10-21 | v5 missing info passes through", which
+//! GPT-6-Astra judged, with the prompts the judgments answer listed once
+//! instead of in each judgment, and the decisions of the projects it was
+//! compared with on the server (see [`ArticleDetails::compared`]). They
+//! are parsed the first time a page asks for them.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -79,9 +82,7 @@ pub struct ArticleDetails {
     pub article_authors: Vec<SharedString>,
     /// Its abstract.
     pub article_summary: Option<SharedString>,
-    /// The id its source gave it, such as a Covidence record's.
-    pub article_id: Option<SharedString>,
-    pub url: Option<SharedString>,
+    pub doi: Option<SharedString>,
     #[serde(default)]
     pub article_metadata: Vec<MetadataLine>,
     /// "summary" when the human reviewers made one decision on the whole
@@ -98,12 +99,12 @@ pub struct ArticleDetails {
     pub judgments: Vec<Judgment>,
     #[serde(default)]
     pub human_assessments_by_user: Vec<HumanAssessments>,
-    /// The records Covidence holds of its study, its own among them.
+    /// The decisions of the projects a Compare row compares with, by their
+    /// ids in its catalogue (see [`crate::analyses::compare::catalogue`]):
+    /// "yes", "no" or "maybe", from the server's comparisons of this
+    /// project with them.
     #[serde(default)]
-    pub covidence_related_records: Vec<RelatedRecord>,
-    /// Whether it holds more than those.
-    #[serde(default)]
-    pub covidence_related_records_overflow: bool,
+    pub compared: HashMap<SharedString, SharedString>,
 }
 
 impl ArticleDetails {
@@ -363,60 +364,6 @@ pub struct PromptText {
     pub original_text: SharedString,
 }
 
-/// A record Covidence holds of the article's study.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct RelatedRecord {
-    pub id: SharedString,
-    pub article_title: SharedString,
-    pub article_external_id: Option<SharedString>,
-    pub article_url: Option<SharedString>,
-    pub covidence_ids: Vec<SharedString>,
-    pub reference_ids: Vec<SharedString>,
-    /// The screening stages it is in, by Covidence's names for them.
-    pub stage_membership: HashMap<String, bool>,
-    /// Whether it is the article's own.
-    pub is_current_record: bool,
-    pub is_seeded_human_judgment_answered: bool,
-    pub seeded_human_judgment_answer: Option<SharedString>,
-    pub has_study_decision_conflict: bool,
-}
-
-impl RelatedRecord {
-    /// Its id at its source, else its own.
-    pub fn external_id(&self) -> SharedString {
-        self.article_external_id
-            .clone()
-            .unwrap_or_else(|| self.id.clone())
-    }
-
-    /// The stages it is in, as the web page names them, in its order.
-    pub fn stage_labels(&self) -> Vec<&'static str> {
-        [
-            ("irrelevant", "Irrelevant"),
-            ("full_text", "Select"),
-            ("excluded", "Excluded"),
-            ("included", "Included"),
-            ("all", "Screen"),
-        ]
-        .into_iter()
-        .filter(|(stage, _)| self.stage_membership.get(*stage) == Some(&true))
-        .map(|(_, label)| label)
-        .collect()
-    }
-
-    /// The decision Covidence's reviewers made on it, as its badge reads.
-    pub fn answer_label(&self) -> &'static str {
-        if !self.is_seeded_human_judgment_answered {
-            "Unanswered"
-        } else if self.seeded_human_judgment_answer.as_deref() == Some("yes") {
-            "Seeded yes"
-        } else {
-            "Seeded no"
-        }
-    }
-}
-
 fn trimmed(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|text| !text.is_empty())
 }
@@ -548,22 +495,5 @@ mod tests {
                 ("Full text", false)
             ])
         );
-    }
-
-    #[test]
-    fn a_related_record_names_its_stages_and_decision() {
-        let record = RelatedRecord {
-            stage_membership: [("full_text", true), ("all", true), ("excluded", false)]
-                .into_iter()
-                .map(|(stage, on)| (stage.to_string(), on))
-                .collect(),
-            is_seeded_human_judgment_answered: true,
-            seeded_human_judgment_answer: Some("yes".into()),
-            ..RelatedRecord::default()
-        };
-        assert_eq!(record.stage_labels(), ["Select", "Screen"]);
-        assert_eq!(record.answer_label(), "Seeded yes");
-        assert_eq!(RelatedRecord::default().answer_label(), "Unanswered");
-        assert_eq!(RelatedRecord::default().external_id(), "");
     }
 }

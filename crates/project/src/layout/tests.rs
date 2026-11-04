@@ -654,7 +654,7 @@ fn a_compare_row_lists_the_projects_it_compares_with_and_those_imported() {
     let mut layout = sample();
     if let Item::Row(row) = &mut layout.tree.top.branches[0].items[3] {
         row.analysis = Some(Analysis::Compare);
-        row.compare_with = Some(vec!["stewardship-opus".into(), "imported-1".into()]);
+        row.compare_with = Some(vec!["cov8-opus".into(), "imported-1".into()]);
         row.imported_projects = Some(vec![ImportedProject {
             id: "imported-1".into(),
             name: "review_412".into(),
@@ -665,7 +665,7 @@ fn a_compare_row_lists_the_projects_it_compares_with_and_those_imported() {
     let toml = layout.to_toml();
     assert!(
         toml.ends_with(
-            "analysis = \"compare\"\ncompare_with = [\n    \"stewardship-opus\",\n    \
+            "analysis = \"compare\"\ncompare_with = [\n    \"cov8-opus\",\n    \
              \"imported-1\",\n]\n\n[[rows.imported_projects]]\nid = \"imported-1\"\n\
              name = \"review_412\"\nkind = \"human\"\nfile = \"review_412.csv\"\n"
         ),
@@ -688,7 +688,7 @@ fn a_compare_row_lists_the_projects_it_compares_with_and_those_imported() {
         )
     };
     assert!(compare(&imported("imported-2")).is_ok());
-    for id in ["imported-1", "stewardship-gpt", " "] {
+    for id in ["imported-1", "human-screening", " "] {
         let error = compare(&imported(id)).unwrap_err();
         assert!(
             error.contains("an imported project's id is its own"),

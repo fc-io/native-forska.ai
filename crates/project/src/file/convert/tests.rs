@@ -73,7 +73,7 @@ const PROJECT: &str = r#"{
       "kind": "data_sources",
       "data_sources": [
         "/api/datasources/import/pubmed",
-        "covidence:not-a-source"
+        "imported-file:not-a-source.ris"
       ]
     },
     {
@@ -203,7 +203,7 @@ fn a_json_project_becomes_the_same_layout_in_toml() {
         Some(
             [
                 "/api/datasources/import/pubmed".to_string(),
-                "covidence:not-a-source".to_string()
+                "imported-file:not-a-source.ris".to_string()
             ]
             .as_slice()
         )

@@ -221,6 +221,12 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
         assert!(h.drawn(selector.into()), "{selector} is drawn");
     }
     assert!(!h.drawn("reviews-row-50".into()));
+    // An article both sources hold shows twice, one under the other, each
+    // copy marked a duplicate: the fifth article's are the fifth and sixth
+    // rows.
+    assert!(!h.drawn("reviews-row-3-duplicate".into()));
+    assert!(h.drawn("reviews-row-4-duplicate".into()));
+    assert!(h.drawn("reviews-row-5-duplicate".into()));
     assert!(!h.drawn("reviews-calendar".into()));
     assert!(!h.drawn("reviews-selection".into()));
     assert!(!h.drawn("reviews-empty".into()));

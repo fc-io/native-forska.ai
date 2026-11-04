@@ -109,25 +109,21 @@ fn compare_box_shows_its_pages_and_its_settings_pick_the_projects(cx: &mut TestA
     }
     assert!(!h.drawn(format!("compare-project-{}", catalogue().len())));
     assert!(compared(&mut h, &analyses, row).is_empty());
-    for ix in [0, 4, 0, 6, 0] {
+    for ix in [0, 1, 0, 2, 0] {
         let card = h.bounds(format!("compare-project-{ix}-name")).center();
         h.click(card, MouseButton::Left);
     }
     assert_eq!(
         compared(&mut h, &analyses, row),
-        [
-            "stewardship-opus",
-            "covidence-dual-screening",
-            "covidence-resolutions"
-        ]
+        ["cov8-opus", "human-screening", "conflict-resolutions"]
     );
     // The TOML lists them, in the page's order.
     assert_eq!(
         h.layout().rows()[2].compare_with,
         Some(vec![
-            "stewardship-opus".into(),
-            "covidence-dual-screening".into(),
-            "covidence-resolutions".into(),
+            "cov8-opus".into(),
+            "human-screening".into(),
+            "conflict-resolutions".into(),
         ])
     );
 
@@ -229,7 +225,7 @@ fn compare_settings_import_projects_from_files_picked(cx: &mut TestAppContext) {
     assert!(h.cx.did_prompt_for_paths());
     h.cx.simulate_path_prompt_response(|options| {
         assert!(options.files && !options.directories);
-        Some(vec![PathBuf::from("/tmp/exports/review_412_covidence.csv")])
+        Some(vec![PathBuf::from("/tmp/exports/review_412_decisions.csv")])
     });
     h.draw();
     let last = catalogue().len();
@@ -247,11 +243,11 @@ fn compare_settings_import_projects_from_files_picked(cx: &mut TestAppContext) {
     };
     let projects = imported(&mut h);
     assert_eq!(projects.len(), 1);
-    assert_eq!(projects[0].name, "review_412_covidence");
+    assert_eq!(projects[0].name, "review_412_decisions");
     assert_eq!(projects[0].kind, ProjectKind::Human);
     assert_eq!(
         projects[0].file.as_deref(),
-        Some("review_412_covidence.csv")
+        Some("review_412_decisions.csv")
     );
 
     // Its card, scrolled to, offers its kind: picking another keeps it
@@ -281,7 +277,7 @@ fn compare_settings_import_projects_from_files_picked(cx: &mut TestAppContext) {
     let import = h.bounds("compare-settings-import".into()).center();
     h.click(import, MouseButton::Left);
     h.cx.simulate_path_prompt_response(|_| {
-        Some(vec![PathBuf::from("/elsewhere/review_412_covidence.csv")])
+        Some(vec![PathBuf::from("/elsewhere/review_412_decisions.csv")])
     });
     h.draw();
     assert_eq!(compared(&mut h, &analyses, row), ["imported-1"]);
@@ -337,8 +333,8 @@ fn compare_settings_follow_the_toml(cx: &mut TestAppContext) {
     edit_rows(&mut layout, |rows| {
         rows[2].compare_with = Some(vec![
             "imported-4".into(),
-            "covidence-resolutions".into(),
-            "stewardship-gpt".into(),
+            "conflict-resolutions".into(),
+            "cov8-opus".into(),
             "gone".into(),
         ]);
         rows[2].imported_projects = Some(vec![project::analyses::compare::ImportedProject {
@@ -357,13 +353,13 @@ fn compare_settings_follow_the_toml(cx: &mut TestAppContext) {
     // in the TOML, last.
     assert_eq!(
         compared(&mut h, &analyses, row),
-        ["stewardship-gpt", "covidence-resolutions", "imported-4"]
+        ["cov8-opus", "conflict-resolutions", "imported-4"]
     );
     assert_eq!(
         h.layout().rows()[2].compare_with,
         Some(vec![
-            "stewardship-gpt".into(),
-            "covidence-resolutions".into(),
+            "cov8-opus".into(),
+            "conflict-resolutions".into(),
             "imported-4".into(),
             "gone".into(),
         ])
@@ -379,7 +375,7 @@ fn compare_page_lists_the_articles_by_title_and_whether_their_judges_agree(
     let (analyses, row) = compare_row(&mut h);
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
-            for id in ["stewardship-opus", "covidence-dual-screening"] {
+            for id in ["cov8-opus", "human-screening"] {
                 analyses.toggle_compared(row, &id.into(), cx);
             }
         })
@@ -491,7 +487,7 @@ fn compare_page_says_what_the_row_lacks(cx: &mut TestAppContext) {
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
             analyses.set(row, Some(Analysis::Compare), cx);
-            analyses.toggle_compared(row, &"stewardship-opus".into(), cx);
+            analyses.toggle_compared(row, &"cov8-opus".into(), cx);
         })
     });
     let (workspace, setup) = (

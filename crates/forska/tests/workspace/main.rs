@@ -41,8 +41,8 @@ use project::{
         REMOVE_BRANCH_LABEL,
     },
     data_sources::{
-        ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DataSource, DataSources, DataSourcesPageEvent,
-        EUROPE_PMC_DATE_RANGE, ImportGroup, LockedSource, NewDataSource, Subtitle,
+        ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DATABASE_DATE_RANGE, DataSource, DataSources,
+        DataSourcesPageEvent, ImportGroup, LockedSource, NewDataSource, Subtitle,
     },
     layout::{Kept, Layout, LayoutRow, TomlView, TreeLayout},
     level::{Level, LevelKind},
@@ -493,6 +493,26 @@ impl Harness {
                 for &ix in indices {
                     let route = sources.sources()[ix].route.clone();
                     sources.toggle(row, &route, cx);
+                }
+            })
+        });
+        self.draw();
+    }
+
+    /// Adds `count` file imports, "Trials 1" to "Trials {count}", at the
+    /// end of the list, all off: for more sources than fit on a line of
+    /// boxes.
+    fn add_sources(&mut self, count: usize) {
+        let sources = self.data_sources();
+        self.cx.update(|_, cx| {
+            sources.update(cx, |sources, cx| {
+                for n in 1..=count {
+                    let source = DataSource {
+                        name: Some(format!("Trials {n}").into()),
+                        route: format!("imported-file:trials-{n}.ris").into(),
+                        date_range: None,
+                    };
+                    sources.add(source, cx);
                 }
             })
         });

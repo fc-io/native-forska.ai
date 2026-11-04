@@ -626,32 +626,22 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
             .map(|(group, rows)| (group, rows.len()))
             .collect::<Vec<_>>()
     });
-    assert_eq!(
-        groups,
-        [(ImportGroup::DataSource, 3), (ImportGroup::Covidence, 13)]
-    );
-    let (first, pubmed, openalex, covidence) = h.cx.read(|cx| {
+    assert_eq!(groups, [(ImportGroup::DataSource, 3)]);
+    let (first, pubmed, openalex) = h.cx.read(|cx| {
         let sources = sources.read(cx).sources();
         let source = |ix: usize| sources[ix].clone();
-        (source(0), source(1), source(2), source(3))
+        (source(0), source(1), source(2))
     });
-    // The Europe PMC sources show the records they cover under their names;
-    // OpenAlex and the Covidence imports show their routes.
-    let range = Some(Subtitle::DateRange(EUROPE_PMC_DATE_RANGE.into()));
-    assert_eq!(EUROPE_PMC_DATE_RANGE, "2026-01-01 to today");
+    // The Life Sciences Databases show the records they cover under their
+    // names.
+    let range = Some(Subtitle::DateRange(DATABASE_DATE_RANGE.into()));
+    assert_eq!(DATABASE_DATE_RANGE, "2026-01-01 to today");
     assert_eq!(first.display_name(), "Europe PMC preprints");
     assert_eq!(first.subtitle(), range);
     assert_eq!(pubmed.display_name(), "Europe PMC PubMed Mirror");
     assert_eq!(pubmed.subtitle(), range);
     assert_eq!(openalex.display_name(), "OpenAlex");
-    assert_eq!(
-        openalex.subtitle(),
-        Some(Subtitle::Route("/api/datasources/import/openalex".into()))
-    );
-    assert_eq!(
-        covidence.subtitle(),
-        Some(Subtitle::Route(covidence.route.clone()))
-    );
+    assert_eq!(openalex.subtitle(), range);
     let unnamed = project::data_sources::DataSource {
         name: None,
         route: "/api/datasources/import/other".into(),
@@ -747,7 +737,6 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
             "Europe PMC PubMed Mirror",
             "Patient Records – Heart Failure Cohort",
             "Patient Records – ECGs",
-            "Covidence",
             "Custom Databases",
             "APIs",
             "Websites",
@@ -774,7 +763,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert!(tops.is_sorted(), "{tops:?}");
     let step = tops[2] - tops[1];
     for ix in 1..labels.len() {
-        let parted = matches!(ix, 1 | 3 | 5 | 10);
+        let parted = matches!(ix, 1 | 3 | 5 | 9);
         assert_eq!(tops[ix] - tops[ix - 1] > step, parted, "{ix}: {tops:?}");
     }
 
@@ -804,7 +793,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     let gap = point(button.center().x, (button.bottom() + menu.top()) / 2.);
     h.move_to(gap, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY / 2);
-    let websites = entry(&mut h, 8).center();
+    let websites = entry(&mut h, 7).center();
     h.move_to(websites, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY * 2);
     assert!(menu_shown(&mut h));
@@ -833,7 +822,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert_eq!(
         *picked.borrow(),
         [
-            DataSourcesPageEvent::Add(NewDataSource::Covidence),
+            DataSourcesPageEvent::Add(NewDataSource::CustomDatabases),
             DataSourcesPageEvent::Locked(LockedSource::Ecgs),
         ]
     );

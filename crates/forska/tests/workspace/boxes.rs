@@ -14,11 +14,8 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
 
     // Two sources on, the later listed first: a box each, in the list's
     // order, in place of the add box and the description.
-    h.switch_on(&[3, 0]);
-    assert_eq!(
-        h.sources_on(),
-        ["Europe PMC preprints", "cov | GPT 5.5 xhigh | 3"]
-    );
+    h.switch_on(&[2, 0]);
+    assert_eq!(h.sources_on(), ["Europe PMC preprints", "OpenAlex"]);
     assert!(!h.drawn("tree-level-0-add".into()));
     assert!(!h.drawn("tree-level-0-description".into()));
     assert!(!h.drawn("tree-level-0-node-2".into()));
@@ -78,6 +75,7 @@ fn boxes_that_dont_fit_stack_under_the_last_that_does(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
+    h.add_sources(12);
     let sources = h.data_sources();
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
     let all: Vec<usize> = (0..total).collect();
@@ -189,7 +187,7 @@ fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // A short name, "cov 6", beside one far too long for its box.
+    // A short name, "OpenAlex", beside one far too long for its box.
     let sources = h.data_sources();
     let long = DataSource {
         name: Some(
@@ -197,13 +195,13 @@ fn a_long_source_name_wraps_onto_at_most_three_lines(cx: &mut TestAppContext) {
              cohort studies, randomised trials and registry data from 1990 to today"
                 .into(),
         ),
-        route: "covidence:long-term-outcomes".into(),
+        route: "imported-file:long-term-outcomes.ris".into(),
         date_range: None,
     };
     h.cx.update(|_, cx| sources.update(cx, |sources, cx| sources.add(long, cx)));
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
-    h.switch_on(&[7, total - 1]);
-    assert_eq!(h.sources_on()[0], "cov 6");
+    h.switch_on(&[2, total - 1]);
+    assert_eq!(h.sources_on()[0], "OpenAlex");
     let line = h.bounds("tree-level-0-node-0-label".into()).size.height;
 
     // The long one stops at three lines, inside its box, and stays centred.
@@ -405,7 +403,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     };
 
     // Sources with no classifier have nowhere to go.
-    h.switch_on(&[0, 2, 3]);
+    h.switch_on(&[0, 1, 2]);
     check(&mut h, &[]);
 
     // Three sources and two classifiers: each source to both classifiers, by
@@ -441,7 +439,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     // One source and three classifiers: they run together down a stem out
     // of it, and curve out to all three.
     h.include_prompts(&existing[1..3]);
-    h.switch_on(&[2, 3]);
+    h.switch_on(&[1, 2]);
     check(&mut h, &[(0, 0), (0, 1), (0, 2)]);
     for edge in edges(&mut h) {
         let Route::Curve { start, end, .. } = edge.route else {
@@ -458,6 +456,7 @@ fn arrows_run_from_each_source_to_each_filter(cx: &mut TestAppContext) {
     // All sources on and one classifier: an arrow from each box shown, the last
     // leaving from the bottom of the stack it stands for.
     h.include_prompts(&existing[..1]);
+    h.add_sources(12);
     let sources = h.data_sources();
     let total = h.cx.read(|cx| sources.read(cx).sources().len());
     let off: Vec<usize> = (1..total).collect();
@@ -604,7 +603,7 @@ fn the_edit_rows_button_swaps_the_arrows_and_plus_buttons_for_row_controls(
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    h.switch_on(&[0, 2, 3]);
+    h.switch_on(&[0, 1, 2]);
     let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
         let classifiers = classifiers.read(cx);
@@ -714,7 +713,7 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
     let mut h = Harness::with_tree(cx, &["A"]);
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    h.switch_on(&[0, 2, 3]);
+    h.switch_on(&[0, 1, 2]);
     let classifiers = h.ai_classifiers();
     let existing: Vec<usize> = h.cx.read(|cx| {
         let classifiers = classifiers.read(cx);

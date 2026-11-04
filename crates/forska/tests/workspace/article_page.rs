@@ -2,6 +2,7 @@
 //! or shows where it is open.
 
 use gpui_kit::SharedString;
+use project::records::article_sources;
 use project::reviews::{ArticleDetails, ArticlePage, Reviews, open_article_page};
 
 use super::analysis_page::filter_analysis_page;
@@ -113,10 +114,9 @@ fn a_title_opens_its_articles_page_or_shows_it_where_it_is_open(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-fn an_articles_page_shows_the_human_decision_and_the_studys_other_records(cx: &mut TestAppContext) {
+fn an_articles_page_shows_the_human_decision_and_the_sources_that_hold_it(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let articles = &Reviews::sample().articles;
-    let details = |ix: usize| ArticleDetails::sample(&articles[ix].id).unwrap();
     let open = |h: &mut Harness, ix: usize| {
         let workspace = h.workspace.clone();
         h.cx.update(|window, cx| {
@@ -127,33 +127,26 @@ fn an_articles_page_shows_the_human_decision_and_the_studys_other_records(cx: &m
         h.draw();
     };
 
-    // One the human reviewers decided on: the LLM's decision beside
-    // theirs, and their card.
-    let decided = (0..articles.len())
-        .find(|&ix| details(ix).human_summary_answer.is_some())
-        .expect("an article the human reviewers decided on");
-    open(&mut h, decided);
+    // Every article was decided on by the human reviewers: the LLM's
+    // decision beside theirs, and their card. One that a single source
+    // holds has no duplicates.
+    for article in articles {
+        let details = ArticleDetails::sample(&article.id).unwrap();
+        assert!(details.human_summary_answer.is_some(), "{}", article.id);
+    }
+    assert_eq!(article_sources(9), ["Europe PMC PubMed Mirror"]);
+    open(&mut h, 9);
     assert!(h.drawn("article-page-decisions".into()));
     assert!(h.drawn("article-page-decision-ai".into()));
     assert!(h.drawn("article-page-decision-human".into()));
     assert!(h.drawn("article-page-human-0".into()));
-    assert!(!h.drawn("article-page-related".into()));
+    assert!(!h.drawn("article-page-duplicates".into()));
 
-    // One whose study Covidence holds more records of: them, its own
-    // marked.
-    let duplicated = (0..articles.len())
-        .find(|&ix| details(ix).covidence_related_records.len() > 1)
-        .expect("an article with duplicate study records");
-    open(&mut h, duplicated);
-    let records = details(duplicated).covidence_related_records.len();
-    assert!(h.drawn("article-page-related".into()));
-    assert!(h.drawn(format!("article-page-related-{}", records - 1)));
-    assert_eq!(
-        details(duplicated)
-            .covidence_related_records
-            .iter()
-            .filter(|record| record.is_current_record)
-            .count(),
-        1
-    );
+    // One that all three sources hold: they are named, a duplicate record
+    // each.
+    assert_eq!(article_sources(15).len(), 3);
+    open(&mut h, 15);
+    assert!(h.drawn("article-page-duplicates".into()));
+    assert!(h.drawn("article-page-duplicate-2".into()));
+    assert!(!h.drawn("article-page-duplicate-3".into()));
 }

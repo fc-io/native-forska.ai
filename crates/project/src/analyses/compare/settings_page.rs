@@ -3,8 +3,8 @@
 //! pick, in one list whoever judged: AI projects with their models, human
 //! screenings and conflict resolutions, then those imported. "Import
 //! Project…" top right asks for a file in the system's open dialog, a
-//! forska.ai project export or a Covidence export, and adds the project in
-//! it to the list, picked; its card offers its kind, as the file's name
+//! forska.ai project export or a table of reviewers' decisions, and adds
+//! the project in it to the list, picked; its card offers its kind, as the file's name
 //! suggested it, to change, and a button that takes it out again.
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -26,7 +26,7 @@ pub const PROJECTS_LABEL: &str = "Projects to compare with";
 /// What the page says over the projects.
 const PROJECTS_DESCRIPTION: &str = "The row's answers are compared with each project picked. \
      AI projects, human screenings and conflict resolutions are all projects; import one from \
-     a forska.ai project export or a Covidence export with Import Project\u{2026}";
+     a forska.ai project export or a table of reviewers' decisions with Import Project\u{2026}";
 
 /// The settings page of the Compare a row runs.
 pub struct CompareSettingsPage {

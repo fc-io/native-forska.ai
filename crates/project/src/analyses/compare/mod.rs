@@ -5,20 +5,25 @@
 //! unchanged.
 //!
 //! Every judgment compared comes from a project, whoever made it: an AI
-//! project's model, two human reviewers screening in Covidence, or the
-//! conflict resolutions that settled their disagreements. Each is a
-//! [`CompareProject`] of its [`ProjectKind`], picked on the row's settings
-//! page (see [`CompareSettingsPage`]) from a mock catalogue of the user's
-//! projects ([`catalogue`]) or imported there from a file. What is picked,
+//! project's model, the human reviewers' screening, or the conflict
+//! resolutions that settled where the AI and the humans disagreed. Each is
+//! a [`CompareProject`] of its [`ProjectKind`], picked on the row's
+//! settings page (see [`CompareSettingsPage`]) from a catalogue of the
+//! user's projects ([`catalogue`]) or imported there from a file. What is picked,
 //! and what was imported, lives in the [`Analyses`] entity by the row's id,
 //! as what a Filter keeps does, and in the TOML as the row's
 //! `compare_with` and `[[rows.imported_projects]]`.
 //!
-//! Nothing here talks to the API. The row's answer to an article is the
-//! made-up one its AI Classifiers give it (see [`row_answer`]), and each
-//! other project's answer is made up too, the same each time, agreeing with
-//! the row's at the project's rate and missing for some articles (see
-//! [`CompareProject::answer`]). The page (see [`ComparePage`]) shows the
+//! Nothing here talks to the API: the answers are a copy of the local
+//! server's. The row stands for the project "cov 8 | ai revision 26-10-21"
+//! that judged the sample articles with GPT-6-Astra, and its answer to an
+//! article is that project's decision (see [`row_answer`]). The catalogue's
+//! projects answer as they did on the server: "cov 8 | opus 5.5 load test
+//! 26-10-23" on the same prompts with Claude Opus 5.5, the human screening
+//! and the conflict resolutions (see [`ArticleDetails::compared`]). A
+//! project imported from a file answers made up, the same each time,
+//! agreeing with the row's at the project's rate and missing for some
+//! articles (see [`CompareProject::answer`]). The page (see [`ComparePage`]) shows the
 //! statistics of each pair (see [`pair_stats`]) and the judgments
 //! article by article.
 
@@ -35,7 +40,7 @@ use gpui_kit::{Context, SharedString};
 use serde::{Deserialize, Serialize};
 
 use super::Analyses;
-use crate::reviews::{AnswerFilter, Article, Reviews};
+use crate::reviews::{AnswerFilter, Article, ArticleDetails, Reviews};
 
 pub use page::{
     ARTICLES_LABEL, ComparePage, DIFFERENCE_LABEL, Difference, NO_PROJECTS_HEADING,
@@ -49,7 +54,7 @@ pub enum ProjectKind {
     /// A forska.ai project whose AI Classifiers judged the articles.
     #[serde(rename = "ai")]
     Ai,
-    /// People screening the articles, such as two reviewers in Covidence.
+    /// People screening the articles, such as two reviewers.
     #[serde(rename = "human")]
     Human,
     /// The decisions that settled the human reviewers' conflicts.
@@ -98,8 +103,9 @@ impl ProjectKind {
     }
 
     /// What kind of project the file at `path` holds, by its name: conflict
-    /// resolutions if it says so, a human screening if it is a Covidence
-    /// export or a table, and otherwise a forska.ai project export.
+    /// resolutions if it says so, a human screening if it is a table of
+    /// decisions (CSV, RIS or XML), and otherwise a forska.ai project
+    /// export.
     pub fn of_file(path: &Path) -> Self {
         let name = path
             .file_name()
@@ -111,8 +117,7 @@ impl ProjectKind {
             .unwrap_or_default();
         if name.contains("resolution") || name.contains("conflict") {
             Self::ConflictResolution
-        } else if name.contains("covidence") || matches!(extension.as_str(), "csv" | "ris" | "xml")
-        {
+        } else if matches!(extension.as_str(), "csv" | "ris" | "xml") {
             Self::Human
         } else {
             Self::Ai
@@ -136,24 +141,45 @@ pub struct CompareProject {
     pub notes: Option<SharedString>,
     /// For an imported project, the name of the file it came from.
     pub file: Option<SharedString>,
-    /// How often its answer is the row's, in thousandths.
-    agreement: u32,
-    /// How many of the articles it has an answer for, in thousandths.
-    coverage: u32,
+    answers: Answers,
+}
+
+/// Where a project's answers come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answers {
+    /// The sample's: what the project answered each article on the server
+    /// (see [`ArticleDetails::compared`]).
+    Sample,
+    /// Made up, for a project imported from a file: how often its answer is
+    /// the row's, and how many of the articles it has an answer for, in
+    /// thousandths.
+    MadeUp { agreement: u32, coverage: u32 },
 }
 
 impl CompareProject {
-    /// Its answer to `article`, made up, the same each time: none for the
-    /// articles it doesn't cover, and of the others, `reference`'s at its
-    /// rate of agreement, else another answer. A conflict resolution
-    /// answers yes or no, a maybe its yes. Where the row has no answer, the
-    /// reference is one made up for the article alone.
+    /// Its answer to `article`. A catalogue project's is the one it gave on
+    /// the server, if it gave one. An imported project's is made up, the
+    /// same each time: none for the articles it doesn't cover, and of the
+    /// others, `reference`'s at its rate of agreement, else another answer.
+    /// A conflict resolution answers yes or no, a maybe its yes. Where the
+    /// row has no answer, the reference is one made up for the article
+    /// alone.
     pub fn answer(&self, article: &Article, reference: Option<Answer>) -> Option<Answer> {
-        if draw(article, &self.id, "covers") >= self.coverage {
+        let (agreement, coverage) = match self.answers {
+            Answers::Sample => {
+                let details = ArticleDetails::sample(&article.id)?;
+                return Answer::of(details.compared.get(&self.id)?);
+            }
+            Answers::MadeUp {
+                agreement,
+                coverage,
+            } => (agreement, coverage),
+        };
+        if draw(article, &self.id, "covers") >= coverage {
             return None;
         }
         let reference = reference.unwrap_or_else(|| made_up_answer(article));
-        let agrees = draw(article, &self.id, "agrees") < self.agreement;
+        let agrees = draw(article, &self.id, "agrees") < agreement;
         if self.kind.binary() {
             let includes = reference.includes() == agrees;
             return Some(if includes { Answer::Yes } else { Answer::No });
@@ -234,19 +260,17 @@ impl Answer {
     }
 }
 
-/// The row's answer to `article`: what the AI Classifiers of `filters`
-/// answer it (see [`Article::answer`]), together: no if one says no, else
-/// maybe if one says maybe, else yes if one says yes; none while none
-/// gives a decision.
+/// The row's answer to `article`, given by the AI Classifiers of `filters`
+/// above it: the decision of the project they stand for, "cov 8 | ai
+/// revision 26-10-21", which judged the sample with GPT-6-Astra on six
+/// prompts (see [`ArticleDetails::llm_summary_answer`]); none without an
+/// AI Classifier.
 pub fn row_answer(article: &Article, filters: &[AnswerFilter]) -> Option<Answer> {
-    let answers: Vec<Answer> = filters
-        .iter()
-        .filter_map(|filter| article.answer(filter))
-        .filter_map(|answer| Answer::of(answer))
-        .collect();
-    [Answer::No, Answer::Maybe, Answer::Yes]
-        .into_iter()
-        .find(|decision| answers.contains(decision))
+    if filters.is_empty() {
+        return None;
+    }
+    let details = ArticleDetails::sample(&article.id)?;
+    Answer::of(details.llm_summary_answer.as_deref()?)
 }
 
 /// What a pair of judges agree on, over the articles both judged: those
@@ -455,8 +479,8 @@ impl Judgments {
 pub const ROW_JUDGE: &str = "This row";
 
 /// A project imported on a Compare row's settings page, from a file: a
-/// forska.ai project export, or a Covidence export of the reviewers'
-/// decisions or of their conflicts' resolutions. In the TOML, a
+/// forska.ai project export, or a table of the reviewers' decisions or of
+/// their conflicts' resolutions. In the TOML, a
 /// `[[rows.imported_projects]]` table.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -506,8 +530,10 @@ impl ImportedProject {
             .into(),
             notes: None,
             file: self.file.clone().map(Into::into),
-            agreement,
-            coverage,
+            answers: Answers::MadeUp {
+                agreement,
+                coverage,
+            },
         }
     }
 }
@@ -572,102 +598,58 @@ impl CompareSettings {
     }
 }
 
-/// The user's other forska.ai projects, mock for now: AI projects that
-/// screened the sample articles with other models and prompts, two human
-/// screenings imported from Covidence and the resolutions of the first's
-/// conflicts.
+/// The ids of the catalogue's projects.
+pub const OPUS_PROJECT: &str = "cov8-opus";
+pub const HUMAN_SCREENING: &str = "human-screening";
+pub const CONFLICT_RESOLUTIONS: &str = "conflict-resolutions";
+
+/// The projects the row can compare with, copied from the local server:
+/// the AI project that judged the sample articles with Claude Opus 5.5 on
+/// the same six prompts as the row's, and, from the server's comparison of
+/// the row's project with the human screening, the human reviewers'
+/// decisions and the resolutions of their conflicts with the AI.
 pub fn catalogue() -> &'static [CompareProject] {
     static CATALOGUE: LazyLock<Vec<CompareProject>> = LazyLock::new(|| {
         let project = |id: &'static str,
                        name: &'static str,
                        kind,
                        model: Option<&'static str>,
-                       content: &'static str,
                        judged_by: &'static str,
-                       notes: Option<&'static str>,
-                       (agreement, coverage)| CompareProject {
+                       notes: &'static str| CompareProject {
             id: id.into(),
             name: name.into(),
             kind,
             model: model.map(Into::into),
-            content: content.into(),
+            content: "Title + abstract".into(),
             judged_by: judged_by.into(),
-            notes: notes.map(Into::into),
+            notes: Some(notes.into()),
             file: None,
-            agreement,
-            coverage,
+            answers: Answers::Sample,
         };
-        use ProjectKind::*;
         vec![
             project(
-                "stewardship-opus",
-                "Stewardship screening | Opus 5.5",
-                Ai,
+                OPUS_PROJECT,
+                "cov 8 | opus 5.5 load test 26-10-23",
+                ProjectKind::Ai,
                 Some("Claude Opus 5.5 (effort: high)"),
-                "Title + abstract",
                 "6 prompts",
-                Some("The protocol's criteria as six prompts, screening_v5."),
-                (880, 970),
+                "The same six prompts as this row's, screening_v5.",
             ),
             project(
-                "stewardship-gpt",
-                "Stewardship screening | GPT-5.5",
-                Ai,
-                Some("GPT-5.5 (thinking: xhigh)"),
-                "Title + abstract",
-                "6 prompts",
+                HUMAN_SCREENING,
+                "Human screening",
+                ProjectKind::Human,
                 None,
-                (840, 950),
+                "Reviewers' decisions",
+                "The human reviewers' decision on each article.",
             ),
             project(
-                "stewardship-full-text",
-                "Stewardship full text | Sonnet 5.5",
-                Ai,
-                Some("Claude Sonnet 5.5"),
-                "Full text",
-                "4 prompts",
-                Some("Full texts only where an open-access PDF was found."),
-                (790, 600),
-            ),
-            project(
-                "stewardship-pilot",
-                "Stewardship pilot | DeepSeek V4 Flash",
-                Ai,
-                Some("DeepSeek-V4-Flash (thinking: xhigh)"),
-                "Title + abstract",
-                "1 prompt",
+                CONFLICT_RESOLUTIONS,
+                "Conflict resolutions",
+                ProjectKind::ConflictResolution,
                 None,
-                (720, 900),
-            ),
-            project(
-                "covidence-dual-screening",
-                "Covidence: dual screening",
-                Human,
-                None,
-                "Title + abstract",
-                "2 reviewers",
-                Some("Covidence review 412: the two reviewers' consensus decisions."),
-                (820, 920),
-            ),
-            project(
-                "covidence-full-text-review",
-                "Covidence: full-text review",
-                Human,
-                None,
-                "Full text",
-                "2 reviewers",
-                None,
-                (850, 380),
-            ),
-            project(
-                "covidence-resolutions",
-                "Covidence: conflict resolutions",
-                ConflictResolution,
-                None,
-                "Title + abstract",
-                "1 senior reviewer",
-                Some("The decisions that settled the dual screening's conflicts."),
-                (900, 180),
+                "1 reviewer",
+                "The decisions that settled where the AI and the human screening disagreed.",
             ),
         ]
     });

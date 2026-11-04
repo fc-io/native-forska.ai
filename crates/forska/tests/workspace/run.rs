@@ -403,7 +403,7 @@ fn a_rows_name_shows_in_its_top_left_corner_while_its_actions_button_is_hovered(
         h.cx.update(|_, cx| {
             sources.update(cx, |sources, cx| {
                 for n in numbers.clone() {
-                    let route = format!("covidence:{n}");
+                    let route = format!("imported-file:source-{n}.ris");
                     sources.add(
                         DataSource {
                             name: Some(format!("Source {n}").into()),
