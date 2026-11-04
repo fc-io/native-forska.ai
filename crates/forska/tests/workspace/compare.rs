@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use project::analyses::compare::{
-    ComparePage, CompareSettingsPage, Difference, Judge, ProjectKind, catalogue,
+    CONFLICT_RESOLUTIONS, ComparePage, CompareSettingsPage, Difference, HUMAN_SCREENING, Judge,
+    OPUS_PROJECT, ProjectKind, seeded_projects,
 };
 use project::analyses::{Analyses, open_analysis_page, open_analysis_settings};
 
@@ -44,7 +45,7 @@ fn compared(h: &mut Harness, analyses: &Entity<Analyses>, row: usize) -> Vec<Str
     h.cx.read(|cx| {
         analyses
             .read(cx)
-            .compared_projects(row)
+            .compared_projects(row, seeded_projects())
             .iter()
             .map(|project| project.id.to_string())
             .collect()
@@ -100,14 +101,16 @@ fn compare_box_shows_its_pages_and_its_settings_pick_the_projects(cx: &mut TestA
     let settings = active::<CompareSettingsPage>(&mut h, &pane);
     assert_eq!(h.cx.read(|cx| settings.read(cx).row()), row);
 
-    // It lists the catalogue's projects, AI, human and conflict resolution
-    // alike, none picked; a click on a card picks it, and again unpicks it.
+    // It lists the other projects, here the seeded ones, by name, AI, human
+    // and conflict resolution alike, none picked; a click on a card picks
+    // it, and again unpicks it.
     assert!(h.drawn("compare-settings-summary".into()));
     assert!(h.drawn("compare-settings-import".into()));
-    for ix in 0..catalogue().len() {
+    let listed = seeded_projects().len();
+    for ix in 0..listed {
         assert!(h.drawn(format!("compare-project-{ix}-kind")), "{ix}");
     }
-    assert!(!h.drawn(format!("compare-project-{}", catalogue().len())));
+    assert!(!h.drawn(format!("compare-project-{listed}")));
     assert!(compared(&mut h, &analyses, row).is_empty());
     for ix in [0, 1, 0, 2, 0] {
         let card = h.bounds(format!("compare-project-{ix}-name")).center();
@@ -115,15 +118,15 @@ fn compare_box_shows_its_pages_and_its_settings_pick_the_projects(cx: &mut TestA
     }
     assert_eq!(
         compared(&mut h, &analyses, row),
-        ["cov8-opus", "human-screening", "conflict-resolutions"]
+        [CONFLICT_RESOLUTIONS, OPUS_PROJECT, HUMAN_SCREENING]
     );
-    // The TOML lists them, in the page's order.
+    // The TOML lists them by their files' stems, sorted.
     assert_eq!(
         h.layout().rows()[2].compare_with,
         Some(vec![
-            "cov8-opus".into(),
-            "human-screening".into(),
-            "conflict-resolutions".into(),
+            CONFLICT_RESOLUTIONS.into(),
+            OPUS_PROJECT.into(),
+            HUMAN_SCREENING.into(),
         ])
     );
 
@@ -218,7 +221,7 @@ fn compare_settings_import_projects_from_files_picked(cx: &mut TestAppContext) {
     assert_eq!(h.active_label(&pane).as_deref(), Some("Compare settings"));
 
     // "Import Project…" asks for files in the system's open dialog; the
-    // project in one is added after the catalogue's, picked, named for the
+    // project in one is added after the projects listed, picked, named for the
     // file, of the kind its name suggests.
     let import = h.bounds("compare-settings-import".into()).center();
     h.click(import, MouseButton::Left);
@@ -228,7 +231,7 @@ fn compare_settings_import_projects_from_files_picked(cx: &mut TestAppContext) {
         Some(vec![PathBuf::from("/tmp/exports/review_412_decisions.csv")])
     });
     h.draw();
-    let last = catalogue().len();
+    let last = seeded_projects().len();
     assert!(h.drawn(format!("compare-project-{last}")));
     assert!(h.drawn(format!("compare-project-{last}-file")));
     assert_eq!(compared(&mut h, &analyses, row), ["imported-1"]);
@@ -349,19 +352,20 @@ fn compare_settings_follow_the_toml(cx: &mut TestAppContext) {
         tree_layout.update(cx, |tree_layout, cx| tree_layout.set_layout(layout, cx))
     });
     h.draw();
-    // The projects it knows, in the page's order; the id it doesn't stays
-    // in the TOML, last.
+    // The projects it knows, in the page's order, the catalogue's id of
+    // builds before picking the seeded file's; the id it doesn't know stays
+    // in the TOML, which lists them sorted.
     assert_eq!(
         compared(&mut h, &analyses, row),
-        ["cov8-opus", "conflict-resolutions", "imported-4"]
+        [CONFLICT_RESOLUTIONS, OPUS_PROJECT, "imported-4"]
     );
     assert_eq!(
         h.layout().rows()[2].compare_with,
         Some(vec![
-            "cov8-opus".into(),
-            "conflict-resolutions".into(),
-            "imported-4".into(),
+            CONFLICT_RESOLUTIONS.into(),
+            OPUS_PROJECT.into(),
             "gone".into(),
+            "imported-4".into(),
         ])
     );
 }
@@ -375,7 +379,7 @@ fn compare_page_lists_the_articles_by_title_and_whether_their_judges_agree(
     let (analyses, row) = compare_row(&mut h);
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
-            for id in ["cov8-opus", "human-screening"] {
+            for id in [OPUS_PROJECT, HUMAN_SCREENING] {
                 analyses.toggle_compared(row, &id.into(), cx);
             }
         })
@@ -487,7 +491,7 @@ fn compare_page_says_what_the_row_lacks(cx: &mut TestAppContext) {
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
             analyses.set(row, Some(Analysis::Compare), cx);
-            analyses.toggle_compared(row, &"cov8-opus".into(), cx);
+            analyses.toggle_compared(row, &OPUS_PROJECT.into(), cx);
         })
     });
     let (workspace, setup) = (

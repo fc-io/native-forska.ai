@@ -1,0 +1,46 @@
+name = "Conflict resolutions"
+
+[[rows]]
+id = 1
+name = "Sample sources"
+kind = "data_sources"
+data_sources = [
+    "/api/datasources/import/europe-pmc-ppr",
+    "/api/datasources/import/pubmed",
+    "/api/datasources/import/openalex",
+]
+
+[[rows]]
+id = 2
+name = "cov 8 | ai revision 26-10-21"
+kind = "ai_classifier"
+prompts = [
+    "f0e376b0-2593-4171-80b4-3f7a45ecfa98",
+    "87b3d843-dd73-4469-869c-ce3062b495a0",
+    "35db241c-d422-4759-ac02-6f92bf8d1d22",
+    "66f7e215-dd3f-49ac-8bd7-15ba46c6713b",
+    "c948ee60-30eb-4baa-9089-b0c7df66774d",
+    "b98b2a18-e92c-4cc8-8c1a-4d936f9be20f",
+]
+model = "GPT-6-Astra"
+
+[[rows]]
+id = 3
+name = "Human screening"
+kind = "human_classifier"
+
+[rows.human]
+kind = "screening"
+
+[[rows]]
+id = 4
+name = "Resolutions"
+kind = "human_classifier"
+
+[rows.human]
+kind = "conflict_resolution"
+settles = [
+    2,
+    3,
+]
+resolved_by = "third_reviewer"

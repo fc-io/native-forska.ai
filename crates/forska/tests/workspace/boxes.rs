@@ -783,8 +783,9 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
     );
     assert_eq!(rows[3].top() - rows[2].bottom(), unzoomed(LEVEL_GAP));
     let classifier = h.bounds("tree-level-1-add-ai-classifier".into());
+    let human = h.bounds("tree-level-1-add-human-classification".into());
     let analysis = h.bounds("tree-level-1-add-ai-analysis".into());
-    for add in [classifier, analysis] {
+    for add in [classifier, human, analysis] {
         assert_eq!(add.size, size(unzoomed(NODE_WIDTH), unzoomed(NODE_HEIGHT)));
         assert_eq!(add.top() - rows[1].top(), unzoomed(INSERTED_ROW_MARGIN));
         assert_eq!(
@@ -792,15 +793,12 @@ fn an_insert_button_opens_a_row_offering_an_ai_classifier_or_ai_analysis(cx: &mu
             unzoomed(INSERTED_ROW_MARGIN)
         );
     }
-    // Its two add boxes stand where the AI Classifiers' boxes do below it.
-    assert_eq!(
-        classifier.left(),
-        h.bounds("tree-level-2-node-0".into()).left()
-    );
-    assert_eq!(
-        analysis.left(),
-        h.bounds("tree-level-2-node-1".into()).left()
-    );
+    // Its three add boxes stand as boxes do on a line, as far apart as the
+    // AI Classifiers' boxes below it.
+    let below = [0, 1].map(|n| h.bounds(format!("tree-level-2-node-{n}")));
+    let step = below[1].left() - below[0].left();
+    assert_eq!(human.left() - classifier.left(), step);
+    assert_eq!(analysis.left() - human.left(), step);
     // Its handle stands where the insert button was, in the column of
     // handles, and its remove button right of it, at the page's edge.
     let handle = h.bounds("tree-level-1-drag-handle".into());

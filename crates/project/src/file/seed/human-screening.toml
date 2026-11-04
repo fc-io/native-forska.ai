@@ -1,0 +1,19 @@
+name = "Human screening"
+
+[[rows]]
+id = 1
+name = "Sample sources"
+kind = "data_sources"
+data_sources = [
+    "/api/datasources/import/europe-pmc-ppr",
+    "/api/datasources/import/pubmed",
+    "/api/datasources/import/openalex",
+]
+
+[[rows]]
+id = 2
+name = "Title and abstract screening"
+kind = "human_classifier"
+
+[rows.human]
+kind = "screening"

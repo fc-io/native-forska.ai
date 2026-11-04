@@ -22,12 +22,14 @@ impl TreeItem {
         let data_sources = cx.new(|_| DataSources::sample());
         let library = PromptLibrary::global(cx);
         let ai_classifiers = cx.new(|cx| Prompts::new(library, cx));
+        let human_classifiers = cx.new(|_| HumanClassifiers::default());
         let analyses = cx.new(|_| Analyses::default());
         let layout = cx.new(|cx| {
             TreeLayout::new(
                 levels.clone(),
                 data_sources.clone(),
                 ai_classifiers.clone(),
+                human_classifiers.clone(),
                 analyses.clone(),
                 text,
                 cx,
@@ -41,6 +43,7 @@ impl TreeItem {
             levels,
             data_sources,
             ai_classifiers,
+            human_classifiers,
             analyses,
         };
         Self::on_setup(setup, true, cx)
@@ -58,6 +61,7 @@ impl TreeItem {
             cx.observe(&setup.revision, |_, _, cx| cx.notify()),
             cx.observe(&setup.data_sources, |_, _, cx| cx.notify()),
             cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+            cx.observe(&setup.human_classifiers, |_, _, cx| cx.notify()),
             cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
             cx.subscribe(&setup.levels, |this, _, removed: &BranchRemoved, cx| {
                 this.branch_removed(removed, cx)
@@ -400,6 +404,9 @@ impl TreeItem {
             self.setup
                 .ai_classifiers
                 .update(cx, |prompts, cx| prompts.copy_row(from, to, cx));
+            self.setup
+                .human_classifiers
+                .update(cx, |humans, cx| humans.copy_row(from, to, cx));
             self.setup
                 .analyses
                 .update(cx, |analyses, cx| analyses.copy_row(from, to, cx));

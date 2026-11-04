@@ -56,8 +56,8 @@
 //! before projects had names; then each row a `[[rows]]` table, in order,
 //! its fields first, then its tables; a list of two or more items on a line
 //! each, indented four spaces. A row's `kind` is `"data_sources"`,
-//! `"ai_classifier"` or `"ai_analysis"`, or left out for a new row, which
-//! offers each. A data sources row lists the routes of its sources that
+//! `"ai_classifier"`, `"human_classifier"` or `"ai_analysis"`, or left out
+//! for a new row, which offers each. A data sources row lists the routes of its sources that
 //! are on in `data_sources`, an AI Classifier row the ids of the prompts it
 //! includes in `prompts`, and an Analysis or transformation row the analysis it runs in
 //! `analysis`, `"ai_filter"`, `"deduplicate"` or `"count_records"`, left
@@ -85,6 +85,18 @@
 //! text, and a range only for a range, within it and narrower; the text
 //! keeps the rest. For a prompt the library doesn't have, it holds what is
 //! set, as it is.
+//!
+//! An AI Classifier row may name the `model` that judges with its prompts,
+//! such as "Claude Opus 5.5 (effort: high)"; while it names none, the model
+//! Project Settings picks does. A human classification row
+//! (`"human_classifier"`) holds its box in a `[rows.human]` table (see
+//! [`crate::human_classifiers::HumanBox`]): its `kind`, `"screening"` or
+//! `"conflict_resolution"`, and for a human screening how many `reviewers`
+//! decided, or for a conflict resolution the ids of the rows it `settles`
+//! and who it was `resolved_by` (`"third_reviewer"`, `"reviewers_together"`
+//! or `"senior_reviewer"`), and the `file` its decisions were imported
+//! from. A row has `model` only if it is an AI Classifier row, and `human`
+//! only if it is a human classification row.
 //!
 //! A row running Compare lists the ids of the projects it compares with in
 //! `compare_with` (see [`crate::analyses::compare`]): the catalogue's in
@@ -151,13 +163,14 @@ use crate::{
     ai_classifiers::Prompts,
     analyses::{
         Analyses, Analysis,
-        compare::{ImportedProject, catalogue},
+        compare::{ImportedProject, LEGACY_IDS},
     },
     branches::{
         Branch, BranchSet, DEFAULT_BRANCH_ID, Item, MAX_BRANCH_ID, Tree, TreeRow, branch_name,
     },
     data_sources::DataSources,
     file::toml_error,
+    human_classifiers::{HumanBox, HumanClassifiers},
     level::{LevelKind, Levels},
 };
 
@@ -236,6 +249,8 @@ struct BranchToml {
 
 /// An item of a branch's `rows`: a row, or a set of branches, which has
 /// `branches`.
+// Read and written once each, as the TOML is, a row isn't worth a box.
+#[allow(clippy::large_enum_variant)]
 #[derive(Serialize)]
 #[serde(untagged)]
 enum ItemToml {
@@ -253,10 +268,12 @@ struct ItemFields {
     kind: Option<LevelKind>,
     data_sources: Option<Vec<String>>,
     prompts: Option<Vec<String>>,
+    model: Option<String>,
     analysis: Option<Analysis>,
     compare_with: Option<Vec<String>>,
     keep: Option<Vec<Kept>>,
     imported_projects: Option<Vec<ImportedProject>>,
+    human: Option<HumanBox>,
     #[serde(alias = "groups")]
     branches: Option<Vec<BranchToml>>,
 }
@@ -287,10 +304,12 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
                 ("kind", fields.kind.is_some()),
                 ("data_sources", fields.data_sources.is_some()),
                 ("prompts", fields.prompts.is_some()),
+                ("model", fields.model.is_some()),
                 ("analysis", fields.analysis.is_some()),
                 ("compare_with", fields.compare_with.is_some()),
                 ("keep", fields.keep.is_some()),
                 ("imported_projects", fields.imported_projects.is_some()),
+                ("human", fields.human.is_some()),
             ];
             return match row_fields.into_iter().find(|(_, set)| *set) {
                 Some((field, _)) => Err(de::Error::unknown_field(field, &["branches"])),
@@ -303,10 +322,12 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
             kind: fields.kind,
             data_sources: fields.data_sources,
             prompts: fields.prompts,
+            model: fields.model,
             analysis: fields.analysis,
             compare_with: fields.compare_with,
             keep: fields.keep,
             imported_projects: fields.imported_projects,
+            human: fields.human,
         }))
     }
 }
@@ -425,6 +446,10 @@ pub struct LayoutRow {
     /// On an AI Classifier row, the ids of the prompts it includes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompts: Option<Vec<String>>,
+    /// On an AI Classifier row, the model that judges with its prompts, if
+    /// not the one Project Settings picks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// On an Analysis or transformation row, the analysis it runs; none while it runs
     /// none, and on every other row.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -440,6 +465,9 @@ pub struct LayoutRow {
     /// page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imported_projects: Option<Vec<ImportedProject>>,
+    /// On a human classification row, its box.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub human: Option<HumanBox>,
 }
 
 /// What a Filter keeps of an AI Classifier: its row's id, its prompt's
@@ -479,6 +507,7 @@ impl LayoutRow {
             .chain(&self.prompts)
             .any(|boxes| !boxes.is_empty())
             || self.analysis.is_some()
+            || self.human.is_some()
     }
 
     /// Whether it is an Analysis or transformation row running the Filter.
@@ -566,6 +595,19 @@ impl Layout {
             if row.prompts.is_some() && row.kind != Some(LevelKind::AiClassifiers) {
                 return Err(format!("row {id}: only AI Classifier rows have `prompts`"));
             }
+            if row.model.is_some() && row.kind != Some(LevelKind::AiClassifiers) {
+                return Err(format!("row {id}: only AI Classifier rows have `model`"));
+            }
+            if let Some(human) = &row.human {
+                if row.kind != Some(LevelKind::HumanClassifiers) {
+                    return Err(format!(
+                        "row {id}: only human classification rows have `human`"
+                    ));
+                }
+                human
+                    .check()
+                    .map_err(|error| format!("row {id}: {error}"))?;
+            }
             if row.analysis.is_some() && row.kind != Some(LevelKind::AiAnalysis) {
                 return Err(format!(
                     "row {id}: only Analysis or transformation rows have `analysis`"
@@ -586,7 +628,7 @@ impl Layout {
             }
             let mut imported = HashSet::new();
             for project in row.imported_projects.iter().flatten() {
-                let known = catalogue().iter().any(|known| known.id == project.id);
+                let known = LEGACY_IDS.iter().any(|(known, _)| *known == project.id);
                 if project.id.trim().is_empty() || known || !imported.insert(&project.id) {
                     return Err(format!(
                         "row {id}: an imported project's id is its own, not \"{}\"",

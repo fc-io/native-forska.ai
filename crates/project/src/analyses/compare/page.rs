@@ -221,7 +221,12 @@ impl ComparePage {
             .map(|record| record.article)
             .collect();
         let filters = answer_filters(&self.setup, self.row, cx);
-        let projects = self.setup.analyses.read(cx).compared_projects(self.row);
+        let listed = super::listed_for(&self.setup, cx);
+        let projects = self
+            .setup
+            .analyses
+            .read(cx)
+            .compared_projects(self.row, listed);
         Judgments::new(&articles, &filters, projects)
     }
 

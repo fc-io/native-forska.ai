@@ -48,7 +48,7 @@ impl RowContent {
                 NODE_WIDTH + DESCRIPTION_GAP + DESCRIPTION_WIDTH
             }
             Self::Add => NODE_WIDTH,
-            Self::Choice => (NODE_WIDTH + CHOSEN_GAP) * 2. + ADD_BUTTON_SIZE,
+            Self::Choice => (NODE_WIDTH + CHOSEN_GAP) * 3. + ADD_BUTTON_SIZE,
         };
         content.to_pixels(rem_size)
     }

@@ -4,7 +4,7 @@
 
 use project::{
     ai_classifiers::Classifications,
-    analyses::compare::{CompareSettings, Judgments, ROW_JUDGE, stats_values},
+    analyses::compare::{CompareSettings, Judgments, ROW_JUDGE, current_id, stats_values},
     layout::LayoutRow,
     level::LevelKind,
     records::Record,
@@ -28,7 +28,7 @@ pub(super) fn render_compare(
             .compare_with
             .iter()
             .flatten()
-            .map(|id| id.clone().into())
+            .map(|id| current_id(id).to_string().into())
             .collect(),
         imported: row.imported_projects.clone().unwrap_or_default(),
     };
@@ -45,7 +45,7 @@ pub(super) fn render_compare(
             project.kind.label()
         ));
     }
-    let projects = settings.compared();
+    let projects = settings.compared(snapshot.compare_projects.clone());
     if projects.is_empty() {
         out.push_str("   - Compares with no project yet: its Compare settings page picks them.\n");
         return;

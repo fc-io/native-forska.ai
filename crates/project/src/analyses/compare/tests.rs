@@ -4,7 +4,7 @@ use super::page::stats_values;
 use super::{
     Agreement, Answer, ArticleJudgments, CONFLICT_RESOLUTIONS, CompareProject, CompareSettings,
     HUMAN_SCREENING, ImportedProject, Judge, Judgments, OPUS_PROJECT, PairStats, ProjectKind,
-    catalogue, pair_stats, row_answer,
+    current_id, pair_stats, row_answer, seeded_projects,
 };
 use crate::reviews::{AnswerFilter, ArticleDetails, Reviews};
 
@@ -144,13 +144,21 @@ fn the_row_answers_as_the_project_its_ai_classifiers_stand_for() {
     assert_eq!(given.len(), 3, "yes, no and maybe each");
 }
 
-/// The catalogue's project `id`.
-fn project(id: &str) -> CompareProject {
-    catalogue()
+/// The id the sample keeps the decisions of the seeded project `id` by.
+fn sample_id(id: &str) -> &'static str {
+    super::LEGACY_IDS
         .iter()
+        .find(|(_, stem)| *stem == id)
+        .map(|(legacy, _)| *legacy)
+        .expect("a seeded project")
+}
+
+/// The seeded project `id`.
+fn project(id: &str) -> CompareProject {
+    seeded_projects()
+        .into_iter()
         .find(|project| project.id == id)
-        .cloned()
-        .expect("a catalogue project")
+        .expect("a seeded project")
 }
 
 /// The judgments of the 100 sample articles, the row answering as its
@@ -165,7 +173,7 @@ fn sample_judgments(projects: Vec<CompareProject>) -> Judgments {
 }
 
 #[test]
-fn the_catalogues_projects_answer_each_article_as_on_the_server() {
+fn the_seeded_projects_answer_each_article_as_on_the_server() {
     let projects = vec![
         project(OPUS_PROJECT),
         project(HUMAN_SCREENING),
@@ -182,7 +190,7 @@ fn the_catalogues_projects_answer_each_article_as_on_the_server() {
             assert!(answer.is_some(), "{} {}", project.id, details.id);
             assert_eq!(
                 answer,
-                Answer::of(&details.compared[&project.id]),
+                Answer::of(&details.compared[sample_id(&project.id)]),
                 "{}",
                 project.id
             );
@@ -299,22 +307,42 @@ fn an_article_agrees_once_two_judges_answered_alike() {
 }
 
 #[test]
-fn the_catalogue_has_projects_of_every_kind() {
-    let kinds: Vec<ProjectKind> = catalogue().iter().map(|project| project.kind).collect();
-    for kind in ProjectKind::ALL {
-        assert!(kinds.contains(&kind), "{kind:?}");
-    }
-    assert!(
-        catalogue()
-            .iter()
-            .filter(|project| project.kind == ProjectKind::Ai)
-            .all(|project| project.model.is_some())
-    );
-    let ids: std::collections::HashSet<&str> = catalogue()
+fn the_seeded_projects_are_of_every_kind_their_rows_make_them() {
+    let projects = seeded_projects();
+    let kinds: Vec<(&str, ProjectKind, Option<&str>, &str)> = projects
         .iter()
-        .map(|project| project.id.as_ref())
+        .map(|project| {
+            let model = project.model.as_deref();
+            (
+                project.id.as_ref(),
+                project.kind,
+                model,
+                project.judged_by.as_ref(),
+            )
+        })
         .collect();
-    assert_eq!(ids.len(), catalogue().len());
+    assert_eq!(
+        kinds,
+        [
+            (
+                CONFLICT_RESOLUTIONS,
+                ProjectKind::ConflictResolution,
+                None,
+                "Resolved by a third reviewer"
+            ),
+            (
+                OPUS_PROJECT,
+                ProjectKind::Ai,
+                Some("Claude Opus 5.5 (effort: high)"),
+                "6 prompts"
+            ),
+            (HUMAN_SCREENING, ProjectKind::Human, None, "1 reviewer"),
+        ]
+    );
+    // The ids of the catalogue builds before had pick them still.
+    assert_eq!(current_id("cov8-opus"), OPUS_PROJECT);
+    assert_eq!(current_id("human-screening"), HUMAN_SCREENING);
+    assert_eq!(current_id("imported-2"), "imported-2");
 }
 
 #[test]
@@ -341,9 +369,9 @@ fn an_imported_project_is_named_for_its_file_and_its_kind_guessed() {
 }
 
 #[test]
-fn the_ids_picked_are_listed_in_the_pages_order() {
+fn the_ids_picked_are_listed_sorted_with_the_catalogues_as_the_seeded_files() {
     let mut settings = CompareSettings {
-        selected: ["imported-2", "zzz-gone", CONFLICT_RESOLUTIONS, OPUS_PROJECT]
+        selected: ["imported-2", "zzz-gone", CONFLICT_RESOLUTIONS, "cov8-opus"]
             .into_iter()
             .map(Into::into)
             .collect(),
@@ -354,10 +382,10 @@ fn the_ids_picked_are_listed_in_the_pages_order() {
     };
     assert_eq!(
         settings.selected_ids(),
-        [OPUS_PROJECT, CONFLICT_RESOLUTIONS, "imported-2", "zzz-gone"]
+        [CONFLICT_RESOLUTIONS, OPUS_PROJECT, "imported-2", "zzz-gone"]
     );
     assert_eq!(settings.next_imported_id(), "imported-8");
     settings.imported.clear();
     assert_eq!(settings.next_imported_id(), "imported-1");
-    assert_eq!(settings.projects().len(), catalogue().len());
+    assert_eq!(settings.projects(seeded_projects()).len(), 3);
 }

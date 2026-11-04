@@ -74,6 +74,12 @@ impl TreeItem {
                         .items_center()
                         .gap(CHOSEN_GAP)
                         .child(self.render_choice_box(ix, level.id, LevelKind::AiClassifiers, cx))
+                        .child(self.render_choice_box(
+                            ix,
+                            level.id,
+                            LevelKind::HumanClassifiers,
+                            cx,
+                        ))
                         .child(self.render_choice_box(ix, level.id, LevelKind::AiAnalysis, cx))
                         .child(div().flex_none().size(ADD_BUTTON_SIZE)),
                 ),
@@ -476,7 +482,7 @@ impl TreeItem {
             )
     }
 
-    /// One of an inserted row's two add boxes, which say what the row can
+    /// One of an inserted row's three add boxes, which say what the row can
     /// hold. A click makes the row one and shows its Row Settings page.
     fn render_choice_box(
         &self,
@@ -488,6 +494,7 @@ impl TreeItem {
         let slug = match kind {
             LevelKind::DataSources => "data-source",
             LevelKind::AiClassifiers => "ai-classifier",
+            LevelKind::HumanClassifiers => "human-classification",
             LevelKind::AiAnalysis => "ai-analysis",
         };
         add_box(

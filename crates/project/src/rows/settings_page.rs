@@ -2,12 +2,15 @@
 //! "…" menu opens, or shows where it is open, as does a click on one of an
 //! inserted row's add boxes, once it has made the row that type: "Row
 //! Settings: <name>", with the row's name to change, under "Row Name", and,
-//! on every row but the data sources', its type: AI Classifier or Analysis or transformation.
-//! An AI Classifier row's page then shows what its AI Classifier page does:
-//! the new prompts being written, with "Add Prompt" right of their heading,
-//! and the saved prompts, each with a switch that includes it in the row; an
-//! Analysis or transformation row's what its Analysis or transformation page does: the analyses, each
-//! with a switch that makes the row run it. Changes
+//! on every row but the data sources', its type: AI Classifier, Human
+//! classification or Analysis or transformation. An AI Classifier row's page
+//! then shows what its AI Classifier page does: the new prompts being
+//! written, with "Add Prompt" right of their heading, and the saved
+//! prompts, each with a switch that includes it in the row; a human
+//! classification row's what its Human classification page does: the kinds
+//! of box, each with a switch that gives the row one; an Analysis or
+//! transformation row's what its Analysis or transformation page does: the
+//! analyses, each with a switch that makes the row run it. Changes
 //! are the row's at once, and the tab's title follows its name. Once the
 //! row is removed, the page is "Row Settings: removed", with nothing to
 //! change.
@@ -20,7 +23,7 @@ use ui::{list_page, select, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
-    ai_classifiers, analyses,
+    ai_classifiers, analyses, human_classifiers,
     level::{Level, LevelKind, Levels},
     setup::ProjectSetup,
 };
@@ -32,7 +35,11 @@ pub const ROW_SETTINGS_TITLE: &str = "Row Settings";
 pub const ROW_NAME_FIELD_LABEL: &str = "Row Name";
 
 /// The types the type select offers, by their pages' titles.
-pub const ROW_TYPES: [LevelKind; 2] = [LevelKind::AiClassifiers, LevelKind::AiAnalysis];
+pub const ROW_TYPES: [LevelKind; 3] = [
+    LevelKind::AiClassifiers,
+    LevelKind::HumanClassifiers,
+    LevelKind::AiAnalysis,
+];
 
 type TypeSelect = SelectState<SearchableVec<SharedString>>;
 
@@ -126,6 +133,7 @@ impl RowSettingsPage {
                 cx.notify();
             }),
             cx.observe(&setup.ai_classifiers, |_, _, cx| cx.notify()),
+            cx.observe(&setup.human_classifiers, |_, _, cx| cx.notify()),
             cx.observe(&setup.analyses, |_, _, cx| cx.notify()),
         ];
         Self {
@@ -289,6 +297,9 @@ impl Render for RowSettingsPage {
                 Some(LevelKind::AiClassifiers) => {
                     sections.extend(ai_classifiers::render_sections(classifiers, self.row, cx))
                 }
+                Some(LevelKind::HumanClassifiers) => sections.extend(
+                    human_classifiers::render_sections(&self.setup.human_classifiers, self.row, cx),
+                ),
                 Some(LevelKind::AiAnalysis) => sections.extend(analyses::render_sections(
                     &self.setup.analyses,
                     self.row,

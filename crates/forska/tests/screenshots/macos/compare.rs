@@ -2,13 +2,16 @@
 
 use std::path::PathBuf;
 
-use project::analyses::{open_analysis_page, open_analysis_settings};
+use project::analyses::{
+    compare::{CONFLICT_RESOLUTIONS, HUMAN_SCREENING, OPUS_PROJECT},
+    open_analysis_page, open_analysis_settings,
+};
 
 use super::*;
 
 impl Shot {
     /// Makes the Compare of the Analysis or transformation row at `ix` on
-    /// the 🔬 tab compare with the catalogue's projects `ids`, as its
+    /// the 🔬 tab compare with the projects `ids`, as its
     /// settings page's cards do, and with the projects in the files
     /// `imported`, as "Import Project…" does.
     fn compare_with(&mut self, ix: usize, ids: &[&'static str], imported: &[&'static str]) {
@@ -23,6 +26,35 @@ impl Shot {
                 let paths: Vec<PathBuf> = imported.iter().map(PathBuf::from).collect();
                 analyses.import_projects(row, &paths, cx);
             });
+        });
+        self.draw();
+    }
+
+    /// Gives the app folders in a new temporary directory, `projects/`
+    /// seeded, as the app's at launch.
+    fn app_folders(&mut self) {
+        let root = tempfile::tempdir().expect("a temporary directory").keep();
+        let projects = root.join("projects");
+        project::file::seed_projects(&root, &projects).expect("the projects seeded");
+        self.cx
+            .update(|cx| project::app_folders::AppFolders::new(root).set_global(cx));
+    }
+
+    /// Imports the file `path` as Compare's settings page's "Import
+    /// Project…" does, for the Compare of the row at `ix`: into the app
+    /// folders' `projects/`, picked.
+    fn import_into_projects(&mut self, ix: usize, path: &'static str) {
+        let tree = self.tree();
+        self.cx.update(|cx| {
+            let row = tree.read(cx).levels(cx)[ix].id;
+            let analyses = tree.read(cx).analyses().clone();
+            let dir = project::app_folders::AppFolders::global(cx)
+                .expect("app folders")
+                .projects();
+            let file = project::analyses::compare::import_project(&dir, &PathBuf::from(path))
+                .expect("the project imported");
+            let id = project::file::file_stem(&file).into();
+            analyses.update(cx, |analyses, cx| analyses.pick_compared(row, id, cx));
         });
         self.draw();
     }
@@ -78,22 +110,21 @@ pub(super) fn trials() -> Vec<Trial> {
             compare_running(shot);
             shot.compare_with(
                 2,
-                &["cov8-opus", "human-screening", "conflict-resolutions"],
+                &[OPUS_PROJECT, HUMAN_SCREENING, CONFLICT_RESOLUTIONS],
                 &[],
             );
             shot.show_compare(2, false);
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // Its settings page: the catalogue's three projects as cards, two
-        // of them picked, and a table of decisions imported, picked, last:
-        // its file, its kind to change and its Remove button.
+        // Its settings page, on app folders whose projects/ was seeded:
+        // the project files there as cards, by name, each of the kind its
+        // rows make it, with its rows, two of them picked, and a table of
+        // decisions imported, a project file now too, picked.
         tree_snapshot("87-compare-settings", false, |shot| {
             compare_running(shot);
-            shot.compare_with(
-                2,
-                &["cov8-opus", "human-screening"],
-                &["/tmp/exports/review_412_decisions.csv"],
-            );
+            shot.app_folders();
+            shot.compare_with(2, &[OPUS_PROJECT, HUMAN_SCREENING], &[]);
+            shot.import_into_projects(2, "/tmp/exports/review_412_decisions.csv");
             shot.show_compare(2, true);
             shot.move_to(point(px(120.), px(400.)), None);
         }),

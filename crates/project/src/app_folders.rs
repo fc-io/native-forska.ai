@@ -14,6 +14,9 @@
 //! - `classification_prompts/`: the AI Classifier prompts, a TOML file each
 //!   ([`crate::ai_classifiers::library`]).
 //!
+//! Beside them, `seeded_projects.toml` records the projects the app seeded
+//! `projects/` with, once each (see [`crate::file::seed`]).
+//!
 //! Builds before kept both in `~/Documents/forska.ai`: at launch, before
 //! anything loads from them, their files move here, once
 //! ([`adopt_documents_folder`]).
@@ -69,7 +72,8 @@ impl AppFolders {
     }
 
     /// Makes the app folders ([`Self::resolve`]) the app's, with their
-    /// `projects/`, its JSON project files converted, and the prompt
+    /// `projects/`, its JSON project files converted and the projects
+    /// seeded that weren't before ([`crate::file::seed_projects`]), and the prompt
     /// library the one in them, as the app launches. Without an app data
     /// directory the prompts are the sample's, in memory.
     pub fn open_global(cx: &mut App) {
@@ -81,6 +85,9 @@ impl AppFolders {
             Ok(projects) => {
                 let trash = Trash::global(cx);
                 convert::convert_folder(&projects, crate::file::convert_project, &trash);
+                if let Err(err) = crate::file::seed_projects(folders.root(), &projects) {
+                    eprintln!("forska: couldn't seed {}: {err}", projects.display());
+                }
             }
             Err(err) => eprintln!(
                 "forska: couldn't make {}: {err}",

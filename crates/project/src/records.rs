@@ -171,7 +171,10 @@ pub fn record_flow(rows: &[RecordRow]) -> Vec<RowRecords> {
                         .cloned()
                         .collect()
                 }
-                Some(LevelKind::AiClassifiers | LevelKind::AiAnalysis) | None => received.clone(),
+                Some(
+                    LevelKind::AiClassifiers | LevelKind::HumanClassifiers | LevelKind::AiAnalysis,
+                )
+                | None => received.clone(),
             };
             forwarded = kept.clone();
             RowRecords { received, kept }

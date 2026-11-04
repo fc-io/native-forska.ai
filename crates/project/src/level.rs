@@ -21,6 +21,11 @@ pub enum LevelKind {
     /// AI Classifiers over the data sources' records.
     #[serde(rename = "ai_classifier")]
     AiClassifiers,
+    /// Decisions made by people rather than a model, where AI Classifiers
+    /// sit: the reviewers' screening, or the resolutions of the conflicts
+    /// between the judges above (see [`crate::human_classifiers`]).
+    #[serde(rename = "human_classifier")]
+    HumanClassifiers,
     /// Analysis or transformation of the classified records.
     #[serde(rename = "ai_analysis")]
     AiAnalysis,
@@ -32,6 +37,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Data sources",
             Self::AiClassifiers => "AI Classifiers",
+            Self::HumanClassifiers => "Human classification",
             Self::AiAnalysis => "Analysis or transformation",
         }
     }
@@ -41,6 +47,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Add Data Source",
             Self::AiClassifiers => "Add AI Classifier",
+            Self::HumanClassifiers => "Add human classification",
             Self::AiAnalysis => "Add analysis or transformation",
         }
     }
@@ -51,6 +58,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Add or remove data sources",
             Self::AiClassifiers => "Add or remove AI Classifiers",
+            Self::HumanClassifiers => "Add or remove human classification",
             Self::AiAnalysis => "Add or remove analyses or transformations",
         }
     }
@@ -61,6 +69,7 @@ impl LevelKind {
         match self {
             Self::DataSources => "Data Source",
             Self::AiClassifiers => "AI Classifier",
+            Self::HumanClassifiers => "Human classification",
             Self::AiAnalysis => "Analysis or transformation",
         }
     }
@@ -73,6 +82,10 @@ impl LevelKind {
                  servers. You can also add a plugin to access other types of data records."
             }
             Self::AiClassifiers => "Label records in data sources against your criteria.",
+            Self::HumanClassifiers => {
+                "Decisions made by people: reviewers' screening, and the resolutions of \
+                 their conflicts."
+            }
             Self::AiAnalysis => "Analyze, extract, filter and/or summarize content from records.",
         }
     }
@@ -83,6 +96,7 @@ impl LevelKind {
         let (one, many) = match self {
             Self::DataSources => ("data source", "data sources"),
             Self::AiClassifiers => ("classifier", "classifiers"),
+            Self::HumanClassifiers => ("classification", "classifications"),
             Self::AiAnalysis => ("analysis", "analyses"),
         };
         let noun = if count == 1 { one } else { many };
@@ -283,8 +297,8 @@ impl Levels {
         }
     }
 
-    /// Makes the row `id` an AI Classifier or an Analysis or transformation row, as its
-    /// Row Settings page does. A data sources row stays one.
+    /// Makes the row `id` an AI Classifier, a human classification or an
+    /// Analysis or transformation row, as its Row Settings page does. A data sources row stays one.
     pub fn set_kind(&mut self, id: usize, kind: LevelKind, cx: &mut Context<Self>) {
         if kind != LevelKind::DataSources
             && let Some(level) = self.tree.row_mut(id)

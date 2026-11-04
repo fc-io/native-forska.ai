@@ -49,6 +49,8 @@ fn snapshot() -> AppSnapshot {
                     analysis: None,
                     compare_with: None,
                     imported_projects: None,
+                    model: None,
+                    human: None,
                     keep: None,
                 },
                 LayoutRow {
@@ -60,6 +62,8 @@ fn snapshot() -> AppSnapshot {
                     analysis: None,
                     compare_with: None,
                     imported_projects: None,
+                    model: None,
+                    human: None,
                     keep: None,
                 },
                 LayoutRow {
@@ -71,6 +75,8 @@ fn snapshot() -> AppSnapshot {
                     analysis: Some(Analysis::AiFilter),
                     compare_with: None,
                     imported_projects: None,
+                    model: None,
+                    human: None,
                     keep: Some(vec![
                         Kept {
                             row: 2,
@@ -160,6 +166,7 @@ fn snapshot() -> AppSnapshot {
             path: Some("/tmp/forska-demo/Welcome.md".into()),
             text: "# Welcome\n\nUse ```code``` here.\n".into(),
         }],
+        compare_projects: project::analyses::compare::seeded_projects(),
     }
 }
 
