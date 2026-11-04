@@ -118,7 +118,7 @@ fn snapshot() -> AppSnapshot {
         data_sources: vec![
             source("Europe PMC preprints", PREPRINTS, true),
             source("Europe PMC PubMed Mirror", PUBMED, true),
-            source("cov 6", "covidence:5cc79008", false),
+            source("Trials", "imported-file:trials.ris", false),
         ],
         ai_classifier_prompts: vec![
             prompt("p1", "RCTs only", "Is this a randomised controlled trial?"),
@@ -236,17 +236,20 @@ fn a_compare_row_says_what_it_compares_with_and_how_they_agree() {
         "   - Imported project \"review 412\" (id imported-1, Human, from review 412.csv)\n",
         "   - Compares with no project yet: its Compare settings page picks them.\n",
     )));
-    let context = with(Some(vec!["stewardship-opus".into(), "imported-1".into()]));
+    let context = with(Some(vec!["cov8-opus".into(), "imported-1".into()]));
     assert!(context.contains(
-        "   - Compares this row's answers with \"Stewardship screening | Opus 5.5\" (AI, \
+        "   - Compares this row's answers with \"cov 8 | opus 5.5 load test 26-10-23\" (AI, \
          Claude Opus 5.5 (effort: high)), \"review 412\" (Human)\n"
     ));
     // The 80 records are of 70 articles.
     assert!(context.contains("   - Project stats over the 70 articles the row receives"));
-    assert!(context.contains("     - This row vs \"Stewardship screening | Opus 5.5\": overlap "));
+    assert!(
+        context.contains("     - This row vs \"cov 8 | opus 5.5 load test 26-10-23\": overlap ")
+    );
     assert!(context.contains("     - This row vs \"review 412\": overlap "));
     assert!(
-        context.contains("     - \"Stewardship screening | Opus 5.5\" vs \"review 412\": overlap ")
+        context
+            .contains("     - \"cov 8 | opus 5.5 load test 26-10-23\" vs \"review 412\": overlap ")
     );
     assert!(context.contains("- \"Compare\" (run by row \"3 Thiamine Sorbonne\"): "));
 }
@@ -277,8 +280,8 @@ fn the_data_sources_are_grouped_and_say_whether_they_are_on() {
     assert!(context.contains(
         "- \"Europe PMC PubMed Mirror\" (on; route /api/datasources/import/pubmed, covers 2026-01-01 to today)"
     ));
-    assert!(context.contains("## Covidence imports"));
-    assert!(context.contains("- \"cov 6\" (off; route covidence:5cc79008)"));
+    assert!(context.contains("## File imports"));
+    assert!(context.contains("- \"Trials\" (off; route imported-file:trials.ris)"));
 }
 
 #[test]

@@ -70,36 +70,31 @@ pub(super) fn trials() -> Vec<Trial> {
             compare_running(shot);
             shot.move_to(point(px(721.), px(508.)), None);
         }),
-        // Its page, comparing with an AI project, the human dual screening
-        // and its conflict resolutions: the statistics of each pair, then
+        // Its page, comparing with the Opus project, the human screening
+        // and the conflict resolutions: the statistics of each pair, then
         // the articles the row receives, each judge's answer in a column,
         // those in conflict tinted red and those all agree on green.
         tree_snapshot("86-compare-page", false, |shot| {
             compare_running(shot);
             shot.compare_with(
                 2,
-                &[
-                    "stewardship-opus",
-                    "covidence-dual-screening",
-                    "covidence-resolutions",
-                ],
+                &["cov8-opus", "human-screening", "conflict-resolutions"],
                 &[],
             );
             shot.show_compare(2, false);
             shot.move_to(point(px(120.), px(400.)), None);
         }),
-        // Its settings page: the catalogue's projects as cards, two of
-        // them picked, and a Covidence export imported, picked, last,
-        // scrolled to: its file, its kind to change and its Remove button.
+        // Its settings page: the catalogue's three projects as cards, two
+        // of them picked, and a table of decisions imported, picked, last:
+        // its file, its kind to change and its Remove button.
         tree_snapshot("87-compare-settings", false, |shot| {
             compare_running(shot);
             shot.compare_with(
                 2,
-                &["stewardship-opus", "covidence-dual-screening"],
-                &["/tmp/exports/review_412_covidence.csv"],
+                &["cov8-opus", "human-screening"],
+                &["/tmp/exports/review_412_decisions.csv"],
             );
             shot.show_compare(2, true);
-            shot.scroll(point(px(760.), px(500.)), point(px(0.), px(-400.)));
             shot.move_to(point(px(120.), px(400.)), None);
         }),
     ]

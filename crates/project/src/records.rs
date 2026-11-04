@@ -10,7 +10,7 @@ use gpui_kit::SharedString;
 
 use crate::{
     analyses::Analysis,
-    data_sources::ImportGroup,
+    data_sources::SAMPLE_IMPORT_ROUTES,
     level::LevelKind,
     reviews::{AnswerFilter, Article, Reviews},
 };
@@ -39,29 +39,27 @@ pub fn format_count(count: u64) -> String {
 /// the last six and Europe PMC preprints the first and the sixth: 70, 60
 /// and 20 records, which hold each of the 100 articles once at least, and
 /// 40 of them in two or three, so that 50 of the 150 records are
-/// duplicates. A Covidence import holds the articles a Covidence import
-/// brought in, all 100, as they came from "cov | GPT 5.5 xhigh | 3"; any
-/// other source none.
+/// duplicates. Any other source holds none.
 pub fn source_records(route: &str) -> Vec<usize> {
-    let holds: fn(usize, bool) -> bool = match route {
-        OPENALEX_ROUTE => |ix, _| ix % 10 < 7,
-        EUROPE_PMC_PUBMED_ROUTE => |ix, _| ix % 10 >= 4,
-        EUROPE_PMC_PREPRINTS_ROUTE => |ix, _| ix % 5 == 0,
-        _ if ImportGroup::of(route) == ImportGroup::Covidence => |_, covidence| covidence,
+    let holds: fn(usize) -> bool = match route {
+        OPENALEX_ROUTE => |ix| ix % 10 < 7,
+        EUROPE_PMC_PUBMED_ROUTE => |ix| ix % 10 >= 4,
+        EUROPE_PMC_PREPRINTS_ROUTE => |ix| ix % 5 == 0,
         _ => return Vec::new(),
     };
-    Reviews::sample()
-        .articles
+    (0..Reviews::sample().articles.len())
+        .filter(|&ix| holds(ix))
+        .collect()
+}
+
+/// The names of the sample data sources that hold the sample article
+/// `article`, in the Data Source page's order: two or three for an article
+/// they send duplicate records of.
+pub fn article_sources(article: usize) -> Vec<SharedString> {
+    SAMPLE_IMPORT_ROUTES
         .iter()
-        .enumerate()
-        .filter(|(ix, article)| {
-            let covidence = article
-                .source_metadata
-                .as_ref()
-                .is_some_and(|metadata| metadata.covidence.is_some());
-            holds(*ix, covidence)
-        })
-        .map(|(ix, _)| ix)
+        .filter(|(_, route)| source_records(route).contains(&article))
+        .map(|(name, _)| SharedString::from(*name))
         .collect()
 }
 
@@ -256,10 +254,12 @@ mod tests {
         for route in [PREPRINTS, PUBMED, OPENALEX] {
             assert_eq!(held(&[route]).len(), count(route), "{route}");
         }
-        // A Covidence import holds what Covidence brought in, all of them;
-        // others none.
-        assert_eq!(count("covidence:2f8434fd"), 100);
+        // Other sources hold none.
         assert_eq!(count("imported-file:a.ris"), 0);
+        // The sources that hold an article, by name.
+        assert_eq!(article_sources(0), ["Europe PMC preprints", "OpenAlex"]);
+        assert_eq!(article_sources(4), ["Europe PMC PubMed Mirror", "OpenAlex"]);
+        assert_eq!(article_sources(9), ["Europe PMC PubMed Mirror"]);
     }
 
     #[test]

@@ -59,14 +59,16 @@ analysis"). A click opens the level's page in a tab titled without "Add"
 ("Data Source", "AI Classifier", "Analysis or transformation"), or shows it if it is
 already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them ("Life
-Sciences Databases", "Covidence imports"), each with a switch, under a header with an "Add
+Sciences Databases": Europe PMC preprints, Europe PMC PubMed Mirror and
+OpenAlex, each covering 2026-01-01 to today; file imports and others
+once added), each with a switch, under a header with an "Add
 Data Source" button top right; which are on is kept by the 🔬 tab for each
 data sources row, so it outlives the page, and each row's page switches its
 own. Hovering the button opens its menu, its sections parted
 by separators: "New…"; the Europe PMC sources, checked while on, which an
 entry switches on and off; two patient records ("Patient Records – Heart
 Failure Cohort" and "Patient Records – ECGs") with a closed lock at the
-entry's right end; the kinds of source to add (Covidence, Custom Databases,
+entry's right end; the kinds of source to add (Custom Databases,
 APIs, Websites, Local Data); and last "Other Forska Projects". Nothing
 handles the kinds or the locked sources yet. The
 menu stays open while the pointer is over the button or the menu, and
@@ -182,17 +184,22 @@ whoever judged: AI projects with their models' badges, human screenings
 and conflict resolutions alike, each with a badge of its kind, what it
 judged and by whom; a click on a card picks it, and the list's heading
 says how many are. "Import Project…" top right asks for files in the
-system's open dialog, a forska.ai project export or a Covidence export,
-and adds the project in each after the others, picked, named for its file
-and of the kind its name suggests (conflict resolutions if it says so, a
-human screening for a Covidence export or a table, else an AI project),
-which radio buttons on its card change; a file imported before is picked
-again, and the card's Remove takes it out. The projects are mock, as are
-their answers: the row's answer to an article is its AI Classifiers'
-together (no if one says no, else maybe if one does, else yes), and each
-project's agrees with it at the project's own rate, the same each time,
-and is missing for the articles it didn't judge; a conflict resolution
-judges a few, yes or no. Once a project is picked, the Compare analysis
+system's open dialog, a forska.ai project export or a table of
+reviewers' decisions, and adds the project in each after the others,
+picked, named for its file and of the kind its name suggests (conflict
+resolutions if it says so, a human screening for a CSV, RIS or XML table,
+else an AI project), which radio buttons on its card change; a file
+imported before is picked again, and the card's Remove takes it out. The
+row and the catalogue's three projects answer as on the local server: the
+row stands for the project "cov 8 | ai revision 26-10-21" that judged the
+sample articles with GPT-6-Astra, and its answer to an article is that
+project's decision; the catalogue holds "cov 8 | opus 5.5 load test
+26-10-23", which judged them with Claude Opus 5.5 on the same six
+prompts, the human screening, and the conflict resolutions that settled
+where the AI and the humans disagreed, yes or no, each with an answer
+for every sample article. An imported project's answers are made up:
+they agree with the row's at a rate of the project's kind, the same each
+time, and are missing for some articles. Once a project is picked, the Compare analysis
 page shows "Project Stats", a line for each pair, the row against each
 project, then each project against each human screening or conflict
 resolution picked: the articles both answered, those they answer
@@ -220,9 +227,14 @@ them that feeds the row will do. Once it is fed, it lists the records the analys
 judged (`crates/project/src/reviews/`), after the web app's reviews page for those the
 LLM assessed (`/projects/:id/reviews-llm`), cut down, on a copy of the
 local server's data for now: 100 of the articles on antibiotic stewardship
-that the project of the Covidence import "cov | GPT 5.5 xhigh | 3" judged,
-in the shape of the server's `/api/articles/reviews` rows, and what their
-article pages show (`/api/projectsreview`). It lists the records of
+that the project "cov 8 | ai revision 26-10-21 | v5 missing info passes
+through" judged with GPT-6-Astra, each one the human reviewers decided
+on, whose conflict with the AI was resolved and that "cov 8 | opus 5.5
+load test 26-10-23" judged too, in the shape of the server's
+`/api/articles/reviews` rows, and what their article pages show
+(`/api/projectsreview`), with the other projects' decisions for Compare.
+Their upload days are made up, over September and October 2026, as the
+server has none for them. It lists the records of
 them its row receives, as the 🔬 page counts them (below): those of the
 sources that are on, an article once for each source that holds it until a
 Deduplicate row above keeps one, newest first, an article's copies
@@ -236,8 +248,8 @@ Then how many show of how many, and a bar with
 (they don't act yet), and "Load More", which adds 50, as the web page's
 cursor pagination does, until it reads "All Loaded". With every shown row
 checked, a note offers every article the filters keep. The table's columns:
-a checkbox, whose header is a checkbox that checks every shown row, the title on at most three lines with Covidence's Conflict and
-Duplicate badges, the source that sent the record, the journal and the day it was uploaded. The
+a checkbox, whose header is a checkbox that checks every shown row, the title on at most three lines, with a "Duplicate x2" or
+"x3" badge on each copy of an article that more sources sent, the source that sent the record, the journal and the day it was uploaded. The
 title takes the room the other columns leave; in a pane narrower than
 them, the table scrolls sideways, and a sideways scroll over it moves it
 alone. A change to the filters starts again from the first page, nothing
@@ -245,9 +257,9 @@ checked, and a split's clone starts with the page's filters. A title is a
 link to its article's page (`crates/project/src/reviews/article_page.rs`),
 after the web app's (`/projects/:id/reviews-llm/:articleId`), which it
 opens after the active tab, or shows where it is open; its tab reads the
-title, cut short. On the left, the other records Covidence holds of the
-article's study, if any, its own marked; the title; its id at its source,
-a link that opens in the browser; its authors; the metadata the model was
+title, cut short. On the left, the data sources that hold the article,
+when two or more do, as duplicate records; the title; its DOI, a link
+that opens in the browser; its authors; the metadata the model was
 sent; and its abstract. On the right, the LLM assessment, which its
 chevron folds: its decision on the whole article beside the human
 reviewers', tinted by how they stand, then its answer to each prompt
@@ -302,9 +314,8 @@ row shows what they hold in all, "Total records:"), faked for now
 (`crates/project/src/records.rs`): the data sources hold the 100 sample
 articles the analysis page lists, a record each, Europe PMC preprints 20, Europe PMC PubMed
 Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
-three sources, so that 50 of their 150 records are duplicates; a Covidence
-import holds those a Covidence import brought in, all 100, other sources
-none. An
+three sources, so that 50 of their 150 records are duplicates; other
+sources hold none. An
 AI Classifier or Analysis or transformation row forwards all it receives, but Deduplicate
 one record of each article: with PubMed Mirror and OpenAlex on, it gets
 130, finds 30 duplicates and forwards 100. The Filter forwards the records

@@ -250,7 +250,7 @@ impl Shot {
         let workspace = self._workspace.clone();
         let source = DataSource {
             name: Some(name.to_string().into()),
-            route: format!("covidence:{name}").into(),
+            route: format!("imported-file:{name}").into(),
             date_range: None,
         };
         self.cx.update(|cx| {

@@ -125,7 +125,13 @@ impl ReviewsView {
             .py_2p5()
         });
         let mut next = || cells.next().expect("a cell for each column");
-        let badges = article.badges();
+        // An article that more than one source sent shows as many times,
+        // each copy marked, until a Deduplicate row above keeps one.
+        let copies = self
+            .records
+            .iter()
+            .filter(|record| record.article == article_ix)
+            .count();
         let title_cell = next()
             .flex()
             .flex_col()
@@ -151,12 +157,11 @@ impl ReviewsView {
                         this.open_article(article_ix, cx)
                     })),
             )
-            .when(!badges.is_empty(), |cell| {
+            .when(copies > 1, |cell| {
                 cell.child(
-                    div().flex().flex_wrap().gap_1p5().children(
-                        badges
-                            .into_iter()
-                            .map(|(label, tone)| badge(label, tone, colors)),
+                    div().flex().child(
+                        badge(format!("Duplicate x{copies}"), Tone::Warning, colors)
+                            .debug_selector(move || format!("reviews-row-{ix}-duplicate")),
                     ),
                 )
             });

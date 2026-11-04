@@ -192,7 +192,7 @@ fn an_edit_to_the_toml_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
     edit_rows(&mut edited, |rows| {
         rows[0].data_sources = Some(vec![
             routes[2].clone(),
-            "covidence:not-a-source".into(),
+            "imported-file:not-a-source.ris".into(),
             routes[0].clone(),
         ]);
         rows[1].name = "Screening".into();
@@ -258,7 +258,7 @@ fn an_edit_to_the_toml_that_is_a_layout_applies_at_once(cx: &mut TestAppContext)
         Some(vec![
             routes[0].clone(),
             routes[2].clone(),
-            "covidence:not-a-source".into()
+            "imported-file:not-a-source.ris".into()
         ])
     );
     assert_eq!(layout.rows()[1].prompts, Some(prompts.clone()));

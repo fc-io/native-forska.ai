@@ -48,12 +48,14 @@ pub use view::{
     SELECT_ALL_LABEL, TABLE_LABEL,
 };
 
-/// The reviews: 100 of the articles the local server's project
-/// `4fd90202-75dd-4a7d-8612-c307e5407efa` judged, on antibiotic
-/// stewardship, from its Covidence import "cov | GPT 5.5 xhigh | 3", newest
-/// first, as of 2026-11-03: four with a study decision conflict, twelve
-/// with duplicate study records, the rest as they came, with only the
-/// fields the list reads.
+/// The reviews: 100 of the articles on antibiotic stewardship that the
+/// local server's project "cov 8 | ai revision 26-10-21 | v5 missing info
+/// passes through" (`e4a20ad4`, GPT-6-Astra) judged, as of 2026-11-04,
+/// newest first, with only the fields the list reads: those that the
+/// human reviewers decided on, whose conflict with the AI was resolved,
+/// and that "cov 8 | opus 5.5 load test 26-10-23" judged too (see
+/// [`details::ArticleDetails::compared`]). The data sources hold them
+/// (see [`crate::records`]).
 pub const SAMPLE_REVIEWS: &str = include_str!("sample_reviews.json");
 
 /// How many articles a page holds: the web page's first page size.
@@ -77,27 +79,12 @@ pub struct Article {
     /// When it was uploaded, such as "2026-10-01T14:22:07.000Z".
     pub article_created_at: Option<SharedString>,
     pub journal_title: Option<SharedString>,
-    pub source_metadata: Option<SourceMetadata>,
     /// The title in lower case, for the search.
     #[serde(skip)]
     search_title: String,
     /// The day it was uploaded, for the dates.
     #[serde(skip)]
     uploaded: Option<NaiveDate>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub struct SourceMetadata {
-    pub covidence: Option<Covidence>,
-}
-
-/// What a Covidence import says of an article's study.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Covidence {
-    pub has_duplicate_study_records: bool,
-    pub duplicate_study_record_count: usize,
-    pub has_study_decision_conflict: bool,
 }
 
 #[derive(Deserialize)]
@@ -226,30 +213,6 @@ impl Article {
         let len = filter.answers.len() as u64;
         (len > 0).then(|| &filter.answers[(hash % len) as usize])
     }
-
-    fn covidence(&self) -> Option<&Covidence> {
-        self.source_metadata.as_ref()?.covidence.as_ref()
-    }
-
-    /// The badges under its title: "Conflict", then "Duplicate", with how
-    /// many records its study has.
-    pub fn badges(&self) -> Vec<(SharedString, Tone)> {
-        let Some(covidence) = self.covidence() else {
-            return Vec::new();
-        };
-        let mut badges = Vec::new();
-        if covidence.has_study_decision_conflict {
-            badges.push(("Conflict".into(), Tone::Error));
-        }
-        if covidence.has_duplicate_study_records {
-            let label = match covidence.duplicate_study_record_count {
-                count if count > 1 => format!("Duplicate x{count}").into(),
-                _ => "Duplicate".into(),
-            };
-            badges.push((label, Tone::Warning));
-        }
-        badges
-    }
 }
 
 // MARK: Query
@@ -374,7 +337,7 @@ mod tests {
 
     use chrono::NaiveDate;
 
-    use super::{AnswerFilter, ReviewQuery, Reviews, Tone, thousands};
+    use super::{AnswerFilter, ReviewQuery, Reviews, thousands};
 
     fn sample() -> &'static Reviews {
         Reviews::sample()
@@ -471,11 +434,7 @@ mod tests {
         assert_eq!(articles.len(), 100);
         let ids: HashSet<_> = articles.iter().map(|article| &article.id).collect();
         assert_eq!(ids.len(), 100);
-        // The server has an upload day for each but one.
-        let undated = articles
-            .iter()
-            .filter(|article| article.uploaded().is_none());
-        assert_eq!(undated.count(), 1);
+        assert!(articles.iter().all(|article| article.uploaded().is_some()));
         assert_eq!(count(&ReviewQuery::default()), 100);
     }
 
@@ -536,21 +495,6 @@ mod tests {
         query.to = Some(day("2026-08-31"));
         assert_eq!(count(&query), 0);
         assert_eq!(ReviewQuery::default().dates_label(), None);
-    }
-
-    #[test]
-    fn covidence_marks_conflicts_and_duplicates() {
-        let badges: Vec<_> = sample()
-            .articles
-            .iter()
-            .flat_map(|article| article.badges())
-            .collect();
-        assert!(badges.contains(&("Conflict".into(), Tone::Error)));
-        assert!(
-            badges
-                .iter()
-                .any(|(label, tone)| label.starts_with("Duplicate x") && *tone == Tone::Warning)
-        );
     }
 
     #[test]

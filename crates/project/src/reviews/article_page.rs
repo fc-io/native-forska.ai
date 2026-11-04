@@ -1,8 +1,8 @@
 //! An article's page, which its title on the Filter analysis page opens:
 //! the web app's article page (`/projects/:id/reviews-llm/:articleId`),
-//! cut down. On the left the article: the other records Covidence holds
-//! of its study, if any, then its title, its id at its source as a link,
-//! its authors, the metadata the model was sent and its abstract. On the
+//! cut down. On the left the article: the data sources that hold it, if
+//! two or more do, then its title, its DOI as a link, its authors, the
+//! metadata the model was sent and its abstract. On the
 //! right the LLM's assessment: its decision beside the human reviewers',
 //! then its answer to each prompt, with why and what it quoted, and under
 //! it each human reviewer's answers. The columns stack in a narrow pane.
@@ -14,10 +14,11 @@ use ui::{icons, list_page, theme};
 use workspace::{Item, Workspace};
 
 use super::details::{
-    Agreement, ArticleDetails, HumanAnswer, HumanAssessments, Judgment, RelatedRecord,
-    SummaryAgreement, summary_answer_label,
+    Agreement, ArticleDetails, HumanAnswer, HumanAssessments, Judgment, SummaryAgreement,
+    summary_answer_label,
 };
 use super::{Article, Reviews, Tone, badge};
+use crate::records::article_sources;
 
 /// The page's heading, as the web page's.
 pub const ARTICLE_PAGE_TITLE: &str = "Article Details";
@@ -151,7 +152,7 @@ impl Render for ArticlePage {
                 .flex_wrap()
                 .items_start()
                 .gap_6()
-                .child(render_article(listed, details, colors))
+                .child(render_article(self.article, listed, details, colors))
                 .child(self.render_assessment(details, cx))
                 .into_any_element(),
             None => div()
@@ -178,11 +179,12 @@ impl Render for ArticlePage {
 
 /// The article's column.
 fn render_article(
+    article: usize,
     listed: &Article,
     details: &'static ArticleDetails,
     colors: theme::ThemeColors,
 ) -> impl IntoElement {
-    let related = &details.covidence_related_records;
+    let sources = article_sources(article);
     let metadata = details
         .article_metadata
         .iter()
@@ -196,8 +198,8 @@ fn render_article(
         .flex_col()
         .gap_3()
         .text_color(colors.text)
-        .when(related.len() > 1, |column| {
-            column.child(render_related(listed, details, colors))
+        .when(sources.len() > 1, |column| {
+            column.child(render_duplicates(sources, colors))
         })
         .child(
             div()
@@ -208,11 +210,11 @@ fn render_article(
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(listed.title()),
         )
-        .children(details.article_id.clone().map(|id| {
+        .children(details.doi.clone().map(|doi| {
             link(
                 "article-page-source".into(),
-                id,
-                details.url.clone(),
+                format!("doi:{doi}").into(),
+                Some(format!("https://doi.org/{doi}").into()),
                 colors,
             )
         }))
@@ -267,24 +269,15 @@ fn render_article(
         }))
 }
 
-/// The box of the records Covidence holds of the article's study, its own
-/// marked.
-fn render_related(
-    listed: &Article,
-    details: &'static ArticleDetails,
-    colors: theme::ThemeColors,
-) -> impl IntoElement {
-    let records = &details.covidence_related_records;
-    let more = if details.covidence_related_records_overflow {
-        "+"
-    } else {
-        ""
-    };
+/// The box that says which sources hold the article, when two or more do:
+/// each sends a record of it, and Deduplicate keeps the first.
+fn render_duplicates(sources: Vec<SharedString>, colors: theme::ThemeColors) -> impl IntoElement {
+    let count = sources.len();
     div()
-        .debug_selector(|| "article-page-related".into())
+        .debug_selector(|| "article-page-duplicates".into())
         .flex()
         .flex_col()
-        .gap_3()
+        .gap_2()
         .p_4()
         .rounded(rems(0.5))
         .border_1()
@@ -293,121 +286,30 @@ fn render_related(
         .child(
             div()
                 .flex()
-                .flex_wrap()
                 .items_center()
                 .justify_between()
                 .gap_3()
                 .child(
                     div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors.warning)
-                                .child("Covidence duplicate study group"),
-                        )
-                        .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(format!(
-                            "{}{more} records share the same study identity in this \
-                                     import.",
-                            records.len()
-                        ))),
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(colors.warning)
+                        .child("Duplicate records"),
                 )
-                .child(
-                    div().flex().gap_1p5().children(
-                        listed
-                            .badges()
-                            .into_iter()
-                            .map(|(label, tone)| badge(label, tone, colors)),
-                    ),
-                ),
+                .child(badge(format!("Duplicate x{count}"), Tone::Warning, colors)),
         )
-        .children(
-            records
-                .iter()
-                .enumerate()
-                .map(|(ix, record)| render_related_record(ix, record, colors)),
-        )
-}
-
-fn render_related_record(
-    ix: usize,
-    record: &'static RelatedRecord,
-    colors: theme::ThemeColors,
-) -> impl IntoElement {
-    let stages = record.stage_labels();
-    let facts = [
-        (!record.covidence_ids.is_empty())
-            .then(|| format!("Covidence: {}", record.covidence_ids.join(", "))),
-        (!record.reference_ids.is_empty())
-            .then(|| format!("Ref: {}", record.reference_ids.join(", "))),
-        (!stages.is_empty()).then(|| format!("Stages: {}", stages.join(", "))),
-    ];
-    let answer = if record.has_study_decision_conflict {
-        Tone::Error
-    } else {
-        Tone::Neutral
-    };
-    div()
-        .debug_selector(move || format!("article-page-related-{ix}"))
-        .flex()
-        .flex_col()
-        .gap_2()
-        .px_3()
-        .py_3()
-        .rounded(rems(0.5))
-        .border_1()
-        .border_color(if record.is_current_record {
-            colors.warning
-        } else {
-            colors.border_variant
-        })
-        .bg(colors.editor_background)
+        .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(format!(
+            "{count} data sources hold this article, a record each; Deduplicate \
+                     keeps the first."
+        )))
         .child(
             div()
                 .flex()
                 .flex_wrap()
-                .items_start()
-                .justify_between()
-                .gap_2()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(rems(12.))
-                        .flex()
-                        .flex_col()
-                        .gap_0p5()
-                        .child(
-                            div()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(record.article_title.clone()),
-                        )
-                        .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(link(
-                            format!("article-page-related-{ix}-link"),
-                            record.external_id(),
-                            record.article_url.clone(),
-                            colors,
-                        ))),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_1p5()
-                        .when(record.is_current_record, |badges| {
-                            badges.child(badge("Current record", Tone::Warning, colors))
-                        })
-                        .child(badge(record.answer_label(), answer, colors)),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_x_3()
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_muted)
-                .children(facts.into_iter().flatten()),
+                .gap_1p5()
+                .children(sources.into_iter().enumerate().map(|(ix, source)| {
+                    badge(source, Tone::Neutral, colors)
+                        .debug_selector(move || format!("article-page-duplicate-{ix}"))
+                })),
         )
 }
 

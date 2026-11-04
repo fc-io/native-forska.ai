@@ -1,1471 +1,696 @@
 {
   "data": [
     {
-      "id": "fde5a9c2-a157-49ea-b0b8-7305ee211184",
-      "articleTitle": "Individualising Therapy to Minimize Bacterial Multidrug Resistance.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2312556",
-      "doi": "10.1007/s40265-018-0891-9",
-      "journalTitle": "Drugs",
-      "url": "https://doi.org/10.1007/s40265-018-0891-9",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "d930586f-e069-49ff-bff5-12001d42ef61",
+      "articleTitle": "Opportunities and Challenges for Improving Anti-Microbial Stewardship in Low- and Middle-Income Countries; Lessons Learnt from the Maternal Sepsis Intervention in Western Uganda.",
+      "articleCreatedAt": "2026-11-03T10:26:00.000Z",
+      "journalTitle": "Antibiotics (Basel, Switzerland)",
+      "doi": "10.3390/antibiotics9060315"
     },
     {
-      "id": "fdf0534f-4879-49cc-aa40-192e9a3c0c9d",
-      "articleTitle": "Resistance of uropathogenic bacteria to first-line antibiotics in mexico city: A multicenter susceptibility analysis.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%235539",
-      "doi": "10.1016/j.curtheres.2007.03.005",
-      "journalTitle": "Current therapeutic research, clinical and experimental",
-      "url": "https://doi.org/10.1016/j.curtheres.2007.03.005",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "b6e8f973-477b-4194-826e-1d2d72d89bb7",
+      "articleTitle": "Impact of the Five-Year Intervention of an Antimicrobial Stewardship Program on the Optimal Selection of Surgical Prophylaxis in a Hospital without Antibiotic Prescription Restrictions in Costa Rica: A Retrospective Study.",
+      "articleCreatedAt": "2026-11-03T12:00:00.000Z",
+      "journalTitle": "Antibiotics (Basel, Switzerland)",
+      "doi": "10.3390/antibiotics12111572"
     },
     {
-      "id": "fdf40d64-40ed-49f9-ab5c-a73f9573fe1f",
-      "articleTitle": "Ciprofloxacin Versus Ceftazidime as Empirical Therapy of High-Risk Neutropenic Fever in Children With Hematologic Malignancies : A Randomized Controlled Trial",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2333274",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "60d6d108-7e44-4aab-a2f0-7856338e7ecf",
+      "articleTitle": "Combining user fees exemption with training and supervision helps to maintain the quality of drug prescriptions in Burkina Faso.",
+      "articleCreatedAt": "2026-11-02T06:53:00.000Z",
+      "journalTitle": "Health policy and planning",
+      "doi": "10.1093/heapol/czs100"
     },
     {
-      "id": "fdf5522c-b6da-40f3-b982-36df6523c96a",
-      "articleTitle": "An examination of trends in antibiotic prescribing in primary care and the association with area-level deprivation in England.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2310522",
-      "doi": "10.1186/s12889-020-09227-x",
+      "id": "7ee7de30-6681-4413-af01-1ec1e64f9d3c",
+      "articleTitle": "Evaluation of the effectiveness of antimicrobial stewardship program: results from a ten-year study in a multidisciplinary hospital",
+      "articleCreatedAt": "2026-11-02T12:38:00.000Z",
+      "journalTitle": "Kliniceskaa Mikrobiologia i Antimikrobnaa Himioterapia",
+      "doi": "10.36488/cmac.2023.3.283-295"
+    },
+    {
+      "id": "1d45d759-4afb-4c81-97a1-21a556abcd18",
+      "articleTitle": "Health Alliance for prudent antibiotic prescribing in patients with respiratory tract infections (HAPPY AUDIT) -impact of a non-randomised multifaceted intervention programme.",
+      "articleCreatedAt": "2026-11-01T08:49:00.000Z",
+      "journalTitle": "BMC family practice",
+      "doi": "10.1186/1471-2296-12-52"
+    },
+    {
+      "id": "89fe8fe1-fc79-4a9c-92dd-69bdcd4db727",
+      "articleTitle": "[Impact of an antimicrobial stewardship program in a pediatric third level hospital in Panama].",
+      "articleCreatedAt": "2026-10-31T13:04:00.000Z",
+      "journalTitle": "Revista chilena de infectologia : organo oficial de la Sociedad Chilena de Infectologia",
+      "doi": "10.4067/s0716-10182020000100009"
+    },
+    {
+      "id": "5920b180-5733-4508-96f8-fc06c06e170f",
+      "articleTitle": "Impact of improving infection control and antibiotic stewardship practices on nosocomial infections and antimicrobial resistance in an oncology centre from India.",
+      "articleCreatedAt": "2026-10-31T10:12:00.000Z",
+      "journalTitle": "Indian journal of medical microbiology",
+      "doi": "10.1016/j.ijmmb.2023.100383"
+    },
+    {
+      "id": "2c40ecf0-e193-4bab-a7d7-5ec14f28c6fc",
+      "articleTitle": "A cost-effectiveness analysis of two different antimicrobial stewardship programs.",
+      "articleCreatedAt": "2026-10-30T10:41:00.000Z",
+      "journalTitle": "The Brazilian journal of infectious diseases : an official publication of the Brazilian Society of Infectious Diseases",
+      "doi": "10.1016/j.bjid.2016.02.005"
+    },
+    {
+      "id": "1147d81f-3d7a-4d32-ac86-31acb68921c2",
+      "articleTitle": "[Efficacy of Management for Rational Use of Antibiotics in Surgical Departments at a Multi-Disciplinary Hospital: Results of a 7-year Pharmacoepidemiological Research].",
+      "articleCreatedAt": "2026-10-30T09:59:00.000Z",
+      "journalTitle": "Vestnik Rossiiskoi akademii meditsinskikh nauk",
+      "doi": "10.15690/vramn704"
+    },
+    {
+      "id": "e1812cb6-24ec-42cc-943e-3eeed66253e8",
+      "articleTitle": "A multifaceted intervention to improve antimicrobial prescribing for upper respiratory tract infections in a small rural community.",
+      "articleCreatedAt": "2026-10-29T11:37:00.000Z",
+      "journalTitle": "Clinical infectious diseases : an official publication of the Infectious Diseases Society of America",
+      "doi": "10.1086/427500"
+    },
+    {
+      "id": "4f8dae9e-6a19-483e-9a2c-6f3872f84e75",
+      "articleTitle": "Antimicrobial stewardship programs in adult intensive care units in Latin America: Implementation, assessments, and impact on outcomes.",
+      "articleCreatedAt": "2026-10-28T15:43:00.000Z",
+      "journalTitle": "Infection control and hospital epidemiology",
+      "doi": "10.1017/ice.2021.80"
+    },
+    {
+      "id": "190b8749-015d-4868-b30d-8fc37edcea61",
+      "articleTitle": "Outpatient antibiotic use and assessment of antibiotic guidelines in Chinese children's hospitals.",
+      "articleCreatedAt": "2026-10-28T08:26:00.000Z",
+      "journalTitle": "European journal of clinical pharmacology",
+      "doi": "10.1007/s00228-008-0489-3"
+    },
+    {
+      "id": "e5cbfea0-51a8-4103-bec7-41a7fe87c1c2",
+      "articleTitle": "Implementing an Infectious Disease and Antimicrobial Stewardship Program to Support the Treatment of Hospital-Acquired Infections in Conflict-Associated Casualties in Ukraine.",
+      "articleCreatedAt": "2026-10-27T15:29:00.000Z",
+      "journalTitle": "Prehospital & Disaster Medicine",
+      "doi": "10.1017/s1049023x25001281"
+    },
+    {
+      "id": "d95b3bd5-f2ca-4fb4-96a8-6e592ae958cd",
+      "articleTitle": "The effectiveness of raising Hong Kong parents' awareness of antimicrobial resistance through an education program with peer support on social media: a randomized, controlled pilot study.",
+      "articleCreatedAt": "2026-10-27T13:13:00.000Z",
       "journalTitle": "BMC public health",
-      "url": "https://doi.org/10.1186/s12889-020-09227-x",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "doi": "10.1186/s12889-022-12697-w"
     },
     {
-      "id": "fdf6d97a-eebc-45b7-9386-4adb42391f13",
-      "articleTitle": "Pollution by antimicrobials and antibiotic resistance genes in East Africa: Occurrence, sources, and potential environmental implications.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%237364",
-      "doi": "10.1016/j.toxrep.2025.101969",
-      "journalTitle": "Toxicology reports",
-      "url": "https://doi.org/10.1016/j.toxrep.2025.101969",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "3f6da66b-943c-4821-8bc7-5c99be6175e1",
+      "articleTitle": "Impact of a restrictive antibiotic policy on the acquisition of extended-spectrum beta-lactamase-producing Enterobacteriaceae in an endemic region: a before-and-after, propensity-matched cohort study in a Caribbean intensive care unit.",
+      "articleCreatedAt": "2026-10-26T12:11:00.000Z",
+      "journalTitle": "Critical care (London, England)",
+      "doi": "10.1186/s13054-021-03660-z"
     },
     {
-      "id": "fdf8ec86-f496-4d03-892d-42ddeac1183e",
-      "articleTitle": "基层医院加强抗菌药物管理的意义",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339723",
-      "journalTitle": "中国医学创新",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "0a001f6a-2932-4178-a0a5-0d59cc1d4fe8",
+      "articleTitle": "Impact of implementing a stewardship program in the pediatric population: cohort study in a quaternary hospital in Brazil.",
+      "articleCreatedAt": "2026-10-25T11:37:00.000Z",
+      "journalTitle": "Minas Gerais Medical Journal / Revista Médica de Minas Gerais",
+      "doi": "10.5935/2238-3182.2025e35106-en"
     },
     {
-      "id": "fdfe5e38-9599-43db-a4a6-43b84bc55466",
-      "articleTitle": "Adverse Effects of Oxytetracycline Hydrochloride, Florfenicol, Sulphadimethoxine and Ormetoprim in Tilapia (Oreochromis niloticus) at Therapeutic Dose and Maximum Residual Limit (MRL) Level",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2322054",
-      "doi": "10.18805/ijar.b-5073",
-      "journalTitle": "INDIAN JOURNAL OF ANIMAL RESEARCH",
-      "url": "https://doi.org/10.18805/ijar.b-5073",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "3893551d-cfdb-493d-b6f6-5f3af0815eff",
+      "articleTitle": "Implementation and Early Outcomes of an Antimicrobial Stewardship Program in South Korea",
+      "articleCreatedAt": "2026-10-25T15:54:00.000Z",
+      "journalTitle": "Antibiotics",
+      "doi": "10.3390/antibiotics14080834"
     },
     {
-      "id": "fdff3e9a-3bd1-4754-9e81-efc27a3fe67b",
-      "articleTitle": "Prescription pattern at primary health care centres in Lagos State.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239213",
-      "journalTitle": "The Nigerian postgraduate medical journal",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "b140ef84-afdb-4299-bfa8-b8666413b651",
+      "articleTitle": "Effects of clinical pharmacist intervention on the quality monitoring of adverse drug reactions",
+      "articleCreatedAt": "2026-10-24T15:26:00.000Z",
+      "journalTitle": "Pharmaceutical Care and Research",
+      "doi": "10.5428/pcar20150318"
     },
     {
-      "id": "fe031b38-b50d-4ff1-b09f-3bc08981b915",
-      "articleTitle": "Effect of pharmacist interventions on antibiotic use in the general pediatric ward.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2310531",
-      "journalTitle": "Pakistan journal of pharmaceutical sciences",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "993f80e0-3d5b-404f-956c-cdcc351b91b9",
+      "articleTitle": "Opportunities, associations, and impact of early intravenous to oral antimicrobial switch for hospitalized patients in Ethiopia.",
+      "articleCreatedAt": "2026-10-24T10:13:00.000Z",
+      "journalTitle": "SAGE open medicine",
+      "doi": "10.1177/20503121231161192"
     },
     {
-      "id": "fe067cdf-7b9d-46fa-85e0-b28f56a7933a",
-      "articleTitle": "抗生素药物的不良反应与合理应用的临床研究",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339230",
-      "journalTitle": "中国现代药物应用",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "8517b989-9f13-4c60-b519-90a8ea3009ec",
+      "articleTitle": "Effect of a tailored sepsis treatment protocol on patient outcomes in the Tikur Anbessa Specialized Hospital, Ethiopia: results of an interrupted time series analysis.",
+      "articleCreatedAt": "2026-10-23T09:04:00.000Z",
+      "journalTitle": "Implementation science : IS",
+      "doi": "10.1186/s13012-022-01221-8"
     },
     {
-      "id": "fe07c9d5-6c7e-40e3-9aa8-75c176afe36e",
-      "articleTitle": "Effect of multiple social norms on physicians' use of clinical practice guidelines on antimicrobials: A structural equation modeling approach.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2311563",
-      "doi": "10.1016/j.sapharm.2025.06.005",
-      "journalTitle": "Research in social & administrative pharmacy : RSAP",
-      "url": "https://doi.org/10.1016/j.sapharm.2025.06.005",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "ef54c9fa-43ea-46d6-86d9-c341253933f4",
+      "articleTitle": "Co-Producing an Intervention to Reduce Inappropriate Antibiotic Prescribing Among Dental Practitioners in India.",
+      "articleCreatedAt": "2026-10-22T06:36:00.000Z",
+      "journalTitle": "Antibiotics (Basel, Switzerland)",
+      "doi": "10.3390/antibiotics14100984"
     },
     {
-      "id": "fe10616f-60aa-4e8e-bb1e-afb3bc953abe",
-      "articleTitle": "抗菌药物干预对抗菌药使用及细菌耐药性的影响",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338107",
-      "journalTitle": "中国药物经济学",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "dfa4b87f-549f-4d98-870f-84877e404e1d",
+      "articleTitle": "A controlled intervention study to improve antibiotic use in a Russian paediatric hospital.",
+      "articleCreatedAt": "2026-10-22T06:28:00.000Z",
+      "journalTitle": "International journal of antimicrobial agents",
+      "doi": "10.1016/j.ijantimicag.2008.01.009"
     },
     {
-      "id": "fe1b45f1-f53a-438d-8b4a-53b27de06cf3",
-      "articleTitle": "The randomized, double-blind, placebo-controlled study of efficacy and safety of propolis and n-acetylcysteine compared to placebo in adults in acute condition with sputum production",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2329008",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "c5b83340-16a1-49ff-8a4c-516daf41b115",
+      "articleTitle": "Rapid testing for malaria in settings where microscopy is available and peripheral clinics where only presumptive treatment is available: a randomised controlled trial in Ghana.",
+      "articleCreatedAt": "2026-10-21T06:22:00.000Z",
+      "journalTitle": "BMJ (Clinical research ed.)",
+      "doi": "10.1136/bmj.c930"
     },
     {
-      "id": "fe26599b-61ad-4e62-8fc4-ff12c48bd5bb",
-      "articleTitle": "Macrolides for the prevention of bronchopulmonary dysplasia in preterm neonates.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239154",
-      "doi": "10.1002/14651858.cd015063.pub2",
-      "journalTitle": "The Cochrane database of systematic reviews",
-      "url": "https://doi.org/10.1002/14651858.cd015063.pub2",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "61d6d757-b57d-4923-adb7-ab6c4dcc748c",
+      "articleTitle": "Antimicrobial stewardship interventions reduce the time to the first antibiotic administration in septic patients in ICUs: regional multicenter study in 7 Latin American high-complexity hospitals.",
+      "articleCreatedAt": "2026-10-20T10:55:00.000Z",
+      "journalTitle": "Antimicrobial agents and chemotherapy",
+      "doi": "10.1128/aac.01850-24"
     },
     {
-      "id": "fe277e07-c057-40b2-ad4e-12f68504dc6c",
-      "articleTitle": "Evaluation of Antibiotic Resistance Trend among Cystic Fibrosis Patients: A Single Center Study from 2014-2019",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2324198",
-      "doi": "10.22038/ijp.2019.41725.3517",
-      "journalTitle": "INTERNATIONAL JOURNAL OF PEDIATRICS-MASHHAD",
-      "url": "https://doi.org/10.22038/ijp.2019.41725.3517",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "54c89bb5-5a1f-4f80-9ff3-855e37c35136",
+      "articleTitle": "Optimisation of aetiological examination processes for enhanced quality and efficiency in hospitalised patients prior to antimicrobial therapy: a multicentre quasi-experimental study.",
+      "articleCreatedAt": "2026-10-20T11:19:00.000Z",
+      "journalTitle": "BMJ open quality",
+      "doi": "10.1136/bmjoq-2024-003257"
     },
     {
-      "id": "fe2b45f2-35f0-440e-8b51-e377f6769b14",
-      "articleTitle": "Prevalence and Outcome of Infections Caused by Staphylococcus aureus Strains Harboring the Panton-Valentine Leukocidin Gene.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2310490",
-      "doi": "10.7759/cureus.81687",
-      "journalTitle": "Cureus",
-      "url": "https://doi.org/10.7759/cureus.81687",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "cb83ff85-63dc-4843-afe5-cde6a3e7e3fc",
+      "articleTitle": "Enhancing quality of health care delivered to under 5 children in Kibra informal settlement of Nairobi, Kenya, by using mHealth platform with electronic clinical decision support system.",
+      "articleCreatedAt": "2026-10-19T10:45:00.000Z",
+      "journalTitle": "Oxford open digital health",
+      "doi": "10.1093/oodh/oqaf030"
     },
     {
-      "id": "fe2bcd66-7655-4da8-a119-7a70cfcec3ec",
-      "articleTitle": "专项整治前后我院门急诊抗菌药物应用分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339429",
-      "journalTitle": "中国药房",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "f3d6b926-0e85-4dfd-b2b3-77e05281b362",
+      "articleTitle": "Emergency medicine matters: epidemiology of medical pathology and changes in patient outcomes after implementation of a post-graduate training program at a Tertiary Teaching Hospital in Kigali, Rwanda.",
+      "articleCreatedAt": "2026-10-19T08:55:00.000Z",
+      "journalTitle": "International journal of emergency medicine",
+      "doi": "10.1186/s12245-021-00331-2"
     },
     {
-      "id": "fe2edeec-607e-484c-9a18-022c9a79304a",
-      "articleTitle": "Evaluation of Antibacterial Activity of Magainin and Mastoparan and Its Novel Hybrid Against MDR E. coli Isolates of Neonatal Calves",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2324055",
-      "doi": "10.1007/s10989-020-10154-z",
-      "journalTitle": "INTERNATIONAL JOURNAL OF PEPTIDE RESEARCH AND THERAPEUTICS",
-      "url": "https://doi.org/10.1007/s10989-020-10154-z",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "4bb5ee22-74bd-4a40-80a2-9e8de90f80ec",
+      "articleTitle": "Role of Prospective Audit in Antimicrobial Stewardship at the Surgery Department of a Tertiary Hospital in Lagos.",
+      "articleCreatedAt": "2026-10-18T11:50:00.000Z",
+      "journalTitle": "Nigerian journal of clinical practice",
+      "doi": "10.4103/njcp.njcp_106_24"
     },
     {
-      "id": "fe30e1c4-a94a-4ea3-9ae4-cf6b32ac5d21",
-      "articleTitle": "Biosynthesis of Copper Oxide and Silver Nanoparticles by Bacillus Spores and Evaluation of the Feasibility of Their Use in Antimicrobial Paints.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%235312",
-      "doi": "10.3390/ma16134670",
-      "journalTitle": "Materials (Basel, Switzerland)",
-      "url": "https://doi.org/10.3390/ma16134670",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "bff83602-2eb3-4662-becb-d0094ddbfbee",
+      "articleTitle": "Impact of a pharmacist-driven antimicrobial stewardship program on the prescription of antibiotics by intensive care physicians in a Latin American hospital: A retrospective study",
+      "articleCreatedAt": "2026-10-17T13:56:00.000Z",
+      "journalTitle": "JACCP Journal of the American College of Clinical Pharmacy",
+      "doi": "10.1002/jac5.1708"
+    },
+    {
+      "id": "79db4b4c-aa5b-4eef-a541-885b49e15b94",
+      "articleTitle": "A pre-post quasi-experimental study of antimicrobial stewardship exploring the impact of a multidisciplinary approach aimed at attaining an aggressive joint pharmacokinetic/pharmacodynamic target with ceftazidime/ avibactam on treatment outcome of KPC-pro",
+      "articleCreatedAt": "2026-10-17T14:12:00.000Z",
+      "journalTitle": "Antimicrobial Agents and Chemotherapy",
+      "doi": "10.1128/aac.00488-25"
+    },
+    {
+      "id": "3b2d05e3-9be5-4aa0-9d81-fa91fd8986ac",
+      "articleTitle": "Effect and cost of perioperative use of antibiotics in coronary artery bypass grafting: a randomized controlled study",
+      "articleCreatedAt": "2026-10-16T12:52:00.000Z",
+      "journalTitle": "CHINESE MEDICAL JOURNAL",
+      "doi": "10.3760/cma.j.issn.0366-6999.2011.05.012"
+    },
+    {
+      "id": "cd179aea-2e26-408a-a21d-f46aa0096fd6",
+      "articleTitle": "Changes in antibiotic use associated with the National Centralized Drug Procurement policy in China from 2019 to 2023.",
+      "articleCreatedAt": "2026-10-16T07:45:00.000Z",
+      "journalTitle": "Scientific reports",
+      "doi": "10.1038/s41598-025-09578-8"
+    },
+    {
+      "id": "dba33fdb-f3b8-43a0-8c28-9b14e406c9b0",
+      "articleTitle": "Implementation of an antimicrobial stewardship program in a rural hospital",
+      "articleCreatedAt": "2026-10-15T14:47:00.000Z",
+      "journalTitle": "American Journal of Health-System Pharmacy",
+      "doi": "10.2146/ajhp110512"
+    },
+    {
+      "id": "6338a651-ba2b-4c62-b521-e9dc2d798676",
+      "articleTitle": "Exploring the potential impact of empiric antibiotic de-escalation for suspected early onset neonatal sepsis.",
+      "articleCreatedAt": "2026-10-14T06:41:00.000Z",
+      "journalTitle": "Journal of infection in developing countries",
+      "doi": "10.3855/jidc.20654"
+    },
+    {
+      "id": "f17cb287-b006-4e1c-8903-ef9fa4575bfc",
+      "articleTitle": "Effects of a national quality improvement program on ICUs in China: a controlled pre-post cohort study in 586 hospitals",
+      "articleCreatedAt": "2026-10-14T15:11:00.000Z",
+      "journalTitle": "CRITICAL CARE",
+      "doi": "10.1186/s13054-020-2790-1"
+    },
+    {
+      "id": "385f9500-2e9d-4ad1-84ce-66d0399505ff",
+      "articleTitle": "Community-acquired pneumonia in Indonesian children: insights into diagnosis, treatment compliance, and healthcare provider challenges.",
+      "articleCreatedAt": "2026-10-13T15:24:00.000Z",
+      "journalTitle": "Archives of public health = Archives belges de sante publique",
+      "doi": "10.1186/s13690-025-01795-x"
+    },
+    {
+      "id": "0298f5d0-9267-433d-a912-9858e645c367",
+      "articleTitle": "Carbapenem De-escalation in urinary tract infections: prevalence and outcomes among hospitalized patients.",
+      "articleCreatedAt": "2026-10-13T07:34:00.000Z",
+      "journalTitle": "BMC infectious diseases",
+      "doi": "10.1186/s12879-025-10962-y"
+    },
+    {
+      "id": "eb7ce9e2-f690-40ff-b326-0f166837d56e",
+      "articleTitle": "Effectiveness of a multi-component intervention on dispensing practices at private pharmacies in Vietnam and Thailand--a randomized controlled trial.",
+      "articleCreatedAt": "2026-10-12T08:05:00.000Z",
+      "journalTitle": "Social science & medicine (1982)",
+      "doi": "10.1016/j.socscimed.2004.04.019"
+    },
+    {
+      "id": "b97f23ec-d6fc-462e-b125-fb66305b7ec9",
+      "articleTitle": "Optimizing antimicrobial therapy in urinary tract infections: A focus on urine culture and sensitivity testing.",
+      "articleCreatedAt": "2026-10-11T09:38:00.000Z",
+      "journalTitle": "Frontiers in pharmacology",
+      "doi": "10.3389/fphar.2022.1058669"
+    },
+    {
+      "id": "8c0af755-eb8d-4b2d-a560-3fd8f9a1609d",
+      "articleTitle": "Long-term outbreak of Klebsiella pneumoniae& third generation cephalosporin use in a neonatal intensive care unit in north India.",
+      "articleCreatedAt": "2026-10-11T08:26:00.000Z",
+      "journalTitle": "The Indian journal of medical research",
+      "doi": "10.4103/0971-5916.200900"
+    },
+    {
+      "id": "ac0186d1-b8f9-4684-9ac5-dbf1cd662120",
+      "articleTitle": "Escherichia coli and MSSA urinary tract infections: Carbapenem deescalation challenges and outcomes.",
+      "articleCreatedAt": "2026-10-10T06:39:00.000Z",
+      "journalTitle": "Electronic Journal of General Medicine",
+      "doi": "10.29333/ejgm/17392"
+    },
+    {
+      "id": "9dc0dbc4-b34d-48f4-bddd-3dadcf125aa2",
+      "articleTitle": "Effectiveness of Pharmacist Interventions in Improving Medication Use in Hospitalised Older Patients Diagnosed With Cardiovascular Diseases: INFAR Before-and-After Study",
+      "articleCreatedAt": "2026-10-09T10:23:00.000Z",
+      "journalTitle": "Journal of Evaluation in Clinical Practice",
+      "doi": "10.1111/jep.70190"
+    },
+    {
+      "id": "34860326-8f4c-41a7-8868-2ac4ebc36867",
+      "articleTitle": "Impacto del panel respiratorio molecular multiplex FilmArray® en la prescripción de antibióticos y el manejo clinico de pacientes adultos inmunocomprometidos con sospecha de infección respiratoria aguda: un estudio retrospectivo antes/después",
+      "articleCreatedAt": "2026-10-09T06:52:00.000Z",
+      "journalTitle": "Revista argentina de microbiología",
+      "doi": "10.1016/j.ram.2023.03.001"
+    },
+    {
+      "id": "52aedeb4-55fc-4dce-b14e-967f90ad92bb",
+      "articleTitle": "Use of the World Health Organization Access, Watch, and Reserve Classification to Follow Trends in Prescription of Antibiotic Use in Two Pediatric Intensive Care Units in Rio de Janeiro, Brazil",
+      "articleCreatedAt": "2026-10-08T10:06:00.000Z",
+      "journalTitle": "Journal of Pediatric Infectious Diseases",
+      "doi": "10.1055/s-0040-1701648"
+    },
+    {
+      "id": "d3175157-c914-420d-8923-9f2f8904e577",
+      "articleTitle": "The burden of healthcare-associated Clostridium difficile infection in a non-metropolitan setting.",
+      "articleCreatedAt": "2026-10-08T13:23:00.000Z",
+      "journalTitle": "The Journal of hospital infection",
+      "doi": "10.1016/j.jhin.2016.12.009"
+    },
+    {
+      "id": "2c248f55-5e6f-4075-ad4b-9701b7b11fc2",
+      "articleTitle": "Clinical and economic impact of an antibiotics stewardship programme in a regional hospital in Hong Kong",
+      "articleCreatedAt": "2026-10-07T09:00:00.000Z",
+      "journalTitle": "Quality and Safety in Health Care",
+      "doi": "10.1136/qshc.2007.023267"
+    },
+    {
+      "id": "678c39f4-e25b-49b2-902e-b606c8215dc7",
+      "articleTitle": "Impact of implementing a vancomycin protocol to reduce kidney toxicity: A comparative study.",
+      "articleCreatedAt": "2026-10-06T14:11:00.000Z",
+      "journalTitle": "Frontiers in pharmacology",
+      "doi": "10.3389/fphar.2023.1154573"
+    },
+    {
+      "id": "02eb767d-ffd8-44cf-883d-6d8f9dc89eda",
+      "articleTitle": "Evaluation of a Smartphone Decision-Support Tool for Diarrheal Disease Management in a Resource-Limited Setting.",
+      "articleCreatedAt": "2026-10-06T13:15:00.000Z",
+      "journalTitle": "PLoS neglected tropical diseases",
+      "doi": "10.1371/journal.pntd.0005290"
+    },
+    {
+      "id": "3eb7a037-9d38-49f7-ad97-18651d9048f4",
+      "articleTitle": "Effectively Combating Antimicrobial Resistance: Assessing the Clinical Outcomes of Antimicrobial Stewardship Intervention in Patients with Critical Priority Pathogens",
+      "articleCreatedAt": "2026-10-05T09:31:00.000Z",
+      "journalTitle": "Journal of Young Pharmacists",
+      "doi": "10.5530/jyp.2024.16.7"
+    },
+    {
+      "id": "3963f28b-54c0-4b7d-8deb-eab36ef82bb3",
+      "articleTitle": "Enhancing antimicrobial stewardship program: impact of clinical pharmacist-driven feedback in the absence of infectious diseases physicians-a multicenter quasi-experimental study.",
+      "articleCreatedAt": "2026-10-05T06:58:00.000Z",
+      "journalTitle": "Antimicrobial stewardship & healthcare epidemiology : ASHE",
+      "doi": "10.1017/ash.2025.10088"
+    },
+    {
+      "id": "72ffa91b-082c-43a1-a83e-ac8f65cae483",
+      "articleTitle": "Point prevalence surveys of antibiotic prescribing in children at a tertiary hospital in a resource constraint, low-income sub-Saharan African country-the impact of an antimicrobial stewardship program.",
+      "articleCreatedAt": "2026-10-04T10:57:00.000Z",
+      "journalTitle": "BMC pediatrics",
+      "doi": "10.1186/s12887-024-04847-3"
+    },
+    {
+      "id": "a2adf7f9-889b-4498-881a-527297ad196e",
+      "articleTitle": "Peri-operative antibiotic prophylaxis: adherence to guidelines and effects of educational intervention.",
+      "articleCreatedAt": "2026-10-03T11:55:00.000Z",
+      "journalTitle": "International journal of surgery (London, England)",
+      "doi": "10.1016/j.ijsu.2009.12.005"
+    },
+    {
+      "id": "430f6579-a7ce-41b3-9410-3bf5995977fa",
+      "articleTitle": "Reduced antibiotic prescription rates following physician-targeted interventions in a dental practice",
+      "articleCreatedAt": "2026-10-03T13:48:00.000Z",
+      "journalTitle": "Acta odontologica Scandinavica",
+      "doi": "10.1080/00016357.2017.1402209"
+    },
+    {
+      "id": "6364be1e-0f60-413b-89c7-624afe8bb74e",
+      "articleTitle": "Provider performance and facility readiness for managing infections in young infants in primary care facilities in rural Bangladesh.",
+      "articleCreatedAt": "2026-10-02T07:00:00.000Z",
+      "journalTitle": "PloS one",
+      "doi": "10.1371/journal.pone.0229988"
+    },
+    {
+      "id": "5cbcfc58-c62f-4b63-b93c-0449b500cc0b",
+      "articleTitle": "Impact of an infectious disease specialist on an antimicrobial stewardship program at a resource-limited, non-academic community hospital in Korea",
+      "articleCreatedAt": "2026-10-02T11:51:00.000Z",
+      "journalTitle": "Journal of Clinical Medicine",
+      "doi": "10.3390/jcm8091293"
+    },
+    {
+      "id": "7d29bb55-9658-4d92-be54-2e18decb5541",
+      "articleTitle": "Effectiveness of a Daily Rounding Checklist on Processes of Care and Outcomes in Diverse Pediatric Intensive Care Units Across the World.",
+      "articleCreatedAt": "2026-10-01T13:49:00.000Z",
+      "journalTitle": "Journal of tropical pediatrics",
+      "doi": "10.1093/tropej/fmaa058"
+    },
+    {
+      "id": "3553a9cb-bad9-4f29-8c58-1295fb9fc276",
+      "articleTitle": "Antimicrobial stewardship in rural nursing homes: Impact of interprofessional education and clinical decision tool implementation on urinary tract infection treatment in a cluster randomized trial.",
+      "articleCreatedAt": "2026-09-30T14:44:00.000Z",
+      "journalTitle": "Infection control and hospital epidemiology",
+      "doi": "10.1017/ice.2019.9"
+    },
+    {
+      "id": "ce6cc1d9-e3c9-41c5-bf34-828a6998f52b",
+      "articleTitle": "Antibiotic use in acute upper respiratory tract infections and uncomplicated lacerations in the Gaza Strip: clinical audit and re-audit.",
+      "articleCreatedAt": "2026-09-30T12:35:00.000Z",
+      "journalTitle": "Lancet",
+      "doi": "10.1016/s0140-6736(21)01493-8"
+    },
+    {
+      "id": "ab2fac22-9670-4595-b891-e38a61ee19dc",
+      "articleTitle": "Cost-effectiveness analysis of a multi-dimensional intervention to reduce inappropriate antibiotic prescribing for children with upper respiratory tract infections in China.",
+      "articleCreatedAt": "2026-09-29T08:50:00.000Z",
+      "journalTitle": "Tropical medicine & international health : TM & IH",
+      "doi": "10.1111/tmi.13132"
+    },
+    {
+      "id": "82e2f508-fc70-48ce-bc45-d99919a6d4dc",
+      "articleTitle": "Impact of an antimicrobial stewardship program on unnecessary double anaerobic coverage prescription",
+      "articleCreatedAt": "2026-09-29T06:31:00.000Z",
+      "journalTitle": "Infection and Chemotherapy",
+      "doi": "10.3947/ic.2015.47.2.111"
+    },
+    {
+      "id": "4c3bb173-ec57-4f94-86ca-14d2f3ae3935",
+      "articleTitle": "Remote Stewardship for Medically Underserved Nurseries: A Stepped-Wedge, Cluster Randomized Study.",
+      "articleCreatedAt": "2026-09-28T08:08:00.000Z",
+      "journalTitle": "Pediatrics",
+      "doi": "10.1542/peds.2021-055686"
+    },
+    {
+      "id": "aefe7126-c1a6-4469-a45b-2aa22fd2ba56",
+      "articleTitle": "Reduction of Antibiotic Prescription in Complicated Appendicitis through Behavioral Change Measures.",
+      "articleCreatedAt": "2026-09-27T09:38:00.000Z",
+      "journalTitle": "Avicenna journal of medicine",
+      "doi": "10.1055/s-0044-1801350"
+    },
+    {
+      "id": "bb8cee77-af81-4099-bf5a-1b39a0be8a79",
+      "articleTitle": "Did the periodic intensification of routine immunisation strategy (Intensified mission Indradhanush) reduce the demand for pediatric antibiotic formulations in India?.",
+      "articleCreatedAt": "2026-09-27T08:38:00.000Z",
+      "journalTitle": "BMC infectious diseases",
+      "doi": "10.1186/s12879-025-11082-3"
+    },
+    {
+      "id": "b405022a-4108-4590-87fd-99a7ab31c72b",
+      "articleTitle": "Audit and feedback: effects on professional obstetrical practice and healthcare outcomes in a university hospital.",
+      "articleCreatedAt": "2026-09-26T07:53:00.000Z",
+      "journalTitle": "Acta obstetricia et gynecologica Scandinavica",
+      "doi": "10.1080/00016340903002857"
+    },
+    {
+      "id": "39b1e361-0c33-4282-953d-82c4462d1f98",
+      "articleTitle": "Impact of an infectious diseases specialist-led antimicrobial stewardship programmes on antibiotic use and antimicrobial resistance in a large Korean hospital",
+      "articleCreatedAt": "2026-09-25T12:05:00.000Z",
+      "journalTitle": "Scientific reports",
+      "doi": "10.1038/s41598-018-33201-8"
+    },
+    {
+      "id": "08763322-a147-4fda-aeea-41ad18871277",
+      "articleTitle": "Implementation and outcomes of an advanced antimicrobial stewardship program at a quaternary care hospital in the United Arab Emirates",
+      "articleCreatedAt": "2026-09-25T15:01:00.000Z",
+      "journalTitle": "JACCP Journal of the American College of Clinical Pharmacy",
+      "doi": "10.1002/jac5.1087"
+    },
+    {
+      "id": "30a9209a-f724-4a16-ad94-07e4e56db2b8",
+      "articleTitle": "Different antibiotic strategies in transient tachypnea of the newborn: an ambispective cohort study.",
+      "articleCreatedAt": "2026-09-24T06:21:00.000Z",
+      "journalTitle": "European journal of pediatrics",
+      "doi": "10.1007/s00431-015-2526-4"
+    },
+    {
+      "id": "87b0c1c1-92d7-4afb-ae91-d6389c47d347",
+      "articleTitle": "Clinical pharmacist-initiated assessment and amelioration of appropriate antibiotic use in surgical units at a South Indian tertiary care hospital - A handshake approach.",
+      "articleCreatedAt": "2026-09-24T11:34:00.000Z",
+      "journalTitle": "Journal of infection in developing countries",
+      "doi": "10.3855/jidc.17032"
+    },
+    {
+      "id": "b90109b5-ea8d-4b61-b240-ed6170065413",
+      "articleTitle": "Economic and Epidemiological Impact of an Improvement Plan for the Decrease of Ventilator-Associated Pneumonia in a Tertiary Hospital in Mexico.",
+      "articleCreatedAt": "2026-09-23T12:05:00.000Z",
+      "journalTitle": "Journal of patient safety",
+      "doi": "10.1097/pts.0000000000000698"
+    },
+    {
+      "id": "6b122899-8b64-44eb-aa1c-d60cddf82d5f",
+      "articleTitle": "The effect of limiting antimicrobial therapy duration on antimicrobial resistance in the critical care setting.",
+      "articleCreatedAt": "2026-09-22T06:59:00.000Z",
+      "journalTitle": "American Journal of Infection Control",
+      "doi": "10.1016/j.ajic.2008.06.008"
+    },
+    {
+      "id": "7bfa1ee2-92cc-47f2-860c-7317393f7f3d",
+      "articleTitle": "Feasibility of Core Antimicrobial Stewardship Interventions in Community Hospitals.",
+      "articleCreatedAt": "2026-09-22T13:25:00.000Z",
+      "journalTitle": "JAMA network open",
+      "doi": "10.1001/jamanetworkopen.2019.9369"
+    },
+    {
+      "id": "0b87a29b-1e6b-4a1c-afdb-34aea045fd20",
+      "articleTitle": "Impact of a pharmacist-driven antimicrobial stewardship program in a private hospital in Costa Rica.",
+      "articleCreatedAt": "2026-09-21T14:00:00.000Z",
+      "journalTitle": "Revista panamericana de salud publica = Pan American journal of public health",
+      "doi": "10.26633/rpsp.2020.57"
+    },
+    {
+      "id": "d1967d9f-2d72-4849-b687-59224fa7690e",
+      "articleTitle": "[Pharmacist interventions on antibiotic prescriptions in outpatient pediatric unit in a teaching hospital of Cote d'Ivoire].",
+      "articleCreatedAt": "2026-09-21T08:11:00.000Z",
+      "journalTitle": "Annales pharmaceutiques francaises",
+      "doi": "10.1016/j.pharma.2015.12.004"
+    },
+    {
+      "id": "72c6d1dd-7616-41aa-8442-0a71b5f57072",
+      "articleTitle": "Implementation and outcomes of an antimicrobial stewardship program: Effectiveness of education",
+      "articleCreatedAt": "2026-09-20T12:18:00.000Z",
+      "journalTitle": "JOURNAL OF THE CHINESE MEDICAL ASSOCIATION",
+      "doi": "10.1016/j.jcma.2016.09.012"
+    },
+    {
+      "id": "f9d8ae6c-7c78-4bbf-9932-e3a82a66439d",
+      "articleTitle": "Antibiotic Stewardship Program Experience in a Training and Research Hospital.",
+      "articleCreatedAt": "2026-09-19T07:32:00.000Z",
+      "journalTitle": "Sisli Etfal Hastanesi tip bulteni",
+      "doi": "10.14744/semb.2020.96337"
+    },
+    {
+      "id": "eb81a956-2bb4-4f51-b087-a3ddd155592e",
+      "articleTitle": "Impact of an antimicrobial stewardship program on colistin resistance in a tertiary care hospital in Pakistan: a quasi-experimental study.",
+      "articleCreatedAt": "2026-09-19T11:13:00.000Z",
+      "journalTitle": "GMS infectious diseases",
+      "doi": "10.3205/id000097"
+    },
+    {
+      "id": "9cfa918f-1219-4d33-9c92-1086fb01b640",
+      "articleTitle": "Leading an Antibiotic Stewardship Initiative Through a Quality Improvement Collaborative Among 22 Hospitals in a Lower Middle Income Country.",
+      "articleCreatedAt": "2026-09-18T12:20:00.000Z",
+      "journalTitle": "American Journal of Infection Control",
+      "doi": "10.1016/j.ajic.2019.04.129"
+    },
+    {
+      "id": "27c71927-2be8-4dc0-9b36-4869684f37b9",
+      "articleTitle": "Effect of Patient and Provider Education on Antibiotic Overuse for Respiratory Tract Infections.",
+      "articleCreatedAt": "2026-09-18T07:23:00.000Z",
+      "journalTitle": "Journal for healthcare quality : official publication of the National Association for Healthcare Quality",
+      "doi": "10.1097/jhq.0000000000000144"
+    },
+    {
+      "id": "b06eac91-9e24-4f20-bbc9-c520a6757a6a",
+      "articleTitle": "Multidisciplinary administrative-professional-technical interventions to optimize antibiotic use and reduce resistance in a tertiary general hospital",
+      "articleCreatedAt": "2026-09-17T12:29:00.000Z",
+      "journalTitle": "FRONTIERS IN PHARMACOLOGY",
+      "doi": "10.3389/fphar.2025.1592158"
+    },
+    {
+      "id": "1862e834-c78a-403b-a84b-92b55863a62b",
+      "articleTitle": "A clinical trial to investigate the role of clinical pharmacist in resolving/preventing drug related problems in ICU patients who receive anti-infective therapy",
+      "articleCreatedAt": "2026-09-16T15:12:00.000Z",
+      "journalTitle": "Jordan Journal of Pharmaceutical Sciences",
+      "doi": "10.12816/0001507"
+    },
+    {
+      "id": "5d3505e9-9a9b-4376-a0d7-7ad65962755c",
+      "articleTitle": "Use of monitoring indicators in hospital management of antimicrobials.",
+      "articleCreatedAt": "2026-09-16T06:06:00.000Z",
+      "journalTitle": "BMC infectious diseases",
+      "doi": "10.1186/s12879-021-06542-5"
+    },
+    {
+      "id": "7a3ee10d-24a9-4691-bb4a-07afa3fb1783",
+      "articleTitle": "Mobile health application to assist doctors in antibiotic prescription - an approach for antibiotic stewardship",
+      "articleCreatedAt": "2026-09-15T10:25:00.000Z",
+      "journalTitle": "BRAZILIAN JOURNAL OF INFECTIOUS DISEASES",
+      "doi": "10.1016/j.bjid.2017.08.002"
+    },
+    {
+      "id": "c6c3253b-bedc-4de6-a7c6-0fd7b270cb47",
+      "articleTitle": "Impact of Clinical Pharmacists' Interventions on Medication Use and Direct Cost Savings in an Inpatient Medical Oncology Setting.",
+      "articleCreatedAt": "2026-09-14T10:56:00.000Z",
+      "journalTitle": "Hospital Pharmacy",
+      "doi": "10.1177/00185787251372038"
+    },
+    {
+      "id": "ae07ae4d-0ef3-40af-bf3b-0b7a11d690f2",
+      "articleTitle": "Strengthening Antimicrobial Stewardship Programs in Latin America Through Telementoring: Results From the TEACH PROA-ECHO Initiative.",
+      "articleCreatedAt": "2026-09-14T13:19:00.000Z",
+      "journalTitle": "Open forum infectious diseases",
+      "doi": "10.1093/ofid/ofag034"
+    },
+    {
+      "id": "65700290-2c99-4df1-9048-a686180e4294",
+      "articleTitle": "Outpatient prescribing trends, rational use of medicine and impact of prescription audit with feedback at a tertiary care centre in India.",
+      "articleCreatedAt": "2026-09-13T08:40:00.000Z",
+      "journalTitle": "The International journal of health planning and management",
+      "doi": "10.1002/hpm.3116"
+    },
+    {
+      "id": "1b2ba0f5-cbbb-420c-b7da-83e3c9c87789",
+      "articleTitle": "Implementation of the Smart Use of Antibiotics Program to Reduce Unnecessary Antibiotic Use in a Neonatal ICU: A Prospective Interrupted Time-Series Study in a Developing Country.",
+      "articleCreatedAt": "2026-09-13T15:19:00.000Z",
+      "journalTitle": "Critical care medicine",
+      "doi": "10.1097/ccm.0000000000003463"
+    },
+    {
+      "id": "fd47d97a-5700-4a41-87fd-febf8de25a1f",
+      "articleTitle": "Trends and correlation of antibacterial usage and bacterial resistance: time series analysis for antibacterial stewardship in a Chinese teaching hospital (2009-2013).",
+      "articleCreatedAt": "2026-09-12T06:16:00.000Z",
+      "journalTitle": "European journal of clinical microbiology & infectious diseases : official publication of the European Society of Clinical Microbiology",
+      "doi": "10.1007/s10096-014-2293-6"
+    },
+    {
+      "id": "5a02a920-78da-4c80-8eb4-7b5ae85583b6",
+      "articleTitle": "Serum Procalcitonin as a Biomarker to Determine the Duration of Antibiotic Therapy in Adult Patients with Sepsis and Septic Shock in Intensive Care Units: A Prospective Study.",
+      "articleCreatedAt": "2026-09-11T06:06:00.000Z",
+      "journalTitle": "Indian journal of critical care medicine : peer-reviewed, official publication of Indian Society of Critical Care Medicine",
+      "doi": "10.5005/jp-journals-10071-23802"
+    },
+    {
+      "id": "88c5353d-cdf1-4082-916e-4ab8aeee51fe",
+      "articleTitle": "Synergy between infection control and antimicrobial stewardship programs to control carbapenem-resistant Enterobacterales.",
+      "articleCreatedAt": "2026-09-11T10:21:00.000Z",
+      "journalTitle": "Antimicrobial stewardship & healthcare epidemiology : ASHE",
+      "doi": "10.1017/ash.2023.439"
+    },
+    {
+      "id": "3bc53575-53f1-4b79-9b56-6a5fec5572fd",
+      "articleTitle": "Practice of antimicrobial stewardship in a government hospital of India and its impact on extended point prevalence of antibiotic usage.",
+      "articleCreatedAt": "2026-09-10T13:25:00.000Z",
+      "journalTitle": "Journal of family medicine and primary care",
+      "doi": "10.4103/jfmpc.jfmpc_1473_20"
     },
     {
       "id": "fe328769-e855-4ee1-81f3-f3efdab72adf",
       "articleTitle": "Overuse of antibiotics for urinary tract infections in pregnant refugees, Lebanon.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%235264",
-      "doi": "10.2471/blt.23.291235",
+      "articleCreatedAt": "2026-09-10T08:03:00.000Z",
       "journalTitle": "Bulletin of the World Health Organization",
-      "url": "https://doi.org/10.2471/blt.23.291235",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "doi": "10.2471/blt.23.291235"
     },
     {
-      "id": "fe32be66-9cdb-4f3a-be5b-087133782c99",
-      "articleTitle": "IMPACTO MR: Effect of a Bundle of Interventions on Patients With Central Nervous System Devices - Project Platform Supporting the National Action Plan for Prevention and Control of Antimicrobial Resistance",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2333143",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "82fab51d-2e4d-4005-bb7c-0101f2ae5588",
+      "articleTitle": "Improving tuberculosis screening and isoniazid preventive therapy in an HIV clinic in Addis Ababa, Ethiopia",
+      "articleCreatedAt": "2026-09-09T06:57:00.000Z",
+      "journalTitle": "International Journal of Tuberculosis and Lung Disease",
+      "doi": "10.5588/ijtld.13.0315"
     },
     {
-      "id": "fe38e9c0-2dc6-46c2-9e08-002525711f81",
-      "articleTitle": "Avaliação da multirresistência a antibióticos e produção de ESBL e carbapenemases em bacilos gram-negativos de efluente hospitalar e urbano",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2330525",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "22a23d44-6f90-422d-8c10-b0c900a3b882",
+      "articleTitle": "Reducing antibiotics for colds and flu: a student-taught program.",
+      "articleCreatedAt": "2026-09-08T14:21:00.000Z",
+      "journalTitle": "Health education research",
+      "doi": "10.1093/her/cym008"
     },
     {
-      "id": "fe3928ce-806c-41e7-95db-e3f51118fdfb",
-      "articleTitle": "Prophylactic Antibiotic Practices in Common Otologic Surgeries in Iran.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%236773",
-      "doi": "10.22038/ijorl.2021.56803.2959",
-      "journalTitle": "Iranian journal of otorhinolaryngology",
-      "url": "https://doi.org/10.22038/ijorl.2021.56803.2959",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "80f825a8-6b76-4ad7-9045-d3db837b1884",
+      "articleTitle": "Effect of an incentive-led intervention to address the shortage of village health workers in China: a communitybased, non-randomised controlled trial",
+      "articleCreatedAt": "2026-09-08T10:06:00.000Z"
     },
     {
-      "id": "fe3e664f-85aa-4d87-ac48-7e36d55f555c",
-      "articleTitle": "The Impact of Splenectomy on Debridement Efficacy, Perioperative Recovery, and Prognosis in Patients With Acute Necrotizing Pancreatitis Complicated by Pancreatic Sinistral Portal Hypertension",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2333288",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "cb1c1963-e374-4134-a9b9-f782e7a96568",
+      "articleTitle": "骨科患者围术期应用抗菌药物对预防感染及炎症因子水平的影响观察",
+      "articleCreatedAt": "2026-09-07T15:51:00.000Z",
+      "journalTitle": "全科口腔医学电子杂志"
     },
     {
-      "id": "fe4066f7-ee9d-46db-a436-3c53c84a7d4d",
-      "articleTitle": "Are we adequately managing children with wheeze using the standard case management guidelines?.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%238326",
-      "journalTitle": "Journal of the Medical Association of Thailand = Chotmaihet thangphaet",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "6c614be7-28ba-40cf-a0e1-de65331ad3a9",
+      "articleTitle": "定向抗菌药物应用预防前列腺切除术后尿路感染的临床研究",
+      "articleCreatedAt": "2026-09-07T09:07:00.000Z",
+      "journalTitle": "中华医院感染学杂志"
     },
     {
-      "id": "fe477afc-d86b-45f4-8ad9-022604be7b57",
-      "articleTitle": "药师在围术期抗菌药物使用中的干预作用",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340000",
-      "journalTitle": "中国药物与临床",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "a370428e-3263-4c0a-8bf3-e3c1574bbc9c",
+      "articleTitle": "疝气补片修补术的抗菌药物应用分析",
+      "articleCreatedAt": "2026-09-06T10:14:00.000Z",
+      "journalTitle": "中国医药指南"
     },
     {
-      "id": "fe4da508-24b6-4d90-b1ea-a0fe1e174d2f",
-      "articleTitle": "Vancomycin Prescribing Practices and Therapeutic Drug Monitoring for Critically Ill Neonatal and Pediatric Patients: A Survey of Physicians and Pharmacists in Hong Kong",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2317898",
-      "doi": "10.3389/fped.2020.538298",
-      "journalTitle": "Frontiers in Pediatrics",
-      "url": "https://doi.org/10.3389/fped.2020.538298",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "3db7b114-dfe4-42c0-8aac-d41004d658cf",
+      "articleTitle": "门急诊不合理抗菌药物处方的帕累托法分析及干预效果",
+      "articleCreatedAt": "2026-09-05T15:59:00.000Z",
+      "journalTitle": "中华医院感染学杂志"
     },
     {
-      "id": "fe4e506f-5ac5-4627-b477-b2bba99190ad",
-      "articleTitle": "Adherence to surgical site infection guidelines in cardiac surgery in a tertiary hospital in Dubai, United Arab Emirates",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2320695",
-      "doi": "10.4314/tjpr.v11i4.18",
-      "journalTitle": "Tropical Journal of Pharmaceutical Research",
-      "url": "https://doi.org/10.4314/tjpr.v11i4.18",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "6cd3899c-adc9-40c7-9f9a-b547c596ab76",
+      "articleTitle": "慢性鼻窦炎围手术期抗生素合理应用",
+      "articleCreatedAt": "2026-09-05T15:29:00.000Z",
+      "journalTitle": "中国中西医结合耳鼻咽喉科杂志"
     },
     {
-      "id": "fe577216-0312-46af-a203-173ba70c9498",
-      "articleTitle": "Ⅰ类切口围手术期预防用抗菌药物干预的对比研究",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339784",
-      "journalTitle": "中华医院感染学杂志",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe6262d3-fd7f-459d-aa1a-9d5279c41b49",
-      "articleTitle": "门诊外伤患者抗菌药物的应用分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340470",
-      "journalTitle": "海峡药学",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe66e2d6-bb02-4159-bc5d-01e7d9f74828",
-      "articleTitle": "眼科Ⅰ类切口手术围术期干预前后抗菌药物使用情况分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338739",
-      "journalTitle": "临床合理用药杂志",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe68e13a-7ed1-499e-90e1-26810eebd052",
-      "articleTitle": "Profile of Antimicrobial Consumption in Patients Assisted by a Palliative Care Team During the COVID-19 Pandemic in Brazil.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2311777",
-      "doi": "10.1177/10499091231215432",
-      "journalTitle": "American Journal of Hospice & Palliative Medicine",
-      "url": "https://doi.org/10.1177/10499091231215432",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe695241-f704-476d-86f8-e5283444e432",
-      "articleTitle": "某院实施《抗菌药物临床应用专项整治活动方案》前后的门诊处方点评",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340265",
-      "journalTitle": "中国医药科学",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe6d1e41-2957-403f-bcf2-bba43b6d83dd",
-      "articleTitle": "滥用抗生素的危害与应对措施",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340083",
-      "journalTitle": "吉林医学",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe74caaa-bfa2-45fb-8ee0-efd130dc9f68",
-      "articleTitle": "Comparison of the Effects of 5% NaHCO3, 2% Chlorhexidine Gluconate and 70% Alcohol for Prevention of Infections Related to Catheter Applications in Children",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332858",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe7b36c0-7afc-4b11-ac5a-3da56cdeac15",
-      "articleTitle": "Efficacy, Safety and Mechanism of Jinzhen Oral Liquid in the Treatment of Acute Bronchitis in Children: A Randomized, Double-Blind, Multicenter Clinical Trial Protocol",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2323184",
-      "doi": "10.3389/fphar.2022.948236",
-      "journalTitle": "FRONTIERS IN PHARMACOLOGY",
-      "url": "https://doi.org/10.3389/fphar.2022.948236",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe84298b-de05-4775-955b-07c7b7dec970",
-      "articleTitle": "Impacto de políticas de vigilancia en el uso de antibióticos en sala de neonatología del Hospital del Niño, Dr. José Renán Esquivel, Panamá julio 2015 a junio 2016",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2330586",
-      "journalTitle": "Pediátr. Panamá",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe8625f4-f970-4482-aa8b-f76693a72e4a",
-      "articleTitle": "新乡医学院第一附属医院门诊及住院患者抗菌药物应用分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340431",
-      "journalTitle": "中国医院用药评价与分析",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe950e86-822b-4cb9-8b65-fd3946ed8d9d",
-      "articleTitle": "Hysteroscopic control of uterine cavity following manual removal of placenta or early postpartum curettage",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2321121",
-      "doi": "10.1089/gyn.2008.0009",
-      "journalTitle": "Journal of Gynecologic Surgery",
-      "url": "https://doi.org/10.1089/gyn.2008.0009",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe968956-2f55-4a1b-98f0-a18c99e5cf08",
-      "articleTitle": "临床药师参与会诊在特殊使用级抗菌药物规范管理中的作用",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2337559",
-      "journalTitle": "中国药业",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe989c54-c0c7-421f-9283-72ea747379d4",
-      "articleTitle": "Ongoing Efforts to Improve Antimicrobial Utilization in Hospitals among African Countries and Implications for the Future.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239865",
-      "doi": "10.3390/antibiotics11121824",
-      "journalTitle": "Antibiotics (Basel, Switzerland)",
-      "url": "https://doi.org/10.3390/antibiotics11121824",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe99d830-1b5d-4e53-894b-649430624802",
-      "articleTitle": "Assessing antimicrobial misuse in small-scale chicken farms in Vietnam from an observational study",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2323068",
-      "doi": "10.1186/s12917-019-1947-0",
-      "journalTitle": "BMC VETERINARY RESEARCH",
-      "url": "https://doi.org/10.1186/s12917-019-1947-0",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe9a87d3-0ff5-4a63-8768-ad21ce096bb8",
-      "articleTitle": "Evaluation of Clinical, Laboratory, and Radiologic Parameters Affecting Antibiotic Use and Associated Cost in RSV-Positive Children With Acute Lower Respiratory Tract Infections",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2333268",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fe9de9a6-d833-4d5d-a1ef-e9e63d2f36e7",
-      "articleTitle": "Adherence to American Society of Health‐System Pharmacists guidelines for antibiotic prophylaxis in thoracic surgery: a prospective observational study.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2312342",
-      "doi": "10.1002/jppr.1557",
-      "journalTitle": "Journal of Pharmacy Practice & Research",
-      "url": "https://doi.org/10.1002/jppr.1557",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fea3d271-b4be-4489-a5ac-76c427ad3056",
-      "articleTitle": "Upfront Endoscopic Ultrasound-guided Gallbladder Drainage (EUS-GBD) Versus Standard Protocol (Antibiotics First) for Mild to Moderate Acute Cholecystitis in Patients Who Are Very-high-risk for Cholecystectomy: A Randomized-controlled Trial",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2333050",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fea6c4fc-d392-49b1-a612-4f2c23cf8f5d",
-      "articleTitle": "ANTIBIOTIC PRESCRIBING PRACTICES TO CHILDREN AMONG IN- AND OUTPATIENT PHYSICIANS IN BULGARIA",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2314834",
-      "doi": "10.2478/amb-2024-0075",
-      "journalTitle": "Acta Medica Bulgarica",
-      "url": "https://doi.org/10.2478/amb-2024-0075",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fead7821-7134-465d-8056-a1ce5c6a4140",
-      "articleTitle": "Establishment of a Chinese neonatal model of early-onset sepsis based on the Kaiser Permanente sepsis risk calculator",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2329985",
-      "journalTitle": "Chinese Journal of Applied Clinical Pediatrics",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "feae0752-6364-45e2-b2b0-e76b827a714d",
-      "articleTitle": "医院感染患者抗菌药物应用调查分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340409",
-      "journalTitle": "中华医院感染学杂志",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "febca1bf-df3e-4004-ae87-179d0ffa6548",
-      "articleTitle": "我院抗菌药物管理对抗菌药物合理应用的影响",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338784",
-      "journalTitle": "中国合理用药探索",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fec271f8-f152-455f-bf12-60d2a70d04aa",
-      "articleTitle": "Antibiotic susceptibility patterns of clinical isolates of salmonella species producing extended spectrum beta lactamases as predictor of multidrug resistance in a tertiary hospital, Southeastern Nigeria",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2313708",
-      "doi": "10.1186/s12879-025-12180-y",
-      "journalTitle": "BMC Infectious Diseases",
-      "url": "https://doi.org/10.1186/s12879-025-12180-y",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fec4b5f0-24be-4d1f-b5e6-2c45cb04c442",
-      "articleTitle": "Antifungal susceptibility and virulence factors of Candida species isolated in patients from Porto Velho, Rondônia, Brazilian Amazon",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2329343",
-      "doi": "10.1590/1519-6984.291553",
-      "journalTitle": "Brazilian Journal of Biology",
-      "url": "https://doi.org/10.1590/1519-6984.291553",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fec740a6-72f3-421d-aa38-ac138571c42c",
-      "articleTitle": "社区获得性肺炎抗菌药物使用管理实践与分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2337886",
-      "journalTitle": "上海医药",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fec7d5a7-b6eb-4971-85ad-568c5af24345",
-      "articleTitle": "Assessment of antibacterial drug exposure patterns of patient encounters seen by different categories of prescribers at health institutions in Bahir Dar, Ethiopia.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%236810",
-      "journalTitle": "Ethiopian medical journal",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fecb0cf0-2307-4f5c-bfa5-442d2a07ef03",
-      "articleTitle": "Determinants of antibiotic use/misuse from patientâ??s and health providersâ?? perspective- A descriptive analysis from coastal karnataka",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2331903",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fed24cb7-a93e-4906-8a22-085bbf9daa49",
-      "articleTitle": "Status of the Prevention of Multidrug-Resistant Organisms in International Settings: A Survey of the Society for Healthcare Epidemiology of America Research Network.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239829",
-      "doi": "10.1017/ice.2016.242",
-      "journalTitle": "Infection control and hospital epidemiology",
-      "url": "https://doi.org/10.1017/ice.2016.242",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fed4d603-29e5-477b-b451-c64308d0915d",
-      "articleTitle": "Utilization of antibacterials during three years in the People's Hospital of Tongling in Anhui Province and analysis of bacterial drug-resistance in Tongling region",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2321355",
-      "journalTitle": "Pharmaceutical Care and Research",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fede394b-c1e2-430a-a203-7dbb81459c4e",
-      "articleTitle": "Knowledge, attitudes and practices of parents regarding antibiotic use in children.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2310171",
-      "journalTitle": "Journal of Ayub Medical College, Abbottabad : JAMC",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fee71a89-65cf-487b-94c3-293d3e7d5704",
-      "articleTitle": "ROLE OF ZINC AS AN ADJUVANT THERAPY IN ACUTE SEVERE PNEUMONIA IN CHILDREN OF AGE 2 MONTHS TO 2 YEARS",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2331944",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fee75778-944b-4b91-8e6c-7a5c19128fec",
-      "articleTitle": "Antibiotic dosing adjustments in hospitalized patients with chronic kidney disease: a retrospective chart review.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%236085",
-      "doi": "10.1007/s11255-021-02834-6",
-      "journalTitle": "International urology and nephrology",
-      "url": "https://doi.org/10.1007/s11255-021-02834-6",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fee7e492-011e-4e8c-ba46-2c2f6cda755a",
-      "articleTitle": "Osteomyelitis Risk Factors Related to Combat Trauma Open Upper Extremity Fractures: A Case-Control Analysis",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2328167",
-      "doi": "10.1097/bot.0000000000001593",
-      "journalTitle": "JOURNAL OF ORTHOPAEDIC TRAUMA",
-      "url": "https://doi.org/10.1097/bot.0000000000001593",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "feeabf22-0ef0-4759-b62f-82be6dbca3fd",
-      "articleTitle": "我院皮肤科门诊抗菌药物不合理应用分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2341032",
-      "journalTitle": "中国药物应用与监测",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "feec3e80-dc8b-4842-9a08-7d7c50f15853",
-      "articleTitle": "Comparative analysis of biofilm detection methods and antibiotic resistance in catheter-associated uropathogens: a cross-sectional study from Syria.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%237821",
-      "doi": "10.1186/s12866-025-04506-2",
-      "journalTitle": "BMC microbiology",
-      "url": "https://doi.org/10.1186/s12866-025-04506-2",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fef62d3f-004d-4766-ad16-10df4294a9ec",
-      "articleTitle": "Antibiotic stewardship team in a Tunisian university hospital: A four-year experience.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%235793",
-      "journalTitle": "La Tunisie medicale",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fef7fb9b-4405-43d9-b718-ae6bb9d0d244",
-      "articleTitle": "Investigating Catheter-Related Infections in Southern Benin Hospitals: Identification, Susceptibility, and Resistance Genes of Involved Bacterial Strains.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%236595",
-      "doi": "10.3390/microorganisms11030617",
-      "journalTitle": "Microorganisms",
-      "url": "https://doi.org/10.3390/microorganisms11030617",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff03b19d-0c3e-4703-a317-0d01e0235eba",
-      "articleTitle": "Worrisome high frequency of extended-spectrum beta-lactamase-producing Escherichia coli in community-acquired urinary tract infections: a case-control study.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%236059",
-      "doi": "10.1016/j.ijid.2016.12.007",
-      "journalTitle": "International journal of infectious diseases : IJID : official publication of the International Society for Infectious Diseases",
-      "url": "https://doi.org/10.1016/j.ijid.2016.12.007",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff075568-e606-4b3e-ace7-3a8929df1c26",
-      "articleTitle": "Comparative evaluation of necessity of antibiotic administration following dental extraction among population of age group 30- 60 years - Triple blinded randomized control trial.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2331909",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff0943f4-c751-4f69-bd6a-4c8c9d3c759c",
-      "articleTitle": "临床微生物室主要病原菌和耐药性及抗菌药物应用调查",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2340172",
-      "journalTitle": "国际检验医学杂志",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff116a09-0cd3-403c-a002-91c5221c2456",
-      "articleTitle": "Emerging markers for antimicrobial resistance monitoring",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2328442",
-      "doi": "10.1016/j.cclet.2023.108238",
-      "journalTitle": "CHINESE CHEMICAL LETTERS",
-      "url": "https://doi.org/10.1016/j.cclet.2023.108238",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff129d97-9259-428e-b4e7-1259dc8862de",
-      "articleTitle": "Effect of endobronchial administration of Colistin on outcomes in patients with Ventilator Associated Pneumonia: a randomized controlled study - NIL",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332011",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff1c71f3-97cb-45bf-b893-8ac10c5c7831",
-      "articleTitle": "The threat of carbapenem-resistant gram-negative bacteria in a Middle East region.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%236417",
-      "doi": "10.2147/idr.s176049",
-      "journalTitle": "Infection and drug resistance",
-      "url": "https://doi.org/10.2147/idr.s176049",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff1fbff3-32c3-49d2-88aa-96557b102b29",
-      "articleTitle": "Antibiotic resistance, biofilm formation, and virulence gene profiling of multidrug-resistant Pseudomonas aeruginosa isolates from a multi-speciality hospital in Sikkim, India.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239512",
-      "doi": "10.1016/j.micpath.2025.107976",
-      "journalTitle": "Microbial pathogenesis",
-      "url": "https://doi.org/10.1016/j.micpath.2025.107976",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff226270-30e0-4a05-98ce-34fa964baacd",
-      "articleTitle": "Building a National Framework to Combat Antimicrobial Resistance in Primary Care (CANBuild-AMR): Study Protocol for an Impact Evaluation of the British Columbia Prescriber Feedback Program",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2333355",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff27126c-cda5-432f-9c5b-7855591092fa",
-      "articleTitle": "Antibiotic prescribing behavior among general practitioners - a questionnaire-based study in Germany.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239894",
-      "doi": "10.1186/s12879-018-3120-y",
-      "journalTitle": "BMC infectious diseases",
-      "url": "https://doi.org/10.1186/s12879-018-3120-y",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff2c4023-0afa-4423-a805-6da2cb378af1",
-      "articleTitle": "Aetiological and demographical characteristics of acute poisoning in the Celje region, Slovenia",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2321137",
-      "doi": "10.1097/mej.0b013e32831cc1d0",
-      "journalTitle": "European Journal of Emergency Medicine",
-      "url": "https://doi.org/10.1097/mej.0b013e32831cc1d0",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff2d1a78-cab0-4760-9003-9bfa032818a7",
-      "articleTitle": "Effect of Long-lasting Insecticide-treated Bednets and a Point-of-use Water Purification Device on HIV Disease Progression Among ART naïve Patients in Kenya",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332275",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff303548-3c65-4e4c-ad6f-885f46a88634",
-      "articleTitle": "根据血清降钙素原水平指导慢性阻塞性肺疾病急性加重期抗菌药物管理的效果",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338060",
-      "journalTitle": "中国现代药物应用",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff376ecf-f974-49dd-ab35-7ac2acf06f30",
-      "articleTitle": "镇江15所二级医院抗菌药物临床应用管理调查分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338319",
-      "journalTitle": "中国药业",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff459a97-819e-491d-9b06-bfc53bf91f50",
-      "articleTitle": "Incidence and Outcome of Sepsis in Respiratory Intensive Care Unit",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332931",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ff560571-043e-41c0-8bb3-2e31d7b668c6",
-      "articleTitle": "新生儿重症监护病房极早产儿生后72小时内停用抗菌药物质量改进研究",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2337637",
-      "journalTitle": "中国循证儿科杂志",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffa0e4cf-3af1-4c0a-9682-38e820dd1e38",
-      "articleTitle": "Enhanced Antibiotic Stewardship Program's Effect on Antibiotic Stewardship in Four Thai Hospitals.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%237543",
-      "doi": "10.1016/j.jcjq.2025.03.001",
-      "journalTitle": "Joint Commission journal on quality and patient safety",
-      "url": "https://doi.org/10.1016/j.jcjq.2025.03.001",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffa13272-768e-4429-b585-76a616220df6",
-      "articleTitle": "Pharmacokinetics and Pharmacodynamics of Ceftazidime in Pediatric ICU Patients",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332540",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffb32793-6f0f-4bd5-b897-633722e3b5e1",
-      "articleTitle": "药剂科管理对促进医院抗菌药物合理应用的效果影响探讨",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338637",
-      "journalTitle": "中国卫生产业",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffbd55b9-6029-4eba-94f9-835c18eccc0b",
-      "articleTitle": "基于PASS临床药学管理系统的处方点评模式对门急诊儿科抗菌药物使用的干预效果观察",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2337670",
-      "journalTitle": "中国现代药物应用",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffbe2000-e45c-4bb1-99c4-e121a8913a17",
-      "articleTitle": "药学干预对抗生素临床合理应用的影响",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339323",
-      "journalTitle": "中国继续医学教育",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffc0ea8e-acaa-4411-bf6b-8b15c1253ce7",
-      "articleTitle": "持续医嘱点评干预对Ⅰ类切口预防性使用抗菌药物的影响",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339250",
-      "journalTitle": "长江大学学报(自科版)",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffc98e65-f032-4c08-a6f8-9b7cac4f5d51",
-      "articleTitle": "我院对I类切口手术预防用抗菌药物的干预控制",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339672",
-      "journalTitle": "中国卫生产业",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffcd8c71-e216-4e80-aaf0-b11d2039a901",
-      "articleTitle": "PDCA循环管理法在门诊抗菌药物管理中的成效分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339020",
-      "journalTitle": "抗感染药学",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffcfa426-bebc-4370-8751-c6b2dac8cca6",
-      "articleTitle": "宝鸡地区28家医院专项整治前后抗菌药物应用分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2339378",
-      "journalTitle": "中国药房",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffde0c90-3576-4799-a313-b0f97b0134eb",
-      "articleTitle": "Feasibility of De-Escalation Implementation for Positive Blood Cultures in Patients With Sepsis: A Prospective Cohort Study.",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2326565",
-      "doi": "10.3389/fphar.2020.576849",
-      "journalTitle": "FRONTIERS IN PHARMACOLOGY",
-      "url": "https://doi.org/10.3389/fphar.2020.576849",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "ffed1320-ba4c-43a8-8c9a-91401a8027a9",
-      "articleTitle": "临床药师干预对Ⅰ类切口围术期预防用抗生素使用情况的影响分析",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2337596",
-      "journalTitle": "医药前沿",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fff0a98b-6e4d-4367-a46d-0c2a6b98fd14",
-      "articleTitle": "临床药师主导下对骨关节外科手术抗菌药物应用实施干预的对照研究",
-      "articleCreatedAt": "2026-10-23T19:15:49.969Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2338007",
-      "journalTitle": "北方药学",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fc86cd0f-5cb5-4428-9687-67b56ace0365",
-      "articleTitle": "Evaluation of Fosmidomycin in Combination With Clindamycin in Children With Acute Uncomplicated Plasmodium Falciparum Malaria",
-      "articleCreatedAt": "2026-10-23T19:15:44.239Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332230",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fca87fc7-600c-443e-9108-978ae6133a31",
-      "articleTitle": "Impact of the Expert Consensus on Carbapenem Consumption Trends and Patterns in Public Healthcare Institutes: An Interrupted Time Series Analysis, 2017-2020.",
-      "articleCreatedAt": "2026-10-23T19:15:44.239Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2328427",
-      "doi": "10.3389/fphar.2021.739960",
-      "journalTitle": "FRONTIERS IN PHARMACOLOGY",
-      "url": "https://doi.org/10.3389/fphar.2021.739960",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fcbd7572-1c49-4841-b4c9-db0e6adbd3c5",
-      "articleTitle": "Antimicrobial stewardship program at a university hospital: an analysis of drug-related problems",
-      "articleCreatedAt": "2026-10-23T19:15:44.239Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2329346",
-      "doi": "10.1590/s2175-97902025e24541",
-      "journalTitle": "Brazilian Journal of Pharmaceutical Sciences",
-      "url": "https://doi.org/10.1590/s2175-97902025e24541",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fcc7886f-db08-4d7b-b7ed-189af9247059",
-      "articleTitle": "Evaluating an antimicrobial stewardship programme implemented in an intensive care unit of a large academic hospital, using the RE-AIM framework.",
-      "articleCreatedAt": "2026-10-23T19:15:44.239Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%239105",
-      "doi": "10.7196/samj.2021.v111i8.15363",
-      "journalTitle": "South African medical journal = Suid-Afrikaanse tydskrif vir geneeskunde",
-      "url": "https://doi.org/10.7196/samj.2021.v111i8.15363",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
-    },
-    {
-      "id": "fb4a372d-3671-4fb5-add8-b3fa3429d43a",
-      "articleTitle": "Osseous Evidence Behind Micro-osteoperforation Technique in Accelerating Orthodontic Tooth Movement Towards Reducing Treatment Duration",
-      "articleCreatedAt": "2026-10-23T19:15:42.838Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332687",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": true
-        }
-      }
-    },
-    {
-      "id": "ef20f666-169b-4aff-a593-f86547e08e32",
-      "articleTitle": "Clinical Preliminary Evidence of the Efficacy of a Mouthwash Containing 5% Propolis for the Control of Plaque and Gingivitis: Phase II Study",
-      "articleCreatedAt": "2026-10-23T19:15:13.953Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332297",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": true
-        }
-      }
-    },
-    {
-      "id": "d8396fef-b4a2-4210-8ee5-f56129098396",
-      "articleTitle": "Evaluation of Antimicrobial Photodynamic Therapy in Multiple Applications as a Coadjuvant in the Surgical Therapy of Access to Scaling in Patients With Advanced Chronic Periodontitis",
-      "articleCreatedAt": "2026-10-23T19:14:25.671Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332603",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": true
-        }
-      }
-    },
-    {
-      "id": "d6546ebe-98e0-4175-96d9-7853e8a43a60",
-      "articleTitle": "Antibiotic Stewardship Through CRP-guided Antibiotic Treatment for Patients With Acute Exacerbation of Chronic Obstructive Pulmonary Disease (AECOPD)",
-      "articleCreatedAt": "2026-10-23T19:14:24.477Z",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%2332946",
-      "journalTitle": "clinicaltrials.gov",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": true,
-          "duplicateStudyRecordCount": 2,
-          "hasStudyDecisionConflict": true
-        }
-      }
-    },
-    {
-      "id": "1dfaab70-306e-4dac-809b-b12c34a28ad6",
-      "articleTitle": "A Hybrid Form of Telemedicine and Quality Improvement: A Unique Way to Extend Intensive Care Services to Neonates.",
-      "articleId": "covidence:d3f98728-1aa3-4380-a0cb-279b9e27d2de:covidence%3A%235161",
-      "doi": "10.1007/s12098-024-05200-3",
-      "journalTitle": "Indian journal of pediatrics",
-      "url": "https://doi.org/10.1007/s12098-024-05200-3",
-      "sourceMetadata": {
-        "covidence": {
-          "hasDuplicateStudyRecords": false,
-          "duplicateStudyRecordCount": 1,
-          "hasStudyDecisionConflict": false
-        }
-      }
+      "id": "3108a0a7-8c14-4c3a-ae3e-44521c7d6c20",
+      "articleTitle": "基于信息系统规范头孢菌素类抗菌药物皮试的管理实践",
+      "articleCreatedAt": "2026-09-04T09:44:00.000Z",
+      "journalTitle": "中国医药科学"
     }
   ]
 }

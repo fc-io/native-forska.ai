@@ -2,10 +2,11 @@ use std::path::Path;
 
 use super::page::stats_values;
 use super::{
-    Agreement, Answer, ArticleJudgments, CompareSettings, ImportedProject, Judge, Judgments,
-    PairStats, ProjectKind, catalogue, pair_stats, row_answer,
+    Agreement, Answer, ArticleJudgments, CONFLICT_RESOLUTIONS, CompareProject, CompareSettings,
+    HUMAN_SCREENING, ImportedProject, Judge, Judgments, OPUS_PROJECT, PairStats, ProjectKind,
+    catalogue, pair_stats, row_answer,
 };
-use crate::reviews::{AnswerFilter, Reviews};
+use crate::reviews::{AnswerFilter, ArticleDetails, Reviews};
 
 use Answer::{Maybe, No, Yes};
 
@@ -122,47 +123,39 @@ fn filter(prompt: &str, answers: &[&str]) -> AnswerFilter {
 }
 
 #[test]
-fn the_row_answers_as_its_ai_classifiers_together() {
+fn the_row_answers_as_the_project_its_ai_classifiers_stand_for() {
     assert_eq!(Answer::of("Yes"), Some(Yes));
     assert_eq!(Answer::of("include"), Some(Yes));
     assert_eq!(Answer::of(" NO "), Some(No));
     assert_eq!(Answer::of("unsure"), Some(Maybe));
     assert_eq!(Answer::of("adults"), None);
-    // A prompt that allows one answer gives every article that answer.
-    let article = &Reviews::sample().articles[0];
-    let (yes, no, maybe) = (
-        filter("y", &["yes"]),
-        filter("n", &["no"]),
-        filter("m", &["maybe"]),
-    );
-    let custom = filter("c", &["adults"]);
-    let answer = |filters: &[&AnswerFilter]| {
-        let filters: Vec<AnswerFilter> = filters.iter().map(|filter| (*filter).clone()).collect();
-        row_answer(article, &filters)
-    };
-    assert_eq!(answer(&[&yes]), Some(Yes));
-    // One no excludes it; else one maybe leaves it maybe.
-    assert_eq!(answer(&[&yes, &maybe]), Some(Maybe));
-    assert_eq!(answer(&[&maybe, &no, &yes]), Some(No));
-    // Answers that aren't decisions don't count.
-    assert_eq!(answer(&[&custom, &yes]), Some(Yes));
-    assert_eq!(answer(&[&custom]), None);
-    assert_eq!(answer(&[]), None);
+    // With an AI Classifier above it, the row answers each article as the
+    // GPT-6-Astra project did on the server; without one, not at all.
+    let filters = [filter("design", &["yes", "no", "maybe"])];
+    let mut given = std::collections::HashSet::new();
+    for article in &Reviews::sample().articles {
+        let details = ArticleDetails::sample(&article.id).expect("its details");
+        let decision = details.llm_summary_answer.as_deref().and_then(Answer::of);
+        assert!(decision.is_some(), "{}", article.id);
+        assert_eq!(row_answer(article, &filters), decision);
+        assert_eq!(row_answer(article, &[]), None);
+        given.extend(decision);
+    }
+    assert_eq!(given.len(), 3, "yes, no and maybe each");
 }
 
-/// The judgments of the 100 sample articles, the row answering as a yes,
-/// no or maybe prompt does, against `projects`.
-fn sample_judgments(projects: &[&str]) -> Judgments {
-    let projects = projects
+/// The catalogue's project `id`.
+fn project(id: &str) -> CompareProject {
+    catalogue()
         .iter()
-        .map(|id| {
-            catalogue()
-                .iter()
-                .find(|project| project.id == *id)
-                .cloned()
-                .expect("a catalogue project")
-        })
-        .collect();
+        .find(|project| project.id == id)
+        .cloned()
+        .expect("a catalogue project")
+}
+
+/// The judgments of the 100 sample articles, the row answering as its
+/// project did, against `projects`.
+fn sample_judgments(projects: Vec<CompareProject>) -> Judgments {
     let articles: Vec<usize> = (0..100).collect();
     Judgments::new(
         &articles,
@@ -172,89 +165,67 @@ fn sample_judgments(projects: &[&str]) -> Judgments {
 }
 
 #[test]
-fn other_projects_agree_with_the_row_at_their_rates_and_miss_some_articles() {
-    let judgments = sample_judgments(&[
-        "stewardship-opus",
-        "stewardship-pilot",
-        "covidence-dual-screening",
-        "covidence-resolutions",
-    ]);
+fn the_catalogues_projects_answer_each_article_as_on_the_server() {
+    let projects = vec![
+        project(OPUS_PROJECT),
+        project(HUMAN_SCREENING),
+        project(CONFLICT_RESOLUTIONS),
+    ];
+    let judgments = sample_judgments(projects.clone());
     assert_eq!(judgments.articles.len(), 100);
+    let sample = &Reviews::sample().articles;
+    for article in &judgments.articles {
+        let details = ArticleDetails::sample(&sample[article.article].id).unwrap();
+        for (ix, project) in projects.iter().enumerate() {
+            // Every article has an answer from each, the server's.
+            let answer = article.answer(Judge::Project(ix));
+            assert!(answer.is_some(), "{} {}", project.id, details.id);
+            assert_eq!(
+                answer,
+                Answer::of(&details.compared[&project.id]),
+                "{}",
+                project.id
+            );
+        }
+        // A conflict resolution is yes or no.
+        assert_ne!(article.answer(Judge::Project(2)), Some(Maybe));
+    }
+    // Each pair answered every article, and they disagree on some, agree
+    // on others.
+    for comparison in judgments.comparisons() {
+        assert_eq!(comparison.stats.overlap, 100, "{comparison:?}");
+    }
+    let agreements = |agreement| {
+        judgments
+            .articles
+            .iter()
+            .filter(|article| article.agreement() == Some(agreement))
+            .count()
+    };
+    assert!(agreements(Agreement::Conflict) > 0);
+    assert!(agreements(Agreement::Agree) > 0);
+}
+
+#[test]
+fn an_imported_project_answers_made_up_at_its_kinds_rates() {
+    let imported = ImportedProject::from_file("imported-1".into(), Path::new("gpt.json")).project();
+    let judgments = sample_judgments(vec![imported.clone()]);
     // The same each time.
-    assert_eq!(
-        judgments,
-        sample_judgments(&[
-            "stewardship-opus",
-            "stewardship-pilot",
-            "covidence-dual-screening",
-            "covidence-resolutions",
-        ])
-    );
-    let stats: Vec<PairStats> = (0..4)
-        .map(|ix| {
-            pair_stats(
-                judgments
-                    .articles
-                    .iter()
-                    .map(|article| (article.row, article.answer(Judge::Project(ix)))),
-            )
-        })
-        .collect();
-    // Opus covers nearly every article and agrees on most; the pilot
-    // agrees less.
-    assert!(
-        stats[0].overlap >= 90 && stats[0].overlap < 100,
-        "{:?}",
-        stats[0]
-    );
-    let agreement = |stats: &PairStats| 1. - stats.conflicts as f64 / stats.overlap as f64;
-    assert!(agreement(&stats[0]) > 0.8, "{:?}", stats[0]);
-    assert!(agreement(&stats[1]) < agreement(&stats[0]), "{stats:?}");
-    assert!(
-        stats[0].kappa.is_some_and(|kappa| kappa > 0.6),
-        "{:?}",
-        stats[0]
-    );
-    assert!(
-        stats[2].kappa.is_some_and(|kappa| kappa > 0.4),
-        "{:?}",
-        stats[2]
-    );
-    // The conflict resolutions settle a few articles, yes or no.
-    assert!(
-        stats[3].overlap > 5 && stats[3].overlap < 40,
-        "{:?}",
-        stats[3]
-    );
-    assert!(
-        judgments
-            .articles
-            .iter()
-            .filter_map(|article| article.answer(Judge::Project(3)))
-            .all(|answer| answer != Maybe)
-    );
-    // Each answer is one of the three, and the projects disagree somewhere.
-    assert!(
-        judgments
-            .articles
-            .iter()
-            .any(|article| article.agreement() == Some(Agreement::Conflict))
-    );
-    assert!(
-        judgments
-            .articles
-            .iter()
-            .any(|article| article.agreement() == Some(Agreement::Agree))
-    );
+    assert_eq!(judgments, sample_judgments(vec![imported]));
+    let stats = judgments.comparisons()[0].stats;
+    // An AI project's file covers most articles and agrees on most.
+    assert!(stats.overlap >= 85 && stats.overlap < 100, "{stats:?}");
+    assert!(stats.conflicts * 4 < stats.overlap, "{stats:?}");
 }
 
 #[test]
 fn the_row_is_compared_with_each_project_and_projects_with_those_people_judged() {
-    let judgments = sample_judgments(&[
-        "stewardship-opus",
-        "stewardship-gpt",
-        "covidence-resolutions",
-        "covidence-dual-screening",
+    let other_ai = ImportedProject::from_file("imported-1".into(), Path::new("gpt.json")).project();
+    let judgments = sample_judgments(vec![
+        project(OPUS_PROJECT),
+        other_ai.clone(),
+        project(CONFLICT_RESOLUTIONS),
+        project(HUMAN_SCREENING),
     ]);
     let pairs: Vec<(Judge, Judge)> = judgments
         .comparisons()
@@ -280,13 +251,10 @@ fn the_row_is_compared_with_each_project_and_projects_with_those_people_judged()
         ]
     );
     assert_eq!(judgments.name(Row), "This row");
-    assert_eq!(
-        judgments.name(Project(2)),
-        "Covidence: conflict resolutions"
-    );
+    assert_eq!(judgments.name(Project(2)), "Conflict resolutions");
     // Two AI projects alone: the row against each.
     assert_eq!(
-        sample_judgments(&["stewardship-opus", "stewardship-gpt"])
+        sample_judgments(vec![project(OPUS_PROJECT), other_ai])
             .comparisons()
             .len(),
         2
@@ -352,8 +320,9 @@ fn the_catalogue_has_projects_of_every_kind() {
 #[test]
 fn an_imported_project_is_named_for_its_file_and_its_kind_guessed() {
     let kind = |name: &str| ProjectKind::of_file(Path::new(name));
-    assert_eq!(kind("/tmp/review_412_covidence.json"), ProjectKind::Human);
+    assert_eq!(kind("/tmp/review_412.json"), ProjectKind::Ai);
     assert_eq!(kind("decisions.csv"), ProjectKind::Human);
+    assert_eq!(kind("decisions.RIS"), ProjectKind::Human);
     assert_eq!(
         kind("Conflict resolutions.csv"),
         ProjectKind::ConflictResolution
@@ -374,15 +343,10 @@ fn an_imported_project_is_named_for_its_file_and_its_kind_guessed() {
 #[test]
 fn the_ids_picked_are_listed_in_the_pages_order() {
     let mut settings = CompareSettings {
-        selected: [
-            "imported-2",
-            "zzz-gone",
-            "covidence-resolutions",
-            "stewardship-gpt",
-        ]
-        .into_iter()
-        .map(Into::into)
-        .collect(),
+        selected: ["imported-2", "zzz-gone", CONFLICT_RESOLUTIONS, OPUS_PROJECT]
+            .into_iter()
+            .map(Into::into)
+            .collect(),
         imported: vec![
             ImportedProject::from_file("imported-2".into(), Path::new("b.json")),
             ImportedProject::from_file("imported-7".into(), Path::new("c.json")),
@@ -390,12 +354,7 @@ fn the_ids_picked_are_listed_in_the_pages_order() {
     };
     assert_eq!(
         settings.selected_ids(),
-        [
-            "stewardship-gpt",
-            "covidence-resolutions",
-            "imported-2",
-            "zzz-gone"
-        ]
+        [OPUS_PROJECT, CONFLICT_RESOLUTIONS, "imported-2", "zzz-gone"]
     );
     assert_eq!(settings.next_imported_id(), "imported-8");
     settings.imported.clear();

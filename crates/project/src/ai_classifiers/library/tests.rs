@@ -465,7 +465,7 @@ fn a_project_keeps_the_prompts_and_sources_it_doesnt_know(cx: &mut TestAppContex
 id = 1
 name = "Sources"
 kind = "data_sources"
-data_sources = ["{route}", "covidence:not-a-source"]
+data_sources = ["{route}", "imported-file:not-a-source.ris"]
 
 [[rows]]
 id = 2
