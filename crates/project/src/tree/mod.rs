@@ -223,13 +223,14 @@ use crate::{
     data_sources::{self, DataSources, DataSourcesPageEvent},
     file::ProjectState,
     human_classifiers::{
-        self, HumanClassifiers, HumanKind, REMOVE_HUMAN_LABEL, open_human_page, open_human_settings,
+        self, HumanClassifiers, HumanKind, HumanView, REMOVE_HUMAN_LABEL, open_human_page,
+        open_human_settings,
     },
     layout::{TomlView, TreeLayout},
     level::{BranchRemoved, Level, LevelKind, Levels},
     records::{RecordCounts, format_count, record_counts},
     rows::{ROW_SETTINGS_TITLE, open_row_settings},
-    setup::{Chosen, ProjectSetup, Revision, Run, chosen, record_rows},
+    setup::{Chosen, ProjectSetup, Revision, Run, chosen, received_articles, record_rows},
 };
 
 use layout::{

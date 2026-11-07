@@ -35,11 +35,12 @@ use workspace::{Item, Workspace};
 use crate::{
     ai_classifiers::Classifications,
     level::LevelKind,
-    records::{KeptAnswers, RecordCounts, record_flow},
+    records::{KeptAnswers, RecordCounts},
     reviews::{AnswerFilter, ListedRecord, ReviewsEvent, ReviewsView, open_article_page},
-    setup::{ProjectSetup, box_count, record_rows},
+    setup::{ProjectSetup, received_records, row_missing},
 };
 
+pub(crate) use analysis_page::notice;
 pub use analysis_page::{AnalysisPage, answer_filters, kept_answers, open_analysis_page};
 pub use compare::{ComparePage, CompareSettings, CompareSettingsPage};
 pub use page::{render_page, render_sections};
@@ -559,8 +560,8 @@ impl Analyses {
     }
 }
 
-/// A row on a way through the tabs, down to an analysis row: its kind,
-/// how many boxes it shows and its name.
+/// A row on a way through the tabs, down to an analysis row or a human
+/// classification row: its kind, how many boxes it shows and its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PathRow {
     pub kind: Option<LevelKind>,
@@ -568,8 +569,9 @@ pub struct PathRow {
     pub name: SharedString,
 }
 
-/// What keeps an analysis row from receiving records to work on: a data
-/// source's, passed down through an AI Classifier for the Filter.
+/// What keeps an analysis row or a human classification row from receiving
+/// records to work on: a data source's, passed down through an AI
+/// Classifier for the Filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missing {
     /// The data sources row has no source on.
@@ -624,15 +626,18 @@ impl Missing {
 }
 
 /// What the last row of `path`, from the data sources row down, lacks to
-/// receive records for `analysis` to work on: none once the data sources
-/// row has a source on and every row between passes records on, and for an
-/// analysis that works on AI Classifiers' answers, the Filter and Compare,
-/// at least one of them an AI Classifier. The others take the records as the data
-/// sources send them, or through any rows between, Analysis or transformation rows too.
+/// receive records to work on: none once the data sources row has a source
+/// on and every row between passes records on, and when it
+/// `needs_classifier`, as an analysis that works on AI Classifiers'
+/// answers does, the Filter and Compare (see
+/// [`Analysis::needs_classifier`]), at least one of them an AI Classifier.
+/// The others, the other analyses and a human classification row, take
+/// the records as the data sources send them, or through any rows between,
+/// Analysis or transformation rows too.
 /// Records flow as the 🔬 page counts them (see
 /// [`record_counts`](crate::records::record_counts)): a row passes on what it receives only while it has
 /// boxes.
-pub fn missing(path: &[PathRow], analysis: Analysis) -> Vec<Missing> {
+pub fn missing(path: &[PathRow], needs_classifier: bool) -> Vec<Missing> {
     let Some((sources, between)) = path.split_first() else {
         return vec![Missing::DataSource];
     };
@@ -641,7 +646,7 @@ pub fn missing(path: &[PathRow], analysis: Analysis) -> Vec<Missing> {
     if sources.boxes == 0 {
         missing.push(Missing::DataSource);
     }
-    if analysis.needs_classifier()
+    if needs_classifier
         && !between
             .iter()
             .any(|row| row.kind == Some(LevelKind::AiClassifiers))
@@ -666,7 +671,7 @@ mod tests {
 
     /// What the Filter at the end of `path` lacks.
     fn missing(path: &[PathRow]) -> Vec<Missing> {
-        super::missing(path, Analysis::AiFilter)
+        super::missing(path, Analysis::AiFilter.needs_classifier())
     }
 
     fn row(kind: Option<LevelKind>, boxes: usize, name: &'static str) -> PathRow {
@@ -747,7 +752,8 @@ mod tests {
 
     #[test]
     fn an_analysis_that_keeps_no_answers_wants_no_classifier() {
-        let count = |path: &[PathRow]| super::missing(path, Analysis::CountRecords);
+        let count =
+            |path: &[PathRow]| super::missing(path, Analysis::CountRecords.needs_classifier());
         let counter = row(ANALYSIS, 1, "3 Count");
         // Right under the data sources, it counts what they send.
         assert_eq!(count(&[row(SOURCES, 1, "1"), counter.clone()]), []);
@@ -769,7 +775,10 @@ mod tests {
         );
         // So does Deduplicate.
         assert_eq!(
-            super::missing(&[row(SOURCES, 1, "1"), counter], Analysis::Deduplicate),
+            super::missing(
+                &[row(SOURCES, 1, "1"), counter],
+                Analysis::Deduplicate.needs_classifier()
+            ),
             []
         );
     }

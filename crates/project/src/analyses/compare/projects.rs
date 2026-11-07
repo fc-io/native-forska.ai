@@ -73,7 +73,7 @@ pub fn compare_project(id: &str, layout: &Layout) -> CompareProject {
     );
     let last_human = |kind: HumanKind| {
         judges.iter().rposition(
-            |judge| matches!(&judge.judging, Judging::Human(human) if human.kind == kind),
+            |judge| matches!(&judge.judging, Judging::Human(human, _) if human.kind == kind),
         )
     };
     let (kind, at) = match (
@@ -94,12 +94,12 @@ pub fn compare_project(id: &str, layout: &Layout) -> CompareProject {
             let plural = if *prompts == 1 { "" } else { "s" };
             (model.clone(), format!("{prompts} prompt{plural}"))
         }
-        Some(Judging::Human(human)) if human.kind == HumanKind::Screening => {
+        Some(Judging::Human(human, _)) if human.kind == HumanKind::Screening => {
             let reviewers = human.reviewer_names().len();
             let plural = if reviewers == 1 { "" } else { "s" };
             (None, format!("{reviewers} reviewer{plural}"))
         }
-        Some(Judging::Human(human)) => {
+        Some(Judging::Human(human, _)) => {
             let by = human.resolved_by.unwrap_or_default().label();
             (None, format!("Resolved by {}", by.to_lowercase()))
         }

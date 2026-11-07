@@ -21,7 +21,7 @@ use project::{
         compare::{CompareProject, listed_for},
     },
     data_sources::ImportGroup,
-    human_classifiers::{HumanKind, JudgeRow, count_line},
+    human_classifiers::{Decided, HumanKind, JudgeRow, count_line},
     layout::{Kept, Layout},
     level::LevelKind,
     records::{
@@ -29,6 +29,7 @@ use project::{
         RecordRow, format_count, record_counts, record_flow, source_records,
     },
     reviews::{AnswerFilter, Reviews},
+    setup::once_each,
     tree::TreeItem,
 };
 use settings::{ModelRole, settings_store};
@@ -575,11 +576,13 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                         Some(file) => format!("imported from {file}, made up"),
                         None => "the sample's".into(),
                     };
+                    // Over the records it receives, each article once.
+                    let received = once_each(flow[ix].received.iter().map(|record| record.article));
                     out.push_str(&format!(
                         "   - Box \"{}\": {}; decisions {source}; its box shows: {}\n",
                         human.kind.name(),
                         human.kind.description(),
-                        count_line(human, &above)
+                        count_line(human, &Decided::default(), &above, &received)
                     ));
                     if human.kind == HumanKind::Screening {
                         let names: Vec<String> =

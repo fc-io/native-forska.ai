@@ -53,7 +53,8 @@ project too. The title follows at once, and at the file's next write, a
 second after changes stop, the project moves to the file named for the new
 name: written there, then gone from the old one, the window's session, its
 place among the windows kept and what the journal keeps of it, its
-`project:<path>` text and its layout, moving with it. A name of the same
+`project:<path>` text, its layout and your human classification
+decisions, moving with it. A name of the same
 slug keeps the file. At launch, before the windows open again, a file in
 `projects/` without a `name` is given its stem, written back, and one whose
 stem isn't its name's slug, or the slug numbered on, is renamed to the
@@ -72,8 +73,11 @@ journal keeps the layout the rows hold, the project's revision and whether
 it is playing: a project left playing, its window closed or the app quit,
 plays again as it opens, on the same revision, while Settings' "Continue
 playing on open" is on (it is by default), unless its layout changed
-meanwhile, as in its file, which pauses it as any change does. Each
-project is kept under its file's path.
+meanwhile, as in its file, which pauses it as any change does. Your
+decisions on its human classification rows' records, made at random on a
+box's page, are kept beside it in the database, not in the file, so that
+deciding neither pauses it nor makes a revision. Each project is kept
+under its file's path.
 Routes and prompt ids the app doesn't know stay in the file, as they stay
 in the TOML.
 
@@ -85,7 +89,7 @@ on disk under changes not yet written to it, the file is left alone and
 the 🔬 tab shows the editor's conflict dot, which asks which to keep; a
 write that fails shows its red dot. During the usual writes the tab shows
 no dot. Create New Project… on a file the journal kept a project in
-forgets that project.
+forgets that project, your decisions too.
 
 The launch window, the untitled window, has a project of its own, the
 untitled project, which has no file: the journal alone keeps it, and it
@@ -153,8 +157,8 @@ logged. The folders left empty go, Finder's `.DS_Store` aside, and
 `~/Documents/forska.ai` too if it is. Each project moved keeps what the
 database holds of it under its new file (`crates/forska/src/projects.rs`):
 its text in the journal, with what wasn't written yet, its layout and
-revision, its window's session and its place among the windows open, so
-it opens again as it was.
+revision, your decisions, its window's session and its place among the
+windows open, so it opens again as it was.
 
 Both held JSON files before they were TOML. At launch, each `.json` file
 in them without a `.toml` of its name is converted to one, once

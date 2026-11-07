@@ -2,8 +2,9 @@
 //! box shows: where its decisions come from, the sample's or a file's,
 //! with the header's "Import Decisions…" or "Import Resolutions…" asking
 //! for a file in the system's open dialog; for a human screening its
-//! reviewers, and for a conflict resolution the judges above it that it
-//! settles, a card each to pick, and who settled them.
+//! reviewers, with how each decided the records the row receives, and for
+//! a conflict resolution the judges above it that it settles, a card each
+//! to pick, and who settled them.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -14,7 +15,11 @@ use super::{
     DEFAULT_REVIEWERS, HumanBox, HumanKind, JudgeRow, Judging, MAX_REVIEWERS, Resolver,
     judges_above,
 };
-use crate::{analyses::compare::Answer, reviews::Reviews, setup::ProjectSetup};
+use crate::{
+    analyses::compare::Answer,
+    reviews::Reviews,
+    setup::{ProjectSetup, received_articles},
+};
 
 /// The headings of the page's sections, and what screen readers call them.
 pub const SOURCE_LABEL: &str = "Decisions";
@@ -164,18 +169,21 @@ impl HumanSettingsPage {
         )
     }
 
-    /// A human screening's reviewers, each with how they decided over the
-    /// sample articles, and for a file, how many there are, to pick.
+    /// A human screening's reviewers, you among them once you have decided
+    /// any record, each with how they decided the records the row receives,
+    /// each article once, and for a file, how many there are, to pick.
     fn render_reviewers(&self, human: &HumanBox, cx: &App) -> AnyElement {
         let colors = theme::colors(cx);
         let list =
             list_page::group_rows("human-settings-reviewers".into(), REVIEWERS_LABEL, colors);
-        let decisions: Vec<_> = Reviews::sample()
-            .articles
+        let articles = received_articles(&self.setup, self.row, cx);
+        let decided = self.setup.human_classifiers.read(cx).decided(self.row);
+        let sample = &Reviews::sample().articles;
+        let decisions: Vec<_> = articles
             .iter()
-            .map(|article| human.reviewer_decisions(article))
+            .map(|&ix| human.decisions(&decided, &sample[ix]))
             .collect();
-        let names = human.reviewer_names();
+        let names = human.reviewers(&decided, &articles);
         let last = names.len().saturating_sub(1);
         let rows = names.into_iter().enumerate().map(|(ix, name)| {
             let answers: Vec<Answer> = decisions
@@ -362,7 +370,8 @@ fn card_text(name: String, detail: SharedString, colors: theme::ThemeColors) -> 
 }
 
 /// What a judge is, under its name: the AI Classifiers with their prompts
-/// and model, or a human screening with its reviewers.
+/// and model, or a human screening with its reviewers, you among them once
+/// you have decided any record.
 pub(super) fn judge_detail(judge: &JudgeRow) -> String {
     match &judge.judging {
         Judging::Ai { model, prompts } => {
@@ -370,8 +379,8 @@ pub(super) fn judge_detail(judge: &JudgeRow) -> String {
             let model = model.as_deref().unwrap_or("the Project Settings model");
             format!("AI Classifiers \u{b7} {prompts} prompt{plural} \u{b7} {model}")
         }
-        Judging::Human(human) => {
-            let reviewers = human.reviewer_names().len();
+        Judging::Human(human, decided) => {
+            let reviewers = human.reviewer_names().len() + usize::from(!decided.is_empty());
             let plural = if reviewers == 1 { "" } else { "s" };
             format!("{} \u{b7} {reviewers} reviewer{plural}", human.kind.name())
         }

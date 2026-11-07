@@ -1,9 +1,10 @@
 //! Where a project is kept ([`ProjectState`]): its text, an editor buffer
 //! journaled as it changes and written to its file, while it is a layout,
 //! the file named for the project's name and following it; its layout, its
-//! revision and whether it is playing, beside the text in the journal; and
-//! how a project opens on them again ([`read_project`],
-//! [`TreeItem::for_project`]).
+//! revision and whether it is playing, beside the text in the journal; your
+//! decisions on its human classification rows' records, by the text's id,
+//! in the local database ([`db::human_decisions`]); and how a project opens
+//! on them again ([`read_project`], [`TreeItem::for_project`]).
 
 use std::{
     io,
@@ -11,7 +12,7 @@ use std::{
     rc::Rc,
 };
 
-use db::Db;
+use db::{Db, HumanDecision};
 use editor::{AUTOSAVE_DELAY, Buffer, BufferEvent, Document, WriteGuard};
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
@@ -24,7 +25,9 @@ use super::{
     new_project_layout, untitled_project_name,
 };
 use crate::{
+    analyses::compare::Answer,
     app_folders::projects_directory,
+    human_classifiers::{HumanClassifiers, HumanDecisionEvent},
     layout::{Layout, LayoutRow, TreeLayout, TreeLayoutEvent},
     level::Levels,
     setup::{Revision, Run},
@@ -107,6 +110,8 @@ pub struct ProjectSource {
     key: ProjectKey,
     document: Document,
     saved: Option<SavedState>,
+    /// Your decisions on its human classification rows' records.
+    decisions: Vec<HumanDecision>,
 }
 
 impl ProjectSource {
@@ -125,6 +130,10 @@ pub fn read_project(key: ProjectKey, db: Option<Db>) -> Result<ProjectSource, St
         .as_ref()
         .and_then(|db| db.session(&key.state_key()))
         .and_then(|json| serde_json::from_str(&json).ok());
+    let decisions = db
+        .as_ref()
+        .map(|db| db.human_decisions(&key.document_id()))
+        .unwrap_or_default();
     let path = key.path().map(Path::to_path_buf);
     let document =
         Document::read(Some(key.document_id()), path, db).map_err(|err| err.to_string())?;
@@ -132,6 +141,7 @@ pub fn read_project(key: ProjectKey, db: Option<Db>) -> Result<ProjectSource, St
         key,
         document,
         saved,
+        decisions,
     };
     // The untitled project always opens, anew if need be.
     if source.key != ProjectKey::Untitled {
@@ -147,15 +157,17 @@ pub fn read_project(key: ProjectKey, db: Option<Db>) -> Result<ProjectSource, St
 pub fn forget_project(key: &ProjectKey, db: &Db) {
     db.delete_document(&key.document_id());
     db.delete_session(&key.state_key());
+    db.forget_human_decisions(&key.document_id(), None);
 }
 
 /// Keeps what the journal `db` holds of the project in the file at `from`
 /// under the file at `to`, where it has moved: its text, with the edits not
-/// yet written, its layout and its revision.
+/// yet written, its layout, its revision and your decisions.
 pub fn move_project(from: &Path, to: &Path, db: &Db) {
     let (from, to) = (ProjectKey::File(from.into()), ProjectKey::File(to.into()));
     db.rename_document(&from.document_id(), &to.document_id());
     db.set_document_path(&to.document_id(), to.path());
+    db.move_human_decisions(&from.document_id(), &to.document_id());
     match db.session(&from.state_key()) {
         Some(state) => {
             db.put_session(&to.state_key(), state);
@@ -195,17 +207,19 @@ fn opening_layout(
 impl TreeItem {
     /// A 🔬 tab on the project `source` read, on its latest state: its text
     /// as it was kept, typed and all, the layout the rows held and its
-    /// revision; playing, if it was when it closed and Settings' "Continue
-    /// playing on open" is on, unless the layout isn't the revision's any
-    /// more, as when its file changed meanwhile, which pauses it as any
-    /// change does. Its changes are kept from then on (see
-    /// [`ProjectState`]).
+    /// revision, and your decisions on the records of its human
+    /// classification rows that have a box, those of the others forgotten;
+    /// playing, if it was when it closed and Settings' "Continue playing on
+    /// open" is on, unless the layout isn't the revision's any more, as when
+    /// its file changed meanwhile, which pauses it as any change does. Its
+    /// changes are kept from then on (see [`ProjectState`]).
     pub fn for_project(source: ProjectSource, cx: &mut Context<Self>) -> Self {
         let new = source.is_new();
         let ProjectSource {
             key,
             document,
             saved,
+            decisions,
         } = source;
         let file_text = document.file_text();
         // Only a layout goes to the file.
@@ -236,6 +250,17 @@ impl TreeItem {
                 revision.restore(last_run.number, last_run.hash.into(), layout, cx)
             });
         }
+        let humans = item.setup().human_classifiers.clone();
+        let decisions = decisions.into_iter().filter_map(|decision| {
+            let answer = Answer::of(&decision.answer)?;
+            Some((decision.row, decision.article.into(), answer))
+        });
+        let gone = humans.update(cx, |humans, cx| humans.restore_decisions(decisions, cx));
+        if let Some(db) = Db::global(cx) {
+            for row in gone {
+                db.forget_human_decisions(&key.document_id(), Some(row));
+            }
+        }
         let run = item.run().clone();
         let unchanged = revision.read(cx).layout_run() == Some(tree_layout.read(cx).layout());
         if playing && unchanged && settings::continue_playing(cx) {
@@ -246,7 +271,7 @@ impl TreeItem {
                 run.update(cx, |run, cx| run.resume(cx)).ok();
             });
         }
-        let state = cx.new(|cx| ProjectState::new(key, tree_layout, revision, run, cx));
+        let state = cx.new(|cx| ProjectState::new(key, tree_layout, revision, run, humans, cx));
         item.set_project_state(Some(state), cx);
         item
     }
@@ -317,8 +342,9 @@ fn file_name(path: &Path) -> String {
 
 /// Where a project is kept, as an app window's 🔬 tab shows it: its text,
 /// its layout, its revision and whether it is playing go to the journal as
-/// they change, and its text to its file, if it has one, while it is a
-/// layout (see the module's docs). The file is named for the project's
+/// they change, your decisions on its human classification rows' records to
+/// the local database as you make them, and its text to its file, if it has
+/// one, while it is a layout (see the module's docs). The file is named for the project's
 /// name, and follows it ([`Self::follow_name`]). The tab shows its dot
 /// ([`Self::indicator`]).
 pub struct ProjectState {
@@ -332,7 +358,7 @@ pub struct ProjectState {
     name: Option<String>,
     /// The move to the file named for a new name, once changes stop.
     follow: Option<Task<()>>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 /// What a [`ProjectState`] reports.
@@ -349,12 +375,15 @@ impl EventEmitter<ProjectStateEvent> for ProjectState {}
 
 impl ProjectState {
     /// Keeps the project `key`, whose layout and text `layout` holds, whose
-    /// revision `revision` is and whose run `run` is, from now on.
+    /// revision `revision` is, whose run `run` is and whose human
+    /// classification rows' boxes, with your decisions, `humans` holds, from
+    /// now on.
     pub fn new(
         key: ProjectKey,
         layout: Entity<TreeLayout>,
         revision: Entity<Revision>,
         run: Entity<Run>,
+        humans: Entity<HumanClassifiers>,
         cx: &mut Context<Self>,
     ) -> Self {
         let text = layout.read(cx).text().clone();
@@ -380,6 +409,9 @@ impl ProjectState {
             }),
             // The dot follows the file's state.
             cx.observe(&text, |_, _, cx| cx.notify()),
+            cx.subscribe(&humans, |this, _, event: &HumanDecisionEvent, cx| {
+                this.keep_decision(event, cx)
+            }),
         ];
         let name = layout.read(cx).name().map(String::from);
         let playing = run.read(cx).is_running();
@@ -439,13 +471,31 @@ impl ProjectState {
         }
     }
 
+    /// Keeps a decision of yours in the local database, by the project's
+    /// text's id, or forgets a row's, as its box goes.
+    fn keep_decision(&self, event: &HumanDecisionEvent, cx: &App) {
+        let Some(db) = Db::global(cx) else {
+            return;
+        };
+        let project = self.key.document_id();
+        match event {
+            HumanDecisionEvent::Decided {
+                row,
+                article,
+                answer,
+            } => db.put_human_decision(&project, *row, article, answer.label()),
+            HumanDecisionEvent::Forgot { row } => db.forget_human_decisions(&project, Some(*row)),
+        }
+    }
+
     /// Why the text isn't a layout, as the TOML view says, while it isn't.
     pub fn error(&self, cx: &App) -> Option<SharedString> {
         self.layout.read(cx).error().cloned()
     }
 
     /// Takes in the text's file, after Save or Save As: the project is kept
-    /// under it from now on, and the untitled project starts anew.
+    /// under it from now on, your decisions too, and the untitled project
+    /// starts anew.
     fn took_file(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.path(cx) else {
             return;
@@ -460,6 +510,7 @@ impl ProjectState {
             .update(cx, |text, cx| text.set_id(id, cx));
         if let Some(db) = Db::global(cx) {
             db.delete_session(&self.key.state_key());
+            db.move_human_decisions(&self.key.document_id(), &key.document_id());
         }
         let from = std::mem::replace(&mut self.key, key);
         self.save(cx);

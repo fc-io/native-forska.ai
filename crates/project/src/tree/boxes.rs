@@ -241,9 +241,13 @@ impl TreeItem {
         let line = human
             .and_then(|_| {
                 let setup = &self.setup;
-                let human = setup.human_classifiers.read(cx).human(at.id)?.clone();
+                let humans = setup.human_classifiers.read(cx);
+                let (human, decided) = (humans.human(at.id)?.clone(), humans.decided(at.id));
                 let above = human_classifiers::judges_above(setup, at.id, cx);
-                Some(human_classifiers::count_line(&human, &above))
+                let articles = received_articles(setup, at.id, cx);
+                Some(human_classifiers::count_line(
+                    &human, &decided, &above, &articles,
+                ))
             })
             .map(SharedString::from);
         // The stack is painted first, under the box. The button is the
@@ -401,7 +405,8 @@ impl TreeItem {
     /// An Analysis or transformation box's or a human classification box's
     /// square buttons, side by side under its name: an eye that shows its
     /// page, a cog wheel that shows its settings page, and a "…" button
-    /// whose menu does the same or takes it out of the row.
+    /// whose menu does the same, for a human classification box shows its
+    /// page at random too, or takes it out of the row.
     fn render_box_buttons(
         &self,
         at: RowRef,
@@ -447,10 +452,19 @@ impl TreeItem {
                         .ok();
                 })
             };
-            menu.item(entry(pages.show_label(), |tree, at, pages, window, cx| {
+            let menu = menu.item(entry(pages.show_label(), |tree, at, pages, window, cx| {
                 tree.show_pages(at, pages, false, window, cx)
-            }))
-            .item(entry(
+            }));
+            // A human classification box's page at random, a record at a
+            // time.
+            let menu = match pages {
+                BoxPages::Human(kind) => menu
+                    .item(entry(kind.at_random_label(), |tree, at, _, window, cx| {
+                        tree.show_at_random(at, window, cx)
+                    })),
+                BoxPages::Analysis(_) => menu,
+            };
+            menu.item(entry(
                 pages.settings_label(),
                 |tree, at, pages, window, cx| tree.show_pages(at, pages, true, window, cx),
             ))
@@ -568,11 +582,28 @@ impl TreeItem {
                 (BoxPages::Analysis(analysis), true) => {
                     open_analysis_settings(workspace, setup, row, analysis, window, cx)
                 }
-                (BoxPages::Human(_), false) => open_human_page(workspace, setup, row, window, cx),
+                (BoxPages::Human(_), false) => {
+                    open_human_page(workspace, setup, row, None, window, cx)
+                }
                 (BoxPages::Human(_), true) => {
                     open_human_settings(workspace, setup, row, window, cx)
                 }
             }
+        });
+    }
+
+    /// Shows the page of the human classification box of the row `at` at
+    /// random, as its "…" menu's item does: the open one, or a new one.
+    fn show_at_random(&mut self, at: RowRef, window: &mut Window, cx: &mut Context<Self>) {
+        self.in_workspace(window, cx, move |workspace, setup, window, cx| {
+            open_human_page(
+                workspace,
+                setup,
+                at.id,
+                Some(HumanView::AtRandom),
+                window,
+                cx,
+            )
         });
     }
 

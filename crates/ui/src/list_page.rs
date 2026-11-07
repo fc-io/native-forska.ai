@@ -45,10 +45,11 @@ pub fn render_wide_page(
     name: &'static str,
     title: impl Into<SharedString>,
     summary: Option<String>,
+    button: Option<AnyElement>,
     groups: Vec<AnyElement>,
     colors: theme::ThemeColors,
 ) -> impl IntoElement {
-    render_page_within(name, title, summary, None, groups, None, colors)
+    render_page_within(name, title, summary, button, groups, None, colors)
 }
 
 /// [`render_page`] with its column at most `max_width` wide, centred, or

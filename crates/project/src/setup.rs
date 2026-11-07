@@ -1,21 +1,24 @@
 //! What the tree's pages share: the project's setup, its run and its
-//! revision. The project's state, its layout, its revision and whether it
-//! is playing, is kept in the journal as it changes (see [`crate::file`]);
-//! a project that was playing plays again as it opens, unless Settings
-//! turns that off.
+//! revision, and the records each row receives through the rows above it
+//! ([`received_records`]), or what keeps it from receiving any
+//! ([`row_missing`]). The project's state, its layout, its revision and
+//! whether it is playing, is kept in the journal as it changes (see
+//! [`crate::file`]); a project that was playing plays again as it opens,
+//! unless Settings turns that off.
 
-use std::time::Instant;
+use std::{collections::HashSet, time::Instant};
 
 use gpui_kit::*;
 
 use crate::{
     ai_classifiers::Prompts,
-    analyses::{Analyses, Analysis, kept_answers},
+    analyses::{Analyses, Analysis, Missing, PathRow, kept_answers, missing},
     data_sources::DataSources,
     human_classifiers::{HumanClassifiers, HumanKind},
     layout::{Layout, TreeLayout, TreeLayoutEvent},
     level::{Level, LevelKind, Levels},
-    records::RecordRow,
+    records::{RecordRow, record_flow},
+    reviews::ListedRecord,
 };
 
 /// What a project is set up with: the tree's rows, its layout, whether it
@@ -289,6 +292,94 @@ pub fn record_rows<'a>(
             }
         })
         .collect()
+}
+
+/// The records the row `row` receives as they flow down the rows above it
+/// (see [`record_flow`]), each with the name of the source that sent it:
+/// on the first way through the tabs that holds it, as every way through
+/// it has the same rows above it.
+pub fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ListedRecord> {
+    let paths = setup.levels.read(cx).tree().paths();
+    let Some(above) = paths.iter().find_map(|path| {
+        let at = path.iter().position(|level| level.id == row)?;
+        Some(&path[..=at])
+    }) else {
+        return Vec::new();
+    };
+    let rows = record_rows(above.iter().copied(), setup, cx);
+    let sources = setup.data_sources.read(cx).sources();
+    let name = |route: &SharedString| {
+        sources
+            .iter()
+            .find(|source| source.route == *route)
+            .map_or_else(|| route.clone(), |source| source.display_name())
+    };
+    record_flow(&rows)
+        .pop()
+        .map(|records| records.received)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|record| ListedRecord {
+            article: record.article,
+            source: Some(name(&record.source)),
+        })
+        .collect()
+}
+
+/// The sample articles the row `row` receives records of (see
+/// [`received_records`]), by their index among the sample's: once each,
+/// though two sources send a record of it, in the order their first records
+/// come.
+pub fn received_articles(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<usize> {
+    once_each(
+        received_records(setup, row, cx)
+            .into_iter()
+            .map(|record| record.article),
+    )
+}
+
+/// `articles` without those that came before, in their order.
+pub fn once_each(articles: impl IntoIterator<Item = usize>) -> Vec<usize> {
+    let mut seen = HashSet::new();
+    articles
+        .into_iter()
+        .filter(|article| seen.insert(*article))
+        .collect()
+}
+
+/// What keeps the row `row` from receiving records to work on, an AI
+/// Classifier's answers too when it `needs_classifier` (see [`missing`]):
+/// nothing once any way through the tabs that holds it feeds it, else what
+/// the way that lacks least lacks, the first such.
+pub fn row_missing(
+    setup: &ProjectSetup,
+    row: usize,
+    needs_classifier: bool,
+    cx: &App,
+) -> Vec<Missing> {
+    let paths = setup.levels.read(cx).tree().paths();
+    let mut lacks = paths.iter().filter_map(|path| {
+        let at = path.iter().position(|level| level.id == row)?;
+        let rows: Vec<PathRow> = path[..=at]
+            .iter()
+            .map(|level| PathRow {
+                kind: level.kind,
+                boxes: level
+                    .kind
+                    .map_or(0, |kind| box_count(kind, level.id, setup, cx)),
+                name: level.name.clone(),
+            })
+            .collect();
+        Some(missing(&rows, needs_classifier))
+    });
+    let first = lacks.next().unwrap_or_default();
+    lacks.fold(first, |least, lack| {
+        if lack.len() < least.len() {
+            lack
+        } else {
+            least
+        }
+    })
 }
 
 /// How many boxes the row `row`, of `kind`, shows: what it has chosen on

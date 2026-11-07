@@ -13,11 +13,10 @@ use ui::{list_page, theme};
 use workspace::{Item, Workspace};
 
 use super::{Agreement, Answer, ArticleJudgments, Judge, Judgments, PairStats, ProjectKind};
-use crate::analyses::analysis_page::{notice, received_records, row_missing};
-use crate::analyses::{Analysis, Missing, answer_filters, open_analysis_settings};
+use crate::analyses::{Analysis, Missing, answer_filters, notice, open_analysis_settings};
 use crate::records::format_count;
 use crate::reviews::{ReviewQuery, Reviews, SEARCH_LABEL};
-use crate::setup::ProjectSetup;
+use crate::setup::{ProjectSetup, received_records, row_missing};
 
 /// The heading of the table of the pairs' statistics, and what screen
 /// readers call it.
@@ -809,7 +808,12 @@ impl Render for ComparePage {
             .into_any_element(),
             Some(row) => {
                 let summary = Some(format!("Row Name: {row}"));
-                let missing = row_missing(&self.setup, self.row, Analysis::Compare, cx);
+                let missing = row_missing(
+                    &self.setup,
+                    self.row,
+                    Analysis::Compare.needs_classifier(),
+                    cx,
+                );
                 let judgments = self.judgments(cx);
                 if !missing.is_empty() {
                     let text = format!(
@@ -853,8 +857,15 @@ impl Render for ComparePage {
                         self.render_stats(&judgments, colors),
                         self.render_articles(&judgments, cx),
                     ];
-                    list_page::render_wide_page("compare-page", title, summary, sections, colors)
-                        .into_any_element()
+                    list_page::render_wide_page(
+                        "compare-page",
+                        title,
+                        summary,
+                        None,
+                        sections,
+                        colors,
+                    )
+                    .into_any_element()
                 }
             }
         };
