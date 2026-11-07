@@ -14,26 +14,32 @@
 //! sample's are those the local server holds for the sample articles (see
 //! [`ArticleDetails::compared`]): the human screening of the project the
 //! sample comes from, by its reviewers, and the resolutions of its
-//! conflicts with the AI. A file isn't read yet: its decisions are made up,
-//! the same each time, for as many reviewers as its settings say, who
-//! sometimes disagree, leaving the record in conflict.
+//! conflicts with the AI; but about a third of the articles are left to
+//! screen, with no decision from its reviewers and so no resolution either
+//! ([`sample_pending`]). A file isn't read yet: its decisions are made up,
+//! the same each time, for every record, for as many reviewers as its
+//! settings say, who sometimes disagree, leaving the record in conflict.
 //!
 //! Beside them are yours ([`Decided`]), made at random on the box's page, a
-//! record at a time: in a screening you are a reviewer more, the
-//! screening's decision combining yours with theirs ([`combine`]), and in a
-//! conflict resolution yours replaces the record's resolution. A conflict
-//! resolution sees a screening it settles with your decisions in it.
+//! record at a time, of those left to decide ([`Left`]): in a screening the
+//! records no reviewer has decided, and in a conflict resolution the
+//! conflicts it has no resolution of. In a screening you are a reviewer
+//! more, the screening's decision combining yours with theirs
+//! ([`combine`]), and in a conflict resolution yours is the record's
+//! resolution, in place of any it had. A conflict resolution sees a
+//! screening it settles with your decisions in it, so screening a record
+//! left to screen into conflict with the AI leaves it to resolve.
 //!
 //! What each row holds lives in a [`HumanClassifiers`] entity that the 🔬
 //! tab owns, by the row's id, and in the TOML as the row's `[rows.human]`
 //! table; your decisions live in the entity too, but in the local database
 //! rather than the TOML, so a decision neither pauses the run nor makes a
 //! revision (see [`HumanDecisionEvent`]). On the 🔬 page the box is named
-//! for its kind, says under its name how many decisions it holds or
-//! conflicts it settled ([`count_line`]), and has the analyses' three
-//! square buttons: an eye that shows its decisions ([`HumanPage`]), a cog
-//! wheel that shows its settings page, and a "…" button whose menu does the
-//! same, shows its page at random, or takes the box out of the row.
+//! for its kind, says under its name how many of its records are decided,
+//! or of their conflicts settled ([`count_line`]), and has the analyses'
+//! three square buttons: an eye that shows its decisions ([`HumanPage`]), a
+//! cog wheel that shows its settings page, and a "…" button whose menu does
+//! the same, shows its page at random, or takes the box out of the row.
 
 mod at_random;
 mod decisions_page;
@@ -59,7 +65,7 @@ use crate::{
     setup::ProjectSetup,
 };
 
-pub use at_random::{Left, draw_from};
+pub use at_random::{CAUGHT_UP, Left, draw_from};
 pub use decisions_page::{DECISIONS_LABEL, HumanPage, HumanView, open_human_page};
 pub use page::{KINDS_LABEL, render_page, render_sections};
 pub use settings_page::{
@@ -93,6 +99,9 @@ pub const MAX_REVIEWERS: u32 = 4;
 /// with the sample's model.
 const REVIEWER_AGREEMENT: u32 = 880;
 const MODEL_AGREEMENT: u32 = 850;
+/// How many of the sample articles the sample's reviewer left undecided,
+/// in thousandths (see [`sample_pending`]).
+const SAMPLE_PENDING: u32 = 333;
 
 /// What a human classification box holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -291,10 +300,12 @@ impl HumanBox {
     }
 
     /// Each reviewer's decision on `article`, in a human screening: the
-    /// sample's, or for a file, made up, the same each time.
+    /// sample's, none for an article the sample leaves undecided (see
+    /// [`sample_pending`]), or for a file, made up, the same each time.
     pub fn reviewer_decisions(&self, article: &Article) -> Vec<(SharedString, Answer)> {
         let Some(file) = &self.file else {
-            let Some(details) = ArticleDetails::sample(&article.id) else {
+            let details = ArticleDetails::sample(&article.id);
+            let Some(details) = details.filter(|_| !sample_pending(article)) else {
                 return Vec::new();
             };
             return details
@@ -360,11 +371,21 @@ fn yes_or_no(includes: bool) -> Answer {
     if includes { Answer::Yes } else { Answer::No }
 }
 
+/// Whether the sample's human screening leaves `article` undecided, left to
+/// screen: about a third of the sample articles, the same each time, on
+/// which its reviewer has no decision, and so its conflict resolution, which
+/// can't come before the screening, none either. What the local server
+/// holds of them is left out.
+pub fn sample_pending(article: &Article) -> bool {
+    draw(article, SAMPLE_SCREENING, "pending") < SAMPLE_PENDING
+}
+
 /// The sample's human reviewers, by name, in the order they first decide.
 fn sample_reviewers() -> Vec<SharedString> {
     let mut names: Vec<SharedString> = Vec::new();
     for article in &Reviews::sample().articles {
-        let Some(details) = ArticleDetails::sample(&article.id) else {
+        let details = ArticleDetails::sample(&article.id);
+        let Some(details) = details.filter(|_| !sample_pending(article)) else {
             continue;
         };
         for user in &details.human_assessments_by_user {
@@ -523,10 +544,16 @@ impl JudgeRow {
     /// where you disagree (see [`combine`]). A conflict resolution says
     /// yours where you resolved the record, else the sample's, or for a
     /// file, a made-up resolution where its judges disagree and their
-    /// decision where they don't.
+    /// decision where they don't. The sample's screening and resolutions
+    /// say nothing of the records they leave undecided (see
+    /// [`sample_pending`]).
     pub fn verdict(&self, above: &[JudgeRow], article: &Article) -> Option<Verdict> {
         let details = ArticleDetails::sample(&article.id);
         let compared = |id: &str| Answer::of(details?.compared.get(id)?);
+        let sample_human = |id: &str| {
+            let decided = !sample_pending(article);
+            decided.then(|| compared(id)).flatten()
+        };
         let sample_model = || Answer::of(details?.llm_summary_answer.as_deref()?);
         match &self.judging {
             Judging::Ai { model, prompts } => match model.as_deref() {
@@ -547,7 +574,7 @@ impl JudgeRow {
             Judging::Human(human, decided) => match (human.kind, &human.file) {
                 (HumanKind::Screening, file) => {
                     let theirs = match file {
-                        None => compared(SAMPLE_SCREENING).map(Verdict::Decided),
+                        None => sample_human(SAMPLE_SCREENING).map(Verdict::Decided),
                         Some(_) => combine(
                             human
                                 .reviewer_decisions(article)
@@ -566,7 +593,7 @@ impl JudgeRow {
                     decided.get(&article.id).copied().map(Verdict::Decided)
                 }
                 (HumanKind::ConflictResolution, None) => {
-                    compared(SAMPLE_RESOLUTIONS).map(Verdict::Decided)
+                    sample_human(SAMPLE_RESOLUTIONS).map(Verdict::Decided)
                 }
                 (HumanKind::ConflictResolution, Some(file)) => {
                     let verdicts: Vec<Option<Verdict>> = human
@@ -587,12 +614,24 @@ impl JudgeRow {
     }
 }
 
+/// Whether the judges a conflict resolution settles, `settled`, disagree on
+/// `article` (see [`in_conflict`]).
+pub(super) fn disagree(settled: &[&JudgeRow], article: &Article) -> bool {
+    let verdicts: Vec<Option<Verdict>> = settled
+        .iter()
+        .map(|judge| judge.verdict(&[], article))
+        .collect();
+    in_conflict(&verdicts)
+}
+
 /// What a human classification box's line under its name says, over the
 /// sample `articles` its row receives, by their index among the sample's,
 /// once each (see [`received_articles`](crate::setup::received_articles)),
-/// on which you `decided` some: how many decisions a human screening holds
-/// and by how many reviewers, you among them once you decided any, or how
-/// many conflicts a conflict resolution settled.
+/// on which you `decided` some: how many of them a human screening has a
+/// decision on and by how many reviewers, you among them once you decided
+/// any ("67 of 100 decided · 1 reviewer"), or how many of the conflicts
+/// among them a conflict resolution settled ("41 of 42 conflicts
+/// settled"), so that what is left to decide at random shows.
 pub fn count_line(
     human: &HumanBox,
     decided: &Decided,
@@ -608,22 +647,21 @@ pub fn count_line(
                 .count();
             let reviewers = human.reviewers(decided, articles).len();
             let plural = if reviewers == 1 { "" } else { "s" };
-            format!("{held} decisions \u{b7} {reviewers} reviewer{plural}")
+            format!(
+                "{held} of {} decided \u{b7} {reviewers} reviewer{plural}",
+                articles.len()
+            )
         }
         HumanKind::ConflictResolution => {
             let me = JudgeRow::human(0, human, decided);
             let settled = human.settled(above);
-            let conflicts = received
-                .filter(|article| {
-                    let verdicts: Vec<Option<Verdict>> = settled
-                        .iter()
-                        .map(|judge| judge.verdict(&[], article))
-                        .collect();
-                    in_conflict(&verdicts) && me.verdict(above, article).is_some()
-                })
-                .count();
+            let (mut conflicts, mut resolved) = (0, 0);
+            for article in received.filter(|article| disagree(&settled, article)) {
+                conflicts += 1;
+                resolved += usize::from(me.verdict(above, article).is_some());
+            }
             let plural = if conflicts == 1 { "" } else { "s" };
-            format!("{conflicts} conflict{plural} settled")
+            format!("{resolved} of {conflicts} conflict{plural} settled")
         }
     }
 }

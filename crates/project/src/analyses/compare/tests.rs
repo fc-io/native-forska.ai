@@ -6,6 +6,7 @@ use super::{
     HUMAN_SCREENING, ImportedProject, Judge, Judgments, OPUS_PROJECT, PairStats, ProjectKind,
     current_id, pair_stats, row_answer, seeded_projects,
 };
+use crate::human_classifiers::sample_pending;
 use crate::reviews::{AnswerFilter, ArticleDetails, Reviews};
 
 use Answer::{Maybe, No, Yes};
@@ -182,11 +183,20 @@ fn the_seeded_projects_answer_each_article_as_on_the_server() {
     let judgments = sample_judgments(projects.clone());
     assert_eq!(judgments.articles.len(), 100);
     let sample = &Reviews::sample().articles;
+    let mut screened = 0;
     for article in &judgments.articles {
         let details = ArticleDetails::sample(&sample[article.article].id).unwrap();
+        // The articles the sample's screening leaves to screen, which the
+        // human projects have no answer for.
+        let pending = sample_pending(&sample[article.article]);
+        screened += usize::from(!pending);
         for (ix, project) in projects.iter().enumerate() {
-            // Every article has an answer from each, the server's.
+            // Every other article has an answer from each, the server's.
             let answer = article.answer(Judge::Project(ix));
+            if pending && project.kind != ProjectKind::Ai {
+                assert_eq!(answer, None, "{} {}", project.id, details.id);
+                continue;
+            }
             assert!(answer.is_some(), "{} {}", project.id, details.id);
             assert_eq!(
                 answer,
@@ -198,10 +208,14 @@ fn the_seeded_projects_answer_each_article_as_on_the_server() {
         // A conflict resolution is yes or no.
         assert_ne!(article.answer(Judge::Project(2)), Some(Maybe));
     }
-    // Each pair answered every article, and they disagree on some, agree
-    // on others.
+    // The row and the AI project answered every article, the human
+    // projects those screened, and they disagree on some, agree on others.
     for comparison in judgments.comparisons() {
-        assert_eq!(comparison.stats.overlap, 100, "{comparison:?}");
+        let both_ai = [comparison.judge, comparison.reference]
+            .into_iter()
+            .all(|judge| matches!(judge, Judge::Row | Judge::Project(0)));
+        let overlap = if both_ai { 100 } else { screened };
+        assert_eq!(comparison.stats.overlap, overlap, "{comparison:?}");
     }
     let agreements = |agreement| {
         judgments
