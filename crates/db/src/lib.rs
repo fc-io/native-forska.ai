@@ -12,11 +12,14 @@
 //! queued, so they see every earlier write.
 //!
 //! It holds the document journal ([`journal`]), the open tabs
-//! ([`session`]) and the mutation outbox ([`outbox`]); the `Store` tables
-//! to come go here too ([`schema`]).
+//! ([`session`]), the mutation outbox ([`outbox`]) and your decisions on
+//! the records of the projects' human classification rows
+//! ([`human_decisions`]); the `Store` tables to come go here too
+//! ([`schema`]).
 //!
 //! It depends on no other crate of the app.
 
+pub mod human_decisions;
 pub mod journal;
 pub mod outbox;
 mod schema;
@@ -36,6 +39,7 @@ use std::{
 use gpui_kit::{App, Global};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
+pub use human_decisions::HumanDecision;
 pub use journal::{FileRecord, FileStamp, NewDocument, Operation, StoredDocument};
 pub use outbox::Mutation;
 pub use rusqlite;
