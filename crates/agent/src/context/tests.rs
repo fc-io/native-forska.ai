@@ -333,9 +333,26 @@ fn the_system_prompt_frames_the_snapshot() {
     let snapshot = snapshot();
     let prompt = system_prompt(&snapshot);
     assert!(prompt.starts_with("You are Forska's assistant, inside the forska.ai desktop app."));
-    assert!(
-        prompt.contains("Answer from the snapshot only. When it doesn't hold the answer, say so")
-    );
+    assert!(prompt.contains(
+        "Answer questions about the project and its data from the snapshot only. When it \
+         doesn't hold the answer, say so"
+    ));
+    // The guide to how the app works, for the example questions about the
+    // AI Classifier and Compare, and the steps asked to set a project up.
+    let guide = prompt
+        .split_once("<guide>\n")
+        .and_then(|(_, rest)| rest.split_once("</guide>"))
+        .expect("the guide")
+        .0;
+    for term in [
+        "File > Create New Project…",
+        "Default AI Classifier model",
+        "Cohen's kappa",
+        "Import Project…",
+    ] {
+        assert!(guide.contains(term), "the guide mentions {term}");
+    }
+    assert!(prompt.find("</guide>") < prompt.find("<app_state>"));
     assert!(prompt.contains(&format!(
         "<app_state>\n{}</app_state>\n",
         render_context(&snapshot)

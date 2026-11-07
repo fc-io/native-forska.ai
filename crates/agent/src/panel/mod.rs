@@ -63,9 +63,9 @@ pub const STOP_LABEL: &str = "Stop Generation";
 pub const PLACEHOLDER: &str = "Ask about the data and content in the app…";
 /// The questions the empty thread offers; a click sends one.
 pub const EXAMPLE_QUESTIONS: [&str; 3] = [
-    "How many data sources are on and what are their record counts?",
-    "Which AI Classifier prompts does the tree use, and what do they ask?",
-    "Which models are picked in Project Settings?",
+    "Set up a project for me that tracks the latest publications on AI and healthcare",
+    "How does the AI Classifier work?",
+    "How does Compare work?",
 ];
 /// Zed's `message_editor_min_lines`, and twice it as the most the composer
 /// grows to.

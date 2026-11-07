@@ -797,7 +797,7 @@ fn live_claude_code_answers_from_the_app_s_state(cx: &mut TestAppContext) {
             }
         })
     });
-    let question = EXAMPLE_QUESTIONS[0];
+    let question = "How many data sources are on and what are their record counts?";
     h.ask(question);
     let started = std::time::Instant::now();
     let mut lengths = Vec::new();

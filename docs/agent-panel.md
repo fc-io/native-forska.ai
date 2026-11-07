@@ -13,7 +13,9 @@ description in the 1280×800 demo window, and resizes down to Zed's 300px.
   `agent::NewThread`, `⌘N`, `Ctrl+N`, in the panel), which stops any answer
   and empties the thread and the composer.
 - An empty thread says what the assistant knows and offers three example
-  questions; a click sends one.
+  questions; a click sends one: "Set up a project for me that tracks the
+  latest publications on AI and healthcare", "How does the AI Classifier
+  work?" and "How does Compare work?".
 - The composer at the bottom grows from four lines to eight. Enter sends,
   shift-enter starts a new line, as in Zed. Its placeholder, "Ask about
   the data and content in the app…", wraps as typed text does, as Zed's
@@ -43,8 +45,12 @@ when a row includes them, else their first 400 characters), and the new
 prompt being written; the Analysis or transformation page's analyses and the rows that run them;
 the providers and Project Settings' models;
 and the text of every open document. It is told it is Forska's assistant in
-the app, to answer from the snapshot, and to say so when the snapshot
-doesn't hold the answer.
+the app, to answer questions about the project from the snapshot, and to
+say so when the snapshot doesn't hold the answer. A short guide to how the
+app works (the tree, data sources, the AI Classifier, the analyses,
+Compare and the settings) goes with it, for questions about how the app
+works, and asked to set something up, which it can't do itself, it gives
+the steps, with the sources to switch on and the prompts to write.
 
 The model is behind the `AgentBackend` trait, held as a GPUI Global. The
 app runs the local Claude Code CLI, the "claude-code" provider
