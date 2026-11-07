@@ -129,12 +129,13 @@ impl HumanSettingsPage {
         let (name, detail) = match (&human.file, human.kind) {
             (None, HumanKind::Screening) => (
                 "Sample decisions".to_string(),
-                "The local server's human screening of the sample articles.",
+                "The local server's human screening of the sample articles, about a third \
+                 of them left to screen.",
             ),
             (None, HumanKind::ConflictResolution) => (
                 "Sample resolutions".to_string(),
                 "The local server's resolutions of where the AI and the human screening \
-                 disagreed.",
+                 disagreed, none for the records left to screen.",
             ),
             (Some(file), _) => (
                 format!("Imported from {file}"),
@@ -193,8 +194,9 @@ impl HumanSettingsPage {
                 .collect();
             let count = |answer| answers.iter().filter(|a| **a == answer).count();
             let tally = format!(
-                "{} decisions: {} yes, {} no",
+                "{} of {} decided: {} yes, {} no",
                 answers.len(),
+                articles.len(),
                 count(Answer::Yes) + count(Answer::Maybe),
                 count(Answer::No)
             );

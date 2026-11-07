@@ -7,8 +7,12 @@
 //! decided any, and with two reviewers or more, the screening's, a split
 //! where they disagree; for a conflict resolution each judge's it settles,
 //! whether they are in conflict, and the resolution, yours where you
-//! resolved it. The articles in conflict are tinted red. At random shows a
-//! record at a time for you to decide (see [`at_random`](super::at_random)).
+//! resolved it. A record not decided yet shows a dash, as does whether the
+//! judges agree while fewer than two have decided, and the articles in
+//! conflict are tinted red. Under the title the header says how many are
+//! decided, as the box does ([`count_line`]), or at random, how many are
+//! left to decide. At random shows a record at a time for you to decide,
+//! of those no one has decided (see [`at_random`](super::at_random)).
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -321,12 +325,18 @@ impl HumanPage {
                         cells: judged.iter().map(|v| label(v[j])).collect(),
                     })
                     .collect();
+                // Agreeing takes two judges' decisions; with fewer, a dash.
                 columns.push(Column {
                     name: "Conflict".into(),
                     detail: None,
                     cells: conflicts
                         .iter()
-                        .map(|conflict| Some(if *conflict { "conflict" } else { "agree" }))
+                        .zip(&judged)
+                        .map(|(conflict, verdicts)| match conflict {
+                            true => Some("conflict"),
+                            false if verdicts.iter().flatten().count() > 1 => Some("agree"),
+                            false => None,
+                        })
                         .collect(),
                 });
                 columns.push(Column {

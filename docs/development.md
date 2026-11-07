@@ -184,9 +184,11 @@ decisions that settle where the judges above it disagree, the AI
 Classifier rows and human screenings on its way through the tabs. Both
 work on the records the row receives through the rows above it, each
 article once, as Compare does. The box has the Filter's three buttons
-and, under its name, how many decisions it holds of those records and by
-how many reviewers ("100 decisions · 1 reviewer") or how many conflicts
-it settled ("62 conflicts settled").
+and, under its name, how many of those records have a decision and by
+how many reviewers ("68 of 100 decided · 1 reviewer", the reviewers left
+out where the box is too narrow for them, as its page's header has the
+whole line) or how many of the conflicts among them it settled ("39 of
+39 conflicts settled").
 Its cog wheel shows its settings page: where its decisions come from,
 the sample's or a file's, which the header's "Import Decisions…" or
 "Import Resolutions…" asks for in the system's open dialog (a Covidence,
@@ -197,22 +199,30 @@ check box card each, and who resolved them (a third reviewer, the
 reviewers together, a senior reviewer). Its eye shows its page, a table
 of the articles the row receives: each reviewer's decision and, with two
 reviewers or more, the screening's, "split" where they disagree, or each
-judge's it settles, "conflict" or "agree", and the resolution, the rows
-in conflict tinted red; until a data source feeds the row, the page says
-what is missing, as an analysis page does. A "Table" / "At random"
-switch in its header, and the "…" menu's "Screen at Random" or "Resolve
-at Random", show the records at random instead, after the web app's
-human assessment page: one at a time, drawn from those you haven't
-screened, or for a conflict resolution, from those its judges disagree
-on that you haven't resolved, with the article's title, authors and
-abstract, and for a conflict resolution each judge's verdict; "Yes",
-"No" and "Maybe" ("Yes" and "No" to resolve) decide it, "Skip" draws
-another, Y, N, M and S do the same, the header says how many are left
-("99 left of 100"), and once none is, the page says you're all caught
-up. Your screening decisions make you a reviewer more, "You", and your
-resolutions replace the row's own. The sample's decisions are the local
-server's human screening and conflict resolutions; a file isn't read
-yet, and its decisions are made up, the same each time. The TOML holds
+judge's it settles, "conflict" or "agree", and the resolution, a dash
+where there is none yet (in "Conflict", where fewer than two judges have
+decided), the rows in conflict tinted red; until a data
+source feeds the row, the page says what is missing, as an analysis page
+does. A "Table" / "At random" switch in its header, and the "…" menu's
+"Screen at Random" or "Resolve at Random", show the records at random
+instead, after the web app's human assessment page: one at a time, drawn
+from those with no decision yet, for a screening those no reviewer has
+decided, you included, or for a conflict resolution, those its judges
+disagree on that have no resolution, neither the row's nor yours, with
+the article's title, authors and abstract, and for a conflict resolution
+each judge's verdict; "Yes", "No" and "Maybe" ("Yes" and "No" to
+resolve) decide it, "Skip" draws another, Y, N, M and S do the same, the
+header says how many are left of those there were ("31 left of 32"), and
+once none is, the page shows no card but a notice, "All caught up", that
+no records are left to screen or resolve, and how many the row has. Your
+screening decisions make you a reviewer more, "You", and your
+resolutions settle the conflicts the row has none for. The sample's
+decisions are the local server's human screening and conflict
+resolutions, but for 32 of the 100 sample articles, the same each time,
+which are left to screen, with no decision and so no resolution: screen
+one into conflict with the AI, and the seeded "Conflict resolutions"
+project has it to resolve. A file isn't read yet, and its decisions are
+made up, for every record, the same each time. The TOML holds
 the box in the row's `[rows.human]` table (see
 `crates/project/src/layout/mod.rs`); your decisions are kept in the
 local database instead, by project, row and article (see "Saving"), so
@@ -638,7 +648,8 @@ The shell is tested in three tiers:
    their judges agree, a human classification row added from an inserted
    row's add box, its box's eye, cog wheel and "…" menu, its settings
    page's import and judges, its page at random, where Yes, N and S
-   decide and skip and the counts follow, and the Filter
+   decide and skip and the counts follow, and a notice shows in place of
+   a card once none is left to screen or resolve, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
    page, "Load More", the calendar's upload days, the title search,
@@ -708,9 +719,11 @@ The shell is tested in three tiers:
    Compare's made-up answers and its statistics (Cohen's kappa,
    sensitivity and specificity), the projects it makes of project files
    and of files imported, the human classification boxes' TOML, their
-   sample and made-up decisions and counts over the records received,
-   your decisions combining, splitting and resolving, the records left at
-   random until you're all caught up, and your decisions kept in the
+   sample and made-up decisions, the third of the records the sample
+   leaves to screen, and counts over the records received, your
+   decisions combining, splitting and resolving, the records left at
+   random, those no one has decided, until none is, the page's notice
+   then, and your decisions kept in the
    database, the seeded projects (written
    once, a deleted one staying deleted, and opening with their boxes), what an
    analysis row lacks to be fed, project files (a new one reading back, a
@@ -736,7 +749,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Ninety-four states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Ninety-five states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -780,7 +793,8 @@ The shell is tested in three tiers:
    projects, and its settings page with a project imported; and the
    seeded "Human screening" and "Conflict resolutions" projects' 🔬 pages
    with their human classification boxes, each box's settings page and
-   its page, and the human screening's page at random) are
+   its page, the human screening's page at random, and the conflict
+   resolution's, with the notice that none is left) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and

@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// The height of a human classification box's line under its name: a line
+/// of its text, as GPUI spaces lines by default.
+const BOX_LINE_HEIGHT: Rems = rems(0.75 * 1.618);
+
 /// What a box's eye, cog wheel and "…" menu show: an analysis's pages, or a
 /// human classification box's.
 #[derive(Clone, Copy)]
@@ -236,8 +240,8 @@ impl TreeItem {
             _ => None,
         };
         let buttons = pages.map(|pages| self.render_box_buttons(at, n, pages, cx));
-        // A human classification box says under its name how many decisions
-        // it holds, or conflicts it settled.
+        // A human classification box says under its name how many of its
+        // records are decided, or of their conflicts settled.
         let line = human
             .and_then(|_| {
                 let setup = &self.setup;
@@ -319,15 +323,36 @@ impl TreeItem {
                             .child(name.clone()),
                     )
                     .when_some(line, |this, line| {
+                        // The line's parts, " · " apart, whole: one that
+                        // doesn't fit wraps out of sight rather than being
+                        // cut, as a screening's reviewers do, which its page
+                        // and the description above still say.
+                        let parts: Vec<String> = line
+                            .split(" \u{b7} ")
+                            .enumerate()
+                            .map(|(k, part)| match k {
+                                0 => part.to_string(),
+                                _ => format!("\u{b7} {part}"),
+                            })
+                            .collect();
                         this.child(
                             div()
                                 .debug_selector(move || format!("tree-level-{ix}-node-{n}-line"))
                                 .w_full()
-                                .text_center()
-                                .truncate()
+                                .h(BOX_LINE_HEIGHT)
+                                .overflow_hidden()
+                                .flex()
+                                .flex_wrap()
+                                .justify_center()
+                                .gap_x_1()
+                                .line_height(BOX_LINE_HEIGHT)
                                 .text_size(theme::TEXT_UI_SM_SIZE)
                                 .text_color(colors.text_muted)
-                                .child(line),
+                                .children(
+                                    parts
+                                        .into_iter()
+                                        .map(|part| div().max_w_full().truncate().child(part)),
+                                ),
                         )
                     })
                     .when_some(more, |this, more| {

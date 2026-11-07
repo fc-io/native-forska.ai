@@ -579,7 +579,9 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                     // Over the records it receives, each article once.
                     let received = once_each(flow[ix].received.iter().map(|record| record.article));
                     out.push_str(&format!(
-                        "   - Box \"{}\": {}; decisions {source}; its box shows: {}\n",
+                        "   - Box \"{}\": {}; decisions {source}; its box shows, without your \
+                         decisions: {}; its page at random draws from the records left \
+                         undecided\n",
                         human.kind.name(),
                         human.kind.description(),
                         count_line(human, &Decided::default(), &above, &received)

@@ -1,6 +1,6 @@
 //! The snapshots of human classification: the seeded "Human screening" and
 //! "Conflict resolutions" projects' 🔬 pages, with their boxes, and each
-//! box's settings page and page.
+//! box's settings page and page, in a table and at random.
 
 use project::{
     file::SEEDED_PROJECTS,
@@ -71,14 +71,16 @@ pub(super) fn trials() -> Vec<Trial> {
             shot.move_to(point(px(1200.), px(780.)), None);
         }),
         // Its page: the articles the row receives, each with the
-        // reviewer's decision, which is the screening's.
+        // reviewer's decision, which is the screening's, or a dash for
+        // those left to screen.
         tree_snapshot("90-human-screening-page", false, |shot| {
             shot.seeded_project(HUMAN_SCREENING);
             shot.show_human(1, false);
             shot.move_to(point(px(1200.), px(780.)), None);
         }),
-        // Its page at random: a record's title, authors and abstract, with
-        // Yes, No, Maybe and Skip, and how many are left in the header.
+        // Its page at random: a record left to screen, its title, authors
+        // and abstract, with Yes, No, Maybe and Skip, and how many are left
+        // in the header.
         tree_snapshot("94-human-screening-at-random", false, |shot| {
             shot.seeded_project(HUMAN_SCREENING);
             shot.show_human_as(1, false, Some(HumanView::AtRandom));
@@ -103,6 +105,13 @@ pub(super) fn trials() -> Vec<Trial> {
         tree_snapshot("93-conflict-resolutions-page", false, |shot| {
             shot.seeded_project(CONFLICT_RESOLUTIONS);
             shot.show_human(3, false);
+            shot.move_to(point(px(1200.), px(780.)), None);
+        }),
+        // Its page at random: no conflict left to resolve, as the sample's
+        // resolutions settle them all, so a notice in place of a card.
+        tree_snapshot("95-conflict-resolutions-at-random", false, |shot| {
+            shot.seeded_project(CONFLICT_RESOLUTIONS);
+            shot.show_human_as(3, false, Some(HumanView::AtRandom));
             shot.move_to(point(px(1200.), px(780.)), None);
         }),
     ]

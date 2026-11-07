@@ -14,8 +14,8 @@ use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 
 use super::{
     Decided, HumanBox, HumanDecisionEvent, HumanKind, HumanPage, HumanView, JudgeRow, Judging,
-    Left, Resolver, SAMPLE_MODEL, SAMPLE_RESOLUTIONS, SAMPLE_SCREENING, Verdict, YOU, combine,
-    count_line, draw_from, in_conflict,
+    Left, Resolver, SAMPLE_MODEL, SAMPLE_RESOLUTIONS, SAMPLE_SCREENING, Verdict, YOU,
+    at_random::caught_up_text, combine, count_line, draw_from, in_conflict, sample_pending,
 };
 use crate::{
     analyses::{
@@ -57,6 +57,46 @@ fn judges() -> Vec<JudgeRow> {
 /// Every sample article, by its index.
 fn all() -> Vec<usize> {
     (0..Reviews::sample().articles.len()).collect()
+}
+
+/// Of the sample articles `articles`, by their index, those the sample's
+/// screening leaves to screen.
+fn pending(articles: &[usize]) -> Vec<usize> {
+    let sample = &Reviews::sample().articles;
+    let pending = articles.iter().copied();
+    pending.filter(|&ix| sample_pending(&sample[ix])).collect()
+}
+
+/// The answer that disagrees with `answer`: no for an answer that
+/// includes the record, else yes.
+fn opposite(answer: Answer) -> Answer {
+    if answer.includes() {
+        Answer::No
+    } else {
+        Answer::Yes
+    }
+}
+
+/// The seeded judges with your screening decisions `mine`.
+fn judges_with(mine: &Decided) -> Vec<JudgeRow> {
+    let mut judges = judges();
+    judges[1] = human_judge(3, HumanBox::new(HumanKind::Screening), mine.clone());
+    judges
+}
+
+/// Your screening decisions on the sample articles `articles`, each
+/// against the AI's, which leaves them in conflict.
+fn against_the_ai(articles: &[usize]) -> Decided {
+    let (sample, ai) = (&Reviews::sample().articles, &judges()[0]);
+    Arc::new(
+        articles
+            .iter()
+            .map(|&ix| {
+                let theirs = ai.verdict(&[], &sample[ix]).and_then(Verdict::answer);
+                (sample[ix].id.clone(), opposite(theirs.unwrap()))
+            })
+            .collect(),
+    )
 }
 
 /// Your decisions: `answer` on each of the sample articles `articles`.
@@ -146,7 +186,11 @@ fn the_sample_screening_and_resolutions_decide_as_on_the_server() {
     let screening = HumanBox::new(HumanKind::Screening);
     assert_eq!(screening.reviewer_names(), ["fredrik"]);
     let mut conflicts = 0;
+    // The articles it leaves to screen aside, as the server has them.
     for article in &Reviews::sample().articles {
+        if sample_pending(article) {
+            continue;
+        }
         let details = ArticleDetails::sample(&article.id).unwrap();
         let server = |id: &str| Answer::of(&details.compared[id]).map(Verdict::Decided);
         assert_eq!(judges[1].verdict(&[], article), server(SAMPLE_SCREENING));
@@ -160,14 +204,16 @@ fn the_sample_screening_and_resolutions_decide_as_on_the_server() {
         conflicts += usize::from(ai.includes() != human.includes());
     }
     let none = Decided::default();
+    let decided = all().len() - pending(&all()).len();
     assert_eq!(
         count_line(&screening, &none, &[], &all()),
-        "100 decisions \u{b7} 1 reviewer"
+        format!("{decided} of 100 decided \u{b7} 1 reviewer")
     );
     let human = HumanBox::new(HumanKind::ConflictResolution);
+    assert!(conflicts > 1, "{conflicts}");
     assert_eq!(
         count_line(&human, &none, &judges, &all()),
-        format!("{conflicts} conflicts settled")
+        format!("{conflicts} of {conflicts} conflicts settled")
     );
     // Settling the AI alone leaves nothing in conflict.
     let alone = HumanBox {
@@ -176,8 +222,47 @@ fn the_sample_screening_and_resolutions_decide_as_on_the_server() {
     };
     assert_eq!(
         count_line(&alone, &none, &judges, &all()),
-        "0 conflicts settled"
+        "0 of 0 conflicts settled"
     );
+}
+
+#[test]
+fn the_sample_screening_leaves_about_a_third_of_the_records_to_screen() {
+    let sample = &Reviews::sample().articles;
+    let left = pending(&all());
+    assert!((25..=42).contains(&left.len()), "{} pending", left.len());
+    // The same each time.
+    assert_eq!(pending(&all()), left);
+    let screening = HumanBox::new(HumanKind::Screening);
+    let file = HumanBox {
+        file: Some("covidence.csv".into()),
+        ..screening.clone()
+    };
+    let resolution = HumanBox::new(HumanKind::ConflictResolution);
+    let none = Decided::default();
+    let judges = judges();
+    for &ix in &left {
+        let article = &sample[ix];
+        // No decision of the sample's reviewer, though the server holds
+        // one, so no screening, and no resolution.
+        let details = ArticleDetails::sample(&article.id).unwrap();
+        assert!(Answer::of(&details.compared[SAMPLE_SCREENING]).is_some());
+        assert!(screening.reviewer_decisions(article).is_empty());
+        assert_eq!(judges[1].verdict(&[], article), None);
+        assert_eq!(
+            human_judge(4, resolution.clone(), none.clone()).verdict(&judges, article),
+            None
+        );
+        // A file's made-up decisions leave nothing to screen.
+        assert_eq!(file.reviewer_decisions(article).len(), 2);
+        assert!(
+            human_judge(3, file.clone(), none.clone())
+                .verdict(&[], article)
+                .is_some()
+        );
+    }
+    // The reviewer is still the sample's.
+    assert_eq!(screening.reviewers(&none, &left), ["fredrik"]);
 }
 
 #[test]
@@ -350,24 +435,73 @@ fn the_count_line_counts_the_records_received_once_each() {
     // sources send a record of each.
     let received = crate::setup::once_each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 3]);
     assert_eq!(received.len(), 10);
+    let left = pending(&received);
+    assert!(!left.is_empty() && left.len() < 10, "{left:?}");
+    let held = 10 - left.len();
     assert_eq!(
         count_line(&screening, &none, &[], &received),
-        "10 decisions \u{b7} 1 reviewer"
+        format!("{held} of 10 decided \u{b7} 1 reviewer")
     );
     assert_eq!(
         count_line(&screening, &none, &[], &[]),
-        "0 decisions \u{b7} 1 reviewer"
+        "0 of 0 decided \u{b7} 1 reviewer"
     );
-    // Once you decide one of them, you are a reviewer more; not for one the
-    // row doesn't receive.
+    // Once you decide one of them left to screen, it is decided, and you
+    // are a reviewer more; not for one the row doesn't receive.
     assert_eq!(
-        count_line(&screening, &decided(&[3], Answer::No), &[], &received),
-        "10 decisions \u{b7} 2 reviewers"
+        count_line(&screening, &decided(&left[..1], Answer::No), &[], &received),
+        format!("{} of 10 decided \u{b7} 2 reviewers", held + 1)
+    );
+    let elsewhere = pending(&all()).into_iter().find(|ix| *ix >= 10).unwrap();
+    assert_eq!(
+        count_line(
+            &screening,
+            &decided(&[elsewhere], Answer::No),
+            &[],
+            &received
+        ),
+        format!("{held} of 10 decided \u{b7} 1 reviewer")
+    );
+}
+
+#[test]
+fn the_conflict_resolutions_count_line_says_how_many_conflicts_are_settled() {
+    let resolution = HumanBox::new(HumanKind::ConflictResolution);
+    let none = Decided::default();
+    let left = pending(&all());
+    // Screening a record left to screen against the AI puts it in
+    // conflict, which the sample has no resolution of.
+    let mine = against_the_ai(&left[..1]);
+    let above = judges_with(&mine);
+    assert_eq!(
+        count_line(&resolution, &none, &above, &left[..1]),
+        "0 of 1 conflict settled"
+    );
+    let resolved = decided(&left[..1], Answer::Yes);
+    assert_eq!(
+        count_line(&resolution, &resolved, &above, &left[..1]),
+        "1 of 1 conflict settled"
+    );
+    let conflicts = |above: &[JudgeRow]| {
+        let line = count_line(&resolution, &none, above, &all());
+        line.split(' ').nth(2).unwrap().parse::<usize>().unwrap()
+    };
+    let before = conflicts(&judges());
+    assert_eq!(conflicts(&above), before + 1);
+    assert_eq!(
+        count_line(&resolution, &none, &above, &all()),
+        format!("{before} of {} conflicts settled", before + 1)
     );
     assert_eq!(
-        count_line(&screening, &decided(&[42], Answer::No), &[], &received),
-        "10 decisions \u{b7} 1 reviewer"
+        count_line(&resolution, &resolved, &above, &all()),
+        format!("{0} of {0} conflicts settled", before + 1)
     );
+    // Screening it as the AI did leaves it out of conflict.
+    let agreeing = Arc::new(BTreeMap::from([(
+        Reviews::sample().articles[left[0]].id.clone(),
+        opposite(*mine.values().next().unwrap()),
+    )]));
+    assert_eq!(conflicts(&judges_with(&agreeing)), before);
 }
 
 #[test]
@@ -385,11 +519,17 @@ fn your_decisions_combine_with_the_reviewers_and_split_where_you_disagree() {
         let details = ArticleDetails::sample(&sample[ix].id).unwrap();
         Answer::of(&details.compared[SAMPLE_SCREENING]).unwrap()
     };
-    let opposite = |answer: Answer| if answer.includes() { No } else { Yes };
-    let (agree, disagree) = (0, 1);
+    // Three records the sample's reviewer decided, and one left to screen.
+    let screened: Vec<usize> = all()
+        .into_iter()
+        .filter(|&ix| !sample_pending(&sample[ix]))
+        .collect();
+    let (agree, disagree, other) = (screened[0], screened[1], screened[2]);
+    let left = pending(&all())[0];
     let mine = Arc::new(BTreeMap::from([
         (sample[agree].id.clone(), theirs(agree)),
         (sample[disagree].id.clone(), opposite(theirs(disagree))),
+        (sample[left].id.clone(), Maybe),
     ]));
     let judge = human_judge(3, screening.clone(), mine.clone());
     assert_eq!(
@@ -397,26 +537,39 @@ fn your_decisions_combine_with_the_reviewers_and_split_where_you_disagree() {
         Some(Verdict::Decided(theirs(agree)))
     );
     assert_eq!(judge.verdict(&[], &sample[disagree]), Some(Verdict::Split));
-    // A record you haven't decided is theirs alone.
+    // A record you haven't decided is theirs alone, and one they left to
+    // screen, yours alone.
     assert_eq!(
-        judge.verdict(&[], &sample[2]),
-        Some(Verdict::Decided(theirs(2)))
+        judge.verdict(&[], &sample[other]),
+        Some(Verdict::Decided(theirs(other)))
+    );
+    assert_eq!(
+        judge.verdict(&[], &sample[left]),
+        Some(Verdict::Decided(Maybe))
     );
     // You are a reviewer more, after theirs.
     assert_eq!(screening.reviewers(&mine, &all()), ["fredrik", YOU]);
     let decisions = screening.decisions(&mine, &sample[disagree]);
     assert_eq!(decisions.len(), 2);
     assert_eq!(decisions[1], (YOU.into(), opposite(theirs(disagree))));
-
-    // A conflict resolution settling the screening sees your split.
-    let resolution = HumanBox::new(HumanKind::ConflictResolution);
-    let above = [human_judge(3, screening.clone(), mine.clone())];
-    let left = Left::of(&resolution, &Decided::default(), &above, &all());
-    assert_eq!(left.articles, [disagree]);
-    let unmine = [human_judge(3, screening, Decided::default())];
     assert_eq!(
-        Left::of(&resolution, &Decided::default(), &unmine, &all()).total,
-        0
+        screening.decisions(&mine, &sample[left]),
+        [(YOU.into(), Maybe)]
+    );
+
+    // A conflict resolution settling the screening sees your split, which
+    // the sample's resolutions settle.
+    let resolution = HumanBox::new(HumanKind::ConflictResolution);
+    let none = Decided::default();
+    let above = [human_judge(3, screening.clone(), mine.clone())];
+    assert_eq!(
+        count_line(&resolution, &none, &above, &all()),
+        "1 of 1 conflict settled"
+    );
+    let unmine = [human_judge(3, screening, none.clone())];
+    assert_eq!(
+        count_line(&resolution, &none, &unmine, &all()),
+        "0 of 0 conflicts settled"
     );
 }
 
@@ -450,8 +603,10 @@ fn your_resolution_replaces_the_rows_own() {
 #[test]
 fn at_random_the_records_left_shrink_until_you_are_all_caught_up() {
     let sample = &Reviews::sample().articles;
-    let judges = judges();
     let received = all()[..30].to_vec();
+    let to_screen = pending(&received);
+    // Those left to screen screened against the AI, left to resolve.
+    let judges = judges_with(&against_the_ai(&to_screen));
     for human in [
         HumanBox::new(HumanKind::Screening),
         HumanBox::new(HumanKind::ConflictResolution),
@@ -459,10 +614,8 @@ fn at_random_the_records_left_shrink_until_you_are_all_caught_up() {
         let mut mine: BTreeMap<SharedString, Answer> = BTreeMap::new();
         let left = Left::of(&human, &Arc::new(mine.clone()), &judges, &received);
         let total = left.total;
-        match human.kind {
-            HumanKind::Screening => assert_eq!(total, 30),
-            HumanKind::ConflictResolution => assert!(0 < total && total < 30, "{total}"),
-        }
+        assert!(total > 1, "{total}");
+        assert_eq!(left.articles, to_screen);
         assert_eq!(left.summary(), format!("{total} left of {total}"));
         let mut skipped = None;
         for decided in 0..total {
@@ -483,6 +636,116 @@ fn at_random_the_records_left_shrink_until_you_are_all_caught_up() {
         assert_eq!(left.yours.len(), total);
         assert_eq!(draw_from(&left.articles, None), None);
     }
+}
+
+#[test]
+fn at_random_draws_only_the_records_no_one_has_decided() {
+    let sample = &Reviews::sample().articles;
+    let screening = HumanBox::new(HumanKind::Screening);
+    let resolution = HumanBox::new(HumanKind::ConflictResolution);
+    let none = Decided::default();
+    let to_screen = pending(&all());
+
+    // A screening's are those its reviewer left, until you decide them all.
+    let left = Left::of(&screening, &none, &[], &all());
+    assert_eq!(left.articles, to_screen);
+    assert_eq!((left.total, left.received), (to_screen.len(), 100));
+    let mine = decided(&to_screen, Answer::No);
+    let left = Left::of(&screening, &mine, &[], &all());
+    assert!(left.articles.is_empty());
+    assert_eq!(left.summary(), format!("0 left of {}", to_screen.len()));
+    // Your decisions on records the reviewer decided aren't left, nor count.
+    let screened = (0..100).find(|ix| !to_screen.contains(ix)).unwrap();
+    let left = Left::of(&screening, &decided(&[screened], Answer::No), &[], &all());
+    assert_eq!(
+        (left.articles.len(), left.total),
+        (to_screen.len(), to_screen.len())
+    );
+    // A file's made-up decisions leave none.
+    let file = HumanBox {
+        file: Some("covidence.csv".into()),
+        ..screening
+    };
+    assert_eq!(
+        Left::of(&file, &none, &[], &all()),
+        Left {
+            received: 100,
+            ..Left::default()
+        }
+    );
+
+    // The seeded conflict resolution has none: the sample's resolutions
+    // settle its conflicts, and the records left to screen aren't in
+    // conflict, with no screening.
+    let left = Left::of(&resolution, &none, &judges(), &all());
+    assert_eq!((left.articles.len(), left.total), (0, 0));
+    assert!(left.conflicts > 1, "{}", left.conflicts);
+    // You screen one against the AI: it is left to resolve, until you do.
+    let one = &to_screen[..1];
+    let above = judges_with(&against_the_ai(one));
+    let left = Left::of(&resolution, &none, &above, &all());
+    assert_eq!((left.articles.as_slice(), left.total), (one, 1));
+    let resolved = decided(one, Answer::Yes);
+    let left = Left::of(&resolution, &resolved, &above, &all());
+    assert_eq!((left.articles.len(), left.total), (0, 1));
+    assert_eq!(left.yours, [Answer::Yes]);
+    // Screened as the AI did, it isn't in conflict.
+    let ai = above[0]
+        .verdict(&[], &sample[one[0]])
+        .and_then(Verdict::answer);
+    let agreeing = judges_with(&decided(one, ai.unwrap()));
+    assert!(
+        Left::of(&resolution, &none, &agreeing, &all())
+            .articles
+            .is_empty()
+    );
+    // A file's made-up resolutions settle every conflict.
+    let file = HumanBox {
+        file: Some("resolutions.csv".into()),
+        ..resolution
+    };
+    assert!(Left::of(&file, &none, &above, &all()).articles.is_empty());
+}
+
+#[test]
+fn once_none_is_left_the_page_says_so_with_how_many_the_row_has() {
+    use HumanKind::{ConflictResolution, Screening};
+    let left = |total, received, conflicts, yours: &[Answer]| Left {
+        articles: Vec::new(),
+        total,
+        yours: yours.to_vec(),
+        received,
+        conflicts,
+    };
+    use Answer::*;
+    assert_eq!(
+        caught_up_text(Screening, &left(3, 100, 0, &[Yes, No, No])),
+        "No records left to screen: the 100 records this row receives are all decided, 3 by \
+         you: 1 yes, 2 no, 0 maybe."
+    );
+    assert_eq!(
+        caught_up_text(Screening, &left(0, 1, 0, &[])),
+        "No records left to screen: the 1 record this row receives is decided."
+    );
+    assert_eq!(
+        caught_up_text(Screening, &left(0, 0, 0, &[])),
+        "No records reach this row to screen."
+    );
+    assert_eq!(
+        caught_up_text(ConflictResolution, &left(0, 100, 41, &[])),
+        "No records left to resolve: the 41 conflicts among the 100 records this row receives \
+         are all settled."
+    );
+    assert_eq!(
+        caught_up_text(ConflictResolution, &left(1, 100, 1, &[No])),
+        "No records left to resolve: the 1 conflict among the 100 records this row receives \
+         is settled, 1 by you: 0 yes, 1 no."
+    );
+    assert_eq!(
+        caught_up_text(ConflictResolution, &left(0, 20, 0, &[])),
+        "No records left to resolve: the judges it settles agree on the 20 records this row \
+         receives."
+    );
 }
 
 /// The seeded project `ix` opened from a file in `dir`, kept in `db` if
@@ -541,10 +804,13 @@ fn the_page_works_on_the_records_received_and_shows_one_column_for_one_reviewer(
             count_line(&human, &decided, &[], &received_articles(&setup, 2, cx))
         })
     };
-    assert_eq!(line(cx), "20 decisions \u{b7} 1 reviewer");
+    let to_screen = pending(&received(cx)).len();
+    assert!(to_screen > 1, "{to_screen}");
+    let held = 20 - to_screen;
+    assert_eq!(line(cx), format!("{held} of 20 decided \u{b7} 1 reviewer"));
 
-    // At random, your Yes makes you a reviewer, and the screening's
-    // decision shows beside yours.
+    // At random, your Yes on a record left to screen makes you a reviewer,
+    // and the screening's decision shows beside yours.
     cx.update(|cx| {
         page.update(cx, |page, cx| {
             page.set_view(HumanView::AtRandom, cx);
@@ -552,9 +818,15 @@ fn the_page_works_on_the_records_received_and_shows_one_column_for_one_reviewer(
         })
     });
     assert_eq!(columns(cx), ["fredrik", YOU, "Decision"]);
-    assert_eq!(line(cx), "20 decisions \u{b7} 2 reviewers");
+    assert_eq!(
+        line(cx),
+        format!("{} of 20 decided \u{b7} 2 reviewers", held + 1)
+    );
     let left = cx.read(|cx| page.read(cx).left(cx)).unwrap();
-    assert_eq!(left.summary(), "19 left of 20");
+    assert_eq!(
+        left.summary(),
+        format!("{} left of {to_screen}", to_screen - 1)
+    );
 
     // With OpenAlex alone on, the 70 articles it holds; with no source on,
     // nothing reaches the row, which says so.
