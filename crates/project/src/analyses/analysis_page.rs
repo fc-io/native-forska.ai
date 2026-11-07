@@ -95,7 +95,7 @@ fn classifier_filters(
 /// received, under the row's name. For now that is the web app's list of
 /// the articles the LLM judged, on mock data (see [`ReviewsView`]): the
 /// records the row receives from the sources that are on, through the rows
-/// above it (see [`Self::received_records`]), and the
+/// above it (see [`received_records`]), and the
 /// filters, with a select of the answers of each AI Classifier that feeds
 /// the row (see [`answer_filters`]), then the table, whose titles open
 /// their articles' pages (see [`open_article_page`]). The selects open on the answers
@@ -104,7 +104,7 @@ fn classifier_filters(
 /// Deduplicate and Count records have no selects, as they keep no answers:
 /// the table. Until a data source
 /// feeds the row, through an AI Classifier for the Filter, it says what
-/// is missing (see [`missing`]), and once the row no longer runs the
+/// is missing (see [`row_missing`]), and once the row no longer runs the
 /// analysis, it says so.
 pub struct AnalysisPage {
     setup: ProjectSetup,
@@ -277,74 +277,8 @@ impl AnalysisPage {
     /// What keeps the row from receiving records to analyse (see
     /// [`row_missing`]).
     pub fn missing(&self, cx: &App) -> Vec<Missing> {
-        row_missing(&self.setup, self.row, self.analysis, cx)
+        row_missing(&self.setup, self.row, self.analysis.needs_classifier(), cx)
     }
-}
-
-/// The records the row `row` receives as they flow down the rows above it
-/// (see [`record_flow`]), each with the name of the source that sent it:
-/// on the first way through the tabs that holds it, as every way through
-/// it has the same rows above it.
-pub(super) fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ListedRecord> {
-    let paths = setup.levels.read(cx).tree().paths();
-    let Some(above) = paths.iter().find_map(|path| {
-        let at = path.iter().position(|level| level.id == row)?;
-        Some(&path[..=at])
-    }) else {
-        return Vec::new();
-    };
-    let rows = record_rows(above.iter().copied(), setup, cx);
-    let sources = setup.data_sources.read(cx).sources();
-    let name = |route: &SharedString| {
-        sources
-            .iter()
-            .find(|source| source.route == *route)
-            .map_or_else(|| route.clone(), |source| source.display_name())
-    };
-    record_flow(&rows)
-        .pop()
-        .map(|records| records.received)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|record| ListedRecord {
-            article: record.article,
-            source: Some(name(&record.source)),
-        })
-        .collect()
-}
-
-/// What keeps the row `row` from receiving records for `analysis` to work
-/// on: nothing once any way through the tabs that holds it feeds it, else
-/// what the way that lacks least lacks, the first such.
-pub(super) fn row_missing(
-    setup: &ProjectSetup,
-    row: usize,
-    analysis: Analysis,
-    cx: &App,
-) -> Vec<Missing> {
-    let paths = setup.levels.read(cx).tree().paths();
-    let mut lacks = paths.iter().filter_map(|path| {
-        let at = path.iter().position(|level| level.id == row)?;
-        let rows: Vec<PathRow> = path[..=at]
-            .iter()
-            .map(|level| PathRow {
-                kind: level.kind,
-                boxes: level
-                    .kind
-                    .map_or(0, |kind| box_count(kind, level.id, setup, cx)),
-                name: level.name.clone(),
-            })
-            .collect();
-        Some(missing(&rows, analysis))
-    });
-    let first = lacks.next().unwrap_or_default();
-    lacks.fold(first, |least, lack| {
-        if lack.len() < least.len() {
-            lack
-        } else {
-            least
-        }
-    })
 }
 
 impl Focusable for AnalysisPage {
@@ -382,7 +316,7 @@ impl Item for AnalysisPage {
 
 /// A notice in a bordered box: `heading` over `text`, then any `items`, a
 /// line each.
-pub(super) fn notice(
+pub(crate) fn notice(
     heading: &'static str,
     text: String,
     items: Vec<String>,
@@ -443,6 +377,7 @@ impl Render for AnalysisPage {
                         "analysis-page",
                         title,
                         summary,
+                        None,
                         vec![self.reviews.clone().into_any_element()],
                         colors,
                     )

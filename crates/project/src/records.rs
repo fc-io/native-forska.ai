@@ -2,7 +2,11 @@
 //! the sample articles (see [`Reviews::sample`]): each data source holds
 //! some of them, a record each, and an article two sources hold comes down
 //! twice, until Deduplicate keeps one of its records. A Filter row passes
-//! on those whose articles give the answers it keeps.
+//! on those whose articles give the answers it keeps. The pages that work
+//! on what a row receives, an analysis's, Compare's and a human
+//! classification box's, take it from the row's setup (see
+//! [`received_records`](crate::setup::received_records)), Compare and a
+//! human classification box each article once.
 
 use std::collections::HashSet;
 

@@ -172,7 +172,7 @@ impl Tone {
 }
 
 /// A small rounded label in a tinted box.
-fn badge(label: impl Into<SharedString>, tone: Tone, colors: theme::ThemeColors) -> Div {
+pub(crate) fn badge(label: impl Into<SharedString>, tone: Tone, colors: theme::ThemeColors) -> Div {
     div()
         .flex_none()
         .px_2()

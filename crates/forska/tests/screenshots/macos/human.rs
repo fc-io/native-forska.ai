@@ -4,7 +4,7 @@
 
 use project::{
     file::SEEDED_PROJECTS,
-    human_classifiers::{open_human_page, open_human_settings},
+    human_classifiers::{HumanView, open_human_page, open_human_settings},
     layout::Layout,
 };
 
@@ -31,6 +31,12 @@ impl Shot {
     /// on the 🔬 tab, as its eye does, or with `settings`, its settings
     /// page, as its cog wheel does.
     fn show_human(&mut self, ix: usize, settings: bool) {
+        self.show_human_as(ix, settings, None)
+    }
+
+    /// [`Self::show_human`], with the page showing its records as `view`
+    /// says.
+    fn show_human_as(&mut self, ix: usize, settings: bool, view: Option<HumanView>) {
         let (tree, workspace) = (self.tree(), self._workspace.clone());
         self.cx
             .update_window(self.window, |_, window, cx| {
@@ -40,7 +46,7 @@ impl Shot {
                     if settings {
                         open_human_settings(workspace, setup, id, window, cx)
                     } else {
-                        open_human_page(workspace, setup, id, window, cx)
+                        open_human_page(workspace, setup, id, view, window, cx)
                     }
                 })
             })
@@ -64,11 +70,18 @@ pub(super) fn trials() -> Vec<Trial> {
             shot.show_human(1, true);
             shot.move_to(point(px(1200.), px(780.)), None);
         }),
-        // Its page: the sample articles, each with the reviewer's decision
-        // and the screening's.
+        // Its page: the articles the row receives, each with the
+        // reviewer's decision, which is the screening's.
         tree_snapshot("90-human-screening-page", false, |shot| {
             shot.seeded_project(HUMAN_SCREENING);
             shot.show_human(1, false);
+            shot.move_to(point(px(1200.), px(780.)), None);
+        }),
+        // Its page at random: a record's title, authors and abstract, with
+        // Yes, No, Maybe and Skip, and how many are left in the header.
+        tree_snapshot("94-human-screening-at-random", false, |shot| {
+            shot.seeded_project(HUMAN_SCREENING);
+            shot.show_human_as(1, false, Some(HumanView::AtRandom));
             shot.move_to(point(px(1200.), px(780.)), None);
         }),
         // The seeded "Conflict resolutions": its sources, the AI

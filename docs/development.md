@@ -181,10 +181,12 @@ their page, "Human classification", offers two kinds of box, one to a
 row, each with an icon, what it holds and a switch: "Human screening",
 the reviewers' decision on each record, and "Conflict resolution", the
 decisions that settle where the judges above it disagree, the AI
-Classifier rows and human screenings on its way through the tabs. The
-box has the Filter's three buttons and, under its name, how many
-decisions it holds and by how many reviewers ("100 decisions · 1
-reviewer") or how many conflicts it settled ("62 conflicts settled").
+Classifier rows and human screenings on its way through the tabs. Both
+work on the records the row receives through the rows above it, each
+article once, as Compare does. The box has the Filter's three buttons
+and, under its name, how many decisions it holds of those records and by
+how many reviewers ("100 decisions · 1 reviewer") or how many conflicts
+it settled ("62 conflicts settled").
 Its cog wheel shows its settings page: where its decisions come from,
 the sample's or a file's, which the header's "Import Decisions…" or
 "Import Resolutions…" asks for in the system's open dialog (a Covidence,
@@ -193,13 +195,29 @@ screening, its reviewers, the sample's by name or, for a file, how many
 (1 to 4); for a conflict resolution, the judges above it to settle, a
 check box card each, and who resolved them (a third reviewer, the
 reviewers together, a senior reviewer). Its eye shows its page, a table
-of the sample articles: each reviewer's decision and the screening's,
-"split" where a file's reviewers disagree, or each judge's it settles,
-"conflict" or "agree", and the resolution, the rows in conflict tinted
-red. The sample's decisions are the local server's human screening and
-conflict resolutions; a file isn't read yet, and its decisions are made
-up, the same each time. The TOML holds the box in the row's
-`[rows.human]` table (see `crates/project/src/layout/mod.rs`).
+of the articles the row receives: each reviewer's decision and, with two
+reviewers or more, the screening's, "split" where they disagree, or each
+judge's it settles, "conflict" or "agree", and the resolution, the rows
+in conflict tinted red; until a data source feeds the row, the page says
+what is missing, as an analysis page does. A "Table" / "At random"
+switch in its header, and the "…" menu's "Screen at Random" or "Resolve
+at Random", show the records at random instead, after the web app's
+human assessment page: one at a time, drawn from those you haven't
+screened, or for a conflict resolution, from those its judges disagree
+on that you haven't resolved, with the article's title, authors and
+abstract, and for a conflict resolution each judge's verdict; "Yes",
+"No" and "Maybe" ("Yes" and "No" to resolve) decide it, "Skip" draws
+another, Y, N, M and S do the same, the header says how many are left
+("99 left of 100"), and once none is, the page says you're all caught
+up. Your screening decisions make you a reviewer more, "You", and your
+resolutions replace the row's own. The sample's decisions are the local
+server's human screening and conflict resolutions; a file isn't read
+yet, and its decisions are made up, the same each time. The TOML holds
+the box in the row's `[rows.human]` table (see
+`crates/project/src/layout/mod.rs`); your decisions are kept in the
+local database instead, by project, row and article (see "Saving"), so
+deciding neither pauses the run nor makes a revision, and they go with
+the box when it is taken out or made the other kind.
 Compare (`crates/project/src/analyses/compare/`) sets the row's answers
 beside other forska.ai projects' judgments, after the web app's Compare
 Project Judgments page, and passes every record on. Its box has the
@@ -531,7 +549,11 @@ cut in the middle of typing, losing at most the last 150 ms or so.
   server's data go to the `outbox` table in the same commits: one pending
   change per thing, until the API takes them. The prompts' edits and the
   prompts added went there before the prompts were files (see "The user
-  folder"); the first launch with prompt files applies what is left.
+  folder"); the first launch with prompt files applies what is left. Your
+  decisions on the human classification rows' records go to the
+  `human_decisions` table, by the project's text's id, row and article:
+  they move with the project to another file, after Save As or a rename,
+  and go with it.
 - The file is written a second after typing stops (Zed's `after_delay`
   autosave), and at once when the editor loses focus, its tab is switched
   away from or closes, or the window goes to the back, closes or the app
@@ -615,7 +637,8 @@ The shell is tested in three tiers:
    its page's statistics and articles, narrowed by title and by whether
    their judges agree, a human classification row added from an inserted
    row's add box, its box's eye, cog wheel and "…" menu, its settings
-   page's import and judges, and the Filter
+   page's import and judges, its page at random, where Yes, N and S
+   decide and skip and the counts follow, and the Filter
    analysis page's articles, shown once a data source feeds the row
    through an AI Classifier, and before that what it lacks: the first
    page, "Load More", the calendar's upload days, the title search,
@@ -664,7 +687,8 @@ The shell is tested in three tiers:
    writing the prompt's file and coming back on the next launch, as does a
    prompt "Add Prompt" adds, in a file named after its heading; the database's
    commits while writes keep coming, what survives killing the process
-   mid-typing, the journal's compaction and the outbox (`crates/db/tests/`);
+   mid-typing, the journal's compaction, the outbox and the human
+   decisions (`crates/db/tests/`);
    and in the demo's layout plus an untitled editor tab, every way to split:
    dragging onto each edge, the keys, the split menu, the dividers, and
    closing back down; and in the agent panel, with a scripted backend,
@@ -684,7 +708,10 @@ The shell is tested in three tiers:
    Compare's made-up answers and its statistics (Cohen's kappa,
    sensitivity and specificity), the projects it makes of project files
    and of files imported, the human classification boxes' TOML, their
-   sample and made-up decisions and counts, the seeded projects (written
+   sample and made-up decisions and counts over the records received,
+   your decisions combining, splitting and resolving, the records left at
+   random until you're all caught up, and your decisions kept in the
+   database, the seeded projects (written
    once, a deleted one staying deleted, and opening with their boxes), what an
    analysis row lacks to be fed, project files (a new one reading back, a
    file's layout applying in full, changes written back at most every half
@@ -709,7 +736,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Ninety-three states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). Ninety-four states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -753,7 +780,7 @@ The shell is tested in three tiers:
    projects, and its settings page with a project imported; and the
    seeded "Human screening" and "Conflict resolutions" projects' 🔬 pages
    with their human classification boxes, each box's settings page and
-   its page) are
+   its page, and the human screening's page at random) are
    rendered
    offscreen with GPUI's Metal
    headless renderer, at 1280×800 and 2× scale with the bundled font, and
@@ -796,7 +823,8 @@ db, ui ← workspace ← editor ┐
 `settings`, whose "Continue playing on open" a project reads as it opens.)
 
 - `db`: the app's SQLite database and its single background writer: the
-  document journal, the session and the mutation outbox (see "Saving").
+  document journal, the session, the mutation outbox and your human
+  classification decisions (see "Saving").
   It depends on no other crate of the app.
 - `ui`: the look every crate shares: One Dark's colours and the fonts
   (`theme`), the icons, zoom, `list_page`, the page chrome of the

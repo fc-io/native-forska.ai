@@ -169,6 +169,7 @@ impl Render for ArticlePage {
                 "article-page",
                 ARTICLE_PAGE_TITLE,
                 None,
+                None,
                 vec![body],
                 colors,
             ))
