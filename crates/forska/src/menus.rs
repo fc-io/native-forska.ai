@@ -3,8 +3,8 @@
 //! (see [`crate::projects`]), then has Save, Save As… and Rename Project…
 //! and no New File or Open…, and a View menu that starts, as Zed's does, with Zoom In, Zoom
 //! Out, Reset Zoom and Reset All Zoom, and after a separator for now holds
-//! only Toggle Left Dock. A new untitled file comes from the pane's "+"
-//! menu or a double-click on its tab bar, as in Zed.
+//! only Toggle Left Dock. A new untitled file comes from a double-click on
+//! a pane's tab bar, as in Zed; no button makes one.
 //!
 //! Save and Save As apply only while the focused window's active tab has
 //! never been saved to a file, the untitled 🔬 project or an untitled
@@ -215,7 +215,7 @@ mod tests {
         for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {
             assert!(menu_bar_binding(keymap, &**action).is_none(), "{keymap:?}");
         }
-        // A new file has no key, as the "+" menu makes one.
+        // A new file has no key: a double-click on the tab bar makes one.
         for keymap in [Keymap::MacOs, Keymap::Linux, Keymap::Windows] {
             let bound = keymap
                 .bindings()

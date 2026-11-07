@@ -168,8 +168,8 @@ impl Workspace {
         workspace
     }
 
-    /// What `workspace::NewFile` (the "+" menu, a double-click on an empty
-    /// tab bar) adds to the active pane.
+    /// What `workspace::NewFile` (a double-click on an empty tab bar) adds
+    /// to the active pane.
     pub fn set_new_item(
         &mut self,
         new_item: impl Fn(&mut Window, &mut App) -> Box<dyn ItemHandle> + 'static,

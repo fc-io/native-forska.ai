@@ -583,7 +583,7 @@ fn keyboard_splits_from_the_tree_clone_it_pinned(cx: &mut TestAppContext) {
     assert_ne!(second, first);
     assert!(h.pane_focused(&second));
     assert_eq!(h.cx.read(|cx| second.read(cx).pinned_count()), 1);
-    // A new file there, from the "+" menu, opens after the pinned clone.
+    // A new file there opens after the pinned clone.
     h.cx.dispatch_action(workspace::workspace_actions::NewFile);
     h.draw();
     assert_eq!(h.labels(&second).len(), 2);

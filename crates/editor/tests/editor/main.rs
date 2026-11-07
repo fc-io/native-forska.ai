@@ -209,7 +209,8 @@ impl Harness {
         self.draw();
     }
 
-    /// A new untitled editor, as the pane's "+" menu makes; no key does.
+    /// A new untitled editor, as a double-click on the tab bar makes; no
+    /// key does.
     fn new_file(&mut self) {
         self.cx
             .dispatch_action(workspace::workspace_actions::NewFile);

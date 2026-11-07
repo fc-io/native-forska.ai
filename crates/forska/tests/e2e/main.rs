@@ -507,7 +507,6 @@ fn reads_panes_tabs_and_the_dock_from_the_tree() {
                                         760.,
                                         vec![tab("C", true, 760.)],
                                     ),
-                                    node("AXButton", "", "New…", 1200., vec![]),
                                     node("AXButton", "", "Split Pane", 1230., vec![]),
                                     node("AXGroup", "AXTabPanel", "C", 760., vec![]),
                                 ],

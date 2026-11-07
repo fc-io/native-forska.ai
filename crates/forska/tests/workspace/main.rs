@@ -313,8 +313,8 @@ impl Harness {
         self.draw();
     }
 
-    /// A new untitled tab, `count` times, as the pane's "+" menu makes one:
-    /// no key does, as cmd-n makes a project.
+    /// A new untitled tab, `count` times, as a double-click on the tab bar
+    /// makes one: no key does, as cmd-n makes a project.
     fn new_files(&mut self, count: usize) {
         for _ in 0..count {
             self.cx

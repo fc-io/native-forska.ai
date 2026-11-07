@@ -128,9 +128,9 @@ pub mod workspace {
             /// Asks for a new name for the project of the window in front,
             /// whose file follows it. Only a project window handles it.
             RenameProject,
-            /// Creates a new item in the active pane: the "+" menu's New
-            /// File, or a double-click on the tab bar, as in Zed. No key
-            /// binds it: cmd-n makes a project.
+            /// Creates a new item in the active pane: a double-click on the
+            /// tab bar, as in Zed. No key or button makes one: cmd-n makes
+            /// a project.
             NewFile,
             /// Gives the active item, while it has never been saved to a
             /// file, its first: picked in the save dialog, or for the
