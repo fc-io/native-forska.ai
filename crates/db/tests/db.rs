@@ -1,5 +1,6 @@
 //! The database: commits while writes keep coming, survives the process
-//! being killed, and keeps the journal, the session and the outbox.
+//! being killed, and keeps the journal, the session, the outbox and the
+//! human decisions.
 
 use std::{
     collections::HashSet,
@@ -214,6 +215,56 @@ fn the_outbox_keeps_one_pending_change_per_thing() {
     assert!(db.sessions_with_prefix("missing").is_empty());
     db.delete_session("projects");
     assert_eq!(db.session("projects"), None);
+}
+
+#[test]
+fn human_decisions_are_kept_by_project_row_and_article_and_move_with_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("forska.db");
+    let db = Db::open(&path).unwrap();
+    let kept = |db: &Db, project: &str| -> Vec<(usize, String, String)> {
+        db.human_decisions(project)
+            .into_iter()
+            .map(|decision| (decision.row, decision.article, decision.answer))
+            .collect()
+    };
+    let decision =
+        |row: usize, article: &str, answer: &str| (row, article.to_string(), answer.to_string());
+    db.put_human_decision("project:a", 2, "art-2", "yes");
+    db.put_human_decision("project:a", 2, "art-1", "maybe");
+    db.put_human_decision("project:a", 4, "art-1", "no");
+    db.put_human_decision("project:b", 2, "art-1", "no");
+    // A decision again on the same record replaces the one before.
+    db.put_human_decision("project:a", 2, "art-1", "no");
+    assert_eq!(
+        kept(&db, "project:a"),
+        [
+            decision(2, "art-1", "no"),
+            decision(2, "art-2", "yes"),
+            decision(4, "art-1", "no"),
+        ]
+    );
+    assert!(db.human_decisions("project:a")[0].decided_at > 0);
+
+    // A project's decisions move with it, in place of those its new file
+    // had.
+    db.move_human_decisions("project:a", "project:b");
+    assert!(kept(&db, "project:a").is_empty());
+    assert_eq!(kept(&db, "project:b").len(), 3);
+    db.move_human_decisions("project:b", "project:b");
+    assert_eq!(kept(&db, "project:b").len(), 3);
+
+    // A row's decisions go with its box, and a project's with it.
+    db.forget_human_decisions("project:b", Some(2));
+    assert_eq!(kept(&db, "project:b"), [decision(4, "art-1", "no")]);
+    db.put_human_decision("project:c", 1, "art-1", "yes");
+    db.forget_human_decisions("project:b", None);
+    assert!(kept(&db, "project:b").is_empty());
+
+    // They are on disk once the database opens again.
+    drop(db);
+    let db = Db::open(&path).unwrap();
+    assert_eq!(kept(&db, "project:c"), [decision(1, "art-1", "yes")]);
 }
 
 /// The child process's side of [`killing_the_process_loses_at_most_the_last_commit_interval`]:

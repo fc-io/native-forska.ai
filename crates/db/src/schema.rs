@@ -62,6 +62,23 @@ const MIGRATIONS: &[&str] = &[
     CREATE UNIQUE INDEX outbox_pending ON outbox (kind, entity_key)
         WHERE status = 'pending';
     "#,
+    // 2: your decisions on human classification rows.
+    r#"
+    -- A decision you made on a record of a project's human classification
+    -- row: `project` is the id the journal keeps the project's text under,
+    -- `row` the row's id in its layout, `article` the id of the article the
+    -- record is of and `answer` "yes", "no" or "maybe". Kept here, not in
+    -- the layout, so a decision neither pauses the run nor makes a
+    -- revision, and thousands of them stay out of the project's file.
+    CREATE TABLE human_decisions (
+        project TEXT NOT NULL,
+        row INTEGER NOT NULL,
+        article TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        decided_at INTEGER NOT NULL,
+        PRIMARY KEY (project, row, article)
+    ) WITHOUT ROWID;
+    "#,
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
