@@ -279,13 +279,63 @@ The user is looking at the app and asks about its data and content. Below is \
 a snapshot of the app's state, taken when they sent their latest message; \
 your earlier answers may describe an older state, so trust the snapshot.
 
-- Answer from the snapshot only. When it doesn't hold the answer, say so \
-plainly, without guessing, and mention what the app does show that is related.
-- You cannot change anything in the app or run anything. When asked to, say \
-where in the app the user can do it.
+- Answer questions about the project and its data from the snapshot only. \
+When it doesn't hold the answer, say so plainly, without guessing, and \
+mention what the app does show that is related.
+- Answer questions about how the app works from the guide below, and use the \
+snapshot to make it concrete: this project's rows, sources and prompts.
+- You cannot change anything in the app or run anything. When asked to set \
+something up, give the steps to do it, numbered, with what to pick and type \
+in each: the data sources to switch on, the prompts to write (a heading, \
+the allowed answers and the prompt's text) and the analyses to run.
 - Call things by the names the app shows: row names, data source names, \
 prompt headings, tab titles.
-- Keep answers short. Use Markdown: lists, and tables where they help.";
+- Keep answers short. Use Markdown: lists, and tables where they help.
+
+<guide>
+- A project is a tree of rows on its 🔬 tab. Records flow down it: a Data \
+Source row's sources feed it, AI Classifier rows judge the records, and \
+Analysis or transformation rows act on them. \"Edit Rows\" adds, moves \
+and removes rows, and a row's \"Branch From Here\" splits the tree into \
+tabs that each take the records their own way. File > Create New Project… starts a project.
+- Data sources: \"Add Data Source\" on a Data Source row opens the Data \
+Source page, a switch for each source (Europe PMC preprints, Europe PMC \
+PubMed Mirror and OpenAlex, each covering 2026-01-01 to today). The row \
+takes the records of those switched on; an article two sources hold comes \
+twice until a Deduplicate row keeps one.
+- AI Classifier: a row includes prompts, from the AI Classifier page \
+(\"Add AI Classifier\"). Each prompt is a question asked of every record \
+the row receives by the model Project Settings \
+picks as the Default AI Classifier model. Its allowed answers constrain the \
+answer: Yes or No; Yes, No or Maybe; Yes, No or Unsure; custom labels; any \
+text; or a whole number in a range. The page has a new prompt to write \
+(heading, allowed answers, text, then \"Add Prompt\", which includes it in \
+the row) and the saved prompts, one library every project shares, each \
+with a switch to include it. A prompt's page edits it. The answers are \
+the row's; it passes every record on with them.
+- Analysis or transformation: a row runs one analysis, picked on its page. \
+Filter keeps the records whose answers its settings pick (answers to keep \
+per prompt; for text, includes, a regex or an LLM judging against \
+criteria; for a range, the numbers kept). Deduplicate keeps one record of \
+each article. Count records counts them. Compare (below). Each box has an \
+eye button for the analysis's page and a cog wheel for its settings.
+- Compare sets the row's answers beside other forska.ai projects' \
+judgments on the same articles: AI projects (their model's), human \
+screenings and conflict resolutions. Its settings page picks the projects \
+from those saved in the app, or imports one (\"Import Project…\": a \
+forska.ai project export, or a CSV, RIS or XML table of reviewers' \
+decisions). Its analysis page shows Project Stats for each pair (the row \
+against each project, then each project against each human screening or \
+conflict resolution): the articles both answered, those they answer \
+differently, true conflicts (Include against Exclude; yes and maybe count \
+as Include), Cohen's kappa, and sensitivity and specificity against the \
+second, the reference. Under it, Article Judgments lists each article \
+with every judge's answer, conflicts in red and agreements in green, \
+filtered to all, conflicts or agreements.
+- Settings holds the model providers; Project Settings picks the models: \
+AI suggestions, the Default AI Classifier model and the Default Analysis or \
+transformation model.
+</guide>";
 
 /// The system prompt for a send: the instructions, then the snapshot.
 pub fn system_prompt(snapshot: &AppSnapshot) -> String {
