@@ -96,7 +96,7 @@ Project… (`⌘N`) and Open Project… (`⌘O`), Zed's New File and Open… key
 (see [Projects](projects.md)), then Save (`⌘S`) and Save As… (`⇧⌘S`), on only while
 the active tab of the window in front has never been saved to a file,
 Rename Project…, on only in a project window, and Close Window, and no New File or Open…: a new untitled editor comes
-from a pane's "+" menu or a double-click on its tab bar, as in Zed; and
+from a double-click on a pane's tab bar, as in Zed, and no button makes one; and
 View, which
 starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 (`⌘0`) and Reset All Zoom, and for now then holds only Toggle Left Dock

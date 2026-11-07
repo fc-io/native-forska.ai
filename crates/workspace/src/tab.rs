@@ -205,7 +205,7 @@ pub fn indicator(severity: Severity, cx: &App) -> Div {
 }
 
 /// Zed's `IconButton` at `ButtonSize::Default`: a 22px ghost button with a
-/// 14px icon. Used for the tab bar's "+" and split buttons, and on the 🔬
+/// 14px icon. Used for the tab bar's split button, and on the 🔬
 /// page, where it is sized in rems to follow the page's zoom.
 #[derive(IntoElement)]
 pub struct TabBarButton {

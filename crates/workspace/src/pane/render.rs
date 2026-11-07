@@ -280,7 +280,6 @@ impl Pane {
         let colors = theme::colors(cx);
         let pane_focus = self.focus_handle.clone();
         let split_mode = self.split_menu_mode(cx);
-        let new_menu_focus = pane_focus.clone();
         let pane = cx.entity().downgrade();
         let on_open_change = move |open: &bool, _: &mut Window, cx: &mut App| {
             let open = *open;
@@ -308,16 +307,6 @@ impl Pane {
             .border_b_1()
             .border_l_1()
             .border_color(colors.border)
-            .child(
-                TabBarButton::new("plus", icons::PLUS)
-                    .role(Role::Button)
-                    .aria_label("New…")
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
-                        menu.action_context(new_menu_focus.clone())
-                            .item(action_entry("New File", Box::new(NewFile), &new_menu_focus))
-                    })
-                    .on_open_change(on_open_change.clone()),
-            )
             .map(|bar| match split_mode {
                 None => bar.child(split_button),
                 Some(mode) => bar.child(
