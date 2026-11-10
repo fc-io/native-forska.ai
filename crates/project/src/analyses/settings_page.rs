@@ -24,17 +24,19 @@
 //! offer, says every answer is kept. What is set lives in the
 //! [`Analyses`](super::Analyses) entity, by the row's id.
 //!
-//! "Deduplicate settings" offers instead radio buttons for how Deduplicate
-//! finds duplicates (see [`MatchBy`]): by identifiers, as forska.ai's
-//! Covidence import does, the default; by title and abstract; or by an LLM.
-//! Under each, what it does, and how many duplicates it finds among the
-//! records the row receives. Count records keeps no answers, so its page
+//! "Deduplicate settings" lists instead the ways Deduplicate finds
+//! duplicates (see [`MatchBy`]), as the Analysis or transformation page
+//! lists the analyses, each with a switch, one on: by identifiers, as
+//! forska.ai's Covidence import does, the default; by title and abstract;
+//! or by an LLM. Each says what it does, and how many duplicates it finds
+//! among the records the row receives. Count records keeps no answers, so its page
 //! says it has nothing to set yet. Once the row no longer runs the
 //! analysis, the page says so.
 //! Nothing here talks to the API.
 
 use std::collections::HashMap;
 
+use gpui_kit::component::Icon;
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::*;
@@ -432,9 +434,12 @@ impl AnalysisSettingsPage {
         }
     }
 
-    /// How Deduplicate finds duplicates, a radio button for each way, and
-    /// under it what it does and how many duplicates it finds among the
-    /// records the row receives.
+    /// How Deduplicate finds duplicates, laid out as the Analysis or
+    /// transformation page lists the analyses: under a heading that says
+    /// how many are on, a row for each way, its icon, its name over what it
+    /// does and how many duplicates it finds among the records the row
+    /// receives, and on the right a switch. One is always on: switching
+    /// another on switches it off.
     fn render_match_by(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
         let (row, analyses) = (self.row, &self.setup.analyses);
@@ -442,23 +447,8 @@ impl AnalysisSettingsPage {
         let received = row_records(&self.setup, row, cx);
         let last = MatchBy::ALL.len() - 1;
         let ways = MatchBy::ALL.into_iter().enumerate().map(|(ix, by)| {
-            let name = by.name();
-            let selector = format!("analysis-settings-match-by-{name}");
-            let radio = {
-                let analyses = analyses.clone();
-                let selector = selector.clone();
-                list_page::radio(
-                    SharedString::from(format!("analysis-settings-match-by-{name}")),
-                    by.label().into(),
-                    picked == by,
-                    colors,
-                )
-                .debug_selector(move || selector)
-                .on_click(move |_, _, cx| {
-                    analyses.update(cx, |analyses, cx| analyses.set_match_by(row, by, cx))
-                })
-            };
-            let row_selector = selector.clone();
+            let on = picked == by;
+            let selector = format!("analysis-settings-match-by-{}", by.name());
             let found = (!received.is_empty()).then(|| {
                 let duplicates = received.len() - deduplicated(&received, by).len();
                 let duplicates = match duplicates {
@@ -469,45 +459,92 @@ impl AnalysisSettingsPage {
                 let selector = format!("{selector}-found");
                 div()
                     .debug_selector(move || selector)
+                    .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text)
                     .child(format!(
                         "Finds {duplicates} among the {} records the row receives.",
                         format_count(received.len() as u64)
                     ))
             });
-            let description = div()
-                .pl(RADIO_INDENT)
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_muted)
-                .child(by.description())
-                .children(found);
-            list_page::list_row(
+            let analyses = analyses.clone();
+            let (icon, name, description) = (
+                format!("{selector}-icon"),
+                format!("{selector}-name"),
+                format!("{selector}-description"),
+            );
+            list_page::switch_row(
                 ElementId::NamedInteger("analysis-settings-match-by".into(), ix as u64),
                 by.label().into(),
+                on,
                 ix == last,
                 colors,
             )
-            .role(Role::Group)
-            .debug_selector(move || format!("{row_selector}-row"))
-            .flex_col()
-            .items_start()
-            .gap_1()
-            .child(radio)
-            .child(description)
+            .debug_selector({
+                let selector = selector.clone();
+                move || selector
+            })
+            .aria_description(by.description())
+            .items_center()
+            .on_click(move |_, _, cx| {
+                analyses.update(cx, |analyses, cx| analyses.set_match_by(row, by, cx))
+            })
+            .child(
+                div()
+                    .debug_selector(move || icon)
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(rems(2.))
+                    .rounded(rems(0.375))
+                    .bg(colors.element_background)
+                    .text_color(colors.icon)
+                    .child(Icon::default().data(by.icon()).size(rems(1.))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .debug_selector(move || name)
+                            .text_color(colors.text)
+                            .child(by.label()),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(move || description)
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_muted)
+                            .child(by.description()),
+                    )
+                    .children(found),
+            )
+            .child(list_page::render_switch(selector.into(), on, colors))
         });
-        let list =
-            list_page::group_rows("analysis-settings-match-by".into(), MATCH_BY_LABEL, colors)
-                .debug_selector(|| "analysis-settings-match-by".into())
-                .role(Role::RadioGroup)
-                .children(ways)
-                .into_any_element();
-        vec![
-            list_page::section_heading(MATCH_BY_LABEL, None, colors).into_any_element(),
-            list,
-        ]
+        let section = div()
+            .debug_selector(|| "analysis-settings-match-by".into())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(list_page::group_heading(
+                MATCH_BY_LABEL,
+                1,
+                MatchBy::ALL.len(),
+                colors,
+            ))
+            .child(
+                list_page::group_rows(
+                    "analysis-settings-match-by-list".into(),
+                    MATCH_BY_LABEL,
+                    colors,
+                )
+                .children(ways),
+            );
+        vec![section.into_any_element()]
     }
 
     /// What the answers are for, then the AI Classifiers above the row, in
