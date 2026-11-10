@@ -402,7 +402,7 @@ fn the_model_is_told_about_the_app_as_it_is_on_each_send(cx: &mut TestAppContext
     h.finish();
     let system = &h.requests()[1].system_prompt;
     assert!(system.contains("2 of 3 data sources are on."));
-    assert!(system.contains("   - Total records: 80"));
+    assert!(system.contains("   - Total records: 66"));
 }
 
 #[gpui_kit::test]

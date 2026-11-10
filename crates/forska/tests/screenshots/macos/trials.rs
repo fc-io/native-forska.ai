@@ -717,7 +717,7 @@ pub fn trials() -> Vec<Trial> {
         }),
         // The Europe PMC PubMed Mirror and OpenAlex on instead, the dock
         // hidden and the page scrolled to the rows: the first 50 of their
-        // 130 records, an article both hold twice, one under the other,
+        // 135 records, an article sent twice, one under the other,
         // each with its source.
         tree_snapshot("71-filter-analysis-table", false, |shot| {
             shot.sources_on(&[
@@ -870,7 +870,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(120.), px(400.)), None);
         }),
         // The Europe PMC PubMed Mirror and OpenAlex on, a prompt included
-        // and Count records run: its box shows under its name the 130
+        // and Count records run: its box shows under its name the 135
         // records the row receives, in place of the buttons. The pointer is
         // over the box, which shows its remove button.
         tree_snapshot("82-tree-count-records", false, |shot| {
@@ -883,8 +883,8 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(721.), px(508.)), None);
         }),
         // Running Deduplicate instead: its box shows under its name that,
-        // by their identifiers, 27 of the 130 records are duplicates, and
-        // 103 remain.
+        // by their identifiers, 27 of the 135 records are duplicates, and
+        // 108 remain.
         tree_snapshot("83-tree-deduplicate", false, |shot| {
             shot.sources_on(&[
                 "/api/datasources/import/pubmed",
@@ -895,10 +895,11 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(640.), px(700.)), None);
         }),
         // An article's page, as its title on the Filter analysis page shows
-        // it: one that all three data sources hold, the human reviewers'
-        // decision agreeing with the LLM's, its six judgments.
+        // it: one that all three data sources send a record of, each named
+        // with its id there, the human reviewers' decision agreeing with
+        // the LLM's, its six judgments.
         tree_snapshot("84-article-page", false, |shot| {
-            shot.show_article(15);
+            shot.show_article(26);
             shot.move_to(point(px(120.), px(400.)), None);
         }),
     ]

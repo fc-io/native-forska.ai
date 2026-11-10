@@ -27,8 +27,8 @@ pub(super) fn trials() -> Vec<Trial> {
         // Its settings page with the three sample sources on: how it finds
         // duplicates, by identifiers as the Covidence import (picked, the
         // default), by title and abstract, or by an LLM, each saying what
-        // it does and how many of the 150 records it finds duplicates: 27,
-        // 15 and 50.
+        // it does and how many of the 141 records it finds duplicates: 30,
+        // 5 and 40, of the 41 there are.
         tree_snapshot("96-deduplicate-settings", false, |shot| {
             shot.sources_on(&[
                 "/api/datasources/import/europe-pmc-ppr",

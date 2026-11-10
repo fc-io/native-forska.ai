@@ -3,19 +3,13 @@
 //! forska.ai's Covidence import does (`/admin/datasources/covidence-import`,
 //! `getCovidenceStudyKey` in the web app's `covidenceImportService.ts`), the
 //! default; by their titles and abstracts, word for word; or by an LLM
-//! agent, which reads them and looks past their formatting. Each way gives a
-//! record a key (see [`MatchBy::key`]), and records with the same key are
-//! duplicates: Deduplicate keeps the first and filters out the rest. A
-//! record without one is a study of its own.
-//!
-//! Nothing runs yet: the agent is asked nothing, and its key stands in for
-//! what it judges, the titles and abstracts without their markup,
-//! punctuation, case and spacing, and without the section headings one
-//! abstract has and another lacks.
+//! agent, which reads them and looks past their formatting. The first two
+//! give a record a key (see [`MatchBy::key`]), and records with the same
+//! key are duplicates: Deduplicate keeps the first and filters out the
+//! rest. A record without one is a study of its own. The LLM judges pairs
+//! of records instead; nothing asks one yet, and the sample's records come
+//! with the verdicts Claude gave on them (see `crate::records`).
 
-use std::sync::LazyLock;
-
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use ui::icons;
 
@@ -94,12 +88,13 @@ impl MatchBy {
     }
 
     /// The key `citation` has this way, which duplicates share: none for
-    /// a record it can't key, which is a study of its own.
+    /// a record it can't key, which is a study of its own, and for the LLM,
+    /// which judges pairs of records rather than keying one.
     pub fn key(self, citation: &Citation) -> Option<String> {
         match self {
             Self::Identifiers => study_key(citation),
             Self::Content => content_key(citation),
-            Self::Llm => llm_key(citation),
+            Self::Llm => None,
         }
     }
 }
@@ -145,68 +140,6 @@ fn content_key(citation: &Citation) -> Option<String> {
     let title = citation.title.as_deref().and_then(match_value)?;
     let abstract_text = citation.abstract_text.as_deref().and_then(match_value);
     Some(format!("{title}\n{}", abstract_text.unwrap_or_default()))
-}
-
-/// What the LLM agent judges by, as the prototype stands in for it: the
-/// title and abstract without their markup, without the section headings
-/// in the abstract, and of their text the words alone, in lower case, in
-/// any script. None without a title.
-fn llm_key(citation: &Citation) -> Option<String> {
-    let title = citation
-        .title
-        .as_deref()
-        .map(plain)
-        .and_then(|t| words(&t))?;
-    let abstract_text = citation
-        .abstract_text
-        .as_deref()
-        .map(|text| without_headings(&plain(text)))
-        .and_then(|text| words(&text));
-    Some(format!("{title}\n{}", abstract_text.unwrap_or_default()))
-}
-
-/// Of `text`, in lower case, the runs of letters and digits of any script,
-/// a space between each: none if it has none.
-fn words(text: &str) -> Option<String> {
-    let lower = text.to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    (!words.is_empty()).then(|| words.join(" "))
-}
-
-/// The section headings structured abstracts have, such as "BACKGROUND:"
-/// or "Materials and methods:", each followed by its colon.
-static HEADING: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\b(?:background(?: and (?:objectives?|aims?|purpose))?|objectives?|introduction|aims?|purpose|context|importance|design|settings?|participants|interventions?|main outcome measures?|materials and methods|methods?|methodology|results?|findings|interpretation|discussion|conclusions?|trial registration)\s*:",
-    )
-    .expect("the heading regex is one")
-});
-
-/// Markup, such as `<i>` or `</jats:p>`: a tag that starts with a letter or
-/// a slash, so that "p<0.05" stays.
-static MARKUP: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"</?[A-Za-z][^<>]*>").expect("the markup regex is one"));
-
-/// `text` without its section headings (see [`HEADING`]), as one abstract
-/// has them and another lacks them.
-pub fn without_headings(text: &str) -> String {
-    HEADING.replace_all(text, " ").into_owned()
-}
-
-/// `text` without its markup, and with the entities markup writes for its
-/// own characters as those characters.
-fn plain(text: &str) -> String {
-    MARKUP
-        .replace_all(text, " ")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
 }
 
 /// `value` trimmed, in lower case and with its spacing collapsed, as the
@@ -357,31 +290,5 @@ mod tests {
             key("Stewardship in Uganda.", "Background: We studied it.")
         );
         assert_eq!(MatchBy::Content.key(&Citation::default()), None);
-    }
-
-    #[test]
-    fn the_llm_looks_past_formatting_and_section_headings() {
-        let key = |title, text| MatchBy::Llm.key(&citation(title, text));
-        let structured = key(
-            "Stewardship in <i>Uganda</i>.",
-            "BACKGROUND: Use is high., METHODS: We audited wards (p<0.05). CONCLUSIONS: It \
-             helped &amp; lasted.",
-        );
-        assert_eq!(
-            structured,
-            key(
-                "Stewardship in Uganda",
-                "<jats:p>Use is high. We audited wards (p<0.05). It helped & lasted.</jats:p>"
-            )
-        );
-        // But not past what the text says.
-        assert_ne!(
-            structured,
-            key("Stewardship in Uganda", "Use is high. We audited wards.")
-        );
-        assert_eq!(
-            without_headings("Aim: to see. Results: none. Two periods were evaluated: 2019."),
-            "  to see.   none. Two periods were evaluated: 2019."
-        );
     }
 }

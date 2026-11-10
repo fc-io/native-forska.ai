@@ -26,7 +26,7 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    // All three sample sources: 150 records, 50 of them duplicates.
+    // All three sample sources: 141 records, 41 of them duplicates.
     h.switch_on(&[0, 1, 2]);
     h.include_prompts(&[0]);
     let tree = h.tree();
@@ -43,8 +43,8 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
     // Its box shows "Deduplicate settings", which lists the three ways as
     // the Analysis or transformation page lists the analyses, each with its
     // icon and a switch, saying what it does and how many duplicates it
-    // finds. By identifiers, as the Covidence import, at first: 27 of the
-    // 50.
+    // finds. By identifiers, as the Covidence import, at first: 30 of the
+    // 41.
     let node = h.bounds("tree-level-2-node-0".into()).center();
     h.click(node, MouseButton::Left);
     assert_eq!(
@@ -64,7 +64,7 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
         }
     }
     assert_eq!(by(&mut h), MatchBy::Identifiers);
-    assert_eq!(duplicates(&mut h, row), 27);
+    assert_eq!(duplicates(&mut h, row), 30);
     assert_eq!(h.layout().rows()[2].match_by, None);
     // One is always on: clicking the one on leaves it on.
     let identifiers = h
@@ -73,19 +73,19 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
     h.click(identifiers, MouseButton::Left);
     assert_eq!(by(&mut h), MatchBy::Identifiers);
 
-    // Picking "Title and abstract" finds 15, and the TOML says so; the
-    // LLM all 50.
+    // Picking "Title and abstract" finds 5, and the TOML says so; the
+    // LLM 40.
     let content = h
         .bounds("analysis-settings-match-by-content".into())
         .center();
     h.click(content, MouseButton::Left);
     assert_eq!(by(&mut h), MatchBy::Content);
-    assert_eq!(duplicates(&mut h, row), 15);
+    assert_eq!(duplicates(&mut h, row), 5);
     assert_eq!(h.layout().rows()[2].match_by, Some(MatchBy::Content));
     let llm = h.bounds("analysis-settings-match-by-llm".into()).center();
     h.click(llm, MouseButton::Left);
     assert_eq!(by(&mut h), MatchBy::Llm);
-    assert_eq!(duplicates(&mut h, row), 50);
+    assert_eq!(duplicates(&mut h, row), 40);
     assert!(
         h.layout()
             .to_toml()

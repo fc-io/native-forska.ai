@@ -16,7 +16,7 @@ use super::*;
 fn compare_row(h: &mut Harness) -> (Entity<Analyses>, usize) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
-    h.switch_on(&[0]);
+    h.switch_on(&[1]);
     h.include_prompts(&[0]);
     let tree = h.tree();
     let analyses = h.cx.read(|cx| tree.read(cx).analyses().clone());

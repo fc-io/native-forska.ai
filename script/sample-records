@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Fetch the records the sample data sources send, real ones, and the LLM's
+verdicts on which of them are the same study, into
+crates/project/src/records/sample_records.json (see `record_citation` in
+crates/project/src/records/mod.rs).
+
+  script/sample-records fetch <cache dir>   # the sources' records, cached
+  script/sample-records judge <cache dir>   # ask Claude about each candidate pair
+  script/sample-records build <cache dir>   # write the JSON
+
+For each of the 100 sample articles (crates/project/src/reviews/), it asks:
+
+- Europe PMC for its PubMed record (SRC:MED), by DOI, else by title, for the
+  articles the Europe PMC PubMed Mirror holds;
+- OpenAlex for its work, by DOI, else by title, for those OpenAlex holds, and
+  for other works of the same study OpenAlex has, such as a preprint's;
+- Europe PMC for preprints of the same study (SRC:PPR), by title and first
+  author.
+
+Which articles each source holds follows `source_records`: of each ten in a
+row, OpenAlex the first seven and PubMed Mirror the last six. Where the
+source doesn't have one of those, its record is the sample's own, as the
+forska.ai project holds it, with its id "sample:<source>:<index>". `judge` asks the `claude` CLI, about each
+pair of records that share a DOI or PMID or whose titles share most of their
+words, whether they are one study, and caches each answer. Uses only
+python3's standard library.
+"""
+
+import html
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REVIEWS = ROOT / "crates/project/src/reviews"
+OUT = ROOT / "crates/project/src/records/sample_records.json"
+
+PREPRINTS = "/api/datasources/import/europe-pmc-ppr"
+PUBMED = "/api/datasources/import/pubmed"
+OPENALEX = "/api/datasources/import/openalex"
+ROUTES = [PREPRINTS, PUBMED, OPENALEX]
+
+EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+OPENALEX_API = "https://api.openalex.org"
+JUDGE_MODEL = "claude-opus-5-5"
+
+
+def holds(route, ix):
+    return {OPENALEX: ix % 10 < 7, PUBMED: ix % 10 >= 4}.get(route, True)
+
+
+def sample():
+    reviews = json.loads((REVIEWS / "sample_reviews.json").read_text())["data"]
+    details = {
+        a["id"]: a
+        for a in json.loads((REVIEWS / "sample_articles.json").read_text())["articles"]
+    }
+    out = []
+    for ix, review in enumerate(reviews):
+        article = details[review["id"]]
+        year = next(
+            (m["value"] for m in article.get("articleMetadata") or [] if m["label"] == "year"),
+            None,
+        )
+        out.append(
+            {
+                "ix": ix,
+                "doi": (review.get("doi") or article.get("doi") or "").lower() or None,
+                "title": article.get("articleTitle") or review.get("articleTitle") or "",
+                "authors": article.get("articleAuthors") or [],
+                "year": year,
+            }
+        )
+    return out
+
+
+def get_json(url, cache, name):
+    path = cache / f"{name}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    request = urllib.request.Request(url, headers={"User-Agent": "native-forska-sample/1.0"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                data = None
+                break
+            time.sleep(2**attempt)
+        except (urllib.error.URLError, TimeoutError):
+            time.sleep(2**attempt)
+    else:
+        raise RuntimeError(f"failed: {url}")
+    path.write_text(json.dumps(data))
+    time.sleep(0.12)
+    return data
+
+
+def words(text):
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text or "")).lower()
+    return [w for w in re.split(r"[^\w]+", text) if w]
+
+
+def title_similarity(a, b):
+    a, b = set(words(a)), set(words(b))
+    return len(a & b) / max(1, len(a | b))
+
+
+def surname(author):
+    author = (author or "").strip()
+    if "," in author:
+        return words(author.split(",")[0])[-1:] or [""]
+    return words(author)[-1:] or [""]
+
+
+def epmc_query(query, cache, name):
+    params = {"query": query, "resultType": "core", "format": "json", "pageSize": "25"}
+    url = f"{EPMC}?{urllib.parse.urlencode(params)}"
+    data = get_json(url, cache, name)
+    return (data or {}).get("resultList", {}).get("result", [])
+
+
+def title_terms(title, count=10):
+    terms = [w for w in words(title) if len(w) > 2][:count]
+    return " ".join(terms)
+
+
+def epmc_record(result, route):
+    authors = []
+    for author in (result.get("authorList") or {}).get("author", []):
+        if author.get("lastName") and author.get("firstName"):
+            authors.append(f"{author['lastName']}, {author['firstName']}")
+        elif author.get("fullName"):
+            authors.append(author["fullName"])
+        elif author.get("collectiveName"):
+            authors.append(author["collectiveName"])
+    ident = result.get("pmid") or result.get("id")
+    prefix = "PMID" if route == PUBMED else result.get("source", "PPR")
+    return {
+        "id": f"{prefix}:{ident}",
+        "doi": (result.get("doi") or "").lower() or None,
+        "pmid": result.get("pmid"),
+        "title": result.get("title") or "",
+        "abstract": result.get("abstractText"),
+        "authors": authors,
+        "year": result.get("pubYear"),
+    }
+
+
+def openalex_abstract(index):
+    if not index:
+        return None
+    at = {}
+    for word, positions in index.items():
+        for position in positions:
+            at[position] = word
+    return " ".join(at[k] for k in sorted(at))
+
+
+def openalex_record(work):
+    ids = work.get("ids") or {}
+    pmid = (ids.get("pmid") or "").rsplit("/", 1)[-1] or None
+    doi = (work.get("doi") or "").replace("https://doi.org/", "").lower() or None
+    return {
+        "id": work["id"].rsplit("/", 1)[-1],
+        "doi": doi,
+        "pmid": pmid,
+        "title": work.get("display_name") or work.get("title") or "",
+        "abstract": openalex_abstract(work.get("abstract_inverted_index")),
+        "authors": [
+            a.get("author", {}).get("display_name") or a.get("raw_author_name") or ""
+            for a in work.get("authorships") or []
+        ],
+        "year": str(work["publication_year"]) if work.get("publication_year") else None,
+        "type": work.get("type"),
+    }
+
+
+def same_study_guess(article, record, threshold):
+    first = surname((article["authors"] or [""])[0])
+    other = surname((record["authors"] or [""])[0])
+    return title_similarity(article["title"], record["title"]) >= threshold and (
+        first == other or not article["authors"]
+    )
+
+
+def fetch(cache):
+    cache.mkdir(parents=True, exist_ok=True)
+    articles = sample()
+    found = {route: [] for route in ROUTES}
+    for article in articles:
+        ix = article["ix"]
+        # PubMed, through Europe PMC.
+        if holds(PUBMED, ix):
+            results = []
+            if article["doi"]:
+                results = epmc_query(f'DOI:"{article["doi"]}" AND SRC:MED', cache, f"med-doi-{ix}")
+            if not results:
+                terms = title_terms(article["title"])
+                if terms:
+                    results = [
+                        r
+                        for r in epmc_query(f"TITLE:({terms}) AND SRC:MED", cache, f"med-title-{ix}")
+                        if title_similarity(article["title"], r.get("title")) >= 0.8
+                    ]
+            if results:
+                found[PUBMED].append({"article": ix, **epmc_record(results[0], PUBMED)})
+        # OpenAlex: the work, then other works of the study.
+        if holds(OPENALEX, ix):
+            work = None
+            if article["doi"]:
+                work = get_json(
+                    f"{OPENALEX_API}/works/doi:{urllib.parse.quote(article['doi'])}",
+                    cache,
+                    f"oa-doi-{ix}",
+                )
+            terms = title_terms(article["title"], 12)
+            search = []
+            if terms:
+                query = urllib.parse.urlencode({"search": terms, "per-page": "10"})
+                search = (get_json(f"{OPENALEX_API}/works?{query}", cache, f"oa-search-{ix}") or {}).get(
+                    "results", []
+                )
+            if not work:
+                work = next(
+                    (w for w in search if title_similarity(article["title"], w.get("display_name")) >= 0.8),
+                    None,
+                )
+            if work:
+                main = openalex_record(work)
+                found[OPENALEX].append({"article": ix, **main})
+                for other in search:
+                    record = openalex_record(other)
+                    if record["id"] != main["id"] and same_study_guess(article, record, 0.6):
+                        found[OPENALEX].append({"article": ix, "extra": True, **record})
+        # Preprints of the study, through Europe PMC.
+        terms = title_terms(article["title"], 8)
+        if terms:
+            for result in epmc_query(f"TITLE:({terms}) AND SRC:PPR", cache, f"ppr-{ix}"):
+                record = epmc_record(result, PREPRINTS)
+                if same_study_guess(article, record, 0.5):
+                    found[PREPRINTS].append({"article": ix, **record})
+    (cache / "found.json").write_text(json.dumps(found, indent=1))
+    for route in ROUTES:
+        extra = sum(1 for r in found[route] if r.get("extra"))
+        print(f"{route}: {len(found[route])} records ({extra} extra)")
+
+
+def with_samples(found):
+    """`found`, and for each article a source holds that it doesn't have,
+    the sample's own record of it."""
+    articles = sample()
+    details = {
+        a["id"]: a
+        for a in json.loads((REVIEWS / "sample_articles.json").read_text())["articles"]
+    }
+    reviews = json.loads((REVIEWS / "sample_reviews.json").read_text())["data"]
+    out = {}
+    for route in ROUTES:
+        records = list(found[route])
+        have = {r["article"] for r in records}
+        for article in articles:
+            ix = article["ix"]
+            if route == PREPRINTS or not holds(route, ix) or ix in have:
+                continue
+            records.append(
+                {
+                    "article": ix,
+                    "id": f"sample:{route.rsplit('/', 1)[-1]}:{ix}",
+                    "doi": article["doi"],
+                    "pmid": None,
+                    "title": article["title"],
+                    "abstract": details[reviews[ix]["id"]].get("articleSummary"),
+                    "authors": article["authors"],
+                    "year": article["year"],
+                }
+            )
+        out[route] = sorted(records, key=lambda r: (r["article"], bool(r.get("extra"))))
+    return out
+
+
+def candidate_pairs(found):
+    found = with_samples(found)
+    records = [dict(r, route=route) for route in ROUTES for r in found[route]]
+    pairs = []
+    for i, a in enumerate(records):
+        for b in records[i + 1 :]:
+            shared = (a["doi"] and a["doi"] == b["doi"]) or (a["pmid"] and a["pmid"] == b["pmid"])
+            if shared or title_similarity(a["title"], b["title"]) >= 0.4:
+                pairs.append((a, b))
+    return pairs
+
+
+def describe(record):
+    authors = record["authors"]
+    shown = "; ".join(authors[:4]) + ("; et al." if len(authors) > 4 else "")
+    abstract = record.get("abstract") or "(no abstract)"
+    if len(abstract) > 2500:
+        abstract = abstract[:2500] + " …"
+    return (
+        f"Title: {record['title']}\nAuthors: {shown or '(none)'}\nYear: {record['year'] or '?'}\n"
+        f"Abstract: {abstract}"
+    )
+
+
+PROMPT = """You deduplicate records for a systematic review. Each pair below is two \
+bibliographic records, from the same or different databases. Decide for each \
+whether they report the same study (the same article, or a preprint and its \
+published version), judging by their titles, authors, years and abstracts. \
+Look past formatting: markup, capitals, punctuation, spacing, and section \
+headings one abstract has and the other lacks. Different articles from one \
+trial or programme, such as a protocol and its results, are not the same study.
+
+Answer with JSON only: a list of objects {"pair": <number>, "same": true|false}.
+
+"""
+
+
+def judge(cache):
+    found = json.loads((cache / "found.json").read_text())
+    pairs = candidate_pairs(found)
+    verdicts_path = cache / "verdicts.json"
+    verdicts = json.loads(verdicts_path.read_text()) if verdicts_path.exists() else {}
+    todo = [(a, b) for a, b in pairs if f"{a['id']}|{b['id']}" not in verdicts]
+    print(f"{len(pairs)} candidate pairs, {len(todo)} to judge")
+    batches = [todo[i : i + 6] for i in range(0, len(todo), 6)]
+
+    def ask(batch):
+        body = "\n\n".join(
+            f"Pair {n + 1}\nRecord A\n{describe(a)}\n\nRecord B\n{describe(b)}"
+            for n, (a, b) in enumerate(batch)
+        )
+        result = subprocess.run(
+            ["claude", "-p", "--model", JUDGE_MODEL, "--output-format", "text"],
+            input=PROMPT + body,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        match = re.search(r"\[.*\]", result.stdout, re.S)
+        if not match:
+            raise RuntimeError(f"no verdicts: {result.stdout[:500]} {result.stderr[:500]}")
+        answers = {item["pair"]: bool(item["same"]) for item in json.loads(match.group(0))}
+        return {f"{a['id']}|{b['id']}": answers[n + 1] for n, (a, b) in enumerate(batch)}
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for answers in pool.map(ask, batches):
+            verdicts.update(answers)
+            verdicts_path.write_text(json.dumps(verdicts, indent=1))
+    same = sum(1 for v in verdicts.values() if v)
+    print(f"{len(verdicts)} verdicts, {same} the same study")
+
+
+def build(cache):
+    raw = json.loads((cache / "found.json").read_text())
+    found = with_samples(raw)
+    asked = {f"{a['id']}|{b['id']}" for a, b in candidate_pairs(raw)}
+    verdicts = {
+        key: same
+        for key, same in json.loads((cache / "verdicts.json").read_text()).items()
+        if key in asked
+    }
+    keep = ("article", "id", "doi", "pmid", "title", "abstract", "authors", "year")
+    sources = {
+        route: [{key: record.get(key) for key in keep} for record in found[route]] for route in ROUTES
+    }
+    pairs = [
+        {"a": key.split("|")[0], "b": key.split("|")[1]}
+        for key, same in sorted(verdicts.items())
+        if same
+    ]
+    data = {"sources": sources, "llm": {"model": JUDGE_MODEL, "same_study": pairs}}
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    print(f"wrote {OUT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] not in ("fetch", "judge", "build"):
+        sys.exit(__doc__)
+    {"fetch": fetch, "judge": judge, "build": build}[sys.argv[1]](Path(sys.argv[2]))

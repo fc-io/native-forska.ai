@@ -142,11 +142,16 @@ fn an_articles_page_shows_the_human_decision_and_the_sources_that_hold_it(cx: &m
     assert!(h.drawn("article-page-human-0".into()));
     assert!(!h.drawn("article-page-duplicates".into()));
 
-    // One that all three sources hold: they are named, a duplicate record
-    // each.
-    assert_eq!(article_sources(15).len(), 3);
-    open(&mut h, 15);
+    // One that all three sources hold: their records are named, one each.
+    assert_eq!(article_sources(14).len(), 3);
+    open(&mut h, 14);
     assert!(h.drawn("article-page-duplicates".into()));
     assert!(h.drawn("article-page-duplicate-2".into()));
     assert!(!h.drawn("article-page-duplicate-3".into()));
+    // One posted twice as a preprint, which OpenAlex has three works of:
+    // five records from two sources.
+    assert_eq!(article_sources(50).len(), 2);
+    open(&mut h, 50);
+    assert!(h.drawn("article-page-duplicate-4".into()));
+    assert!(!h.drawn("article-page-duplicate-5".into()));
 }
