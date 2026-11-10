@@ -18,7 +18,7 @@ use super::details::{
     summary_answer_label,
 };
 use super::{Article, Reviews, Tone, badge};
-use crate::records::article_sources;
+use crate::records::article_records;
 
 /// The page's heading, as the web page's.
 pub const ARTICLE_PAGE_TITLE: &str = "Article Details";
@@ -185,7 +185,7 @@ fn render_article(
     details: &'static ArticleDetails,
     colors: theme::ThemeColors,
 ) -> impl IntoElement {
-    let sources = article_sources(article);
+    let records = article_records(article);
     let metadata = details
         .article_metadata
         .iter()
@@ -199,8 +199,8 @@ fn render_article(
         .flex_col()
         .gap_3()
         .text_color(colors.text)
-        .when(sources.len() > 1, |column| {
-            column.child(render_duplicates(sources, colors))
+        .when(records.len() > 1, |column| {
+            column.child(render_duplicates(records, colors))
         })
         .child(
             div()
@@ -270,11 +270,21 @@ fn render_article(
         }))
 }
 
-/// The box that says which sources hold the article, when two or more do:
-/// each sends a record of it, and Deduplicate keeps the first of those it
-/// finds to be one study.
-fn render_duplicates(sources: Vec<SharedString>, colors: theme::ThemeColors) -> impl IntoElement {
-    let count = sources.len();
+/// The box that lists the records the sources send of the article, when
+/// they send two or more, each by its source and its id there, such as
+/// "OpenAlex · W2154503433": Deduplicate keeps the first of those it finds
+/// to be one study.
+fn render_duplicates(
+    records: Vec<(SharedString, SharedString)>,
+    colors: theme::ThemeColors,
+) -> impl IntoElement {
+    let count = records.len();
+    let mut sources: Vec<&SharedString> = records.iter().map(|(source, _)| source).collect();
+    sources.dedup();
+    let held = match sources.len() {
+        1 => "1 data source".to_string(),
+        n => format!("{n} data sources"),
+    };
     div()
         .debug_selector(|| "article-page-duplicates".into())
         .flex()
@@ -300,16 +310,16 @@ fn render_duplicates(sources: Vec<SharedString>, colors: theme::ThemeColors) -> 
                 .child(badge(format!("Duplicate x{count}"), Tone::Warning, colors)),
         )
         .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(format!(
-            "{count} data sources hold this article, a record each; Deduplicate \
-                     keeps the first of those it finds to be one study."
+            "{held} send {count} records of this article; Deduplicate keeps the \
+             first of those it finds to be one study."
         )))
         .child(
             div()
                 .flex()
                 .flex_wrap()
                 .gap_1p5()
-                .children(sources.into_iter().enumerate().map(|(ix, source)| {
-                    badge(source, Tone::Neutral, colors)
+                .children(records.iter().enumerate().map(|(ix, (source, id))| {
+                    badge(format!("{source} \u{b7} {id}"), Tone::Neutral, colors)
                         .debug_selector(move || format!("article-page-duplicate-{ix}"))
                 })),
         )

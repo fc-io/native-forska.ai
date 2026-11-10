@@ -1,27 +1,28 @@
-//! The records each row receives and forwards, faked for the prototype from
-//! the sample articles (see [`Reviews::sample`]): each data source holds
-//! some of them, a record each, and an article two sources hold comes down
-//! twice, until Deduplicate keeps one of its records. Each source's record
-//! says what it says of the article (see [`record_citation`]), so that the
-//! ways Deduplicate finds duplicates by find some of them and not others.
-//! A Filter row passes on those whose articles give the answers it keeps.
-//! The pages that work
-//! on what a row receives, an analysis's, Compare's and a human
+//! The records each row receives and forwards, from the sample articles
+//! (see [`Reviews::sample`]): each data source holds some of them, and
+//! sends its own record of each, real ones (see [`sample`]), so that an
+//! article two sources hold comes down twice, until Deduplicate keeps one
+//! of its records, the way its row picks (see [`MatchBy`]). A Filter row
+//! passes on those whose articles give the answers it keeps. The pages
+//! that work on what a row receives, an analysis's, Compare's and a human
 //! classification box's, take it from the row's setup (see
 //! [`received_records`](crate::setup::received_records)), Compare and a
 //! human classification box each article once.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
+mod sample;
+
+use std::collections::HashSet;
 
 use gpui_kit::SharedString;
 
 use crate::{
-    analyses::{Analysis, Citation, MatchBy, without_headings},
+    analyses::{Analysis, MatchBy},
     data_sources::SAMPLE_IMPORT_ROUTES,
     level::LevelKind,
-    reviews::{AnswerFilter, Article, ArticleDetails, Reviews},
+    reviews::{AnswerFilter, Article, Reviews},
 };
+
+pub use sample::{SAMPLE_RECORDS, SourceRecord};
 
 /// The routes of the sources the sample articles are spread over.
 pub const EUROPE_PMC_PREPRINTS_ROUTE: &str = "/api/datasources/import/europe-pmc-ppr";
@@ -41,126 +42,42 @@ pub fn format_count(count: u64) -> String {
     out
 }
 
-/// The records the data source `route` sends, each the index of the sample
-/// article it is a record of, faked for the prototype. Of each ten articles
-/// in a row, OpenAlex holds the first seven, the Europe PMC PubMed Mirror
-/// the last six and Europe PMC preprints the first and the sixth: 70, 60
-/// and 20 records, which hold each of the 100 articles once at least, and
-/// 40 of them in two or three, so that 50 of the 150 records are
-/// duplicates. Any other source holds none.
+/// The records the data source `route` sends, in their order (see
+/// [`sample`]): of each ten sample articles in a row, OpenAlex holds the
+/// first seven and the Europe PMC PubMed Mirror the last six, 70 and 60,
+/// and OpenAlex sends 5 more, other works of the same studies; Europe PMC
+/// preprints sends the 6 preprints it has of the articles. So 141 records
+/// hold each of the 100 articles once at least, and 41 are duplicates. Any
+/// other source sends none.
+pub fn sample_records(route: &str) -> &'static [SourceRecord] {
+    sample::SAMPLE
+        .sources
+        .get(route)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+}
+
+/// The records the data source `route` sends (see [`sample_records`]), each
+/// the index of the sample article it is a record of: an article twice for
+/// two works of it OpenAlex has.
 pub fn source_records(route: &str) -> Vec<usize> {
-    let holds: fn(usize) -> bool = match route {
-        OPENALEX_ROUTE => |ix| ix % 10 < 7,
-        EUROPE_PMC_PUBMED_ROUTE => |ix| ix % 10 >= 4,
-        EUROPE_PMC_PREPRINTS_ROUTE => |ix| ix % 5 == 0,
-        _ => return Vec::new(),
-    };
-    (0..Reviews::sample().articles.len())
-        .filter(|&ix| holds(ix))
+    sample_records(route)
+        .iter()
+        .map(|record| record.article)
         .collect()
 }
 
-/// What the record of the sample article `article` that the data source
-/// `route` sends says of it, faked for the prototype from the sample's
-/// details of it, which come from Europe PMC's PubMed mirror:
-///
-/// - Europe PMC PubMed Mirror sends them as they are: the DOI, which 93
-///   of the 100 articles have, the title, the authors, the year and the
-///   abstract, with the section headings ("BACKGROUND:") 68 have, and a
-///   PMID, made up.
-/// - OpenAlex sends the DOI and no PMID, and the abstract as it rebuilds it
-///   from its index of the abstract's words, without the section headings.
-/// - Europe PMC preprints sends the preprint's own DOI, made up, and no
-///   PMID, and of every other ten articles, the abstract in the markup of
-///   its XML (`<jats:p>`).
-///
-/// So the DOIs find the copies OpenAlex and PubMed Mirror send of an
-/// article that has one, but not a preprint's; the text finds the
-/// preprints PubMed Mirror sends too, unless in markup, and OpenAlex's
-/// copies of the articles without headings; and the LLM finds them all.
-/// None for any other source, which holds none (see [`source_records`]).
-pub fn record_citation(route: &str, article: usize) -> Option<Citation> {
-    let route = [
-        EUROPE_PMC_PREPRINTS_ROUTE,
-        EUROPE_PMC_PUBMED_ROUTE,
-        OPENALEX_ROUTE,
-    ]
-    .into_iter()
-    .find(|known| *known == route)?;
-    let id = &Reviews::sample().articles.get(article)?.id;
-    let details = ArticleDetails::sample(id)?;
-    let text = |text: &Option<SharedString>| text.as_ref().map(ToString::to_string);
-    let year = details
-        .article_metadata
-        .iter()
-        .find(|line| line.label == "year")
-        .map(|line| line.value.to_string());
-    let mut citation = Citation {
-        doi: text(&details.doi),
-        pmid: None,
-        title: text(&details.article_title),
-        year,
-        authors: details
-            .article_authors
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        abstract_text: text(&details.article_summary),
-    };
-    match route {
-        EUROPE_PMC_PUBMED_ROUTE => citation.pmid = Some((30_000_000 + article * 7_919).to_string()),
-        OPENALEX_ROUTE => {
-            citation.abstract_text = citation.abstract_text.map(|text| {
-                without_headings(&text)
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-        }
-        _ => {
-            citation.doi = Some(format!(
-                "10.1101/2025.{:02}.{:06}",
-                1 + article % 12,
-                600_000 + article
-            ));
-            if (article / 10) % 2 == 1 {
-                citation.abstract_text = citation
-                    .abstract_text
-                    .map(|text| format!("<jats:p>{text}</jats:p>"));
-            }
-        }
-    }
-    Some(citation)
+/// The model that judged which of the sample's records are one study, for
+/// Deduplicate's LLM (see [`sample`]).
+pub fn llm_model() -> &'static str {
+    &sample::SAMPLE.model
 }
 
-/// The keys of the records the sample's sources send, by route, then by
-/// article, each way (see [`MatchBy::key`]): worked out once, as the 🔬
-/// page counts the records each time it draws.
-type RecordKeys = HashMap<&'static str, HashMap<usize, [Option<String>; 3]>>;
-
-static RECORD_KEYS: LazyLock<RecordKeys> = LazyLock::new(|| {
-    SAMPLE_IMPORT_ROUTES
-        .iter()
-        .map(|(_, route)| {
-            let keys = source_records(route)
-                .into_iter()
-                .filter_map(|article| {
-                    let citation = record_citation(route, article)?;
-                    Some((article, MatchBy::ALL.map(|by| by.key(&citation))))
-                })
-                .collect();
-            (*route, keys)
-        })
-        .collect()
-});
-
-/// The key `by` gives `record` (see [`MatchBy::key`]): none for one it
-/// can't key.
+/// The key `by` gives `record` (see [`MatchBy::key`]), or for the LLM, the
+/// group of those it said are one study: none for one it can't key, or
+/// that the LLM put with no other.
 fn record_key(record: &Record, by: MatchBy) -> Option<&'static str> {
-    RECORD_KEYS
-        .get(record.source.as_ref())?
-        .get(&record.article)?[by as usize]
-        .as_deref()
+    sample::SAMPLE.keys.get(&record.id)?[by as usize].as_deref()
 }
 
 /// Of `records`, the first of those `by` finds to be one study, and each
@@ -171,6 +88,21 @@ pub fn deduplicated(records: &[Record], by: MatchBy) -> Vec<Record> {
         .iter()
         .filter(|record| record_key(record, by).is_none_or(|key| seen.insert(key)))
         .cloned()
+        .collect()
+}
+
+/// The records the sample data sources send of the sample article
+/// `article`, each its source's name and its id there, in the Data Source
+/// page's order: two or more for an article they send duplicate records of.
+pub fn article_records(article: usize) -> Vec<(SharedString, SharedString)> {
+    SAMPLE_IMPORT_ROUTES
+        .iter()
+        .flat_map(|(name, route)| {
+            sample_records(route)
+                .iter()
+                .filter(move |record| record.article == article)
+                .map(move |record| (SharedString::from(*name), record.id.clone()))
+        })
         .collect()
 }
 
@@ -233,12 +165,13 @@ pub struct RecordCounts {
     pub kept: u64,
 }
 
-/// A record a data source sent: the sample article it is a record of, and
-/// the source's route.
+/// A record a data source sent: the sample article it is a record of, the
+/// source's route and the record's id in it (see [`SourceRecord::id`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub article: usize,
     pub source: SharedString,
+    pub id: SharedString,
 }
 
 /// The records a row receives, and those it keeps of them, which it
@@ -271,9 +204,10 @@ pub fn record_flow(rows: &[RecordRow]) -> Vec<RowRecords> {
                     .sources
                     .iter()
                     .flat_map(|route| {
-                        source_records(route).into_iter().map(|article| Record {
-                            article,
+                        sample_records(route).iter().map(|record| Record {
+                            article: record.article,
                             source: route.clone(),
+                            id: record.id.clone(),
                         })
                     })
                     .collect(),
@@ -369,36 +303,100 @@ mod tests {
         }
     }
 
+    /// The record of `article` that `route` sends, its first.
+    fn record_of(route: &str, article: usize) -> &'static SourceRecord {
+        sample_records(route)
+            .iter()
+            .find(|record| record.article == article)
+            .expect("a record of it")
+    }
+
+    /// The record `id` that `route` sends.
+    fn record(route: &str, id: &str) -> Record {
+        let record = sample_records(route)
+            .iter()
+            .find(|record| record.id == id)
+            .expect("the record");
+        Record {
+            article: record.article,
+            source: route.into(),
+            id: record.id.clone(),
+        }
+    }
+
     #[test]
     fn the_sources_hold_the_sample_articles_some_of_them_twice() {
         let count = |route| source_records(route).len();
         assert_eq!(
             (count(PREPRINTS), count(PUBMED), count(OPENALEX)),
-            (20, 60, 70)
+            (6, 60, 75)
         );
         // Together they hold each article, some of them in two or three.
         assert_eq!(held(&[PREPRINTS, PUBMED, OPENALEX]).len(), 100);
         assert_eq!(held(&[PUBMED, OPENALEX]).len(), 100);
-        assert_eq!(held(&[PREPRINTS, PUBMED]).len(), 70);
+        assert_eq!(held(&[PREPRINTS, PUBMED]).len(), 63);
         assert_eq!(held(&[PREPRINTS, OPENALEX]).len(), 70);
-        // A source holds an article once.
-        for route in [PREPRINTS, PUBMED, OPENALEX] {
-            assert_eq!(held(&[route]).len(), count(route), "{route}");
-        }
+        // PubMed Mirror holds an article once; OpenAlex 5 twice or three
+        // times, as other works of them, and Europe PMC preprints one of
+        // its 5 twice.
+        assert_eq!(held(&[PUBMED]).len(), 60);
+        assert_eq!(held(&[OPENALEX]).len(), 70);
+        assert_eq!(held(&[PREPRINTS]).len(), 5);
         // Other sources hold none.
         assert_eq!(count("imported-file:a.ris"), 0);
         // The sources that hold an article, by name.
-        assert_eq!(article_sources(0), ["Europe PMC preprints", "OpenAlex"]);
+        assert_eq!(article_sources(0), ["OpenAlex"]);
         assert_eq!(article_sources(4), ["Europe PMC PubMed Mirror", "OpenAlex"]);
+        assert_eq!(article_sources(13), ["Europe PMC preprints", "OpenAlex"]);
         assert_eq!(article_sources(9), ["Europe PMC PubMed Mirror"]);
+    }
+
+    #[test]
+    fn each_source_sends_its_own_record_of_an_article() {
+        // PubMed's record of the fifth article, through Europe PMC, its
+        // abstract in markup, and OpenAlex's work of it, the abstract
+        // rebuilt from its words: the same DOI and PMID.
+        let (pubmed, openalex) = (record_of(PUBMED, 4), record_of(OPENALEX, 4));
+        assert_eq!(pubmed.id, "PMID:21689406");
+        assert_eq!(openalex.id, "W2154503433");
+        assert_eq!(pubmed.doi.as_deref(), Some("10.1186/1471-2296-12-52"));
+        assert_eq!((&openalex.doi, &openalex.pmid), (&pubmed.doi, &pubmed.pmid));
+        let starts = |record: &SourceRecord, start| {
+            record
+                .abstract_text
+                .as_deref()
+                .is_some_and(|text| text.starts_with(start))
+        };
+        assert!(starts(pubmed, "<h4>Background</h4>Excessive use"));
+        assert!(starts(openalex, "BACKGROUND: Excessive use"));
+        assert_eq!(pubmed.authors[0], "Bjerrum, Lars");
+        assert_eq!(openalex.authors[0], "Lars Bjerrum");
+        // A preprint of the fourteenth, on Research Square, which OpenAlex
+        // has as a work of its own too.
+        let preprint = record_of(PREPRINTS, 13);
+        assert_eq!(preprint.doi.as_deref(), Some("10.21203/rs.3.rs-44737/v2"));
+        assert!(
+            sample_records(OPENALEX)
+                .iter()
+                .any(|record| record.article == 13 && record.doi == preprint.doi)
+        );
+        // Where PubMed doesn't have an article, its record is the sample's.
+        let sample = record_of(PUBMED, 94);
+        assert_eq!(
+            (sample.id.as_ref(), &sample.pmid),
+            ("sample:pubmed:94", &None)
+        );
+        assert_eq!(llm_model(), "claude-opus-5-5");
     }
 
     #[test]
     fn records_flow_down_the_rows_and_deduplicate_keeps_one_of_each() {
         use LevelKind::*;
-        // PubMed's 60 and OpenAlex's 70 records come down; the LLM finds
-        // 30 of them duplicates, and every row under it gets the other 100.
-        // The first row receives none and the last forwards none.
+        // PubMed's 60 and OpenAlex's 75 records come down; the LLM finds 34
+        // of them duplicates, and every row under it gets the other 101:
+        // one of each article, and a conference abstract it judged a report
+        // of its own. The first row receives none and the last forwards
+        // none.
         assert_eq!(
             record_counts(&[
                 sources(&[PUBMED, OPENALEX]),
@@ -407,13 +405,13 @@ mod tests {
                 row(AiAnalysis, Some(Analysis::CountRecords)),
             ]),
             [
-                counts(None, Some(130), 130),
-                counts(Some(130), Some(100), 100),
-                counts(Some(100), Some(100), 100),
-                counts(Some(100), None, 100),
+                counts(None, Some(135), 135),
+                counts(Some(135), Some(101), 101),
+                counts(Some(101), Some(101), 101),
+                counts(Some(101), None, 101),
             ]
         );
-        // With the preprints too, 50 of the 150 records are duplicates.
+        // With the preprints too, 141 records.
         assert_eq!(
             record_counts(&[
                 sources(&[PREPRINTS, PUBMED, OPENALEX]),
@@ -421,9 +419,9 @@ mod tests {
                 dedup(MatchBy::Llm),
             ]),
             [
-                counts(None, Some(150), 150),
-                counts(Some(150), Some(150), 150),
-                counts(Some(150), None, 100),
+                counts(None, Some(141), 141),
+                counts(Some(141), Some(141), 141),
+                counts(Some(141), None, 101),
             ]
         );
         // A row with no boxes, which no arrow runs to, receives and forwards
@@ -437,7 +435,7 @@ mod tests {
                 row(AiAnalysis, Some(Analysis::CountRecords)),
             ]),
             [
-                counts(None, Some(70), 70),
+                counts(None, Some(75), 75),
                 counts(Some(0), Some(0), 0),
                 counts(Some(0), Some(0), 0),
                 counts(Some(0), None, 0),
@@ -451,25 +449,28 @@ mod tests {
             sources(&[PUBMED, OPENALEX]),
             row(LevelKind::AiAnalysis, Some(Analysis::Deduplicate)),
         ]);
-        let record = |article, source: &str| Record {
-            article,
-            source: source.into(),
-        };
         // The sources' records come down source by source: the fifth
         // article's from PubMed Mirror, then from OpenAlex.
         let received = &flow[1].received;
-        assert_eq!(received[0], record(4, PUBMED));
+        assert_eq!(received[0], record(PUBMED, "PMID:21689406"));
         assert_eq!(received.iter().filter(|r| r.article == 4).count(), 2);
         // Deduplicate keeps the first of them, PubMed Mirror's, and
         // OpenAlex's of the articles it alone holds. By their identifiers,
-        // the default, it doesn't find the copies of the three articles
-        // with no DOI that both hold: PubMed Mirror's has a PMID, and
-        // OpenAlex's is keyed by title, year and first author.
+        // the default, it finds 27 of the 35 duplicates: not the copies of
+        // the three Chinese articles with no DOI, whose titles it can't key,
+        // nor the other works OpenAlex has, each with a DOI of its own.
         let kept = &flow[1].kept;
-        assert_eq!(kept.len(), 103);
-        assert!(kept.contains(&record(4, PUBMED)) && !kept.contains(&record(4, OPENALEX)));
-        assert!(kept.contains(&record(0, OPENALEX)));
-        assert!(kept.contains(&record(94, PUBMED)) && kept.contains(&record(94, OPENALEX)));
+        assert_eq!(kept.len(), 108);
+        assert!(kept.contains(&record(PUBMED, "PMID:21689406")));
+        assert!(!kept.contains(&record(OPENALEX, "W2154503433")));
+        assert!(kept.contains(&record_at(OPENALEX, 0)));
+        assert!(kept.contains(&record(PUBMED, "sample:pubmed:94")));
+        assert!(kept.contains(&record(OPENALEX, "sample:openalex:94")));
+    }
+
+    /// The first record of `article` that `route` sends.
+    fn record_at(route: &str, article: usize) -> Record {
+        record(route, &record_of(route, article).id)
     }
 
     #[test]
@@ -477,77 +478,38 @@ mod tests {
         let all = [PREPRINTS, PUBMED, OPENALEX];
         let received = &record_flow(&[sources(&all), dedup(MatchBy::Identifiers)])[1].received;
         let duplicates = |by| received.len() - deduplicated(received, by).len();
-        // Of the 150 records, 50 are duplicates. The identifiers find the
-        // 27 copies OpenAlex and PubMed Mirror send of articles with a DOI,
-        // but no preprint's, whose DOI is its own; the text the 15 sent
-        // word for word; and the LLM, looking past headings and markup,
-        // all 50.
-        assert_eq!(duplicates(MatchBy::Identifiers), 27);
-        assert_eq!(duplicates(MatchBy::Content), 15);
-        assert_eq!(duplicates(MatchBy::Llm), 50);
-        let kept = |by, article, source: &str| {
-            deduplicated(received, by).contains(&Record {
-                article,
-                source: source.into(),
-            })
-        };
-        // The fifth article's preprint and PubMed Mirror's copy have the
-        // same title and abstract, and different DOIs: the text finds
-        // PubMed Mirror's a duplicate of the preprint, the identifiers not.
-        assert!(kept(MatchBy::Identifiers, 5, PUBMED));
-        assert!(!kept(MatchBy::Content, 5, PUBMED));
-        // OpenAlex's has no section headings, so only the DOI and the LLM
-        // find it.
-        assert!(!kept(MatchBy::Identifiers, 5, OPENALEX));
-        assert!(kept(MatchBy::Content, 5, OPENALEX));
-        assert!(!kept(MatchBy::Llm, 5, OPENALEX));
-        // The sixteenth's preprint has its abstract in markup.
-        assert!(kept(MatchBy::Content, 15, PUBMED));
-        assert!(!kept(MatchBy::Llm, 15, PUBMED));
-        // Two sources: PubMed Mirror's 60 records and OpenAlex's 70.
+        // Of the 141 records, 41 are of an article another is of. The
+        // identifiers find 30, those that share a DOI; the text 5, those
+        // sent word for word; and the LLM 40, all but a conference
+        // abstract.
+        let articles: HashSet<usize> = received.iter().map(|record| record.article).collect();
+        assert_eq!((received.len(), received.len() - articles.len()), (141, 41));
+        assert_eq!(MatchBy::ALL.map(duplicates), [30, 5, 40]);
+        let kept = |by, record| deduplicated(received, by).contains(&record);
+        // PubMed's abstract of the fifth article has its headings in
+        // markup, "<h4>Background</h4>", and OpenAlex's in capitals,
+        // "BACKGROUND:": the DOI and the LLM find OpenAlex's a duplicate,
+        // the text not.
+        let openalex = record(OPENALEX, "W2154503433");
+        assert!(!kept(MatchBy::Identifiers, openalex.clone()));
+        assert!(kept(MatchBy::Content, openalex.clone()));
+        assert!(!kept(MatchBy::Llm, openalex));
+        // The fifty-first was posted twice on Research Square, each with a
+        // DOI of its own: the text and the LLM find the second a duplicate,
+        // the DOIs not.
+        let second = record(PREPRINTS, "PPR:PPR564226");
+        assert!(kept(MatchBy::Identifiers, second.clone()));
+        assert!(!kept(MatchBy::Content, second.clone()));
+        assert!(!kept(MatchBy::Llm, second));
+        // A conference abstract of the sixty-sixth's study the LLM judged a
+        // report of its own.
+        assert!(kept(MatchBy::Llm, record(OPENALEX, "W2749087636")));
+        // Two sources: PubMed Mirror's 60 records and OpenAlex's 75, 35
+        // duplicates.
         let received =
             &record_flow(&[sources(&[PUBMED, OPENALEX]), dedup(MatchBy::Llm)])[1].received;
         let duplicates = |by| received.len() - deduplicated(received, by).len();
-        assert_eq!(MatchBy::ALL.map(duplicates), [27, 8, 30]);
-    }
-
-    #[test]
-    fn each_source_sends_what_it_says_of_an_article() {
-        let citation = |route| record_citation(route, 4).expect("a record of it");
-        let (pubmed, openalex, preprint) =
-            (citation(PUBMED), citation(OPENALEX), citation(PREPRINTS));
-        // PubMed Mirror's as the sample has it, with a PMID and the
-        // abstract's section headings.
-        assert_eq!(pubmed.doi.as_deref(), Some("10.1186/1471-2296-12-52"));
-        assert!(pubmed.pmid.is_some());
-        assert!(
-            pubmed
-                .abstract_text
-                .as_deref()
-                .is_some_and(|text| text.starts_with("BACKGROUND: "))
-        );
-        assert_eq!(pubmed.year.as_deref(), Some("2011"));
-        // OpenAlex's with the DOI, no PMID and no headings.
-        assert_eq!(openalex.doi, pubmed.doi);
-        assert_eq!(openalex.pmid, None);
-        let text = openalex.abstract_text.as_deref().unwrap_or_default();
-        assert!(text.starts_with("Excessive use") && !text.contains("METHODS:"));
-        assert_eq!(
-            (&openalex.title, &openalex.authors),
-            (&pubmed.title, &pubmed.authors)
-        );
-        // A preprint's with a DOI of its own.
-        assert!(
-            preprint
-                .doi
-                .as_deref()
-                .is_some_and(|doi| doi.starts_with("10.1101/"))
-        );
-        assert_eq!(preprint.abstract_text, pubmed.abstract_text);
-        let marked = record_citation(PREPRINTS, 15).and_then(|citation| citation.abstract_text);
-        assert!(marked.is_some_and(|text| text.starts_with("<jats:p>")));
-        // A source that holds none sends none.
-        assert_eq!(record_citation("imported-file:a.ris", 4), None);
+        assert_eq!(MatchBy::ALL.map(duplicates), [27, 4, 34]);
     }
 
     #[test]
@@ -585,14 +547,14 @@ mod tests {
                 })
                 .count()
         };
-        // Keeping nothing picked, it passes on all 130.
+        // Keeping nothing picked, it passes on all 135.
         let flow = record_flow(&rows(Vec::new()));
-        assert_eq!(flow[3].received.len(), 130);
+        assert_eq!(flow[3].received.len(), 135);
         // Keeping "yes", those whose articles answer yes, which Count
         // records under it receives; with "maybe" too, those as well.
         let all = &flow[2].received;
         let yes = giving(&["yes"], all);
-        assert!(0 < yes && yes < 130);
+        assert!(0 < yes && yes < 135);
         let flow = record_flow(&rows(vec![kept(&["yes"])]));
         assert_eq!(flow[2].kept.len(), yes);
         assert_eq!(flow[3].received, flow[2].kept);

@@ -46,7 +46,7 @@ use crate::{
 pub(crate) use analysis_page::notice;
 pub use analysis_page::{AnalysisPage, answer_filters, kept_answers, open_analysis_page};
 pub use compare::{ComparePage, CompareSettings, CompareSettingsPage};
-pub use deduplicate::{Citation, MATCH_BY_LABEL, MatchBy, without_headings};
+pub use deduplicate::{Citation, MATCH_BY_LABEL, MatchBy};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,

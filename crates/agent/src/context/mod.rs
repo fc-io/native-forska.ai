@@ -481,17 +481,19 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     let held = |route: &str| format_count(source_records(route).len() as u64);
     out.push_str(&format!(
         "Rows from the top. Records flow down from the data sources, through each \
-         row to the next. The records are simulated by this prototype, as the 🔬 \
-         page counts them: sample articles on antibiotic stewardship, spread over \
-         the sources, a record each, so that an article two or three sources hold \
-         comes down as two or three records. Europe PMC preprints hold {} records, \
+         row to the next. The records are this prototype's sample, as the 🔬 \
+         page counts them: articles on antibiotic stewardship, spread over the \
+         sources, each source sending its own real record of an article, so that an \
+         article two or three sources hold comes down as two or three records, and \
+         OpenAlex sends a few twice, as other works of a study (a preprint or a \
+         conference abstract). Europe PMC preprints hold {} records, \
          Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; other \
          sources hold none. An AI Classifier row and an \
          Analysis or transformation row forward all the records they receive, but one running \
          Deduplicate keeps the first record of each study it finds, the way it is set to, \
-         and forwards those (the sources' records of an article differ: PubMed Mirror's \
-         has a PMID and the abstract's headings, OpenAlex's no headings, a preprint's a \
-         DOI of its own, some in markup), and one running \
+         and forwards those (PubMed Mirror's abstracts carry markup, OpenAlex's are \
+         rebuilt from their words, a preprint has a DOI of its own; the LLM's verdicts \
+         are Claude's on the sample, copied), and one running \
          the Filter forwards those whose articles give, to each AI Classifier prompt with \
          answers picked, one of them (each article's answer to a prompt is made up, the \
          same each time). One running Compare forwards all it receives, and compares the \

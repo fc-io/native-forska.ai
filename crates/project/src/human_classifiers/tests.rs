@@ -25,7 +25,7 @@ use crate::{
     file::{ProjectKey, SEEDED_PROJECTS, move_project, read_project, read_project_file},
     layout::Layout,
     level::LevelKind,
-    records::{EUROPE_PMC_PREPRINTS_ROUTE, OPENALEX_ROUTE},
+    records::{EUROPE_PMC_PUBMED_ROUTE, OPENALEX_ROUTE},
     reviews::{ArticleDetails, Reviews},
     setup::{received_articles, row_missing},
     tree::TreeItem,
@@ -789,14 +789,14 @@ fn the_page_works_on_the_records_received_and_shows_one_column_for_one_reviewer(
     let received = |cx: &mut TestAppContext| cx.read(|cx| received_articles(&setup, 2, cx));
     assert_eq!(received(cx).len(), 100);
 
-    // With the preprints alone on, the 20 articles they hold.
-    let preprints = HashSet::from([SharedString::from(EUROPE_PMC_PREPRINTS_ROUTE)]);
+    // With the PubMed Mirror alone on, the 60 articles it holds.
+    let pubmed = HashSet::from([SharedString::from(EUROPE_PMC_PUBMED_ROUTE)]);
     cx.update(|cx| {
         setup
             .data_sources
-            .update(cx, |sources, cx| sources.set_enabled(1, preprints, cx))
+            .update(cx, |sources, cx| sources.set_enabled(1, pubmed, cx))
     });
-    assert_eq!(received(cx).len(), 20);
+    assert_eq!(received(cx).len(), 60);
     let line = |cx: &mut TestAppContext| {
         cx.read(|cx| {
             let humans = setup.human_classifiers.read(cx);
@@ -806,8 +806,8 @@ fn the_page_works_on_the_records_received_and_shows_one_column_for_one_reviewer(
     };
     let to_screen = pending(&received(cx)).len();
     assert!(to_screen > 1, "{to_screen}");
-    let held = 20 - to_screen;
-    assert_eq!(line(cx), format!("{held} of 20 decided \u{b7} 1 reviewer"));
+    let held = 60 - to_screen;
+    assert_eq!(line(cx), format!("{held} of 60 decided \u{b7} 1 reviewer"));
 
     // At random, your Yes on a record left to screen makes you a reviewer,
     // and the screening's decision shows beside yours.
@@ -820,7 +820,7 @@ fn the_page_works_on_the_records_received_and_shows_one_column_for_one_reviewer(
     assert_eq!(columns(cx), ["fredrik", YOU, "Decision"]);
     assert_eq!(
         line(cx),
-        format!("{} of 20 decided \u{b7} 2 reviewers", held + 1)
+        format!("{} of 60 decided \u{b7} 2 reviewers", held + 1)
     );
     let left = cx.read(|cx| page.read(cx).left(cx)).unwrap();
     assert_eq!(

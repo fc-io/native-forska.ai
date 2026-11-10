@@ -165,7 +165,9 @@ web app's `covidenceImportService.ts`); "Title and abstract", the same
 text but for case and spacing; and "LLM", an agent that judges which are
 the same study, looking past markup, capitals, punctuation and the
 section headings one abstract has and another lacks. Nothing asks an LLM
-yet: the prototype stands in for it with that text, stripped. What is
+yet: the sample's records come with the verdicts Claude gave, once, on
+each pair of them that share a DOI or PMID or most of their titles' words
+(`script/sample-records judge`). What is
 picked is the row's, kept while it runs another analysis, copied with the
 row, and in the TOML as its `match_by` (`"content"` or `"llm"`, left out
 for the default, `"identifiers"`).
@@ -389,20 +391,25 @@ for medicine), such as "4 Ascorbic Karolinska". The name shows, after a muted
 open, in the row's top left corner, level with the top of its boxes. Under it
 come the records the row received and forwarded ("Total records received:",
 "Total records forwarded:"; the last row only receives, and the data sources'
-row shows what they hold in all, "Total records:"), faked for now
-(`crates/project/src/records.rs`): the data sources hold the 100 sample
-articles the analysis page lists, a record each, Europe PMC preprints 20, Europe PMC PubMed
-Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
-three sources, so that 50 of their 150 records are duplicates; other
-sources hold none. An
+row shows what they hold in all, "Total records:"), from the sample
+(`crates/project/src/records/`): the data sources hold the 100 sample
+articles the analysis page lists, each sending its own record of an
+article, a real one, which `script/sample-records` fetched into
+`crates/project/src/records/sample_records.json`: Europe PMC PubMed Mirror
+60, the articles' PubMed records from Europe PMC, abstract markup
+(`<h4>Background</h4>`) and all; OpenAlex 75, the articles' works, their
+abstracts rebuilt from OpenAlex's index of their words, and other works of
+five of the studies, preprints and conference abstracts; and Europe PMC
+preprints 6, the preprints it has of five of them, one posted twice. Where a
+source doesn't have an article it holds (13 PubMed doesn't index, 4
+OpenAlex lacks), its record is the sample's own. Together they hold each
+article, and 41 of their 141 records are duplicates; other sources hold
+none. An
 AI Classifier, human classification or Analysis or transformation row forwards all it receives, but Deduplicate
-the first record of each study it finds. The sources' records of an
-article differ, as real ones do: PubMed Mirror's is the sample's, with a
-PMID (made up) and the section headings 68 of the abstracts have;
-OpenAlex's has the DOI, no PMID and no headings; a preprint's has a DOI of
-its own, and every other ten its abstract in JATS markup. Of the 150
-records, the identifiers find 27 duplicates, the title and abstract 15 and
-the LLM all 50; with PubMed Mirror and OpenAlex on, 27, 8 and 30 of 130. The Filter forwards the records
+the first record of each study it finds: of the 141, the identifiers find
+30, those that share a DOI; the title and abstract 5, those sent word for
+word; and the LLM 40, all but a conference abstract it judged a report of
+its own. With PubMed Mirror and OpenAlex on, 27, 4 and 34 of 135. The Filter forwards the records
 whose articles give, to each AI Classifier with answers picked on its
 settings or analysis page, one of them (an article's answer to a prompt is
 made up, the same each time, as its analysis page shows it), so a Count
@@ -880,7 +887,7 @@ db, ui ← workspace ← editor ┐
 - `project`: the 🔬 project's setup and its pages, a folder per feature.
   The model the pages share is at the top: the rows and their kinds
   (`level.rs`), the setup with its run and revision (`setup.rs`) and the
-  record counts (`records.rs`). Each folder holds its model in `mod.rs`
+  record counts (`records/`, with the sample sources' records). Each folder holds its model in `mod.rs`
   and its pages beside it: `tree/` (the 🔬 page), `layout/` (its TOML and
   the TOML view), `file/` (the project files that TOML is kept in, the 🔬
   tab built from one, the `FileWriter` that writes them and the prompt

@@ -8,14 +8,14 @@ use super::analyses::row_name_of;
 use super::*;
 
 /// The Europe PMC PubMed Mirror's and OpenAlex's places among the data
-/// sources, which hold 60 and 70 records of the sample articles, 30 of
-/// those in both.
+/// sources, which send 60 and 75 records of the sample articles, 35 of
+/// them copies.
 const PUBMED: usize = 1;
 const OPENALEX: usize = 2;
 
 /// The Filter analysis page of a row running the Filter, shown from its
-/// box's eye button, and the list on it: the 130 records of the Europe PMC
-/// PubMed Mirror and OpenAlex, 30 of them copies.
+/// box's eye button, and the list on it: the 135 records of the Europe PMC
+/// PubMed Mirror and OpenAlex, 35 of them copies.
 pub(super) fn filter_analysis_page(h: &mut Harness) -> (Entity<AnalysisPage>, Entity<ReviewsView>) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
@@ -203,8 +203,8 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
         })
     };
 
-    // The 130 records, 50 of them shown, the filters over them.
-    assert_eq!(read(&mut h), (130, 50, 0));
+    // The 135 records, 50 of them shown, the filters over them.
+    assert_eq!(read(&mut h), (135, 50, 0));
     for selector in [
         "reviews-filters",
         "reviews-dates",
@@ -221,12 +221,16 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
         assert!(h.drawn(selector.into()), "{selector} is drawn");
     }
     assert!(!h.drawn("reviews-row-50".into()));
-    // An article both sources hold shows twice, one under the other, each
-    // copy marked a duplicate: the fifth article's are the fifth and sixth
-    // rows.
-    assert!(!h.drawn("reviews-row-3-duplicate".into()));
-    assert!(h.drawn("reviews-row-4-duplicate".into()));
+    // An article sent twice shows twice, one under the other, each copy
+    // marked a duplicate: the second article's, OpenAlex's work of it and
+    // of its conference abstract, are the second and third rows, and the
+    // fifth's, PubMed Mirror's and OpenAlex's, the sixth and seventh.
+    assert!(!h.drawn("reviews-row-0-duplicate".into()));
+    assert!(h.drawn("reviews-row-1-duplicate".into()));
+    assert!(h.drawn("reviews-row-2-duplicate".into()));
+    assert!(!h.drawn("reviews-row-4-duplicate".into()));
     assert!(h.drawn("reviews-row-5-duplicate".into()));
+    assert!(h.drawn("reviews-row-6-duplicate".into()));
     assert!(!h.drawn("reviews-calendar".into()));
     assert!(!h.drawn("reviews-selection".into()));
     assert!(!h.drawn("reviews-empty".into()));
@@ -267,36 +271,36 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     let check = h.bounds("reviews-row-0-check".into());
     assert_eq!(select_all.center().x, check.center().x);
     h.click(select_all.center(), MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 50, 50));
+    assert_eq!(read(&mut h), (135, 50, 50));
     assert!(h.drawn("reviews-selection".into()));
     let matching = h.bounds("reviews-select-matching".into()).center();
     h.click(matching, MouseButton::Left);
     assert!(h.cx.read(|cx| reviews.read(cx).all_matching()));
     let check = h.bounds("reviews-row-0-check".into()).center();
     h.click(check, MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 50, 49));
+    assert_eq!(read(&mut h), (135, 50, 49));
     assert!(!h.cx.read(|cx| reviews.read(cx).all_matching()));
     assert!(!h.drawn("reviews-selection".into()));
     // The note gone, the table moved up.
     let check = h.bounds("reviews-row-0-check".into()).center();
     h.click(check, MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 50, 50));
+    assert_eq!(read(&mut h), (135, 50, 50));
     // The note back, the table moved down again.
     let select_all = h.bounds("reviews-select-all".into()).center();
     h.click(select_all, MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 50, 0));
+    assert_eq!(read(&mut h), (135, 50, 0));
 
     // "Load More" shows another 50, then the rest, and then reads "All
     // Loaded".
     let more = h.bounds("reviews-top-load-more".into()).center();
     h.click(more, MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 100, 0));
+    assert_eq!(read(&mut h), (135, 100, 0));
     assert!(h.drawn("reviews-row-99".into()));
     h.click(more, MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 130, 0));
-    assert!(h.drawn("reviews-row-129".into()));
+    assert_eq!(read(&mut h), (135, 135, 0));
+    assert!(h.drawn("reviews-row-134".into()));
     h.click(more, MouseButton::Left);
-    assert_eq!(read(&mut h), (130, 130, 0));
+    assert_eq!(read(&mut h), (135, 135, 0));
 
     // The calendar button opens a calendar; a day picked starts the range
     // of upload days and the next ends it, which applies it and closes the
@@ -315,7 +319,7 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     });
     h.draw();
     assert!(h.cx.read(|cx| reviews.read(cx).calendar_open()));
-    assert_eq!(read(&mut h).0, 130);
+    assert_eq!(read(&mut h).0, 135);
     h.cx.update(|_, cx| {
         calendar.update(cx, |calendar, cx| {
             calendar.activate_date(day("2026-10-31"), cx)
@@ -338,12 +342,12 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     });
     // All but the record of the article with no upload day.
     let between = read(&mut h).0;
-    assert!(0 < between && between < 130);
+    assert!(0 < between && between < 135);
     let dates = h.bounds("reviews-dates".into()).center();
     h.click(dates, MouseButton::Left);
     let clear = h.bounds("reviews-clear-dates".into()).center();
     h.click(clear, MouseButton::Left);
-    assert_eq!(read(&mut h).0, 130);
+    assert_eq!(read(&mut h).0, 135);
     assert!(!h.cx.read(|cx| reviews.read(cx).calendar_open()));
     assert_eq!(h.cx.read(|cx| reviews.read(cx).query().from), None);
 
@@ -353,14 +357,14 @@ fn the_filter_analysis_page_lists_the_judged_articles(cx: &mut TestAppContext) {
     h.draw();
     h.cx.simulate_input("antimicrobial");
     assert_eq!(h.cx.read(|cx| search.read(cx).value()), "antimicrobial");
-    assert_eq!(read(&mut h).0, 130);
+    assert_eq!(read(&mut h).0, 135);
     h.keys("enter");
     assert_eq!(
         h.cx.read(|cx| reviews.read(cx).query().search.clone()),
         "antimicrobial"
     );
     let found = read(&mut h).0;
-    assert!(0 < found && found < 130);
+    assert!(0 < found && found < 135);
     h.cx.read(|cx| {
         assert!(
             reviews
@@ -447,8 +451,8 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
     assert!(answers.bottom() < h.bounds("reviews-filters".into()).top());
     let yes = given(&mut h, &reviews, &filters[0], &["yes"]);
     let maybe = given(&mut h, &reviews, &filters[0], &["maybe"]);
-    assert!(0 < yes && yes < 130 && 0 < maybe && maybe < 130);
-    assert_eq!(count(&mut h), 130);
+    assert!(0 < yes && yes < 135 && 0 < maybe && maybe < 135);
+    assert_eq!(count(&mut h), 135);
 
     // A click opens its list, where each answer clicked toggles, the list
     // staying open, and the articles narrow to those that gave one picked,
@@ -479,7 +483,7 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
     let remove = h.bounds("reviews-answers-0-chip-2-remove".into()).center();
     h.click(remove, MouseButton::Left);
     assert_eq!(picked(&mut h, &reviews, &key), Vec::<String>::new());
-    assert_eq!(count(&mut h), 130);
+    assert_eq!(count(&mut h), 135);
     assert!(!h.drawn("reviews-answers-0-option-0".into()));
     assert!(!h.drawn("reviews-answers-0-chip-2".into()));
     // The cross at its end unpicks them all.
@@ -529,7 +533,7 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
         assert!(view.query().answers.is_empty());
         assert!(view.answer_select(&key).is_none());
     });
-    assert_eq!(count(&mut h), 130);
+    assert_eq!(count(&mut h), 135);
     assert!(h.drawn("reviews-answers-0".into()));
     assert!(!h.drawn("reviews-answers-1".into()));
     // With no prompt that allows a list of answers, there are no selects.
@@ -663,7 +667,7 @@ fn a_filter_analysis_pages_split_keeps_its_filters(cx: &mut TestAppContext) {
     });
     h.draw();
     let found = h.cx.read(|cx| reviews.read(cx).results().len());
-    assert!(0 < found && found < 130);
+    assert!(0 < found && found < 135);
     h.keys("cmd-k right");
     let panes = h.panes();
     assert_eq!(panes.len(), 2);
@@ -697,12 +701,12 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
     };
     let (pubmed, openalex) = ("Europe PMC PubMed Mirror", "OpenAlex");
 
-    // The PubMed Mirror's 60 records and OpenAlex's 70, newest first, an
+    // The PubMed Mirror's 60 records and OpenAlex's 75, newest first, an
     // article's copies together, in the sources' order, each with its
     // source in a column of its own.
     let listed = records(&mut h);
-    assert_eq!(listed.len(), 130);
-    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 70));
+    assert_eq!(listed.len(), 135);
+    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 75));
     assert!(
         listed
             .windows(2)
@@ -725,8 +729,9 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
 
     // A row running Deduplicate inserted above, the page lists one record
     // of each study it finds, the first source's. By identifiers, the
-    // default, it keeps both copies of the three articles with no DOI
-    // that both hold: 103.
+    // default, it finds 27 of the 35 duplicates: not the copies of the
+    // three Chinese articles with no DOI, nor the other works OpenAlex has
+    // of five, each with a DOI of its own: 108.
     let tree = h.tree();
     let (levels, analyses) = h.cx.read(|cx| {
         let setup = tree.read(cx).setup();
@@ -745,9 +750,10 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
     });
     h.draw();
     let listed = records(&mut h);
-    assert_eq!(listed.len(), 103);
-    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 43));
-    // By the LLM, it finds them all: one record of each article, 100.
+    assert_eq!(listed.len(), 108);
+    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 48));
+    // By the LLM, all but a conference abstract of the sixty-sixth's study,
+    // which it judged a report of its own: 101.
     h.cx.update(|_, cx| {
         analyses.update(cx, |analyses, cx| {
             analyses.set_match_by(inserted, MatchBy::Llm, cx)
@@ -755,13 +761,14 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
     });
     h.draw();
     let listed = records(&mut h);
-    assert_eq!(listed.len(), 100);
-    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 40));
-    assert!(
-        listed
-            .windows(2)
-            .all(|pair| pair[0].article < pair[1].article)
-    );
+    assert_eq!(listed.len(), 101);
+    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 41));
+    let twice: Vec<usize> = listed
+        .windows(2)
+        .filter(|pair| pair[0].article == pair[1].article)
+        .map(|pair| pair[0].article)
+        .collect();
+    assert_eq!(twice, [65]);
     assert!(h.drawn("reviews-table".into()));
 }
 
@@ -818,8 +825,8 @@ fn count_records_under_the_filter_counts_the_records_it_keeps(cx: &mut TestAppCo
         h.cx.read(|cx| count_page.read(cx).received_records(cx).len())
     };
 
-    // Keeping every answer, the Filter passes on all 130 records.
-    assert_eq!(counted(&mut h), 130);
+    // Keeping every answer, the Filter passes on all 135 records.
+    assert_eq!(counted(&mut h), 135);
 
     // Keeping "yes", it passes on the records whose articles answer yes,
     // as its page lists them with "yes" picked; with "maybe" too, those
@@ -834,7 +841,7 @@ fn count_records_under_the_filter_counts_the_records_it_keeps(cx: &mut TestAppCo
     };
     keep(&mut h, "yes");
     let yes = given(&mut h, &reviews, &filter, &["yes"]);
-    assert!(0 < yes && yes < 130);
+    assert!(0 < yes && yes < 135);
     assert_eq!(counted(&mut h), yes);
     keep(&mut h, "maybe");
     assert_eq!(
