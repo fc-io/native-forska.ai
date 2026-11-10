@@ -22,10 +22,15 @@
 //! ends pick the numbers kept, which a line over it says. One whose
 //! numbers have no lower or upper bound, or a type the select doesn't
 //! offer, says every answer is kept. What is set lives in the
-//! [`Analyses`](super::Analyses) entity, by the row's id. Deduplicate and
-//! Count records keep no answers, so their pages, such as "Deduplicate
-//! settings", say they have nothing to set yet. Once the row no longer runs
-//! the analysis, the page says so.
+//! [`Analyses`](super::Analyses) entity, by the row's id.
+//!
+//! "Deduplicate settings" offers instead radio buttons for how Deduplicate
+//! finds duplicates (see [`MatchBy`]): by identifiers, as forska.ai's
+//! Covidence import does, the default; by title and abstract; or by an LLM.
+//! Under each, what it does, and how many duplicates it finds among the
+//! records the row receives. Count records keeps no answers, so its page
+//! says it has nothing to set yet. Once the row no longer runs the
+//! analysis, the page says so.
 //! Nothing here talks to the API.
 
 use std::collections::HashMap;
@@ -38,10 +43,14 @@ use workspace::{Item, Workspace};
 
 use crate::{
     ai_classifiers::Classifications,
-    analyses::{Analysis, ClassifierId, CompareSettingsPage, KeepOptions, TextKeep, regex_error},
+    analyses::{
+        Analysis, ClassifierId, CompareSettingsPage, KeepOptions, MATCH_BY_LABEL, MatchBy,
+        TextKeep, regex_error,
+    },
     branches::Branch,
     level::{Level, LevelKind},
-    setup::ProjectSetup,
+    records::{deduplicated, format_count},
+    setup::{ProjectSetup, row_records},
 };
 
 /// What screen readers call the page's list.
@@ -404,8 +413,12 @@ impl AnalysisSettingsPage {
     }
 
     /// What the analysis has to set: for the Filter, the AI Classifiers
-    /// above the row; for the others, nothing yet, as the page says.
+    /// above the row; for Deduplicate, how it finds duplicates; for Count
+    /// records, nothing yet, as the page says.
     fn render_settings(&self, cx: &App) -> Vec<AnyElement> {
+        if self.analysis == Analysis::Deduplicate {
+            return self.render_match_by(cx);
+        }
         match self.analysis.nothing_to_set() {
             None => self.render_classifiers(cx),
             Some(text) => vec![
@@ -417,6 +430,84 @@ impl AnalysisSettingsPage {
                     .into_any_element(),
             ],
         }
+    }
+
+    /// How Deduplicate finds duplicates, a radio button for each way, and
+    /// under it what it does and how many duplicates it finds among the
+    /// records the row receives.
+    fn render_match_by(&self, cx: &App) -> Vec<AnyElement> {
+        let colors = theme::colors(cx);
+        let (row, analyses) = (self.row, &self.setup.analyses);
+        let picked = analyses.read(cx).match_by(row);
+        let received = row_records(&self.setup, row, cx);
+        let last = MatchBy::ALL.len() - 1;
+        let ways = MatchBy::ALL.into_iter().enumerate().map(|(ix, by)| {
+            let name = by.name();
+            let selector = format!("analysis-settings-match-by-{name}");
+            let radio = {
+                let analyses = analyses.clone();
+                let selector = selector.clone();
+                list_page::radio(
+                    SharedString::from(format!("analysis-settings-match-by-{name}")),
+                    by.label().into(),
+                    picked == by,
+                    colors,
+                )
+                .debug_selector(move || selector)
+                .on_click(move |_, _, cx| {
+                    analyses.update(cx, |analyses, cx| analyses.set_match_by(row, by, cx))
+                })
+            };
+            let row_selector = selector.clone();
+            let found = (!received.is_empty()).then(|| {
+                let duplicates = received.len() - deduplicated(&received, by).len();
+                let duplicates = match duplicates {
+                    0 => "no duplicates".to_string(),
+                    1 => "1 duplicate".to_string(),
+                    n => format!("{} duplicates", format_count(n as u64)),
+                };
+                let selector = format!("{selector}-found");
+                div()
+                    .debug_selector(move || selector)
+                    .text_color(colors.text)
+                    .child(format!(
+                        "Finds {duplicates} among the {} records the row receives.",
+                        format_count(received.len() as u64)
+                    ))
+            });
+            let description = div()
+                .pl(RADIO_INDENT)
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_muted)
+                .child(by.description())
+                .children(found);
+            list_page::list_row(
+                ElementId::NamedInteger("analysis-settings-match-by".into(), ix as u64),
+                by.label().into(),
+                ix == last,
+                colors,
+            )
+            .role(Role::Group)
+            .debug_selector(move || format!("{row_selector}-row"))
+            .flex_col()
+            .items_start()
+            .gap_1()
+            .child(radio)
+            .child(description)
+        });
+        let list =
+            list_page::group_rows("analysis-settings-match-by".into(), MATCH_BY_LABEL, colors)
+                .debug_selector(|| "analysis-settings-match-by".into())
+                .role(Role::RadioGroup)
+                .children(ways)
+                .into_any_element();
+        vec![
+            list_page::section_heading(MATCH_BY_LABEL, None, colors).into_any_element(),
+            list,
+        ]
     }
 
     /// What the answers are for, then the AI Classifiers above the row, in

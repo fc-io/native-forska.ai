@@ -251,6 +251,9 @@ impl TreeLayout {
                 if row.kind == Some(LevelKind::HumanClassifiers) {
                     resolved.human = row.human.clone();
                 }
+                if row.runs_deduplicate() {
+                    resolved.match_by = match_by_field(row.match_by.unwrap_or_default());
+                }
                 if row.runs_compare() {
                     (resolved.compare_with, resolved.imported_projects) =
                         compare_fields(&compare_settings_of(row));
@@ -312,6 +315,9 @@ impl TreeLayout {
                     .update(cx, |humans, cx| humans.set(row.id, row.human.clone(), cx)),
                 Some(LevelKind::AiAnalysis) => self.analyses.update(cx, |analyses, cx| {
                     analyses.set(row.id, row.analysis, cx);
+                    if row.runs_deduplicate() {
+                        analyses.set_match_by(row.id, row.match_by.unwrap_or_default(), cx);
+                    }
                     if row.runs_compare() {
                         analyses.set_compare_settings(row.id, compare_settings_of(row), cx);
                     }
@@ -398,6 +404,9 @@ pub(crate) fn read(
                 Some(LevelKind::HumanClassifiers) => layout_row.human = humans.human(row).cloned(),
                 _ => {}
             }
+            if layout_row.runs_deduplicate() {
+                layout_row.match_by = match_by_field(analyses.match_by(row));
+            }
             if layout_row.runs_compare() {
                 let settings = analyses.compare_settings(row).cloned().unwrap_or_default();
                 (layout_row.compare_with, layout_row.imported_projects) = compare_fields(&settings);
@@ -448,6 +457,12 @@ fn compare_fields(
         (!ids.is_empty()).then_some(ids),
         (!imported.is_empty()).then(|| imported.clone()),
     )
+}
+
+/// What a row running Deduplicate that finds duplicates `by` holds in
+/// `match_by`: none for the default.
+fn match_by_field(by: MatchBy) -> Option<MatchBy> {
+    (by != MatchBy::default()).then_some(by)
 }
 
 /// What the `compare_with` and `imported_projects` of `row` set.
@@ -584,6 +599,7 @@ pub(crate) fn fresh(levels: &Levels) -> Layout {
             prompts: (level.kind == Some(LevelKind::AiClassifiers)).then(Vec::new),
             model: None,
             analysis: None,
+            match_by: None,
             compare_with: None,
             keep: None,
             imported_projects: None,
@@ -615,6 +631,7 @@ fn layout_row(
         prompts: None,
         model: None,
         analysis: None,
+        match_by: None,
         compare_with: None,
         keep: None,
         imported_projects: None,

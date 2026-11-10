@@ -271,7 +271,8 @@ fn render_article(
 }
 
 /// The box that says which sources hold the article, when two or more do:
-/// each sends a record of it, and Deduplicate keeps the first.
+/// each sends a record of it, and Deduplicate keeps the first of those it
+/// finds to be one study.
 fn render_duplicates(sources: Vec<SharedString>, colors: theme::ThemeColors) -> impl IntoElement {
     let count = sources.len();
     div()
@@ -300,7 +301,7 @@ fn render_duplicates(sources: Vec<SharedString>, colors: theme::ThemeColors) -> 
         )
         .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(format!(
             "{count} data sources hold this article, a record each; Deduplicate \
-                     keeps the first."
+                     keeps the first of those it finds to be one study."
         )))
         .child(
             div()

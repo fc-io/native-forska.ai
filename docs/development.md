@@ -151,10 +151,23 @@ Deduplicate have no buttons: under their names they show counts of the
 records the row receives, as the row's info counts them, and clicking one
 opens its settings page ("Count records settings"). Count records' box
 shows how many there are; Deduplicate's how many are duplicates and how
-many remain once they are removed, one record of each article, which its
-row passes on (below). Neither keeps answers, so the analysis
-page lists the records with no answer filters, and the settings page has
-nothing to set yet.
+many remain once they are removed, one record of each study it finds,
+which its row passes on (below). Neither keeps answers, so the analysis
+page lists the records with no answer filters. Count records' settings
+page has nothing to set yet. "Deduplicate settings" picks, under "Find
+duplicates by", how it finds them, with radio buttons, each saying what it
+does and how many duplicates it finds among the records the row receives:
+"Identifiers, as the Covidence import" (the default), records with the
+same DOI, else PMID, else title, year and first author, keyed as
+forska.ai's Covidence import keys a study (`getCovidenceStudyKey` in the
+web app's `covidenceImportService.ts`); "Title and abstract", the same
+text but for case and spacing; and "LLM", an agent that judges which are
+the same study, looking past markup, capitals, punctuation and the
+section headings one abstract has and another lacks. Nothing asks an LLM
+yet: the prototype stands in for it with that text, stripped. What is
+picked is the row's, kept while it runs another analysis, copied with the
+row, and in the TOML as its `match_by` (`"content"` or `"llm"`, left out
+for the default, `"identifiers"`).
 Under each heading, one to a line, a checkbox for each of its prompt's
 allowed answers (yes, no, maybe; custom text's) picks the answers the
 filter keeps: a record is kept when each AI Classifier gives it an answer
@@ -382,8 +395,13 @@ Mirror 60 and OpenAlex 70, together each article, 40 of them in two or
 three sources, so that 50 of their 150 records are duplicates; other
 sources hold none. An
 AI Classifier, human classification or Analysis or transformation row forwards all it receives, but Deduplicate
-one record of each article: with PubMed Mirror and OpenAlex on, it gets
-130, finds 30 duplicates and forwards 100. The Filter forwards the records
+the first record of each study it finds. The sources' records of an
+article differ, as real ones do: PubMed Mirror's is the sample's, with a
+PMID (made up) and the section headings 68 of the abstracts have;
+OpenAlex's has the DOI, no PMID and no headings; a preprint's has a DOI of
+its own, and every other ten its abstract in JATS markup. Of the 150
+records, the identifiers find 27 duplicates, the title and abstract 15 and
+the LLM all 50; with PubMed Mirror and OpenAlex on, 27, 8 and 30 of 130. The Filter forwards the records
 whose articles give, to each AI Classifier with answers picked on its
 settings or analysis page, one of them (an article's answer to a prompt is
 made up, the same each time, as its analysis page shows it), so a Count

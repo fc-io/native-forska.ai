@@ -232,6 +232,7 @@ fn imported_layout(name: &str, kind: ProjectKind, file: Option<String>) -> Layou
         prompts: None,
         model: None,
         analysis: None,
+        match_by: None,
         compare_with: None,
         keep: None,
         imported_projects: None,

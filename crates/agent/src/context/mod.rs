@@ -318,7 +318,10 @@ the row's; it passes every record on with them.
 Filter keeps the records whose answers its settings pick (answers to keep \
 per prompt; for text, includes, a regex or an LLM judging against \
 criteria; for a range, the numbers kept). Deduplicate keeps one record of \
-each article. Count records counts them. Compare (below). Each box has an \
+each study, finding duplicates the way its settings pick: by identifiers \
+(DOI, else PMID, else title, year and first author, as forska.ai's \
+Covidence import; the default), by title and abstract word for word, or by \
+an LLM that looks past formatting and abstract headings. Count records counts them. Compare (below). Each box has an \
 eye button for the analysis's page and a cog wheel for its settings.
 - Compare sets the row's answers beside other forska.ai projects' \
 judgments on the same articles: AI projects (their model's), human \
@@ -469,6 +472,7 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                 .map(|route| route.clone().into())
                 .collect(),
             analysis: row.analysis,
+            match_by: row.match_by.unwrap_or_default(),
             kept: kept(ix, row),
         })
         .collect();
@@ -484,7 +488,10 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          Europe PMC PubMed Mirror {} and OpenAlex {}, together {} articles; other \
          sources hold none. An AI Classifier row and an \
          Analysis or transformation row forward all the records they receive, but one running \
-         Deduplicate keeps one record of each article and forwards those, and one running \
+         Deduplicate keeps the first record of each study it finds, the way it is set to, \
+         and forwards those (the sources' records of an article differ: PubMed Mirror's \
+         has a PMID and the abstract's headings, OpenAlex's no headings, a preprint's a \
+         DOI of its own, some in markup), and one running \
          the Filter forwards those whose articles give, to each AI Classifier prompt with \
          answers picked, one of them (each article's answer to a prompt is made up, the \
          same each time). One running Compare forwards all it receives, and compares the \
@@ -614,6 +621,11 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
                         analysis.name(),
                         analysis.description()
                     ));
+                    if analysis == Analysis::Deduplicate {
+                        let by = row.match_by.unwrap_or_default();
+                        let by = format!("{}: {}", by.label(), by.description());
+                        out.push_str(&format!("   - Finds duplicates by {by}\n"));
+                    }
                     if analysis == Analysis::AiFilter {
                         render_kept(row.keep.as_deref().unwrap_or_default(), &prompt_names, out);
                     }

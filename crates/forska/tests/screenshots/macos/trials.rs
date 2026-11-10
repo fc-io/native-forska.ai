@@ -882,8 +882,9 @@ pub fn trials() -> Vec<Trial> {
             shot.run_analysis(2, Analysis::CountRecords);
             shot.move_to(point(px(721.), px(508.)), None);
         }),
-        // Running Deduplicate instead: its box shows under its name that 30
-        // of the 130 records are duplicates, and 100 remain.
+        // Running Deduplicate instead: its box shows under its name that,
+        // by their identifiers, 27 of the 130 records are duplicates, and
+        // 103 remain.
         tree_snapshot("83-tree-deduplicate", false, |shot| {
             shot.sources_on(&[
                 "/api/datasources/import/pubmed",

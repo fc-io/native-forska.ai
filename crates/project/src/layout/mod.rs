@@ -86,6 +86,12 @@
 //! keeps the rest. For a prompt the library doesn't have, it holds what is
 //! set, as it is.
 //!
+//! A row running Deduplicate says how it finds duplicates in `match_by`
+//! (see [`crate::analyses::MatchBy`]): `"content"`, by their titles and
+//! abstracts, or `"llm"`, by an LLM agent's judgment; left out for the
+//! default, `"identifiers"`, as forska.ai's Covidence import finds them.
+//! Only rows running Deduplicate have it.
+//!
 //! An AI Classifier row may name the `model` that judges with its prompts,
 //! such as "Claude Opus 5.5 (effort: high)"; while it names none, the model
 //! Project Settings picks does. A human classification row
@@ -162,7 +168,7 @@ use workspace::Workspace;
 use crate::{
     ai_classifiers::Prompts,
     analyses::{
-        Analyses, Analysis,
+        Analyses, Analysis, MatchBy,
         compare::{ImportedProject, LEGACY_IDS},
     },
     branches::{
@@ -270,6 +276,7 @@ struct ItemFields {
     prompts: Option<Vec<String>>,
     model: Option<String>,
     analysis: Option<Analysis>,
+    match_by: Option<MatchBy>,
     compare_with: Option<Vec<String>>,
     keep: Option<Vec<Kept>>,
     imported_projects: Option<Vec<ImportedProject>>,
@@ -306,6 +313,7 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
                 ("prompts", fields.prompts.is_some()),
                 ("model", fields.model.is_some()),
                 ("analysis", fields.analysis.is_some()),
+                ("match_by", fields.match_by.is_some()),
                 ("compare_with", fields.compare_with.is_some()),
                 ("keep", fields.keep.is_some()),
                 ("imported_projects", fields.imported_projects.is_some()),
@@ -324,6 +332,7 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
             prompts: fields.prompts,
             model: fields.model,
             analysis: fields.analysis,
+            match_by: fields.match_by,
             compare_with: fields.compare_with,
             keep: fields.keep,
             imported_projects: fields.imported_projects,
@@ -454,6 +463,10 @@ pub struct LayoutRow {
     /// none, and on every other row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub analysis: Option<Analysis>,
+    /// On a row running Deduplicate, how it finds duplicates, while not the
+    /// default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_by: Option<MatchBy>,
     /// On a row running Compare, the ids of the projects it compares with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compare_with: Option<Vec<String>>,
@@ -513,6 +526,11 @@ impl LayoutRow {
     /// Whether it is an Analysis or transformation row running the Filter.
     pub fn runs_ai_filter(&self) -> bool {
         self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Analysis::AiFilter)
+    }
+
+    /// Whether it is an Analysis or transformation row running Deduplicate.
+    pub fn runs_deduplicate(&self) -> bool {
+        self.kind == Some(LevelKind::AiAnalysis) && self.analysis == Some(Analysis::Deduplicate)
     }
 
     /// Whether it is an Analysis or transformation row running Compare.
@@ -611,6 +629,11 @@ impl Layout {
             if row.analysis.is_some() && row.kind != Some(LevelKind::AiAnalysis) {
                 return Err(format!(
                     "row {id}: only Analysis or transformation rows have `analysis`"
+                ));
+            }
+            if row.match_by.is_some() && !row.runs_deduplicate() {
+                return Err(format!(
+                    "row {id}: only rows running Deduplicate have `match_by`"
                 ));
             }
             if row.keep.is_some() && !row.runs_ai_filter() {
