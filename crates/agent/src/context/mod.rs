@@ -319,8 +319,8 @@ Filter keeps the records whose answers its settings pick (answers to keep \
 per prompt; for text, includes, a regex or an LLM judging against \
 criteria; for a range, the numbers kept). Deduplicate keeps one record of \
 each study, finding duplicates the way its settings pick: by identifiers \
-(DOI, else PMID, else title, year and first author, as forska.ai's \
-Covidence import; the default), by title and abstract word for word, or by \
+(DOI, else PMID, else title, year and first author; the default), by \
+title and abstract word for word, or by \
 an LLM that looks past formatting and abstract headings. Count records counts them. Compare (below). Each box has an \
 eye button for the analysis's page and a cog wheel for its settings.
 - Compare sets the row's answers beside other forska.ai projects' \

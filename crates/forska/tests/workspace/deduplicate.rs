@@ -43,8 +43,7 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
     // Its box shows "Deduplicate settings", which lists the three ways as
     // the Analysis or transformation page lists the analyses, each with its
     // icon and a switch, saying what it does and how many duplicates it
-    // finds. By identifiers, as the Covidence import, at first: 30 of the
-    // 41.
+    // finds. By identifiers at first: 30 of the 41.
     let node = h.bounds("tree-level-2-node-0".into()).center();
     h.click(node, MouseButton::Left);
     assert_eq!(

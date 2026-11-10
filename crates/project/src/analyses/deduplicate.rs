@@ -44,7 +44,7 @@ impl MatchBy {
     /// switch.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Identifiers => "Identifiers, as the Covidence import",
+            Self::Identifiers => "Identifiers",
             Self::Content => "Title and abstract",
             Self::Llm => "LLM",
         }
@@ -54,8 +54,8 @@ impl MatchBy {
     pub fn description(self) -> &'static str {
         match self {
             Self::Identifiers => {
-                "The default, as forska.ai's Covidence import finds them: records with the same \
-                 DOI, else the same PMID, else the same title, year and first author."
+                "Records with the same DOI, else the same PMID, else the same title, year and \
+                 first author."
             }
             Self::Content => {
                 "Records with the same title and the same abstract, whatever their identifiers. \
