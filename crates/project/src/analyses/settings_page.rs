@@ -28,8 +28,7 @@
 //! duplicates (see [`MatchBy`]), as the Analysis or transformation page
 //! lists the analyses, each with a switch, one on: by identifiers, as
 //! forska.ai's Covidence import does, the default; by title and abstract;
-//! or by an LLM. Each says what it does, and how many duplicates it finds
-//! among the records the row receives. Count records keeps no answers, so its page
+//! or by an LLM, each saying what it does. Count records keeps no answers, so its page
 //! says it has nothing to set yet. Once the row no longer runs the
 //! analysis, the page says so.
 //! Nothing here talks to the API.
@@ -51,8 +50,7 @@ use crate::{
     },
     branches::Branch,
     level::{Level, LevelKind},
-    records::{deduplicated, format_count},
-    setup::{ProjectSetup, row_records},
+    setup::ProjectSetup,
 };
 
 /// What screen readers call the page's list.
@@ -437,35 +435,17 @@ impl AnalysisSettingsPage {
     /// How Deduplicate finds duplicates, laid out as the Analysis or
     /// transformation page lists the analyses, but under a heading alone,
     /// with no count: a row for each way, its icon, its name over what it
-    /// does and how many duplicates it finds among the records the row
-    /// receives, and on the right a switch. One is always on: switching
-    /// another on switches it off.
+    /// does, and on the right a switch. One is always on: switching another
+    /// on switches it off. What each would find isn't known until the tree
+    /// runs, so the page doesn't say.
     fn render_match_by(&self, cx: &App) -> Vec<AnyElement> {
         let colors = theme::colors(cx);
         let (row, analyses) = (self.row, &self.setup.analyses);
         let picked = analyses.read(cx).match_by(row);
-        let received = row_records(&self.setup, row, cx);
         let last = MatchBy::ALL.len() - 1;
         let ways = MatchBy::ALL.into_iter().enumerate().map(|(ix, by)| {
             let on = picked == by;
             let selector = format!("analysis-settings-match-by-{}", by.name());
-            let found = (!received.is_empty()).then(|| {
-                let duplicates = received.len() - deduplicated(&received, by).len();
-                let duplicates = match duplicates {
-                    0 => "no duplicates".to_string(),
-                    1 => "1 duplicate".to_string(),
-                    n => format!("{} duplicates", format_count(n as u64)),
-                };
-                let selector = format!("{selector}-found");
-                div()
-                    .debug_selector(move || selector)
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text)
-                    .child(format!(
-                        "Finds {duplicates} among the {} records the row receives.",
-                        format_count(received.len() as u64)
-                    ))
-            });
             let analyses = analyses.clone();
             let (icon, name, description) = (
                 format!("{selector}-icon"),
@@ -520,8 +500,7 @@ impl AnalysisSettingsPage {
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_muted)
                             .child(by.description()),
-                    )
-                    .children(found),
+                    ),
             )
             .child(list_page::render_switch(selector.into(), on, colors))
         });

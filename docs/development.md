@@ -158,8 +158,8 @@ page has nothing to set yet. "Deduplicate settings" picks, under "Find
 duplicates by", how it finds them, laid out as the Analysis or
 transformation page lists the analyses, but with no count by the heading:
 a row for each way with its icon, its name and a switch, one on, each
-saying what it does and how many duplicates it finds among the records the
-row receives. The page doesn't name Covidence. "Identifiers" (the default), records with the
+saying what it does, but not what it would find, which isn't known until
+the tree runs. The page doesn't name Covidence. "Identifiers" (the default), records with the
 same DOI, else PMID, else title, year and first author, keyed as
 forska.ai's Covidence import keys a study (`getCovidenceStudyKey` in the
 web app's `covidenceImportService.ts`); "Title and abstract", the same
