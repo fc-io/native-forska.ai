@@ -11,6 +11,7 @@ mod boxes;
 mod branch_rows;
 mod branches;
 mod compare;
+mod deduplicate;
 mod human;
 mod menus;
 mod pages;

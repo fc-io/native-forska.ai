@@ -1,6 +1,6 @@
 use super::{Kept, Layout, LayoutRow};
-use crate::analyses::Analysis;
 use crate::analyses::compare::{ImportedProject, ProjectKind};
+use crate::analyses::{Analysis, MatchBy};
 use crate::branches::{Branch, BranchSet, Item, Tree};
 use crate::level::LevelKind;
 
@@ -19,6 +19,7 @@ fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
             .then_some(boxes)
             .flatten(),
         analysis: None,
+        match_by: None,
         compare_with: None,
         keep: None,
         imported_projects: None,
@@ -645,6 +646,41 @@ fn an_ai_analysis_row_runs_its_analysis_or_none() {
 }
 
 #[test]
+fn a_deduplicate_row_says_how_it_finds_duplicates_unless_by_identifiers() {
+    let first = r#"{ id = 1, kind = "data_sources", data_sources = ["a"] }"#;
+    let parse = |fields: &str| {
+        Layout::parse(&format!(
+            r#"rows = [{first}, {{ id = 2, kind = "ai_analysis", {fields} }}]"#
+        ))
+    };
+    for (field, by) in [
+        ("", None),
+        (r#", match_by = "identifiers""#, Some(MatchBy::Identifiers)),
+        (r#", match_by = "content""#, Some(MatchBy::Content)),
+        (r#", match_by = "llm""#, Some(MatchBy::Llm)),
+    ] {
+        let layout = parse(&format!(r#"analysis = "deduplicate"{field}"#)).unwrap();
+        assert_eq!(layout.rows()[1].match_by, by, "{field}");
+    }
+    let mut layout = sample();
+    if let Item::Row(row) = &mut layout.tree.top.branches[0].items[3] {
+        row.analysis = Some(Analysis::Deduplicate);
+        row.match_by = Some(MatchBy::Llm);
+    }
+    let toml = layout.to_toml();
+    assert!(
+        toml.ends_with("analysis = \"deduplicate\"\nmatch_by = \"llm\"\n"),
+        "{toml}"
+    );
+    assert_round_trips(&layout);
+    // Only rows running Deduplicate have it, and it is one of the three.
+    let error = parse(r#"analysis = "count_records", match_by = "llm""#).unwrap_err();
+    assert!(error.contains("only rows running Deduplicate"), "{error}");
+    let error = parse(r#"analysis = "deduplicate", match_by = "doi""#).unwrap_err();
+    assert!(error.contains("unknown variant `doi`"), "{error}");
+}
+
+#[test]
 fn a_compare_row_lists_the_projects_it_compares_with_and_those_imported() {
     let first = r#"{ id = 1, kind = "data_sources", data_sources = ["a"] }"#;
     let layout = Layout::parse(&format!(
@@ -831,8 +867,8 @@ fn a_mistake_in_the_toml_is_told_at_its_line_and_column() {
         (
             format!("{sources}id = 2\ncolour = \"red\"\n"),
             "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, \
-             `prompts`, `model`, `analysis`, `compare_with`, `keep`, `imported_projects`, \
-             `human`, `branches`, `groups` at line 7 column 1",
+             `prompts`, `model`, `analysis`, `match_by`, `compare_with`, `keep`, \
+             `imported_projects`, `human`, `branches`, `groups` at line 7 column 1",
         ),
         (
             format!("{sources}id = 2\n\n[[rows.keep]]\nrow = 1\n"),

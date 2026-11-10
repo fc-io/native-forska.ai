@@ -323,14 +323,17 @@ fn box_shows_counts_and_opens_its_settings(cx: &mut TestAppContext, analysis: An
     h.draw();
 
     // Clicking the box shows its settings page, such as "Count records
-    // settings", which has nothing to set yet, and shows it again rather
-    // than opening another.
+    // settings", which has nothing to set yet, or Deduplicate's, which
+    // picks how it finds duplicates, and shows it again rather than
+    // opening another.
     let node = node.center();
     h.click(node, MouseButton::Left);
     let title = Some(analysis.settings_title());
     assert_eq!(h.active_label(&pane).as_deref(), title);
     assert!(h.pane_focused(&pane));
-    assert!(h.drawn("analysis-settings-nothing".into()));
+    let dedup = analysis == Analysis::Deduplicate;
+    assert_eq!(h.drawn("analysis-settings-nothing".into()), !dedup);
+    assert_eq!(h.drawn("analysis-settings-match-by".into()), dedup);
     let tabs = h.labels(&pane).len();
     h.click(tab, MouseButton::Left);
     h.click(node, MouseButton::Left);
@@ -391,8 +394,8 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
     assert!(h.drawn("reviews-table".into()));
     assert!(!h.drawn("reviews-answers".into()));
 
-    // Its box shows its "Deduplicate settings" page, which has nothing to
-    // set yet.
+    // Its box shows its "Deduplicate settings" page, which picks how it
+    // finds duplicates (see the `deduplicate` tests), and keeps no answers.
     h.click(tab, MouseButton::Left);
     let node = h.bounds("tree-level-2-node-0".into()).center();
     h.click(node, MouseButton::Left);
@@ -401,7 +404,8 @@ fn deduplicate_shows_its_pages_with_no_answers_to_keep(cx: &mut TestAppContext) 
         Some(analysis.settings_title())
     );
     assert!(h.drawn("analysis-settings-summary".into()));
-    assert!(h.drawn("analysis-settings-nothing".into()));
+    assert!(h.drawn("analysis-settings-match-by".into()));
+    assert!(!h.drawn("analysis-settings-nothing".into()));
     assert!(!h.drawn("analysis-settings-classifiers".into()));
     assert!(!h.drawn("analysis-settings-empty".into()));
 

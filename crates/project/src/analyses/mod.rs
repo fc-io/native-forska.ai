@@ -7,7 +7,9 @@
 //! Which analysis each row runs lives in an [`Analyses`] entity that the 🔬
 //! tab owns, by the row's id, so it outlives the page, as do the answers of
 //! each AI Classifier that the row's Filter keeps, picked on its settings
-//! page. On the 🔬 page the
+//! page, and how its Deduplicate finds duplicates, by identifiers as
+//! forska.ai's Covidence import does, by title and abstract, or by an LLM
+//! (see [`MatchBy`]), picked on its. On the 🔬 page the
 //! row's box is named after it and holds three square buttons: an eye that
 //! shows the analysis on its own page (see [`AnalysisPage`]), a cog wheel
 //! that shows its settings page (see [`AnalysisSettingsPage`]), and a "…"
@@ -19,6 +21,7 @@
 
 mod analysis_page;
 pub mod compare;
+mod deduplicate;
 mod page;
 mod settings_page;
 
@@ -43,6 +46,7 @@ use crate::{
 pub(crate) use analysis_page::notice;
 pub use analysis_page::{AnalysisPage, answer_filters, kept_answers, open_analysis_page};
 pub use compare::{ComparePage, CompareSettings, CompareSettingsPage};
+pub use deduplicate::{Citation, MATCH_BY_LABEL, MatchBy, without_headings};
 pub use page::{render_page, render_sections};
 pub use settings_page::{
     AnalysisSettingsPage, CLASSIFIERS_LABEL, CRITERIA_LABEL, Classifier, INCLUDES_LABEL,
@@ -153,13 +157,10 @@ impl Analysis {
     }
 
     /// What its settings page says while it has nothing to set: none for
-    /// the Filter.
+    /// the Filter, Deduplicate and Compare, which have settings.
     pub fn nothing_to_set(self) -> Option<&'static str> {
         match self {
-            Self::AiFilter | Self::Compare => None,
-            Self::Deduplicate => Some(
-                "Nothing to set yet: Deduplicate keeps one record of each study the row receives.",
-            ),
+            Self::AiFilter | Self::Deduplicate | Self::Compare => None,
             Self::CountRecords => Some(
                 "Nothing to set yet: Count records counts the records the row receives and \
                  passes them all on.",
@@ -350,7 +351,8 @@ pub fn regex_error(pattern: &str) -> Option<String> {
 }
 
 /// The analysis each Analysis or transformation row runs, by the row's id: at most one;
-/// the answers its Filter keeps; and what its Compare compares with.
+/// the answers its Filter keeps; how its Deduplicate finds duplicates; and
+/// what its Compare compares with.
 #[derive(Default)]
 pub struct Analyses {
     chosen: HashMap<usize, Analysis>,
@@ -361,6 +363,9 @@ pub struct Analyses {
     /// What each row's Compare compares with, by the row's id, kept as
     /// what its Filter keeps is (see [`compare`]).
     compare: HashMap<usize, CompareSettings>,
+    /// How each row's Deduplicate finds duplicates, by the row's id, while
+    /// not the default, kept as what its Filter keeps is.
+    match_by: HashMap<usize, MatchBy>,
 }
 
 impl Analyses {
@@ -386,6 +391,24 @@ impl Analyses {
     pub fn toggle(&mut self, row: usize, analysis: Analysis, cx: &mut Context<Self>) {
         let on = self.analysis(row) != Some(analysis);
         self.set(row, on.then_some(analysis), cx);
+    }
+
+    /// How the Deduplicate of the row `row` finds duplicates.
+    pub fn match_by(&self, row: usize) -> MatchBy {
+        self.match_by.get(&row).copied().unwrap_or_default()
+    }
+
+    /// Makes the Deduplicate of the row `row` find duplicates `by`, as its
+    /// settings page's radio buttons do.
+    pub fn set_match_by(&mut self, row: usize, by: MatchBy, cx: &mut Context<Self>) {
+        let was = if by == MatchBy::default() {
+            self.match_by.remove(&row)
+        } else {
+            self.match_by.insert(row, by)
+        };
+        if was.unwrap_or_default() != by {
+            cx.notify();
+        }
     }
 
     /// What the Filter of the row `row` keeps of `classifier`, if
@@ -543,9 +566,13 @@ impl Analyses {
     }
 
     /// Makes the row `to` run what the row `from` runs, keeping the same
-    /// answers and comparing with the same projects, as a copy of the row
-    /// does.
+    /// answers, finding duplicates the same way and comparing with the same
+    /// projects, as a copy of the row does.
     pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if let Some(by) = self.match_by.get(&from).copied() {
+            self.match_by.insert(to, by);
+            cx.notify();
+        }
         if let Some(kept) = self.kept.get(&from).cloned() {
             self.kept.insert(to, kept);
             cx.notify();

@@ -1,7 +1,7 @@
 //! The Filter analysis page: what a row lacks until it is fed, the
 //! judged articles and their filters, and a split keeping them.
 
-use project::analyses::open_analysis_page;
+use project::analyses::{MatchBy, open_analysis_page};
 use project::reviews::{AnswerFilter, ListedRecord, Reviews};
 
 use super::analyses::row_name_of;
@@ -724,7 +724,9 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
     h.switch_on(&[OPENALEX]);
 
     // A row running Deduplicate inserted above, the page lists one record
-    // of each article, the first source's: 100.
+    // of each study it finds, the first source's. By identifiers, the
+    // default, it keeps both copies of the three articles with no DOI
+    // that both hold: 103.
     let tree = h.tree();
     let (levels, analyses) = h.cx.read(|cx| {
         let setup = tree.read(cx).setup();
@@ -740,6 +742,16 @@ fn the_analysis_page_lists_the_records_its_row_receives(cx: &mut TestAppContext)
         analyses.update(cx, |analyses, cx| {
             analyses.set(inserted, Some(Analysis::Deduplicate), cx)
         });
+    });
+    h.draw();
+    let listed = records(&mut h);
+    assert_eq!(listed.len(), 103);
+    assert_eq!((from(&listed, pubmed), from(&listed, openalex)), (60, 43));
+    // By the LLM, it finds them all: one record of each article, 100.
+    h.cx.update(|_, cx| {
+        analyses.update(cx, |analyses, cx| {
+            analyses.set_match_by(inserted, MatchBy::Llm, cx)
+        })
     });
     h.draw();
     let listed = records(&mut h);

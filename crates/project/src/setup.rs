@@ -17,7 +17,7 @@ use crate::{
     human_classifiers::{HumanClassifiers, HumanKind},
     layout::{Layout, TreeLayout, TreeLayoutEvent},
     level::{Level, LevelKind, Levels},
-    records::{RecordRow, record_flow},
+    records::{Record, RecordRow, record_flow},
     reviews::ListedRecord,
 };
 
@@ -255,8 +255,9 @@ pub(crate) struct Chosen {
 
 /// Each of `levels` as records flow down through it (see
 /// [`crate::records::record_flow`]): its boxes, a data sources row's
-/// sources, an Analysis or transformation row's analysis and a Filter's
-/// answers kept (see [`kept_answers`]).
+/// sources, an Analysis or transformation row's analysis, how its
+/// Deduplicate finds duplicates and a Filter's answers kept (see
+/// [`kept_answers`]).
 pub fn record_rows<'a>(
     levels: impl IntoIterator<Item = &'a Level>,
     setup: &ProjectSetup,
@@ -284,6 +285,7 @@ pub fn record_rows<'a>(
                 boxes: chosen.len(),
                 sources,
                 analysis,
+                match_by: analyses.match_by(level.id),
                 kept: if filters {
                     kept_answers(setup, level.id, cx)
                 } else {
@@ -295,10 +297,9 @@ pub fn record_rows<'a>(
 }
 
 /// The records the row `row` receives as they flow down the rows above it
-/// (see [`record_flow`]), each with the name of the source that sent it:
-/// on the first way through the tabs that holds it, as every way through
-/// it has the same rows above it.
-pub fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ListedRecord> {
+/// (see [`record_flow`]): on the first way through the tabs that holds it,
+/// as every way through it has the same rows above it.
+pub fn row_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<Record> {
     let paths = setup.levels.read(cx).tree().paths();
     let Some(above) = paths.iter().find_map(|path| {
         let at = path.iter().position(|level| level.id == row)?;
@@ -307,6 +308,15 @@ pub fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<Liste
         return Vec::new();
     };
     let rows = record_rows(above.iter().copied(), setup, cx);
+    record_flow(&rows)
+        .pop()
+        .map(|records| records.received)
+        .unwrap_or_default()
+}
+
+/// The records the row `row` receives (see [`row_records`]), each with
+/// the name of the source that sent it.
+pub fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<ListedRecord> {
     let sources = setup.data_sources.read(cx).sources();
     let name = |route: &SharedString| {
         sources
@@ -314,10 +324,7 @@ pub fn received_records(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<Liste
             .find(|source| source.route == *route)
             .map_or_else(|| route.clone(), |source| source.display_name())
     };
-    record_flow(&rows)
-        .pop()
-        .map(|records| records.received)
-        .unwrap_or_default()
+    row_records(setup, row, cx)
         .into_iter()
         .map(|record| ListedRecord {
             article: record.article,

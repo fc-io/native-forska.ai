@@ -1,6 +1,7 @@
 //! The demo workspace in GPUI's headless app, and what the snapshots do to it.
 
 mod compare;
+mod deduplicate;
 mod human;
 mod trials;
 
@@ -35,6 +36,7 @@ use crate::snapshot;
 pub fn trials() -> Vec<Trial> {
     let mut trials = trials::trials();
     trials.extend(compare::trials());
+    trials.extend(deduplicate::trials());
     trials.extend(human::trials());
     trials
 }

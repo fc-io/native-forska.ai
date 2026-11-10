@@ -3,6 +3,7 @@ use core::prelude::v1::test;
 
 use super::*;
 use project::{
+    analyses::MatchBy,
     branches::{Branch, Item, Tree},
     layout::{Kept, LayoutRow},
 };
@@ -47,6 +48,7 @@ fn snapshot() -> AppSnapshot {
                     data_sources: Some(vec![PREPRINTS.into(), PUBMED.into()]),
                     prompts: None,
                     analysis: None,
+                    match_by: None,
                     compare_with: None,
                     imported_projects: None,
                     model: None,
@@ -60,6 +62,7 @@ fn snapshot() -> AppSnapshot {
                     data_sources: None,
                     prompts: Some(vec!["p1".into()]),
                     analysis: None,
+                    match_by: None,
                     compare_with: None,
                     imported_projects: None,
                     model: None,
@@ -73,6 +76,7 @@ fn snapshot() -> AppSnapshot {
                     data_sources: None,
                     prompts: None,
                     analysis: Some(Analysis::AiFilter),
+                    match_by: None,
                     compare_with: None,
                     imported_projects: None,
                     model: None,
@@ -193,9 +197,11 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
     ));
     assert!(context.contains("The project's revision is 2 (1f0c7a2)."));
     assert!(context.contains("The tree is not running; the play button would run it."));
-    // Running Deduplicate, it says what its box shows: 10 of the preprints'
-    // 20 records are of articles the PubMed Mirror holds too.
-    let with = |analysis: Option<Analysis>| {
+    // Running Deduplicate, it says how it finds duplicates and what its box
+    // shows. By identifiers, the default, it finds none: a preprint's DOI
+    // is its own. The LLM finds the 10 of the preprints' 20 records that
+    // are of articles the PubMed Mirror holds too.
+    let with = |analysis: Option<Analysis>, by: Option<MatchBy>| {
         let mut snapshot = snapshot();
         if let Some(Item::Row(row)) = snapshot
             .layout
@@ -203,15 +209,23 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
             .and_then(|layout| layout.tree.top.branches[0].items.get_mut(2))
         {
             row.analysis = analysis;
+            row.match_by = by;
             row.keep = None;
         }
         render_context(&snapshot)
     };
-    assert!(with(Some(Analysis::Deduplicate)).contains(
+    let context = with(Some(Analysis::Deduplicate), None);
+    assert!(context.contains("   - Finds duplicates by Identifiers, as the Covidence import: "));
+    assert!(context.contains(
+        "   - Its box shows: Duplicates 0, Remaining 80\n   - Total records received: 80\n"
+    ));
+    let context = with(Some(Analysis::Deduplicate), Some(MatchBy::Llm));
+    assert!(context.contains("   - Finds duplicates by LLM: An agent reads"));
+    assert!(context.contains(
         "   - Its box shows: Duplicates 10, Remaining 70\n   - Total records received: 80\n"
     ));
     // With no analysis, it takes in nothing.
-    let context = with(None);
+    let context = with(None, None);
     assert!(context.contains("   - No analysis picked yet.\n   - Total records received: 0\n"));
     assert!(context.contains("- \"Filter\" (no row runs it): "));
 }
