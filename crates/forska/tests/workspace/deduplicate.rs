@@ -42,8 +42,9 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
 
     // Its box shows "Deduplicate settings", which lists the three ways as
     // the Analysis or transformation page lists the analyses, each with its
-    // icon and a switch, saying what it does and how many duplicates it
-    // finds. By identifiers at first: 30 of the 41.
+    // icon and a switch, saying what it does but not what it would find,
+    // which isn't known until the tree runs. By identifiers at first: the
+    // box counts 30 of the 41.
     let node = h.bounds("tree-level-2-node-0".into()).center();
     h.click(node, MouseButton::Left);
     assert_eq!(
@@ -57,7 +58,7 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
             h.drawn(format!("analysis-settings-match-by-{name}")),
             "{name}"
         );
-        for part in ["icon", "name", "description", "found", "switch"] {
+        for part in ["icon", "name", "description", "switch"] {
             let selector = format!("analysis-settings-match-by-{name}-{part}");
             assert!(h.drawn(selector), "{name} {part}");
         }

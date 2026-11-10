@@ -26,9 +26,8 @@ pub(super) fn trials() -> Vec<Trial> {
     vec![
         // Its settings page with the three sample sources on: how it finds
         // duplicates, by identifiers (picked, the default), by title and
-        // abstract, or by an LLM, under a heading with no count, each saying what
-        // it does and how many of the 141 records it finds duplicates: 30,
-        // 5 and 40, of the 41 there are.
+        // abstract, or by an LLM, under a heading with no count, each
+        // saying what it does.
         tree_snapshot("96-deduplicate-settings", false, |shot| {
             shot.sources_on(&[
                 "/api/datasources/import/europe-pmc-ppr",
