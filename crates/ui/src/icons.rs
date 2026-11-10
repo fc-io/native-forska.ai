@@ -80,6 +80,15 @@ pub const HASH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" h
 /// the Analysis or transformation page.
 pub const COMPARE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 5.5H12.5M10 3L12.5 5.5L10 8" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 10.5H3.5M6 8L3.5 10.5L6 13" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
+/// An identity card, after Lucide's `id-card`: finding duplicates by
+/// their identifiers, on Deduplicate's settings page.
+pub const ID_CARD: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/></svg>"#;
+/// Lines of text, after Lucide's `text`: finding duplicates by title and
+/// abstract, on Deduplicate's settings page.
+pub const TEXT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>"#;
+/// Sparkles, after Lucide's `sparkles`: finding duplicates by an LLM, on
+/// Deduplicate's settings page.
+pub const SPARKLES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>"#;
 pub const SPLIT:&[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="3.1" width="10.8" height="9.8" rx="1.4" stroke="black" stroke-width="1.2"/><path d="M8 3.1V12.9" stroke="black" stroke-width="1.2"/></svg>"#;
 
 // The 🔬 page's row editing, which Zed has no icons for: Fluent UI System

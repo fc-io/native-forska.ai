@@ -17,9 +17,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use ui::icons;
 
-/// What screen readers call the settings page's radio buttons, and the
-/// heading over them.
+/// The heading over the ways on the settings page, and what screen
+/// readers call their list.
 pub const MATCH_BY_LABEL: &str = "Find duplicates by";
 
 /// How Deduplicate finds duplicates, and in the TOML layout, the row's
@@ -45,7 +46,8 @@ impl MatchBy {
     /// Every way, in the settings page's order.
     pub const ALL: [Self; 3] = [Self::Identifiers, Self::Content, Self::Llm];
 
-    /// Its radio button's label.
+    /// Its name on the settings page, and what screen readers call its
+    /// switch.
     pub fn label(self) -> &'static str {
         match self {
             Self::Identifiers => "Identifiers, as the Covidence import",
@@ -54,7 +56,7 @@ impl MatchBy {
         }
     }
 
-    /// What it does, under its radio button.
+    /// What it does, under its name.
     pub fn description(self) -> &'static str {
         match self {
             Self::Identifiers => {
@@ -73,7 +75,16 @@ impl MatchBy {
         }
     }
 
-    /// Its name in the selectors of its radio button.
+    /// Its icon on the settings page.
+    pub fn icon(self) -> &'static [u8] {
+        match self {
+            Self::Identifiers => icons::ID_CARD,
+            Self::Content => icons::TEXT,
+            Self::Llm => icons::SPARKLES,
+        }
+    }
+
+    /// Its name in the selectors of its row on the settings page.
     pub fn name(self) -> &'static str {
         match self {
             Self::Identifiers => "identifiers",

@@ -40,9 +40,11 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
     h.draw();
     let by = |h: &mut Harness| h.cx.read(|cx| analyses.read(cx).match_by(row));
 
-    // Its box shows "Deduplicate settings", which offers the three ways,
-    // each saying what it does and how many duplicates it finds. By
-    // identifiers, as the Covidence import, at first: 27 of the 50.
+    // Its box shows "Deduplicate settings", which lists the three ways as
+    // the Analysis or transformation page lists the analyses, each with its
+    // icon and a switch, saying what it does and how many duplicates it
+    // finds. By identifiers, as the Covidence import, at first: 27 of the
+    // 50.
     let node = h.bounds("tree-level-2-node-0".into()).center();
     h.click(node, MouseButton::Left);
     assert_eq!(
@@ -56,14 +58,20 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
             h.drawn(format!("analysis-settings-match-by-{name}")),
             "{name}"
         );
-        assert!(
-            h.drawn(format!("analysis-settings-match-by-{name}-found")),
-            "{name}"
-        );
+        for part in ["icon", "name", "description", "found", "switch"] {
+            let selector = format!("analysis-settings-match-by-{name}-{part}");
+            assert!(h.drawn(selector), "{name} {part}");
+        }
     }
     assert_eq!(by(&mut h), MatchBy::Identifiers);
     assert_eq!(duplicates(&mut h, row), 27);
     assert_eq!(h.layout().rows()[2].match_by, None);
+    // One is always on: clicking the one on leaves it on.
+    let identifiers = h
+        .bounds("analysis-settings-match-by-identifiers".into())
+        .center();
+    h.click(identifiers, MouseButton::Left);
+    assert_eq!(by(&mut h), MatchBy::Identifiers);
 
     // Picking "Title and abstract" finds 15, and the TOML says so; the
     // LLM all 50.
@@ -84,7 +92,7 @@ fn deduplicate_settings_pick_how_it_finds_duplicates(cx: &mut TestAppContext) {
             .contains("analysis = \"deduplicate\"\nmatch_by = \"llm\"\n")
     );
 
-    // The TOML sets the way, and the radio buttons follow; back on the
+    // The TOML sets the way, and the switches follow; back on the
     // default, it is left out.
     let mut layout = h.layout();
     edit_rows(&mut layout, |rows| {

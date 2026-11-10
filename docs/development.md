@@ -155,8 +155,9 @@ many remain once they are removed, one record of each study it finds,
 which its row passes on (below). Neither keeps answers, so the analysis
 page lists the records with no answer filters. Count records' settings
 page has nothing to set yet. "Deduplicate settings" picks, under "Find
-duplicates by", how it finds them, with radio buttons, each saying what it
-does and how many duplicates it finds among the records the row receives:
+duplicates by", how it finds them, laid out as the Analysis or
+transformation page lists the analyses: a row for each way with its icon,
+its name and a switch, one on, each saying what it does and how many duplicates it finds among the records the row receives:
 "Identifiers, as the Covidence import" (the default), records with the
 same DOI, else PMID, else title, year and first author, keyed as
 forska.ai's Covidence import keys a study (`getCovidenceStudyKey` in the
