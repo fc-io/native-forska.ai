@@ -435,8 +435,8 @@ impl AnalysisSettingsPage {
     }
 
     /// How Deduplicate finds duplicates, laid out as the Analysis or
-    /// transformation page lists the analyses: under a heading that says
-    /// how many are on, a row for each way, its icon, its name over what it
+    /// transformation page lists the analyses, but under a heading alone,
+    /// with no count: a row for each way, its icon, its name over what it
     /// does and how many duplicates it finds among the records the row
     /// receives, and on the right a switch. One is always on: switching
     /// another on switches it off.
@@ -530,12 +530,7 @@ impl AnalysisSettingsPage {
             .flex()
             .flex_col()
             .gap_2()
-            .child(list_page::group_heading(
-                MATCH_BY_LABEL,
-                1,
-                MatchBy::ALL.len(),
-                colors,
-            ))
+            .child(list_page::group_label(MATCH_BY_LABEL, colors))
             .child(
                 list_page::group_rows(
                     "analysis-settings-match-by-list".into(),

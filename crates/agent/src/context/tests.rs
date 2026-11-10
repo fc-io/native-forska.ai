@@ -215,7 +215,7 @@ fn the_tree_lists_each_row_with_its_boxes_and_records() {
         render_context(&snapshot)
     };
     let context = with(Some(Analysis::Deduplicate), None);
-    assert!(context.contains("   - Finds duplicates by Identifiers, as the Covidence import: "));
+    assert!(context.contains("   - Finds duplicates by Identifiers: Records with the same DOI"));
     assert!(context.contains(
         "   - Its box shows: Duplicates 0, Remaining 66\n   - Total records received: 66\n"
     ));
