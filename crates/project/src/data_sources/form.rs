@@ -1,6 +1,6 @@
 //! The date range form, which opens above the Data Source page's list as a
 //! Europe PMC source is picked from the "Add Data Source" menu, or an added
-//! source's "Edit Dates" is clicked. Titled "Add records from" and the
+//! source's row is clicked. Titled "Add records from" and the
 //! source's name, or "Records from" it while editing, it asks for "Date
 //! From", and "Date To" or, checked as it opens for a new source, "Keep
 //! adding new records", with a line under it saying what that does. "Add

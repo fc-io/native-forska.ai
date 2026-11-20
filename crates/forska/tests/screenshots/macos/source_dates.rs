@@ -13,7 +13,7 @@ fn date(text: &str) -> NaiveDate {
 
 impl Shot {
     /// Opens the date range form of Europe PMC preprints on the first row,
-    /// as its entry in the "Add Data Source" menu or its "Edit Dates"
+    /// as its entry in the "Add Data Source" menu or a click on its row
     /// does, with the range it has.
     fn open_preprints_form(&mut self) {
         let tree = self.tree();
@@ -77,7 +77,7 @@ pub(super) fn trials() -> Vec<Trial> {
             shot.move_to(point(px(640.), px(700.)), None);
         }),
         // Added: the form gone, the source listed alone with its range
-        // under its name, and "Edit Dates" and "Remove".
+        // under its name, its remove × hidden until the row is hovered.
         tree_snapshot("98-data-source-range", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.fill_preprints_form();
@@ -93,7 +93,7 @@ pub(super) fn trials() -> Vec<Trial> {
             shot.key("cmd-w");
             shot.move_to(point(px(640.), px(700.)), None);
         }),
-        // Its "Edit Dates": the form again, "Records from Europe PMC
+        // A click on its row: the form again, "Records from Europe PMC
         // preprints", 2020-01-01 to 2024-12-31 picked, "Keep adding new
         // records" unchecked, and "Cancel" and "Save".
         tree_snapshot("100-data-source-edit-form", false, |shot| {
@@ -102,6 +102,13 @@ pub(super) fn trials() -> Vec<Trial> {
             shot.confirm_form();
             shot.open_preprints_form();
             shot.move_to(point(px(640.), px(700.)), None);
+        }),
+        // Two sources added, the first's × hovered: the row highlighted
+        // and its round remove × shown at its right, as on a 🔬 box.
+        tree_snapshot("101-data-source-remove-hover", false, |shot| {
+            shot.click(point(px(623.), px(169.)));
+            shot.preprints_and_openalex_on();
+            shot.move_to(point(px(1081.), px(181.)), None);
         }),
     ]
 }

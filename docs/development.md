@@ -64,10 +64,12 @@ OpenAlex; file imports and others), a group's heading shown only while it
 holds a source added, in the list's order, under a header with an "Add
 Data Source" button top right and no count. With none added, it says "No
 data sources yet. Add one with Add Data Source." under the header instead.
-Each source listed has "Edit Dates" and "Remove" (read out as "Remove" and
-its name) at its right; there are no switches, as a source added is on.
-"Remove" takes it off the row, and its box off the 🔬 tree, as the box's
-own remove button does. Which are added is kept by the 🔬 tab for each data
+Each source listed shows on hover a round remove × at its right, as the 🔬
+tree's boxes do (read out as "Remove" and its name); there are no switches,
+as a source added is on. The × takes it off the row, and its box off the 🔬
+tree, as the box's own remove button does, without opening its form. A
+source with a date range is a button itself (read out as "Edit dates of" and
+its name), highlighted on hover, whose click opens its date range form. Which are added is kept by the 🔬 tab for each data
 sources row, so it outlives the page, and each row's page adds and removes
 its own. A Life Sciences Database shows under its name the records it imports
 for the row, its date range: "2026-01-01 to today" until the row sets its
@@ -85,8 +87,8 @@ out, with a muted line under it: "Forska checks this source regularly and
 adds new records as they're published, with no end date." "Add Data Source"
 adds the source to the list with the range, unless "Date From" is empty, "Date
 To" is empty and "Keep adding new records" is unchecked, or the range ends before it
-starts, which the form says in red; "Cancel" changes nothing. An added
-source's "Edit Dates", or its entry in the menu, which never adds a source
+starts, which the form says in red; "Cancel" changes nothing. A click on an added
+source's row, or its entry in the menu, which never adds a source
 twice, opens the form again, titled "Records from" and its name, to "Save" a
 new range; removing the source closes it. A
 source removed keeps its range for when it is added again; the
@@ -109,7 +111,7 @@ and that box says "…and 2 additional data sources" (or classifiers) under its
 name. A name too long
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
 shows a remove button over its top right corner, which removes the source
-from the row, as the page's "Remove" does. The list is a local copy of the server's import routes
+from the row, as the page's remove × does. The list is a local copy of the server's import routes
 (`crates/project/src/data_sources/`), not yet fetched. The AI Classifier page offers the
 prompts as the same web page does (`crates/project/src/ai_classifiers/`): a new prompt to
 write (a heading, the allowed answers, picked in the select a prompt's page
@@ -673,11 +675,11 @@ The shell is tested in three tiers:
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
    data sources' and included prompts' boxes and their stacks, the Data
-   Source page listing only the sources added (its empty line, Remove,
+   Source page listing only the sources added (its empty line, its remove ×,
    OpenAlex's menu entry), a Europe
    PMC source's date range form (its menu entry, Cancel, the dates it
-   refuses, Add Data Source, the entry of a source added opening Edit
-   Dates, Edit Dates and Save, and the range in the
+   refuses, Add Data Source, the entry of a source added opening its
+   form, a click on its row and Save, its × not opening it, and the range in the
    TOML, typed in too), the arrows
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the descriptions a narrow page hides, the rows' actions
@@ -808,7 +810,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). Ninety-five states
+2. **Snapshots** (`crates/forska/tests/screenshots/`). A hundred and one states
    (default, panel hidden, hover, splits, menus, drags; an editor, one with
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
@@ -826,7 +828,8 @@ The shell is tested in three tiers:
    rows; the play button as a stop sign, with nothing to run; the Data
    Source page's "Add Data Source" menu; a Europe PMC source's date range
    form as it opens, the source added with its range, its box showing the
-   range, and the form "Edit Dates" opens; a 🔬 page showing the TOML
+   range, the form a click on its row opens, and a row's remove ×
+   hovered; a 🔬 page showing the TOML
    beside one showing the rows, as it opens and with TOML that doesn't apply;
    the agent panel's empty thread, and a conversation with Markdown answers;
    and "Branch From Here" on the last row, on the first and on the second,

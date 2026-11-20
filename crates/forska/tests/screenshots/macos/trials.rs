@@ -113,7 +113,7 @@ pub fn trials() -> Vec<Trial> {
             shot.move_to(point(px(640.), px(86.)), None);
         }),
         // Two sources added: Europe PMC preprints and OpenAlex, listed under
-        // "Life Sciences Databases", each with "Edit Dates" and "Remove".
+        // "Life Sciences Databases", their remove ×s hidden until hovered.
         tree_snapshot("20-data-sources-on", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.preprints_and_openalex_on();
