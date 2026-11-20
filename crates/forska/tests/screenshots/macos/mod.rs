@@ -286,6 +286,15 @@ impl Shot {
         ]);
     }
 
+    /// Adds Europe PMC preprints and OpenAlex to the 🔬 tab's data sources
+    /// row.
+    fn preprints_and_openalex_on(&mut self) {
+        self.sources_on(&[
+            "/api/datasources/import/europe-pmc-ppr",
+            "/api/datasources/import/openalex",
+        ]);
+    }
+
     /// Switches the 🔬 tab's data sources whose routes are `routes` on.
     fn sources_on(&mut self, routes: &[&str]) {
         let workspace = self._workspace.clone();

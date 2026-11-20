@@ -105,18 +105,18 @@ pub fn trials() -> Vec<Trial> {
         tree_snapshot("18-tree-add-data-source-hover", false, |shot| {
             shot.move_to(point(px(623.), px(169.)), None);
         }),
-        // A click on it opens the Data Source page after the 🔬 tab:
-        // the data sources by group, all off, under a header with the
+        // A click on it opens the Data Source page after the 🔬 tab: no
+        // source added yet, which the page says under a header with the
         // "Add Data Source" button top right.
         tree_snapshot("19-data-source-page", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.move_to(point(px(640.), px(86.)), None);
         }),
-        // Two sources switched on: Europe PMC preprints and OpenAlex.
+        // Two sources added: Europe PMC preprints and OpenAlex, listed under
+        // "Life Sciences Databases", each with "Edit Dates" and "Remove".
         tree_snapshot("20-data-sources-on", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.move_to(point(px(640.), px(86.)), None);
         }),
         // The same two and a source with a long name, back on the 🔬
@@ -127,8 +127,7 @@ pub fn trials() -> Vec<Trial> {
         // first box spans 440.5 to 608.5 across.
         tree_snapshot("21-tree-data-sources", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.add_source_on(
                 "Trials | long-term outcomes after paediatric cardiac surgery, second \
@@ -141,8 +140,7 @@ pub fn trials() -> Vec<Trial> {
         // first box lines up with the add boxes.
         tree_snapshot("22-tree-two-data-sources", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.move_to(point(px(640.), px(600.)), None);
         }),
@@ -177,8 +175,7 @@ pub fn trials() -> Vec<Trial> {
         // source's bottom and into the middle of the classifier's top.
         tree_snapshot("26-tree-arrows", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -236,8 +233,7 @@ pub fn trials() -> Vec<Trial> {
         // edge a remove button on each row but the data sources'.
         tree_snapshot("32-tree-edit-rows", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -255,8 +251,7 @@ pub fn trials() -> Vec<Trial> {
         // and its remove button right of that, as the rows under it have.
         tree_snapshot("33-tree-inserted-row", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -273,8 +268,7 @@ pub fn trials() -> Vec<Trial> {
         // handle.
         tree_snapshot("34-tree-drag-row", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -305,8 +299,7 @@ pub fn trials() -> Vec<Trial> {
         // row's name, and the records the sources hold in all.
         tree_snapshot("36-tree-running", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -328,8 +321,7 @@ pub fn trials() -> Vec<Trial> {
         // arrows, half way to the rows above and below.
         tree_snapshot("38-tree-row-highlight", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -344,8 +336,7 @@ pub fn trials() -> Vec<Trial> {
         // its "…" button where its remove button was.
         tree_snapshot("39-tree-inserted-row-faded", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -404,7 +395,8 @@ pub fn trials() -> Vec<Trial> {
         // The Data Source page with the pointer on its "Add Data Source"
         // button, which spans about 1123 to 1264 across and 75 to 98
         // down: its menu under it, right-aligned: "New…", the Europe PMC
-        // sources, the patient records, locked, the kinds of source, and
+        // sources and OpenAlex, the patient records, locked, the kinds of
+        // source, and
         // "Other Forska Projects", each section apart.
         tree_snapshot("44-data-source-add-menu", false, |shot| {
             shot.click(point(px(623.), px(169.)));
@@ -419,8 +411,7 @@ pub fn trials() -> Vec<Trial> {
         // pressed, beside the rows of the 🔬 page on the left.
         tree_snapshot("45-tree-toml", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -437,8 +428,7 @@ pub fn trials() -> Vec<Trial> {
         // scrollbars that going to the end showed have faded.
         tree_snapshot("46-tree-toml-error", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));
@@ -634,8 +624,7 @@ pub fn trials() -> Vec<Trial> {
         // buttons a fifth larger, the tab bar and dock as they were.
         tree_snapshot("63-tree-zoomed", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.click(point(px(700.), px(170.)));
-            shot.click(point(px(700.), px(288.)));
+            shot.preprints_and_openalex_on();
             shot.key("cmd-w");
             shot.click(point(px(623.), px(325.)));
             shot.click(point(px(640.), px(422.)));

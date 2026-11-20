@@ -604,7 +604,7 @@ fn add_prompt_adds_the_new_prompt_to_the_list_selected_and_empties_it(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
+fn the_data_source_page_lists_the_sources_added(cx: &mut TestAppContext) {
     let mut h = Harness::with_tree(cx, &["A"]);
     let pane = h.active_pane();
     let tab = h.tab(TREE_TITLE).center();
@@ -613,7 +613,7 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     h.click(add, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
 
-    // The sources, grouped as the web app groups them, all off, for the
+    // The sources, grouped as the web app groups them, none added to the
     // data sources row it was opened for.
     let tree = h.tree();
     let sources = h.cx.read(|cx| tree.read(cx).data_sources().clone());
@@ -663,29 +663,53 @@ fn the_data_source_page_switches_sources_on_and_off(cx: &mut TestAppContext) {
     assert!(button.top() > header.top() && button.bottom() < header.bottom());
     assert!((content.right() - button.right()) <= px(24.), "{button:?}");
 
-    // A click on a row switches it on, moving the thumb right; another
-    // switches it off.
-    let switch = h.bounds("data-source-0".into()).center();
-    let off = h.bounds("data-source-0-thumb".into());
-    h.click(switch, MouseButton::Left);
-    let on = h.bounds("data-source-0-thumb".into());
-    assert!(h.cx.read(|cx| sources.read(cx).is_enabled(row, &first.route)));
-    assert!(on.left() > off.left(), "{off:?} → {on:?}");
-    h.click(switch, MouseButton::Left);
+    // With none added, the page says so under the header, with no rows, no
+    // group heading and no count.
+    assert_eq!(
+        NO_SOURCES_TEXT,
+        "No data sources yet. Add one with Add Data Source."
+    );
+    let empty = h.bounds("data-sources-empty".into());
+    assert!(empty.top() > header.bottom());
+    assert!(!h.drawn("data-sources-summary".into()));
+    for ix in 0..3 {
+        assert!(!h.drawn(format!("data-source-{ix}")), "{ix}");
+    }
+
+    // Added sources are listed in their group, in the list's order, without
+    // switches, each with "Edit Dates" and "Remove"; the empty line goes.
+    h.switch_on(&[2, 0]);
+    assert!(!h.drawn("data-sources-empty".into()));
+    assert!(h.drawn("data-source-0".into()) && h.drawn("data-source-2".into()));
+    assert!(!h.drawn("data-source-1".into()));
+    assert!(h.bounds("data-source-0".into()).top() < h.bounds("data-source-2".into()).top());
+    assert!(!h.drawn("data-source-0-thumb".into()));
+    assert!(h.drawn("data-source-2-edit-dates".into()));
+    assert!(h.drawn("data-source-2-remove".into()));
+    assert_eq!(REMOVE_SOURCE_LABEL, "Remove");
+
+    // "Remove" takes a source off the row and the list.
+    h.click_selector("data-source-0-remove");
+    assert_eq!(h.sources_on(), ["OpenAlex"]);
+    assert!(!h.drawn("data-source-0".into()));
     assert!(
         !h.cx
             .read(|cx| sources.read(cx).is_enabled(row, &first.route))
     );
 
-    // What is on outlives the page: close it and open it again.
-    h.click(switch, MouseButton::Left);
+    // What is added outlives the page: close it and open it again.
     h.keys("cmd-w");
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     let plus = h.bounds("tree-level-0-add-button".into()).center();
     h.click(plus, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
-    assert_eq!(h.bounds("data-source-0-thumb".into()), on);
+    assert!(h.drawn("data-source-2".into()));
     assert_eq!(h.cx.read(|cx| sources.read(cx).enabled_count(row)), 1);
+
+    // Removing the last brings the empty line back.
+    h.click_selector("data-source-2-remove");
+    assert!(h.sources_on().is_empty());
+    assert!(h.drawn("data-sources-empty".into()));
 }
 
 #[gpui_kit::test]
@@ -718,8 +742,8 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
         h.draw();
     };
 
-    // "New…", the Europe PMC sources and the locked patient records, the
-    // kinds of source to add, and other Forska projects.
+    // "New…", the Europe PMC sources and OpenAlex, the locked patient
+    // records, the kinds of source to add, and other Forska projects.
     let sources = h.data_sources();
     let labels: Vec<String> = h.cx.read(|cx| {
         sources
@@ -735,6 +759,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
             "New…",
             "Europe PMC preprints",
             "Europe PMC PubMed Mirror",
+            "OpenAlex",
             "Patient Records – Heart Failure Cohort",
             "Patient Records – ECGs",
             "Custom Databases",
@@ -763,7 +788,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert!(tops.is_sorted(), "{tops:?}");
     let step = tops[2] - tops[1];
     for ix in 1..labels.len() {
-        let parted = matches!(ix, 1 | 3 | 5 | 9);
+        let parted = matches!(ix, 1 | 4 | 6 | 10);
         assert_eq!(tops[ix] - tops[ix - 1] > step, parted, "{ix}: {tops:?}");
     }
 
@@ -772,11 +797,11 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     for ix in 0..labels.len() {
         assert_eq!(
             h.drawn(format!("add-data-source-menu-{ix}-lock")),
-            matches!(ix, 3 | 4),
+            matches!(ix, 4 | 5),
             "{ix}"
         );
     }
-    for ix in [3, 4] {
+    for ix in [4, 5] {
         let row = entry(&mut h, ix);
         let lock = h.bounds(format!("add-data-source-menu-{ix}-lock"));
         assert_eq!(lock.right(), row.right());
@@ -793,7 +818,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     let gap = point(button.center().x, (button.bottom() + menu.top()) / 2.);
     h.move_to(gap, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY / 2);
-    let websites = entry(&mut h, 7).center();
+    let websites = entry(&mut h, 8).center();
     h.move_to(websites, None);
     wait(&mut h, ADD_MENU_CLOSE_DELAY * 2);
     assert!(menu_shown(&mut h));
@@ -817,7 +842,7 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     // A kind of source, or a locked source, is reported, and changes
     // nothing else yet.
     let tabs = h.labels(&pane);
-    for ix in [5, 4] {
+    for ix in [6, 5] {
         h.move_to(button.center(), None);
         let center = entry(&mut h, ix).center();
         h.click(center, MouseButton::Left);

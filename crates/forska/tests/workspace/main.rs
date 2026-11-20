@@ -45,7 +45,8 @@ use project::{
     },
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DATABASE_DATE_RANGE, DataSource, DataSources,
-        DataSourcesPageEvent, ImportGroup, LockedSource, NewDataSource, Subtitle,
+        DataSourcesPageEvent, ImportGroup, LockedSource, NO_SOURCES_TEXT, NewDataSource,
+        REMOVE_SOURCE_LABEL, Subtitle,
     },
     layout::{Kept, Layout, LayoutRow, TomlView, TreeLayout},
     level::{Level, LevelKind},
@@ -489,6 +490,11 @@ impl Harness {
 
     /// Switches on the data sources at `indices` in the list, as the Data
     /// Source page's switches do.
+    fn click_selector(&mut self, selector: &str) {
+        let center = self.bounds(selector.into()).center();
+        self.click(center, MouseButton::Left);
+    }
+
     fn switch_on(&mut self, indices: &[usize]) {
         let (sources, row) = (self.data_sources(), self.sources_row());
         self.cx.update(|_, cx| {

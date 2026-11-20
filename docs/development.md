@@ -58,32 +58,39 @@ level shows an add box ("Add Data Source", "Add AI Classifier", "Add AI
 analysis"). A click opens the level's page in a tab titled without "Add"
 ("Data Source", "AI Classifier", "Analysis or transformation"), or shows it if it is
 already open, in the active pane first. The Data Source page lists the data
-sources as the web app's project creation page groups them ("Life
-Sciences Databases": Europe PMC preprints, Europe PMC PubMed Mirror and
-OpenAlex; file imports and others
-once added), each with a switch, under a header with an "Add
-Data Source" button top right; which are on is kept by the 🔬 tab for each
-data sources row, so it outlives the page, and each row's page switches its
-own. A Life Sciences Database shows under its name the records it imports
+sources added to its row, as the web app's project creation page groups them
+("Life Sciences Databases": Europe PMC preprints, Europe PMC PubMed Mirror and
+OpenAlex; file imports and others), a group's heading shown only while it
+holds a source added, in the list's order, under a header with an "Add
+Data Source" button top right and no count. With none added, it says "No
+data sources yet. Add one with Add Data Source." under the header instead.
+Each source listed has "Edit Dates" and "Remove" (read out as "Remove" and
+its name) at its right; there are no switches, as a source added is on.
+"Remove" takes it off the row, and its box off the 🔬 tree, as the box's
+own remove button does. Which are added is kept by the 🔬 tab for each data
+sources row, so it outlives the page, and each row's page adds and removes
+its own. A Life Sciences Database shows under its name the records it imports
 for the row, its date range: "2026-01-01 to today" until the row sets its
 own. That is the project's only date range: the web app's project creation
 asks for a project timeline as well, which the app leaves out. Hovering the
 button opens its menu, its sections parted
-by separators: "New…"; the Europe PMC sources, checked while on, which an
-entry switches off, and while off opens the source's date range form above
-the page's list, in a bordered box: "Add records from" and the source's
+by separators: "New…"; the Europe PMC sources and OpenAlex, checked while
+added, whose entries open the source's date range form above the page's list
+(the empty line stepping aside while it adds a source), in a bordered box:
+"Add records from" and the source's
 name, then "Date From" and "Date To", each a date picker writing
 YYYY-MM-DD (the calendar the reviews page uses), and "Keep adding new
 records", checked for a range that runs up to today and leaving "Date To"
 out, with a muted line under it: "Forska checks this source regularly and
 adds new records as they're published, with no end date." "Add Data Source"
-switches the source on with the range, unless "Date From" is empty, "Date
+adds the source to the list with the range, unless "Date From" is empty, "Date
 To" is empty and "Keep adding new records" is unchecked, or the range ends before it
-starts, which the form says in red; "Cancel" changes nothing. A source on
-with a date range has "Edit Dates" before its switch, which opens the form
-again, titled "Records from" and its name, to "Save" a new range. A
-source switched off keeps its range for when it is switched on again; the
-TOML has the ranges of the sources on that have one set, as the data
+starts, which the form says in red; "Cancel" changes nothing. An added
+source's "Edit Dates", or its entry in the menu, which never adds a source
+twice, opens the form again, titled "Records from" and its name, to "Save" a
+new range; removing the source closes it. A
+source removed keeps its range for when it is added again; the
+TOML has the ranges of the sources added that have one set, as the data
 sources row's `[[rows.date_ranges]]` tables (`route`, `from`, and `to`,
 left out while it runs up to today). Then come two patient records ("Patient Records – Heart
 Failure Cohort" and "Patient Records – ECGs") with a closed lock at the
@@ -92,7 +99,7 @@ APIs, Websites, Local Data); and last "Other Forska Projects". Nothing
 handles the kinds or the locked sources yet. The
 menu stays open while the pointer is over the button or the menu, and
 closes a moment after it leaves both; a click on the button, or enter or
-space, keeps it open and focuses it for the keys. Once any are on, the data-sources level shows a box for
+space, keeps it open and focuses it for the keys. Once any are added, the data-sources level shows a box for
 each, named after it, its date range under its name ("2020-01-01–2024-12-31"), in place of the add box and its description, with a
 small plus button on their right that opens the page too, spaced so that
 two boxes and the plus line up with the add box and description below. The
@@ -101,8 +108,8 @@ plus stack under the last one that does, as one outline showing below it,
 and that box says "…and 2 additional data sources" (or classifiers) under its
 name. A name too long
 for its box wraps onto at most three lines and ends in an ellipsis. Hovering a box
-shows a remove button over its top right corner, which switches the source
-off. The list is a local copy of the server's import routes
+shows a remove button over its top right corner, which removes the source
+from the row, as the page's "Remove" does. The list is a local copy of the server's import routes
 (`crates/project/src/data_sources/`), not yet fetched. The AI Classifier page offers the
 prompts as the same web page does (`crates/project/src/ai_classifiers/`): a new prompt to
 write (a heading, the allowed answers, picked in the select a prompt's page
@@ -665,9 +672,12 @@ The shell is tested in three tiers:
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
-   data sources' and included prompts' boxes and their stacks, a Europe
+   data sources' and included prompts' boxes and their stacks, the Data
+   Source page listing only the sources added (its empty line, Remove,
+   OpenAlex's menu entry), a Europe
    PMC source's date range form (its menu entry, Cancel, the dates it
-   refuses, Add Data Source, Edit Dates and Save, and the range in the
+   refuses, Add Data Source, the entry of a source added opening Edit
+   Dates, Edit Dates and Save, and the range in the
    TOML, typed in too), the arrows
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the descriptions a narrow page hides, the rows' actions
@@ -803,7 +813,7 @@ The shell is tested in three tiers:
    a line typed and written, one whose file can't be written, and one whose
    file changed on disk; the 🔬 tab, a pinned tab and the menu's
    "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
-   add box hovered, the Data Source page with sources on, and their boxes
+   add box hovered, the Data Source page with sources added, and their boxes
    on the 🔬 page; the AI Classifier page, as it opens and with a prompt included, the included
    prompts' boxes, the arrows from sources to classifiers, and the boxes that
    don't fit stacked; the Settings

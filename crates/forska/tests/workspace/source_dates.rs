@@ -56,11 +56,6 @@ impl Harness {
         self.draw();
     }
 
-    fn click_selector(&mut self, selector: &str) {
-        let center = self.bounds(selector.into()).center();
-        self.click(center, MouseButton::Left);
-    }
-
     fn form_open(&mut self) -> bool {
         let sources = self.data_sources();
         self.cx.read(|cx| sources.read(cx).form().is_some())
@@ -97,8 +92,9 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
     assert_eq!(title, "Add records from Europe PMC preprints");
     assert!(!h.drawn("add-data-source-menu".into()));
     assert!(h.sources_on().is_empty());
-    let form = h.bounds("data-source-form".into());
-    assert!(form.bottom() < h.bounds("data-source-0".into()).top());
+    // Nothing is listed yet, and the empty line steps aside for the form.
+    assert!(!h.drawn("data-source-0".into()));
+    assert!(!h.drawn("data-sources-empty".into()));
     let (ongoing, editing) = h.cx.read(|cx| {
         let form = sources.read(cx).form().unwrap();
         (form.ongoing, form.editing)
@@ -115,6 +111,7 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
     h.click_selector("data-source-form-cancel");
     assert!(!h.drawn("data-source-form".into()));
     assert!(h.sources_on().is_empty());
+    assert!(h.drawn("data-sources-empty".into()));
 
     // Unchecked "Keep adding new records", "Date To" is asked for, and a range that
     // ends before it starts is refused, as the web app refuses it.
@@ -134,12 +131,15 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
     );
     assert!(h.sources_on().is_empty());
 
-    // "Add Data Source" switches it on with the range, which its row
-    // shows, and the TOML holds.
+    // "Add Data Source" adds it with the range: it appears in the list,
+    // which shows the range under its name, and the TOML holds it.
     h.pick_dates(Some("2020-01-01"), Some("2024-12-31"));
     h.click_selector("data-source-form-confirm");
     assert!(!h.form_open());
     assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
+    assert!(h.drawn("data-source-0".into()));
+    assert!(!h.drawn("data-source-1".into()));
+    assert!(!h.drawn("data-sources-empty".into()));
     let range = DateRange {
         from: date("2020-01-01"),
         to: Some(date("2024-12-31")),
@@ -159,10 +159,8 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
         Some(vec![SourceDates::of(PREPRINTS, range)])
     );
 
-    // Only an added source's row has "Edit Dates", which opens its form
-    // to save its range, without switching it.
-    assert!(h.drawn("data-source-0-edit-dates".into()));
-    assert!(!h.drawn("data-source-1-edit-dates".into()));
+    // Its row's "Edit Dates" opens its form to save its range, keeping it
+    // added.
     h.click_selector("data-source-0-edit-dates");
     assert!(h.form_open());
     assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
@@ -192,23 +190,62 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
     assert!(h.drawn("tree-level-0-node-0".into()));
     assert!(h.drawn("tree-level-0-node-0-line".into()));
 
-    // Switched off, it leaves the TOML's ranges, but keeps its own for
-    // when it is switched on again.
+    // Its entry, checked now it is added, opens its form to edit its dates
+    // rather than adding it again.
     h.open_data_source_page();
-    h.click_selector("data-source-0");
+    h.pick_add_entry(1);
+    let editing = h.cx.read(|cx| sources.read(cx).form().unwrap().editing);
+    assert!(editing);
+    assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
+    h.click_selector("data-source-form-cancel");
+
+    // Removed, it leaves the list and the TOML's ranges, but keeps its own
+    // for when it is added again, as its form then opens with it.
+    h.click_selector("data-source-0-remove");
     assert!(h.sources_on().is_empty());
+    assert!(!h.drawn("data-source-0".into()));
+    assert!(h.drawn("data-sources-empty".into()));
     assert_eq!(h.sources_dates(), None);
-    h.click_selector("data-source-0");
+    h.pick_add_entry(1);
+    h.click_selector("data-source-form-confirm");
     assert_eq!(h.preprints_range(), Some(open));
     assert_eq!(
         h.sources_dates(),
         Some(vec![SourceDates::of(PREPRINTS, open)])
     );
+}
 
-    // Its entry, checked while it is on, switches it off as before.
-    h.pick_add_entry(1);
-    assert!(h.sources_on().is_empty());
+#[gpui_kit::test]
+fn openalex_is_added_from_the_menu_beside_the_europe_pmc_sources(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    h.open_data_source_page();
+    let sources = h.data_sources();
+
+    // Its entry follows the Europe PMC sources' and opens the same form.
+    h.pick_add_entry(3);
+    let title = h.cx.read(|cx| {
+        let sources = sources.read(cx);
+        sources.form_title(sources.form().unwrap())
+    });
+    assert_eq!(title, "Add records from OpenAlex");
+    h.click_selector("data-source-form-confirm");
+    assert_eq!(h.sources_on(), ["OpenAlex"]);
+    assert!(h.drawn("data-source-2".into()));
+
+    // A second source added joins it under the one group heading, in the
+    // list's order.
+    h.pick_add_entry(2);
+    h.click_selector("data-source-form-confirm");
+    assert_eq!(h.sources_on(), ["Europe PMC PubMed Mirror", "OpenAlex"]);
+    assert!(h.bounds("data-source-1".into()).bottom() <= h.bounds("data-source-2".into()).top());
+
+    // Removing a source while its form is open closes the form, which
+    // would add it back.
+    h.click_selector("data-source-2-edit-dates");
+    assert!(h.form_open());
+    h.click_selector("data-source-2-remove");
     assert!(!h.form_open());
+    assert_eq!(h.sources_on(), ["Europe PMC PubMed Mirror"]);
 }
 
 #[gpui_kit::test]

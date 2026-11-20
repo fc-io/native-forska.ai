@@ -222,14 +222,11 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
     let tab = h.tab(TREE_TITLE).center();
     h.click(tab, MouseButton::Left);
 
-    // Switch the two Europe PMC sources on on the Data Source page, and go
-    // back to the 🔬 tab.
+    // Add the two Europe PMC sources on the Data Source page, and go back
+    // to the 🔬 tab.
     let add = h.bounds("tree-level-0-add".into()).center();
     h.click(add, MouseButton::Left);
-    for ix in [0, 1] {
-        let row = h.bounds(format!("data-source-{ix}")).center();
-        h.click(row, MouseButton::Left);
-    }
+    h.switch_on(&[0, 1]);
     h.click(tab, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
     assert!(h.drawn("tree-level-0-node-1".into()));
@@ -244,16 +241,16 @@ fn a_source_box_remove_button_switches_the_source_off(cx: &mut TestAppContext) {
     assert!(!h.drawn("tree-level-0-node-1".into()));
     assert_eq!(h.bounds("tree-level-0-node-0".into()).size, first.size);
 
-    // The plus button shows the Data Source page, where the source is off.
+    // The plus button shows the Data Source page, which no longer lists the
+    // source.
     let (events, _subscription) = h.tree_events();
     let plus = h.bounds("tree-level-0-add-button".into()).center();
     h.click(plus, MouseButton::Left);
     assert_eq!(*events.borrow(), [TreeEvent::AddDataSource]);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
     assert_eq!(h.labels(&pane), strings(&[TREE_TITLE, "Data Source", "A"]));
-    let off = h.bounds("data-source-0-thumb".into());
-    let on = h.bounds("data-source-1-thumb".into());
-    assert!(off.left() < on.left(), "off, then on: {off:?}, {on:?}");
+    assert!(!h.drawn("data-source-0".into()));
+    assert!(h.drawn("data-source-1".into()));
 
     // Removing the last box brings back the add box and the description.
     h.click(tab, MouseButton::Left);
