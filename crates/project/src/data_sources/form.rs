@@ -4,7 +4,7 @@
 //! source's name, or "Records from" it while editing, it asks for "Date
 //! From", and "Date To" or, checked as it opens for a new source, "Keep
 //! adding new records", with a line under it saying what that does. "Add
-//! Data Source" switches the source on with the range, "Save" sets an
+//! Data Source" adds the source to the row with the range, "Save" sets an
 //! added source's, and "Cancel" leaves everything as it was. This is the
 //! project's only date range: the web app's project creation asks for
 //! another, which the app doesn't.
@@ -160,7 +160,7 @@ impl DataSources {
         }
     }
 
-    /// Gives the form's source the range picked and switches it on, and
+    /// Gives the form's source the range picked and adds it to the row, and
     /// closes the form; or, if the range isn't whole, says why on the form.
     pub fn confirm_form(&mut self, cx: &mut Context<Self>) {
         let Some(form) = &mut self.form else {

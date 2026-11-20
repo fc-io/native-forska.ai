@@ -192,8 +192,8 @@ pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
 pub struct DataSources {
     sources: Vec<DataSource>,
     enabled: HashMap<usize, HashSet<SharedString>>,
-    /// The date ranges set, by row and route. A source switched off keeps
-    /// its range, for when it is switched on again.
+    /// The date ranges set, by row and route. A source removed keeps its
+    /// range, for when it is added again.
     ranges: HashMap<usize, HashMap<SharedString, DateRange>>,
     form: Option<DateRangeForm>,
 }
