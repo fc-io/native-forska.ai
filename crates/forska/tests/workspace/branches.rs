@@ -647,13 +647,15 @@ fn each_data_sources_row_has_its_own_sources(cx: &mut TestAppContext) {
     // Two tabs, each with a data sources row.
     row_menu(&mut h, 0, 4);
     assert_eq!(row_ids(&mut h)[0], 4);
-    // The copy's add box opens its Data Source page, whose switch turns a
-    // source on for it alone.
+    // The copy's add box opens its Data Source page, whose menu adds a
+    // source to it alone.
     let add = h.bounds("tree-level-0-add".into()).center();
     h.click(add, MouseButton::Left);
     assert_eq!(h.active_label(&pane).as_deref(), Some("Data Source"));
-    let switch = h.bounds("data-source-0".into()).center();
-    h.click(switch, MouseButton::Left);
+    let button = h.bounds("add-data-source-button".into()).center();
+    h.move_to(button, None);
+    h.click_selector("add-data-source-menu-1");
+    h.click_selector("data-source-form-confirm");
     h.click(tab, MouseButton::Left);
     assert!(h.drawn("tree-level-0-node-0".into()));
     click_branch_tab(&mut h, 1);

@@ -1,22 +1,25 @@
 //! The data sources a project can draw on, as the web app's project creation
 //! page lists them: its import routes, grouped into data source imports,
-//! file imports and so on, each switched on or off. The "Add Data
-//! Source" menu lists the Europe PMC ones with two locked patient records,
-//! and the kinds of source to add.
+//! file imports and so on. A data sources row's page lists those added to
+//! the row, each with its remove button; the "Add Data Source" menu lists
+//! the Life Sciences Databases, which it adds, with two locked patient
+//! records, and the kinds of source to add.
 //!
 //! The list is local for now: [`SAMPLE_IMPORT_ROUTES`] mirrors the server's
 //! `/api/import-routes`, and the selection lives in a [`DataSources`] entity
 //! that the 🔬 tab owns, so it outlives the Data Source page. Each data
 //! sources row has its own selection: each branch holds a row of its own
-//! (see [`crate::branches`]), and its Data Source page switches its
-//! sources.
+//! (see [`crate::branches`]), and its Data Source page adds and removes its
+//! sources. A source added to a row is "on" for it: the 🔬 tree shows its
+//! box, and the project file lists its route.
 //!
 //! A Life Sciences Database also has, on each row, the one date range of
 //! the records it imports for the project (see [`DateRange`]); there is no
 //! other date range, the project's own as the web app has it. Picking a
-//! Europe PMC source from the "Add Data Source" menu opens the form that
-//! sets it (see [`DateRangeForm`]) above the page's list, and adds the
-//! source once it is set; an added source's "Edit Dates" opens it again.
+//! Life Sciences Database from the "Add Data Source" menu opens the form
+//! that sets it (see [`DateRangeForm`]) above the page's list, and adds the
+//! source once it is set; picking it again once it is added, or its "Edit
+//! Dates", opens the form again.
 
 mod form;
 mod page;
@@ -44,7 +47,7 @@ pub use form::{
 };
 pub use page::{
     ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_GAP, ADD_MENU_LOCK_SIZE, DataSourcesPageEvent,
-    EDIT_DATES_LABEL, render_page,
+    EDIT_DATES_LABEL, NO_SOURCES_TEXT, REMOVE_SOURCE_LABEL, render_page,
 };
 
 /// A route that data is imported through, with the name it was given.
@@ -161,10 +164,12 @@ impl ImportGroup {
     }
 }
 
-/// The Europe PMC sources' routes, which the "Add Data Source" menu lists.
-const EUROPE_PMC_ROUTES: [&str; 2] = [
+/// The routes of the sources the "Add Data Source" menu adds: the Europe
+/// PMC sources and OpenAlex.
+const MENU_ROUTES: [&str; 3] = [
     "/api/datasources/import/europe-pmc-ppr",
     "/api/datasources/import/pubmed",
+    "/api/datasources/import/openalex",
 ];
 /// The records the sample's Life Sciences Databases cover.
 pub const DATABASE_DATE_RANGE: &str = "2026-01-01 to today";
@@ -236,6 +241,22 @@ impl DataSources {
                     .filter(|(_, source)| ImportGroup::of(&source.route) == group)
                     .collect();
                 (!sources.is_empty()).then_some((group, sources))
+            })
+            .collect()
+    }
+
+    /// The groups with sources added to the row `row`, in the web app's
+    /// order, each with those sources and their indices, as the row's page
+    /// lists them.
+    pub fn added_groups(&self, row: usize) -> Vec<(ImportGroup, Vec<(usize, &DataSource)>)> {
+        self.groups()
+            .into_iter()
+            .filter_map(|(group, sources)| {
+                let added: Vec<_> = sources
+                    .into_iter()
+                    .filter(|(_, source)| self.is_enabled(row, &source.route))
+                    .collect();
+                (!added.is_empty()).then_some((group, added))
             })
             .collect()
     }
@@ -402,7 +423,8 @@ impl DataSources {
         cx.notify();
     }
 
-    /// Switches a source off for the row `row`.
+    /// Switches a source off for the row `row`: removes it from the row's
+    /// page, and its box from the 🔬 tree.
     pub fn disable(&mut self, row: usize, route: &str, cx: &mut Context<Self>) {
         if self
             .enabled
@@ -421,13 +443,13 @@ impl DataSources {
     }
 
     /// The "Add Data Source" menu's entries, in its order: "New…", the
-    /// Europe PMC sources in the list and the locked sources, the kinds of
-    /// source to add, and last other Forska projects.
+    /// Europe PMC sources and OpenAlex in the list and the locked sources,
+    /// the kinds of source to add, and last other Forska projects.
     pub fn add_menu_entries(&self) -> Vec<AddMenuEntry> {
         let sources = self
             .sources
             .iter()
-            .filter(|source| EUROPE_PMC_ROUTES.contains(&source.route.as_ref()))
+            .filter(|source| MENU_ROUTES.contains(&source.route.as_ref()))
             .map(|source| AddMenuEntry::Source {
                 name: source.display_name(),
                 route: source.route.clone(),
@@ -498,8 +520,9 @@ impl LockedSource {
 /// An entry of the "Add Data Source" menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddMenuEntry {
-    /// A source in the list, checked while it is on: the entry switches it
-    /// off, or opens the form that sets its date range and adds it.
+    /// A source in the list, checked while it is added: the entry opens the
+    /// form that sets its date range, which adds it, or saves the range of
+    /// one added.
     Source {
         name: SharedString,
         route: SharedString,

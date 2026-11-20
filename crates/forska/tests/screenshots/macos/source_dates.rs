@@ -69,14 +69,15 @@ pub(super) fn trials() -> Vec<Trial> {
         // form above the list, "Add records from Europe PMC preprints",
         // "Date From" at 2026-01-01, "Date To" disabled under "Keep adding
         // new records", checked, with its line under it, and "Cancel" and
-        // "Add Data Source" bottom right. Nothing is on yet.
+        // "Add Data Source" bottom right. Nothing is added yet, and the
+        // empty line steps aside for the form.
         tree_snapshot("97-data-source-form", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.open_preprints_form();
             shot.move_to(point(px(640.), px(700.)), None);
         }),
-        // Added: the form gone, the source on with its range under its
-        // name, and "Edit Dates" before its switch.
+        // Added: the form gone, the source listed alone with its range
+        // under its name, and "Edit Dates" and "Remove".
         tree_snapshot("98-data-source-range", false, |shot| {
             shot.click(point(px(623.), px(169.)));
             shot.fill_preprints_form();

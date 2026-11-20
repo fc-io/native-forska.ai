@@ -1,4 +1,7 @@
-//! The Data Source page: the sources in their groups, each with its switch, under a header with the "Add Data Source" button and its menu, and the date range form above them while it is open.
+//! The Data Source page: the sources added to the row in their groups, each
+//! with "Edit Dates" and "Remove", or a line saying there are none yet,
+//! under a header with the "Add Data Source" button and its menu, and the
+//! date range form above them while it is open.
 
 use super::*;
 
@@ -23,6 +26,10 @@ pub const ADD_MENU_LOCK_GAP: Rems = rems(1.);
 const ADD_MENU_OFFSET: Rems = rems(0.25);
 /// The button on an added source's row that opens its date range form.
 pub const EDIT_DATES_LABEL: &str = "Edit Dates";
+/// The button on an added source's row that removes it.
+pub const REMOVE_SOURCE_LABEL: &str = "Remove";
+/// What the page says while no source is added to the row.
+pub const NO_SOURCES_TEXT: &str = "No data sources yet. Add one with Add Data Source.";
 
 /// Builds the "Add Data Source" menu as it opens, so its checks are current.
 type BuildMenu = Rc<dyn Fn(&mut Window, &mut App) -> Entity<PopupMenu>>;
@@ -138,9 +145,10 @@ impl AddMenu {
 
 /// The Data Source page's content for the data sources row `row`: a header
 /// with the "Add Data Source" button top right, then the date range form
-/// while it is open for the row, then the sources by group, each with a
-/// switch. `focus` is the page's, which takes the focus back as the form
-/// closes.
+/// while it is open for the row, then the sources added to the row by
+/// group or, while there are none and no source is being added,
+/// [`NO_SOURCES_TEXT`]. `focus` is the page's, which takes the focus back
+/// as the form closes.
 pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
     sources: &Entity<DataSources>,
     row: usize,
@@ -150,26 +158,33 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
 ) -> impl IntoElement + use<V> {
     let colors = theme::colors(cx);
     let model = sources.read(cx);
-    let summary = format!(
-        "{} of {} on",
-        model.enabled_count(row),
-        model.sources().len()
-    );
-    let form = model.form().filter(|form| form.row == row).map(|form| {
+    let form = model.form().filter(|form| form.row == row);
+    let adding = form.is_some_and(|form| !form.editing);
+    let form = form.map(|form| {
         let title = model.form_title(form);
         form::render_form(sources, form, title, focus, colors).into_any_element()
     });
+    let added = model.added_groups(row);
+    let empty = (added.is_empty() && !adding).then(|| {
+        div()
+            .debug_selector(|| "data-sources-empty".into())
+            .px_1()
+            .text_color(colors.text_muted)
+            .child(NO_SOURCES_TEXT)
+            .into_any_element()
+    });
     let groups: Vec<AnyElement> = form
         .into_iter()
-        .chain(model.groups().into_iter().map(|(group, rows)| {
-            render_group(sources, row, model, group, rows, colors).into_any_element()
+        .chain(empty)
+        .chain(added.into_iter().map(|(group, rows)| {
+            render_group(sources, row, model, group, rows, focus, colors).into_any_element()
         }))
         .collect();
     let button = render_add_button(sources, row, window, cx);
     list_page::render_page(
         "data-sources",
         "Data sources",
-        Some(summary),
+        None,
         Some(button.into_any_element()),
         groups,
         colors,
@@ -260,9 +275,9 @@ fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
         })
 }
 
-/// The menu's entry `ix`: a source that is on switches off, one that is off
-/// opens the date range form, and a locked source or a kind of source is
-/// reported to `page`. A locked source's entry has a lock
+/// The menu's entry `ix`: a source opens the date range form, which adds
+/// it or, checked as it is added, edits its range, and a locked source or a
+/// kind of source is reported to `page`. A locked source's entry has a lock
 /// at its right end.
 fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
     ix: usize,
@@ -303,10 +318,7 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
             let (sources, route) = (sources.downgrade(), route.clone());
             item.checked(on).on_click(move |_, window, cx| {
                 sources
-                    .update(cx, |sources, cx| match on {
-                        true => sources.toggle(row, &route, cx),
-                        false => sources.open_form(row, &route, window, cx),
-                    })
+                    .update(cx, |sources, cx| sources.open_form(row, &route, window, cx))
                     .ok();
             })
         }
@@ -324,31 +336,17 @@ fn render_group(
     model: &DataSources,
     group: ImportGroup,
     rows: Vec<(usize, &DataSource)>,
+    focus: &FocusHandle,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
-    let on = rows
-        .iter()
-        .filter(|(_, source)| model.is_enabled(row, &source.route))
-        .count();
-    let total = rows.len();
-    let last = total.saturating_sub(1);
+    let last = rows.len().saturating_sub(1);
     let rows: Vec<AnyElement> = rows
         .into_iter()
         .enumerate()
         .map(|(position, (ix, source))| {
-            let enabled = model.is_enabled(row, &source.route);
             let subtitle = model.subtitle(row, source);
-            render_row(
-                sources,
-                row,
-                ix,
-                source,
-                subtitle,
-                enabled,
-                position == last,
-                colors,
-            )
-            .into_any_element()
+            let last = position == last;
+            render_row(sources, row, ix, source, subtitle, last, focus, colors).into_any_element()
         })
         .collect();
     let id = SharedString::from(format!("data-source-group-{}", group.label()));
@@ -356,14 +354,14 @@ fn render_group(
         .flex()
         .flex_col()
         .gap_2()
-        .child(list_page::group_heading(group.label(), on, total, colors))
+        .child(list_page::group_label(group.label(), colors))
         .child(list_page::group_rows(id, group.label(), colors).children(rows))
 }
 
-/// A source's row: its name, the line under it (see
-/// [`DataSources::subtitle`]), and its switch; a source that is on and has
-/// a date range has "Edit Dates" before the switch, which opens its date
-/// range form.
+/// An added source's row: its name, the line under it (see
+/// [`DataSources::subtitle`]), "Edit Dates" for a source with a date range,
+/// which opens its date range form, and "Remove", which takes it off the
+/// row, giving the focus back to the page, `focus`, as its button goes.
 #[allow(clippy::too_many_arguments)]
 fn render_row(
     sources: &Entity<DataSources>,
@@ -371,36 +369,47 @@ fn render_row(
     ix: usize,
     source: &DataSource,
     subtitle: Option<Subtitle>,
-    enabled: bool,
     last: bool,
+    focus: &FocusHandle,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
-    let route = source.route.clone();
-    let dated = enabled && source.date_range.is_some();
+    let name = source.display_name();
+    let dated = source.date_range.is_some();
     let edit = {
-        let (sources, route) = (sources.downgrade(), route.clone());
+        let (sources, route) = (sources.downgrade(), source.route.clone());
         move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-            cx.stop_propagation();
             sources
                 .update(cx, |sources, cx| sources.open_form(row, &route, window, cx))
                 .ok();
         }
     };
-    let sources = sources.downgrade();
-    list_page::switch_row(
+    let remove = {
+        let (sources, route) = (sources.downgrade(), source.route.clone());
+        let focus = focus.clone();
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            focus.focus(window, cx);
+            sources
+                .update(cx, |sources, cx| {
+                    // The form editing it would add it back.
+                    if sources
+                        .form()
+                        .is_some_and(|form| form.row == row && form.route == route)
+                    {
+                        sources.close_form(cx);
+                    }
+                    sources.disable(row, &route, cx)
+                })
+                .ok();
+        }
+    };
+    list_page::list_row(
         ElementId::NamedInteger("data-source".into(), ix as u64),
-        source.display_name(),
-        enabled,
+        name.clone(),
         last,
         colors,
     )
     .debug_selector(move || format!("data-source-{ix}"))
     .items_center()
-    .on_click(move |_, _, cx| {
-        sources
-            .update(cx, |sources, cx| sources.toggle(row, &route, cx))
-            .ok();
-    })
     .child(
         div()
             .flex_1()
@@ -437,9 +446,16 @@ fn render_row(
             .on_click(edit),
         )
     })
-    .child(list_page::render_switch(
-        format!("data-source-{ix}").into(),
-        enabled,
-        colors,
-    ))
+    .child(
+        list_page::text_button(
+            ElementId::NamedInteger("data-source-remove".into(), ix as u64),
+            REMOVE_SOURCE_LABEL,
+            colors,
+        )
+        // Named after the source, as the 🔬 tree's remove buttons are: a
+        // list of buttons all called "Remove" is ambiguous out of context.
+        .aria_label(SharedString::from(format!("Remove {name}")))
+        .debug_selector(move || format!("data-source-{ix}-remove"))
+        .on_click(remove),
+    )
 }
