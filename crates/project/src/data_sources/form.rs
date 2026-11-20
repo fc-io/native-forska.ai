@@ -1,8 +1,9 @@
 //! The date range form, which opens above the Data Source page's list as a
 //! Europe PMC source is picked from the "Add Data Source" menu, or an added
-//! source's "Edit Dates" is clicked. It asks, as the web app's "Add Data
-//! Source" page does, for the "Date Range": "Date From", and "Date To" or,
-//! checked as it opens for a new source, "Up to today (ongoing)". "Add
+//! source's "Edit Dates" is clicked. Titled "Add records from" and the
+//! source's name, or "Records from" it while editing, it asks for "Date
+//! From", and "Date To" or, checked as it opens for a new source, "Keep
+//! adding new records", with a line under it saying what that does. "Add
 //! Data Source" switches the source on with the range, "Save" sets an
 //! added source's, and "Cancel" leaves everything as it was. This is the
 //! project's only date range: the web app's project creation asks for
@@ -17,17 +18,17 @@ use super::*;
 /// How the form and the boxes write a date, as the web app does.
 pub const DATE_FORMAT: &str = "%Y-%m-%d";
 /// The checkbox that leaves the range open, up to today.
-pub const ONGOING_LABEL: &str = "Up to today (ongoing)";
+pub const ONGOING_LABEL: &str = "Keep adding new records";
+/// What the form says under [`ONGOING_LABEL`].
+pub const ONGOING_DESCRIPTION: &str = "Forska checks this source regularly and adds new records \
+     as they're published, with no end date.";
 /// What the form says when "Date From" is empty.
 pub const NO_START_ERROR: &str = "Pick the first date to import from";
 /// What the form says when "Date To" is empty and the range isn't ongoing.
-pub const NO_END_ERROR: &str = "Pick the last date to import, or import up to today";
+pub const NO_END_ERROR: &str = "Pick the last date to import, or keep adding new records";
 /// What the form says when the range ends before it starts, as the web
 /// app does.
 pub const END_BEFORE_START_ERROR: &str = "Start date must be on or before the end date";
-/// What the form says under "Date Range".
-const RANGE_DESCRIPTION: &str =
-    "The records this source imports for the project. It is the project's only date range.";
 /// Each date picker's width.
 const PICKER_WIDTH: Rems = rems(12.);
 
@@ -129,12 +130,26 @@ impl DataSources {
         cx.notify();
     }
 
-    /// Checks or unchecks the form's "Up to today (ongoing)".
+    /// Checks or unchecks the form's "Keep adding new records".
     pub fn set_ongoing(&mut self, ongoing: bool, cx: &mut Context<Self>) {
         if let Some(form) = &mut self.form {
             form.ongoing = ongoing;
             form.error = None;
             cx.notify();
+        }
+    }
+
+    /// The title of `form`: "Add records from" and its source's name, or
+    /// "Records from" it while editing.
+    pub fn form_title(&self, form: &DateRangeForm) -> SharedString {
+        let name = self
+            .sources()
+            .iter()
+            .find(|source| source.route == form.route)
+            .map_or_else(|| form.route.clone(), DataSource::display_name);
+        match form.editing {
+            true => format!("Records from {name}").into(),
+            false => format!("Add records from {name}").into(),
         }
     }
 
@@ -164,13 +179,12 @@ impl DataSources {
     }
 }
 
-/// The form, for the source called `name`, as a bordered box above the
-/// page's list. Its buttons give the focus back to the page, `focus`, as
+/// The form, titled `title`, as a bordered box above the page's list. Its buttons give the focus back to the page, `focus`, as
 /// they close it.
 pub(super) fn render_form(
     sources: &Entity<DataSources>,
     form: &DateRangeForm,
-    name: SharedString,
+    title: SharedString,
     focus: &FocusHandle,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
@@ -188,9 +202,9 @@ pub(super) fn render_form(
         }
     };
     let ongoing = form.ongoing;
-    let (title, confirm) = match form.editing {
-        true => (format!("Date range of {name}"), "Save"),
-        false => (format!("Add {name}"), "Add Data Source"),
+    let confirm = match form.editing {
+        true => "Save",
+        false => "Add Data Source",
     };
     let field = |label: &'static str, selector: &'static str, picker, disabled| {
         div()
@@ -223,7 +237,7 @@ pub(super) fn render_form(
         .id("data-source-form")
         .debug_selector(|| "data-source-form".into())
         .role(Role::Group)
-        .aria_label(SharedString::from(title.clone()))
+        .aria_label(title.clone())
         .flex()
         .flex_col()
         .gap_3()
@@ -234,30 +248,12 @@ pub(super) fn render_form(
         .bg(colors.elevated_surface_background)
         .child(
             div()
-                .flex()
-                .flex_col()
-                .gap_0p5()
+                .debug_selector(|| "data-source-form-title".into())
                 .px_1()
-                .child(
-                    div()
-                        .debug_selector(|| "data-source-form-title".into())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(colors.text)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.text_muted)
-                        .font_family(theme::BUFFER_FONT_FAMILY)
-                        .child(form.route.clone()),
-                ),
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colors.text)
+                .child(title),
         )
-        .child(list_page::section_heading(
-            "Date Range",
-            Some(RANGE_DESCRIPTION),
-            colors,
-        ))
         .child(
             div()
                 .flex()
@@ -270,28 +266,38 @@ pub(super) fn render_form(
                     &form.from,
                     false,
                 ))
+                .child(field("Date To", "data-source-form-to", &form.to, ongoing)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .px_1()
+                .child(
+                    list_page::checkbox(
+                        "data-source-form-ongoing",
+                        ONGOING_LABEL.into(),
+                        if ongoing {
+                            Toggled::True
+                        } else {
+                            Toggled::False
+                        },
+                        true,
+                        colors,
+                    )
+                    .debug_selector(|| "data-source-form-ongoing".into())
+                    .self_start()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .on_click(toggle),
+                )
                 .child(
                     div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(field("Date To", "data-source-form-to", &form.to, ongoing))
-                        .child(
-                            list_page::checkbox(
-                                "data-source-form-ongoing",
-                                ONGOING_LABEL.into(),
-                                if ongoing {
-                                    Toggled::True
-                                } else {
-                                    Toggled::False
-                                },
-                                true,
-                                colors,
-                            )
-                            .debug_selector(|| "data-source-form-ongoing".into())
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .on_click(toggle),
-                        ),
+                        .debug_selector(|| "data-source-form-ongoing-description".into())
+                        .pl(list_page::CHECKBOX_SIZE + rems(0.5))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted)
+                        .child(ONGOING_DESCRIPTION),
                 ),
         )
         .when_some(form.error, |this, error| {

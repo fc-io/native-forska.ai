@@ -71,16 +71,17 @@ asks for a project timeline as well, which the app leaves out. Hovering the
 button opens its menu, its sections parted
 by separators: "New…"; the Europe PMC sources, checked while on, which an
 entry switches off, and while off opens the source's date range form above
-the page's list, in a bordered box: "Add" and the source's name, its route,
-then, as the web app's "Add Data Source" page asks, "Date Range" with
-"Date From" and "Date To", each a date picker writing YYYY-MM-DD (the
-calendar the reviews page uses), and "Up to today (ongoing)", checked for
-a range that runs up to today and leaving "Date To" out. "Add Data Source"
+the page's list, in a bordered box: "Add records from" and the source's
+name, then "Date From" and "Date To", each a date picker writing
+YYYY-MM-DD (the calendar the reviews page uses), and "Keep adding new
+records", checked for a range that runs up to today and leaving "Date To"
+out, with a muted line under it: "Forska checks this source regularly and
+adds new records as they're published, with no end date." "Add Data Source"
 switches the source on with the range, unless "Date From" is empty, "Date
-To" is empty and the range isn't ongoing, or the range ends before it
+To" is empty and "Keep adding new records" is unchecked, or the range ends before it
 starts, which the form says in red; "Cancel" changes nothing. A source on
 with a date range has "Edit Dates" before its switch, which opens the form
-again, titled "Date range of" and its name, to "Save" a new range. A
+again, titled "Records from" and its name, to "Save" a new range. A
 source switched off keeps its range for when it is switched on again; the
 TOML has the ranges of the sources on that have one set, as the data
 sources row's `[[rows.date_ranges]]` tables (`route`, `from`, and `to`,
@@ -814,8 +815,8 @@ The shell is tested in three tiers:
    🔬 pages split too narrow for their descriptions; arrows down three
    rows; the play button as a stop sign, with nothing to run; the Data
    Source page's "Add Data Source" menu; a Europe PMC source's date range
-   form filled in, the source added with its range, and its box showing the
-   range; a 🔬 page showing the TOML
+   form as it opens, the source added with its range, its box showing the
+   range, and the form "Edit Dates" opens; a 🔬 page showing the TOML
    beside one showing the rows, as it opens and with TOML that doesn't apply;
    the agent panel's empty thread, and a conversation with Markdown answers;
    and "Branch From Here" on the last row, on the first and on the second,

@@ -4,7 +4,9 @@
 
 use chrono::NaiveDate;
 use project::{
-    data_sources::{DateRange, END_BEFORE_START_ERROR, NO_END_ERROR, ONGOING_LABEL},
+    data_sources::{
+        DateRange, END_BEFORE_START_ERROR, NO_END_ERROR, ONGOING_DESCRIPTION, ONGOING_LABEL,
+    },
     layout::SourceDates,
 };
 
@@ -82,11 +84,17 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
     h.open_data_source_page();
     let sources = h.data_sources();
 
-    // Its entry opens the form above the list, the source still off, the
-    // menu closed. As it opens, the range is the source's own, up to
-    // today.
+    // Its entry opens the form above the list, titled for the source,
+    // the source still off, the menu closed. As it opens, the range is
+    // the source's own, up to today, the checkbox saying so.
     h.pick_add_entry(1);
     assert!(h.drawn("data-source-form".into()));
+    assert!(h.drawn("data-source-form-ongoing-description".into()));
+    let title = h.cx.read(|cx| {
+        let sources = sources.read(cx);
+        sources.form_title(sources.form().unwrap())
+    });
+    assert_eq!(title, "Add records from Europe PMC preprints");
     assert!(!h.drawn("add-data-source-menu".into()));
     assert!(h.sources_on().is_empty());
     let form = h.bounds("data-source-form".into());
@@ -96,14 +104,19 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
         (form.ongoing, form.editing)
     });
     assert!(ongoing && !editing);
-    assert_eq!(ONGOING_LABEL, "Up to today (ongoing)");
+    assert_eq!(ONGOING_LABEL, "Keep adding new records");
+    assert_eq!(
+        ONGOING_DESCRIPTION,
+        "Forska checks this source regularly and adds new records as they're published, \
+         with no end date."
+    );
 
     // "Cancel" leaves everything as it was.
     h.click_selector("data-source-form-cancel");
     assert!(!h.drawn("data-source-form".into()));
     assert!(h.sources_on().is_empty());
 
-    // Unchecked "Up to today", "Date To" is asked for, and a range that
+    // Unchecked "Keep adding new records", "Date To" is asked for, and a range that
     // ends before it starts is refused, as the web app refuses it.
     h.pick_add_entry(1);
     h.click_selector("data-source-form-ongoing");
@@ -158,6 +171,11 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
         (form.ongoing, form.editing)
     });
     assert!(!ongoing && editing);
+    let title = h.cx.read(|cx| {
+        let sources = sources.read(cx);
+        sources.form_title(sources.form().unwrap())
+    });
+    assert_eq!(title, "Records from Europe PMC preprints");
     h.click_selector("data-source-form-ongoing");
     h.click_selector("data-source-form-confirm");
     let open = DateRange {

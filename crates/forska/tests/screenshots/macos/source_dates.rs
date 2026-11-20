@@ -13,6 +13,23 @@ fn date(text: &str) -> NaiveDate {
 
 impl Shot {
     /// Opens the date range form of Europe PMC preprints on the first row,
+    /// as its entry in the "Add Data Source" menu or its "Edit Dates"
+    /// does, with the range it has.
+    fn open_preprints_form(&mut self) {
+        let tree = self.tree();
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                let sources = tree.read(cx).data_sources().clone();
+                let row = tree.read(cx).levels(cx)[0].id;
+                sources.update(cx, |sources, cx| {
+                    sources.open_form(row, &PREPRINTS.into(), window, cx)
+                });
+            })
+            .unwrap();
+        self.draw();
+    }
+
+    /// Opens the date range form of Europe PMC preprints on the first row,
     /// as its entry in the "Add Data Source" menu does, with 2020-01-01 to
     /// 2024-12-31 picked.
     fn fill_preprints_form(&mut self) {
@@ -49,12 +66,13 @@ impl Shot {
 pub(super) fn trials() -> Vec<Trial> {
     vec![
         // Europe PMC preprints picked from the "Add Data Source" menu: its
-        // form above the list, its route under its name, "Date From" and
-        // "Date To" picked, "Up to today (ongoing)" unchecked, and "Cancel"
-        // and "Add Data Source" bottom right. Nothing is on yet.
+        // form above the list, "Add records from Europe PMC preprints",
+        // "Date From" at 2026-01-01, "Date To" disabled under "Keep adding
+        // new records", checked, with its line under it, and "Cancel" and
+        // "Add Data Source" bottom right. Nothing is on yet.
         tree_snapshot("97-data-source-form", false, |shot| {
             shot.click(point(px(623.), px(169.)));
-            shot.fill_preprints_form();
+            shot.open_preprints_form();
             shot.move_to(point(px(640.), px(700.)), None);
         }),
         // Added: the form gone, the source on with its range under its
@@ -72,6 +90,16 @@ pub(super) fn trials() -> Vec<Trial> {
             shot.fill_preprints_form();
             shot.confirm_form();
             shot.key("cmd-w");
+            shot.move_to(point(px(640.), px(700.)), None);
+        }),
+        // Its "Edit Dates": the form again, "Records from Europe PMC
+        // preprints", 2020-01-01 to 2024-12-31 picked, "Keep adding new
+        // records" unchecked, and "Cancel" and "Save".
+        tree_snapshot("100-data-source-edit-form", false, |shot| {
+            shot.click(point(px(623.), px(169.)));
+            shot.fill_preprints_form();
+            shot.confirm_form();
+            shot.open_preprints_form();
             shot.move_to(point(px(640.), px(700.)), None);
         }),
     ]
