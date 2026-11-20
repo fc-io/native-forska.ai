@@ -245,6 +245,22 @@ impl TreeLayout {
                     row.analysis,
                 );
                 resolved.keep = row.keep.clone();
+                if row.kind == Some(LevelKind::DataSources) {
+                    // The date ranges it gives, in its sources' order.
+                    let dates: Vec<SourceDates> = resolved
+                        .data_sources
+                        .iter()
+                        .flatten()
+                        .filter_map(|route| {
+                            let given = row.date_ranges.iter().flatten();
+                            given
+                                .into_iter()
+                                .find(|dates| dates.route == *route)
+                                .cloned()
+                        })
+                        .collect();
+                    resolved.date_ranges = (!dates.is_empty()).then_some(dates);
+                }
                 if row.kind == Some(LevelKind::AiClassifiers) {
                     resolved.model = row.model.clone();
                 }
@@ -303,9 +319,16 @@ impl TreeLayout {
                     .collect::<HashSet<_>>()
             };
             match row.kind {
-                Some(LevelKind::DataSources) => self
-                    .data_sources
-                    .update(cx, |sources, cx| sources.set_enabled(row.id, keys(), cx)),
+                Some(LevelKind::DataSources) => self.data_sources.update(cx, |sources, cx| {
+                    sources.set_enabled(row.id, keys(), cx);
+                    let ranges = row
+                        .date_ranges
+                        .iter()
+                        .flatten()
+                        .filter_map(|dates| Some((dates.route.clone().into(), dates.range().ok()?)))
+                        .collect();
+                    sources.set_date_ranges(row.id, ranges, cx);
+                }),
                 Some(LevelKind::AiClassifiers) => self.ai_classifiers.update(cx, |prompts, cx| {
                     prompts.set_included(row.id, keys(), cx);
                     prompts.set_model(row.id, row.model.clone().map(Into::into), cx);
@@ -596,6 +619,7 @@ pub(crate) fn fresh(levels: &Levels) -> Layout {
             name: level.name.to_string(),
             kind: level.kind,
             data_sources: (level.kind == Some(LevelKind::DataSources)).then(Vec::new),
+            date_ranges: None,
             prompts: (level.kind == Some(LevelKind::AiClassifiers)).then(Vec::new),
             model: None,
             analysis: None,
@@ -628,6 +652,7 @@ fn layout_row(
         name,
         kind,
         data_sources: None,
+        date_ranges: None,
         prompts: None,
         model: None,
         analysis: None,
@@ -639,15 +664,24 @@ fn layout_row(
     };
     match kind {
         Some(LevelKind::DataSources) => {
-            row.data_sources = Some(
-                sources
-                    .sources()
-                    .iter()
-                    .filter(|source| chosen(LevelKind::DataSources, &source.route))
-                    .map(|source| source.route.to_string())
-                    .chain(missing)
-                    .collect(),
-            )
+            let routes: Vec<String> = sources
+                .sources()
+                .iter()
+                .filter(|source| chosen(LevelKind::DataSources, &source.route))
+                .map(|source| source.route.to_string())
+                .chain(missing)
+                .collect();
+            let dates: Vec<SourceDates> = routes
+                .iter()
+                .filter_map(|route| {
+                    Some(SourceDates::of(
+                        route,
+                        sources.set_date_range_of(id, route)?,
+                    ))
+                })
+                .collect();
+            row.date_ranges = (!dates.is_empty()).then_some(dates);
+            row.data_sources = Some(routes);
         }
         Some(LevelKind::AiClassifiers) => {
             row.prompts = Some(

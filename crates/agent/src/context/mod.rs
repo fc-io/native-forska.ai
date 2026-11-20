@@ -187,7 +187,10 @@ pub fn collect(workspace: &Entity<Workspace>, cx: &mut App) -> AppSnapshot {
                 name: source.display_name().to_string(),
                 route: source.route.to_string(),
                 group: ImportGroup::of(&source.route).label().to_string(),
-                date_range: source.date_range.as_ref().map(ToString::to_string),
+                date_range: source
+                    .date_range
+                    .and(sources.date_range_anywhere(&source.route))
+                    .map(|range| range.label().to_string()),
                 on: sources.is_enabled_anywhere(&source.route),
             })
             .collect();

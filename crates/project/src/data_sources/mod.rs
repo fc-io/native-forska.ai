@@ -10,7 +10,15 @@
 //! sources row has its own selection: each branch holds a row of its own
 //! (see [`crate::branches`]), and its Data Source page switches its
 //! sources.
+//!
+//! A Life Sciences Database also has, on each row, the one date range of
+//! the records it imports for the project (see [`DateRange`]); there is no
+//! other date range, the project's own as the web app has it. Picking a
+//! Europe PMC source from the "Add Data Source" menu opens the form that
+//! sets it (see [`DateRangeForm`]) above the page's list, and adds the
+//! source once it is set; an added source's "Edit Dates" opens it again.
 
+mod form;
 mod page;
 
 use std::{
@@ -28,8 +36,14 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use ui::{icons, list_page, theme};
 
+use chrono::NaiveDate;
+
+pub use form::{
+    DATE_FORMAT, DateRangeForm, END_BEFORE_START_ERROR, NO_END_ERROR, NO_START_ERROR, ONGOING_LABEL,
+};
 pub use page::{
-    ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_GAP, ADD_MENU_LOCK_SIZE, DataSourcesPageEvent, render_page,
+    ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_GAP, ADD_MENU_LOCK_SIZE, DataSourcesPageEvent,
+    EDIT_DATES_LABEL, render_page,
 };
 
 /// A route that data is imported through, with the name it was given.
@@ -37,9 +51,46 @@ pub use page::{
 pub struct DataSource {
     pub name: Option<SharedString>,
     pub route: SharedString,
-    /// The span of records the source covers, such as "2026-01-01 to
-    /// today", shown under the name instead of the route.
-    pub date_range: Option<SharedString>,
+    /// The span of records the source covers on a row until the row sets
+    /// its own, shown under the name instead of the route; none for a
+    /// source that has no date range, such as a file.
+    pub date_range: Option<DateRange>,
+}
+
+/// The records a source imports for a row: those from `from`, up to `to`
+/// or, while it has none, up to today, as the source keeps importing new
+/// ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DateRange {
+    pub from: NaiveDate,
+    pub to: Option<NaiveDate>,
+}
+
+impl DateRange {
+    /// The range the sample's Life Sciences Databases cover until a row
+    /// sets its own: [`DATABASE_DATE_RANGE`].
+    pub fn databases() -> Self {
+        Self {
+            from: NaiveDate::from_ymd_opt(2026, 1, 1).expect("a date"),
+            to: None,
+        }
+    }
+
+    /// As the page and the box show it: "2026-01-01 to today", or
+    /// "2020-01-01 to 2024-12-31".
+    pub fn label(&self) -> SharedString {
+        let to = self.to.map_or_else(
+            || "today".to_string(),
+            |to| to.format(DATE_FORMAT).to_string(),
+        );
+        format!("{} to {to}", self.from.format(DATE_FORMAT)).into()
+    }
+
+    /// As a box shows it, in its width: "2026-01-01–today", or
+    /// "2020-01-01–2024-12-31".
+    pub fn compact_label(&self) -> SharedString {
+        self.label().replacen(" to ", "\u{2013}", 1).into()
+    }
 }
 
 /// The line under a data source's name.
@@ -64,8 +115,13 @@ impl DataSource {
     /// route when the name doesn't already say it and it isn't an imported
     /// file's.
     pub fn subtitle(&self) -> Option<Subtitle> {
-        if let Some(range) = &self.date_range {
-            return Some(Subtitle::DateRange(range.clone()));
+        self.subtitle_with(self.date_range)
+    }
+
+    /// [`Self::subtitle`] with `range` for the source's own.
+    fn subtitle_with(&self, range: Option<DateRange>) -> Option<Subtitle> {
+        if let Some(range) = range {
+            return Some(Subtitle::DateRange(range.label()));
         }
         let named = self.display_name() != self.route;
         let file =
@@ -125,10 +181,15 @@ pub const SAMPLE_IMPORT_ROUTES: &[(&str, &str)] = &[
 ];
 
 /// The data sources, and which of them are on for each data sources row,
-/// by row id.
+/// by row id, with the date ranges the rows set, and the date range form
+/// while it is open.
 pub struct DataSources {
     sources: Vec<DataSource>,
     enabled: HashMap<usize, HashSet<SharedString>>,
+    /// The date ranges set, by row and route. A source switched off keeps
+    /// its range, for when it is switched on again.
+    ranges: HashMap<usize, HashMap<SharedString, DateRange>>,
+    form: Option<DateRangeForm>,
 }
 
 impl DataSources {
@@ -136,6 +197,8 @@ impl DataSources {
         Self {
             sources,
             enabled: HashMap::default(),
+            ranges: HashMap::default(),
+            form: None,
         }
     }
 
@@ -149,7 +212,7 @@ impl DataSources {
                     name: Some((*name).into()),
                     route: (*route).into(),
                     date_range: (ImportGroup::of(route) == ImportGroup::DataSource)
-                        .then(|| DATABASE_DATE_RANGE.into()),
+                        .then(DateRange::databases),
                 })
                 .collect(),
         )
@@ -217,13 +280,100 @@ impl DataSources {
         cx.notify();
     }
 
-    /// Gives the row `to` the sources the row `from` has on, as a copy of
-    /// the row does.
+    /// Gives the row `to` the sources the row `from` has on, and their date
+    /// ranges, as a copy of the row does.
     pub fn copy_row(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if let Some(ranges) = self.ranges.get(&from).cloned() {
+            self.ranges.insert(to, ranges);
+        }
         if let Some(routes) = self.enabled.get(&from).cloned() {
             self.enabled.insert(to, routes);
             cx.notify();
         }
+    }
+
+    /// The records the source `route` imports for the row `row`: the range
+    /// the row set, else the source's own; none for a source with no date
+    /// range.
+    pub fn date_range(&self, row: usize, route: &str) -> Option<DateRange> {
+        self.set_date_range_of(row, route).or_else(|| {
+            self.sources
+                .iter()
+                .find(|source| source.route == route)
+                .and_then(|source| source.date_range)
+        })
+    }
+
+    /// The date range the row `row` set for the source `route`, if it set
+    /// one.
+    pub fn set_date_range_of(&self, row: usize, route: &str) -> Option<DateRange> {
+        self.ranges.get(&row)?.get(route).copied()
+    }
+
+    /// The records the source `route` imports for the first row, by id,
+    /// that has it on, else for a row that hasn't set its own range.
+    pub fn date_range_anywhere(&self, route: &str) -> Option<DateRange> {
+        let row = self
+            .enabled
+            .iter()
+            .filter(|(_, routes)| routes.contains(route))
+            .map(|(row, _)| *row)
+            .min();
+        match row {
+            Some(row) => self.date_range(row, route),
+            None => self.date_range(usize::MAX, route),
+        }
+    }
+
+    /// The line under the source's name on the row `row`'s page (see
+    /// [`DataSource::subtitle`]), with the row's date range.
+    pub fn subtitle(&self, row: usize, source: &DataSource) -> Option<Subtitle> {
+        let range = source.date_range.and(self.date_range(row, &source.route));
+        source.subtitle_with(range)
+    }
+
+    /// Sets the records the source `route` imports for the row `row`.
+    pub fn set_date_range(
+        &mut self,
+        row: usize,
+        route: &SharedString,
+        range: DateRange,
+        cx: &mut Context<Self>,
+    ) {
+        let ranges = self.ranges.entry(row).or_default();
+        if ranges.insert(route.clone(), range) != Some(range) {
+            cx.notify();
+        }
+    }
+
+    /// Gives the sources on for the row `row` the date ranges in `ranges`,
+    /// as a project file holds them, and those it leaves out none of their
+    /// own. A source that is off keeps its range.
+    pub fn set_date_ranges(
+        &mut self,
+        row: usize,
+        ranges: HashMap<SharedString, DateRange>,
+        cx: &mut Context<Self>,
+    ) {
+        let on = self.enabled.get(&row).cloned().unwrap_or_default();
+        let kept: HashMap<SharedString, DateRange> = self
+            .ranges
+            .get(&row)
+            .into_iter()
+            .flatten()
+            .filter(|(route, _)| !on.contains(*route))
+            .map(|(route, range)| (route.clone(), *range))
+            .chain(ranges.into_iter().filter(|(route, _)| on.contains(route)))
+            .collect();
+        if self
+            .ranges
+            .get(&row)
+            .map_or(kept.is_empty(), |old| *old == kept)
+        {
+            return;
+        }
+        self.ranges.insert(row, kept);
+        cx.notify();
     }
 
     /// Adds a source at the end of the list, off.
@@ -347,8 +497,8 @@ impl LockedSource {
 /// An entry of the "Add Data Source" menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddMenuEntry {
-    /// A source in the list, which the entry switches on and off, checked
-    /// while it is on.
+    /// A source in the list, checked while it is on: the entry switches it
+    /// off, or opens the form that sets its date range and adds it.
     Source {
         name: SharedString,
         route: SharedString,

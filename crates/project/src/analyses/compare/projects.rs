@@ -229,6 +229,7 @@ fn imported_layout(name: &str, kind: ProjectKind, file: Option<String>) -> Layou
         name: name.into(),
         kind: Some(kind),
         data_sources: None,
+        date_ranges: None,
         prompts: None,
         model: None,
         analysis: None,
@@ -273,6 +274,7 @@ fn imported_layout(name: &str, kind: ProjectKind, file: Option<String>) -> Layou
         ),
     };
     let judges = LayoutRow {
+        date_ranges: None,
         prompts: (row_kind == LevelKind::AiClassifiers).then(Vec::new),
         model,
         human,

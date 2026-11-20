@@ -60,13 +60,31 @@ analysis"). A click opens the level's page in a tab titled without "Add"
 already open, in the active pane first. The Data Source page lists the data
 sources as the web app's project creation page groups them ("Life
 Sciences Databases": Europe PMC preprints, Europe PMC PubMed Mirror and
-OpenAlex, each covering 2026-01-01 to today; file imports and others
+OpenAlex; file imports and others
 once added), each with a switch, under a header with an "Add
 Data Source" button top right; which are on is kept by the 🔬 tab for each
 data sources row, so it outlives the page, and each row's page switches its
-own. Hovering the button opens its menu, its sections parted
+own. A Life Sciences Database shows under its name the records it imports
+for the row, its date range: "2026-01-01 to today" until the row sets its
+own. That is the project's only date range: the web app's project creation
+asks for a project timeline as well, which the app leaves out. Hovering the
+button opens its menu, its sections parted
 by separators: "New…"; the Europe PMC sources, checked while on, which an
-entry switches on and off; two patient records ("Patient Records – Heart
+entry switches off, and while off opens the source's date range form above
+the page's list, in a bordered box: "Add" and the source's name, its route,
+then, as the web app's "Add Data Source" page asks, "Date Range" with
+"Date From" and "Date To", each a date picker writing YYYY-MM-DD (the
+calendar the reviews page uses), and "Up to today (ongoing)", checked for
+a range that runs up to today and leaving "Date To" out. "Add Data Source"
+switches the source on with the range, unless "Date From" is empty, "Date
+To" is empty and the range isn't ongoing, or the range ends before it
+starts, which the form says in red; "Cancel" changes nothing. A source on
+with a date range has "Edit Dates" before its switch, which opens the form
+again, titled "Date range of" and its name, to "Save" a new range. A
+source switched off keeps its range for when it is switched on again; the
+TOML has the ranges of the sources on that have one set, as the data
+sources row's `[[rows.date_ranges]]` tables (`route`, `from`, and `to`,
+left out while it runs up to today). Then come two patient records ("Patient Records – Heart
 Failure Cohort" and "Patient Records – ECGs") with a closed lock at the
 entry's right end; the kinds of source to add (Custom Databases,
 APIs, Websites, Local Data); and last "Other Forska Projects". Nothing
@@ -74,7 +92,7 @@ handles the kinds or the locked sources yet. The
 menu stays open while the pointer is over the button or the menu, and
 closes a moment after it leaves both; a click on the button, or enter or
 space, keeps it open and focuses it for the keys. Once any are on, the data-sources level shows a box for
-each, named after it, in place of the add box and its description, with a
+each, named after it, its date range under its name ("2020-01-01–2024-12-31"), in place of the add box and its description, with a
 small plus button on their right that opens the page too, spaced so that
 two boxes and the plus line up with the add box and description below. The
 boxes and the plus stay on one line: the boxes that don't fit beside the
@@ -646,7 +664,10 @@ The shell is tested in three tiers:
    against Zed's behaviour: reordering, splitting on each edge, nesting,
    closing, history, reopening, the dock and where focus goes, resizing and
    scrolling, pinning, and the 🔬 tab's permanence, its add boxes, the
-   data sources' and included prompts' boxes and their stacks, the arrows
+   data sources' and included prompts' boxes and their stacks, a Europe
+   PMC source's date range form (its menu entry, Cancel, the dates it
+   refuses, Add Data Source, Edit Dates and Save, and the range in the
+   TOML, typed in too), the arrows
    between them, row editing's controls, inserting, removing and
    dragging rows, scrolling, the play button, the descriptions a narrow page hides, the rows' actions
    buttons, the row they highlight, the rows their menus add, new rows'
@@ -792,7 +813,9 @@ The shell is tested in three tiers:
    has faded; a row's Row Settings page; and two
    🔬 pages split too narrow for their descriptions; arrows down three
    rows; the play button as a stop sign, with nothing to run; the Data
-   Source page's "Add Data Source" menu; a 🔬 page showing the TOML
+   Source page's "Add Data Source" menu; a Europe PMC source's date range
+   form filled in, the source added with its range, and its box showing the
+   range; a 🔬 page showing the TOML
    beside one showing the rows, as it opens and with TOML that doesn't apply;
    the agent panel's empty thread, and a conversation with Markdown answers;
    and "Branch From Here" on the last row, on the first and on the second,

@@ -15,6 +15,7 @@ fn row(id: usize, kind: Option<LevelKind>, boxes: &[&str]) -> LayoutRow {
         data_sources: (kind == Some(LevelKind::DataSources))
             .then(|| boxes.clone())
             .flatten(),
+        date_ranges: None,
         prompts: (kind == Some(LevelKind::AiClassifiers))
             .then_some(boxes)
             .flatten(),
@@ -866,7 +867,7 @@ fn a_mistake_in_the_toml_is_told_at_its_line_and_column() {
         ),
         (
             format!("{sources}id = 2\ncolour = \"red\"\n"),
-            "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, \
+            "unknown field `colour`, expected one of `id`, `name`, `kind`, `data_sources`, `date_ranges`, \
              `prompts`, `model`, `analysis`, `match_by`, `compare_with`, `keep`, \
              `imported_projects`, `human`, `branches`, `groups` at line 7 column 1",
         ),

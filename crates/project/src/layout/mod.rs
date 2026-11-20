@@ -16,6 +16,10 @@
 //! kind = "data_sources"
 //! data_sources = ["/api/datasources/import/pubmed"]
 //!
+//! [[rows.date_ranges]]
+//! route = "/api/datasources/import/pubmed"
+//! from = "2020-01-01"
+//!
 //! [[rows]]
 //!
 //! [[rows.branches]]
@@ -70,6 +74,15 @@
 //! route or id the app doesn't know, such as a prompt whose file is gone
 //! or not there yet, stays in the layout, after the others, though no box
 //! shows it, so the project file keeps it.
+//!
+//! The data sources row gives the date range of each source on that has
+//! one set (see [`crate::data_sources::DateRange`]) in a `[[rows.date_ranges]]`
+//! table: the source's `route`, the first date it imports, `from`, and the
+//! last, `to`, left out while it imports up to today, each as
+//! `"YYYY-MM-DD"`. A source on without one covers its own, such as
+//! "2026-01-01 to today". It is the project's only date range. Only the
+//! data sources row has `date_ranges`, and only for the routes in its
+//! `data_sources`, each once, `from` on or before `to`.
 //!
 //! A row running the Filter lists in `[[rows.keep]]` tables what it
 //! keeps of each AI Classifier it has set (see
@@ -157,6 +170,8 @@ mod tree_layout;
 
 use std::collections::HashSet;
 
+use chrono::NaiveDate;
+
 use editor::{self, Buffer, BufferEvent};
 use gpui_kit::component::input::{EditorState, InputEvent, Rope, TabSize};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -174,7 +189,7 @@ use crate::{
     branches::{
         Branch, BranchSet, DEFAULT_BRANCH_ID, Item, MAX_BRANCH_ID, Tree, TreeRow, branch_name,
     },
-    data_sources::DataSources,
+    data_sources::{DATE_FORMAT, DataSources, DateRange},
     file::toml_error,
     human_classifiers::{HumanBox, HumanClassifiers},
     level::{LevelKind, Levels},
@@ -273,6 +288,7 @@ struct ItemFields {
     name: Option<String>,
     kind: Option<LevelKind>,
     data_sources: Option<Vec<String>>,
+    date_ranges: Option<Vec<SourceDates>>,
     prompts: Option<Vec<String>>,
     model: Option<String>,
     analysis: Option<Analysis>,
@@ -310,6 +326,7 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
                 ("name", fields.name.is_some()),
                 ("kind", fields.kind.is_some()),
                 ("data_sources", fields.data_sources.is_some()),
+                ("date_ranges", fields.date_ranges.is_some()),
                 ("prompts", fields.prompts.is_some()),
                 ("model", fields.model.is_some()),
                 ("analysis", fields.analysis.is_some()),
@@ -329,6 +346,7 @@ impl<'de> de::Visitor<'de> for ItemVisitor {
             name: fields.name.unwrap_or_default(),
             kind: fields.kind,
             data_sources: fields.data_sources,
+            date_ranges: fields.date_ranges,
             prompts: fields.prompts,
             model: fields.model,
             analysis: fields.analysis,
@@ -452,6 +470,9 @@ pub struct LayoutRow {
     /// On the data sources' row, the routes of the sources that are on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_sources: Option<Vec<String>>,
+    /// On the data sources' row, the date ranges set of the sources on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date_ranges: Option<Vec<SourceDates>>,
     /// On an AI Classifier row, the ids of the prompts it includes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompts: Option<Vec<String>>,
@@ -481,6 +502,45 @@ pub struct LayoutRow {
     /// On a human classification row, its box.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub human: Option<HumanBox>,
+}
+
+/// The date range of a data source on the data sources row: its route,
+/// the first date it imports and the last, none while it imports up to
+/// today, as `"YYYY-MM-DD"`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceDates {
+    pub route: String,
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+impl SourceDates {
+    /// The dates as a range, or why they aren't one.
+    pub fn range(&self) -> Result<DateRange, String> {
+        let date = |text: &str| {
+            NaiveDate::parse_from_str(text, DATE_FORMAT)
+                .ok()
+                .filter(|date| date.format(DATE_FORMAT).to_string() == text)
+                .ok_or_else(|| format!("\"{text}\" is not a date as YYYY-MM-DD"))
+        };
+        let from = date(&self.from)?;
+        let to = self.to.as_deref().map(date).transpose()?;
+        if to.is_some_and(|to| to < from) {
+            return Err(format!("{}: `from` is after `to`", self.route));
+        }
+        Ok(DateRange { from, to })
+    }
+
+    /// The dates of `range`, for the source `route`.
+    pub fn of(route: &str, range: DateRange) -> Self {
+        Self {
+            route: route.to_string(),
+            from: range.from.format(DATE_FORMAT).to_string(),
+            to: range.to.map(|to| to.format(DATE_FORMAT).to_string()),
+        }
+    }
 }
 
 /// What a Filter keeps of an AI Classifier: its row's id, its prompt's
@@ -609,6 +669,28 @@ impl Layout {
                 return Err(format!(
                     "row {id}: only the data sources' row has `data_sources`"
                 ));
+            }
+            if row.date_ranges.is_some() && !row.is_data_sources() {
+                return Err(format!(
+                    "row {id}: only the data sources' row has `date_ranges`"
+                ));
+            }
+            let mut dated = HashSet::new();
+            for dates in row.date_ranges.iter().flatten() {
+                let on = row
+                    .data_sources
+                    .iter()
+                    .flatten()
+                    .any(|route| *route == dates.route);
+                if !on || !dated.insert(&dates.route) {
+                    return Err(format!(
+                        "row {id}: `date_ranges` has each route in `data_sources` once, not \"{}\"",
+                        dates.route
+                    ));
+                }
+                dates
+                    .range()
+                    .map_err(|error| format!("row {id}: {error}"))?;
             }
             if row.prompts.is_some() && row.kind != Some(LevelKind::AiClassifiers) {
                 return Err(format!("row {id}: only AI Classifier rows have `prompts`"));
@@ -752,5 +834,7 @@ fn drop_nulls(json: &mut serde_json::Value) {
     }
 }
 
+#[cfg(test)]
+mod date_range_tests;
 #[cfg(test)]
 mod tests;

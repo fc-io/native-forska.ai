@@ -1,0 +1,78 @@
+//! The snapshots of a data source's date range: its form, and the range
+//! on the Data Source page and the 🔬 tab.
+
+use chrono::NaiveDate;
+
+use super::*;
+
+const PREPRINTS: &str = "/api/datasources/import/europe-pmc-ppr";
+
+fn date(text: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a date")
+}
+
+impl Shot {
+    /// Opens the date range form of Europe PMC preprints on the first row,
+    /// as its entry in the "Add Data Source" menu does, with 2020-01-01 to
+    /// 2024-12-31 picked.
+    fn fill_preprints_form(&mut self) {
+        let tree = self.tree();
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                let sources = tree.read(cx).data_sources().clone();
+                let row = tree.read(cx).levels(cx)[0].id;
+                sources.update(cx, |sources, cx| {
+                    sources.open_form(row, &PREPRINTS.into(), window, cx);
+                    sources.set_ongoing(false, cx);
+                });
+                let form = sources.read(cx).form().expect("the form");
+                let (from, to) = (form.from.clone(), form.to.clone());
+                for (picker, day) in [(from, "2020-01-01"), (to, "2024-12-31")] {
+                    picker.update(cx, |picker, cx| picker.set_date(date(day), window, cx));
+                }
+            })
+            .unwrap();
+        self.draw();
+    }
+
+    /// Confirms the open date range form, as its button does.
+    fn confirm_form(&mut self) {
+        let tree = self.tree();
+        self.cx.update(|cx| {
+            let sources = tree.read(cx).data_sources().clone();
+            sources.update(cx, |sources, cx| sources.confirm_form(cx));
+        });
+        self.draw();
+    }
+}
+
+pub(super) fn trials() -> Vec<Trial> {
+    vec![
+        // Europe PMC preprints picked from the "Add Data Source" menu: its
+        // form above the list, its route under its name, "Date From" and
+        // "Date To" picked, "Up to today (ongoing)" unchecked, and "Cancel"
+        // and "Add Data Source" bottom right. Nothing is on yet.
+        tree_snapshot("97-data-source-form", false, |shot| {
+            shot.click(point(px(623.), px(169.)));
+            shot.fill_preprints_form();
+            shot.move_to(point(px(640.), px(700.)), None);
+        }),
+        // Added: the form gone, the source on with its range under its
+        // name, and "Edit Dates" before its switch.
+        tree_snapshot("98-data-source-range", false, |shot| {
+            shot.click(point(px(623.), px(169.)));
+            shot.fill_preprints_form();
+            shot.confirm_form();
+            shot.move_to(point(px(640.), px(700.)), None);
+        }),
+        // Back on the 🔬 tab: the source's box shows its range under its
+        // name.
+        tree_snapshot("99-tree-data-source-range", false, |shot| {
+            shot.click(point(px(623.), px(169.)));
+            shot.fill_preprints_form();
+            shot.confirm_form();
+            shot.key("cmd-w");
+            shot.move_to(point(px(640.), px(700.)), None);
+        }),
+    ]
+}

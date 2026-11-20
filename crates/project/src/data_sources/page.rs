@@ -1,4 +1,4 @@
-//! The Data Source page: the sources in their groups, each with its switch, under a header with the "Add Data Source" button and its menu.
+//! The Data Source page: the sources in their groups, each with its switch, under a header with the "Add Data Source" button and its menu, and the date range form above them while it is open.
 
 use super::*;
 
@@ -21,6 +21,8 @@ pub const ADD_MENU_LOCK_SIZE: Rems = rems(1.);
 pub const ADD_MENU_LOCK_GAP: Rems = rems(1.);
 /// Between the "Add Data Source" button and its menu.
 const ADD_MENU_OFFSET: Rems = rems(0.25);
+/// The button on an added source's row that opens its date range form.
+pub const EDIT_DATES_LABEL: &str = "Edit Dates";
 
 /// Builds the "Add Data Source" menu as it opens, so its checks are current.
 type BuildMenu = Rc<dyn Fn(&mut Window, &mut App) -> Entity<PopupMenu>>;
@@ -135,11 +137,14 @@ impl AddMenu {
 }
 
 /// The Data Source page's content for the data sources row `row`: a header
-/// with the "Add Data Source" button top right, then the sources by group,
-/// each with a switch.
+/// with the "Add Data Source" button top right, then the date range form
+/// while it is open for the row, then the sources by group, each with a
+/// switch. `focus` is the page's, which takes the focus back as the form
+/// closes.
 pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
     sources: &Entity<DataSources>,
     row: usize,
+    focus: &FocusHandle,
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> impl IntoElement + use<V> {
@@ -150,12 +155,19 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
         model.enabled_count(row),
         model.sources().len()
     );
-    let groups: Vec<AnyElement> = model
-        .groups()
+    let form = model.form().filter(|form| form.row == row).map(|form| {
+        let name = model
+            .sources()
+            .iter()
+            .find(|source| source.route == form.route)
+            .map_or_else(|| form.route.clone(), DataSource::display_name);
+        form::render_form(sources, form, name, focus, colors).into_any_element()
+    });
+    let groups: Vec<AnyElement> = form
         .into_iter()
-        .map(|(group, rows)| {
+        .chain(model.groups().into_iter().map(|(group, rows)| {
             render_group(sources, row, model, group, rows, colors).into_any_element()
-        })
+        }))
         .collect();
     let button = render_add_button(sources, row, window, cx);
     list_page::render_page(
@@ -252,8 +264,9 @@ fn render_add_button<V: EventEmitter<DataSourcesPageEvent>>(
         })
 }
 
-/// The menu's entry `ix`: a source switches on or off, a locked source or a
-/// kind of source is reported to `page`. A locked source's entry has a lock
+/// The menu's entry `ix`: a source that is on switches off, one that is off
+/// opens the date range form, and a locked source or a kind of source is
+/// reported to `page`. A locked source's entry has a lock
 /// at its right end.
 fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
     ix: usize,
@@ -292,9 +305,12 @@ fn add_menu_item<V: EventEmitter<DataSourcesPageEvent>>(
         AddMenuEntry::Source { route, .. } => {
             let on = sources.read(cx).is_enabled(row, route);
             let (sources, route) = (sources.downgrade(), route.clone());
-            item.checked(on).on_click(move |_, _, cx| {
+            item.checked(on).on_click(move |_, window, cx| {
                 sources
-                    .update(cx, |sources, cx| sources.toggle(row, &route, cx))
+                    .update(cx, |sources, cx| match on {
+                        true => sources.toggle(row, &route, cx),
+                        false => sources.open_form(row, &route, window, cx),
+                    })
                     .ok();
             })
         }
@@ -325,8 +341,18 @@ fn render_group(
         .enumerate()
         .map(|(position, (ix, source))| {
             let enabled = model.is_enabled(row, &source.route);
-            render_row(sources, row, ix, source, enabled, position == last, colors)
-                .into_any_element()
+            let subtitle = model.subtitle(row, source);
+            render_row(
+                sources,
+                row,
+                ix,
+                source,
+                subtitle,
+                enabled,
+                position == last,
+                colors,
+            )
+            .into_any_element()
         })
         .collect();
     let id = SharedString::from(format!("data-source-group-{}", group.label()));
@@ -338,16 +364,32 @@ fn render_group(
         .child(list_page::group_rows(id, group.label(), colors).children(rows))
 }
 
+/// A source's row: its name, the line under it (see
+/// [`DataSources::subtitle`]), and its switch; a source that is on and has
+/// a date range has "Edit Dates" before the switch, which opens its date
+/// range form.
+#[allow(clippy::too_many_arguments)]
 fn render_row(
     sources: &Entity<DataSources>,
     row: usize,
     ix: usize,
     source: &DataSource,
+    subtitle: Option<Subtitle>,
     enabled: bool,
     last: bool,
     colors: theme::ThemeColors,
 ) -> impl IntoElement + use<> {
     let route = source.route.clone();
+    let dated = enabled && source.date_range.is_some();
+    let edit = {
+        let (sources, route) = (sources.downgrade(), route.clone());
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            sources
+                .update(cx, |sources, cx| sources.open_form(row, &route, window, cx))
+                .ok();
+        }
+    };
     let sources = sources.downgrade();
     list_page::switch_row(
         ElementId::NamedInteger("data-source".into(), ix as u64),
@@ -375,7 +417,7 @@ fn render_row(
                     .text_color(colors.text)
                     .child(source.display_name()),
             )
-            .when_some(source.subtitle(), |text, subtitle| {
+            .when_some(subtitle, |text, subtitle| {
                 let line = div()
                     .truncate()
                     .text_size(theme::TEXT_UI_SM_SIZE)
@@ -388,6 +430,17 @@ fn render_row(
                 })
             }),
     )
+    .when(dated, |this| {
+        this.child(
+            list_page::text_button(
+                ElementId::NamedInteger("data-source-edit-dates".into(), ix as u64),
+                EDIT_DATES_LABEL,
+                colors,
+            )
+            .debug_selector(move || format!("data-source-{ix}-edit-dates"))
+            .on_click(edit),
+        )
+    })
     .child(list_page::render_switch(
         format!("data-source-{ix}").into(),
         enabled,

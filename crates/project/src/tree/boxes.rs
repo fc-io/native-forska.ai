@@ -220,6 +220,7 @@ impl TreeItem {
             name,
             analysis,
             human,
+            range,
         } = chosen;
         // A prompt's box, on an AI Classifier row, opens its page, and the
         // box of an analysis that shows counts its settings page; the other
@@ -241,7 +242,8 @@ impl TreeItem {
         };
         let buttons = pages.map(|pages| self.render_box_buttons(at, n, pages, cx));
         // A human classification box says under its name how many of its
-        // records are decided, or of their conflicts settled.
+        // records are decided, or of their conflicts settled, and a data
+        // source's the records it imports for the row.
         let line = human
             .and_then(|_| {
                 let setup = &self.setup;
@@ -253,7 +255,8 @@ impl TreeItem {
                     &human, &decided, &above, &articles,
                 ))
             })
-            .map(SharedString::from);
+            .map(SharedString::from)
+            .or(range);
         // The stack is painted first, under the box. The button is the
         // box's sibling, painted after it, not its child: GPUI paints an
         // element's border over its children, and the box's corner must not

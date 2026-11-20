@@ -803,11 +803,15 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     wait(&mut h, ADD_MENU_CLOSE_DELAY);
     assert!(!menu_shown(&mut h));
 
-    // A source's entry switches it on and closes the menu.
+    // A source's entry closes the menu and opens the form that sets its
+    // date range, whose "Add Data Source" switches it on.
     h.move_to(button.center(), None);
     let preprints = entry(&mut h, 1).center();
     h.click(preprints, MouseButton::Left);
     assert!(!menu_shown(&mut h));
+    assert!(h.sources_on().is_empty());
+    let confirm = h.bounds("data-source-form-confirm".into()).center();
+    h.click(confirm, MouseButton::Left);
     assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
 
     // A kind of source, or a locked source, is reported, and changes
@@ -837,6 +841,8 @@ fn the_add_data_source_button_shows_its_menu_on_hover(cx: &mut TestAppContext) {
     assert!(menu_shown(&mut h));
     h.keys("down down down enter");
     assert!(!menu_shown(&mut h));
+    let confirm = h.bounds("data-source-form-confirm".into()).center();
+    h.click(confirm, MouseButton::Left);
     assert_eq!(
         h.sources_on(),
         ["Europe PMC preprints", "Europe PMC PubMed Mirror"]

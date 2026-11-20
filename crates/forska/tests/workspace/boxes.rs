@@ -51,11 +51,13 @@ fn the_sources_that_are_on_fill_the_data_sources_level(cx: &mut TestAppContext) 
     assert_eq!(first.left(), add.left());
     assert_eq!(plus.right(), description.right());
 
-    // A box's name sits inside it; its remove button is centred on its top
-    // right corner.
+    // A box's name sits inside it, over the line of its date range; its
+    // remove button is centred on its top right corner.
     let label = h.bounds("tree-level-0-node-0-label".into());
+    let line = h.bounds("tree-level-0-node-0-line".into());
     assert!(first.left() < label.left() && label.right() < first.right());
-    assert!((label.center().y - first.center().y).abs() <= px(0.5));
+    assert!(first.top() < label.top() && label.bottom() <= line.top());
+    assert!(line.bottom() < first.bottom());
     let remove = h.bounds("tree-level-0-node-0-remove".into());
     assert_eq!(
         remove.size,
