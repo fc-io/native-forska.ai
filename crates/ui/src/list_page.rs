@@ -16,7 +16,8 @@ const LIST_MAX_WIDTH: Rems = rems(45.);
 const SWITCH_WIDTH: Rems = rems(2.25);
 const SWITCH_HEIGHT: Rems = rems(1.25);
 const SWITCH_THUMB: Rems = rems(1.);
-const CHECKBOX_SIZE: Rems = rems(0.875);
+/// The side of a [`check_box`].
+pub const CHECKBOX_SIZE: Rems = rems(0.875);
 
 /// A page: the header, with any `summary` after the title and any `button`
 /// top right, then `groups` in a column that scrolls. `name` prefixes the

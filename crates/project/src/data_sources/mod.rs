@@ -39,7 +39,8 @@ use ui::{icons, list_page, theme};
 use chrono::NaiveDate;
 
 pub use form::{
-    DATE_FORMAT, DateRangeForm, END_BEFORE_START_ERROR, NO_END_ERROR, NO_START_ERROR, ONGOING_LABEL,
+    DATE_FORMAT, DateRangeForm, END_BEFORE_START_ERROR, NO_END_ERROR, NO_START_ERROR,
+    ONGOING_DESCRIPTION, ONGOING_LABEL,
 };
 pub use page::{
     ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_GAP, ADD_MENU_LOCK_SIZE, DataSourcesPageEvent,

@@ -156,12 +156,8 @@ pub fn render_page<V: EventEmitter<DataSourcesPageEvent>>(
         model.sources().len()
     );
     let form = model.form().filter(|form| form.row == row).map(|form| {
-        let name = model
-            .sources()
-            .iter()
-            .find(|source| source.route == form.route)
-            .map_or_else(|| form.route.clone(), DataSource::display_name);
-        form::render_form(sources, form, name, focus, colors).into_any_element()
+        let title = model.form_title(form);
+        form::render_form(sources, form, title, focus, colors).into_any_element()
     });
     let groups: Vec<AnyElement> = form
         .into_iter()
