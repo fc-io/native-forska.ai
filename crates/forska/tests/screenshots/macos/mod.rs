@@ -3,6 +3,7 @@
 mod compare;
 mod deduplicate;
 mod human;
+mod source_dates;
 mod trials;
 
 use std::sync::Arc;
@@ -38,6 +39,7 @@ pub fn trials() -> Vec<Trial> {
     trials.extend(compare::trials());
     trials.extend(deduplicate::trials());
     trials.extend(human::trials());
+    trials.extend(source_dates::trials());
     trials
 }
 

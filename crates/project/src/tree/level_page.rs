@@ -106,6 +106,7 @@ impl Render for LevelPage {
             LevelKind::DataSources => page.child(data_sources::render_page(
                 &self.setup.data_sources,
                 self.row,
+                &self.focus_handle,
                 window,
                 cx,
             )),

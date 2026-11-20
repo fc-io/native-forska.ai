@@ -1,0 +1,218 @@
+//! A data source's date range, the project's only one: the form a Europe
+//! PMC source's entry in the "Add Data Source" menu opens, "Edit Dates",
+//! and the range on the page, the 🔬 tab and in the TOML.
+
+use chrono::NaiveDate;
+use project::{
+    data_sources::{DateRange, END_BEFORE_START_ERROR, NO_END_ERROR, ONGOING_LABEL},
+    layout::SourceDates,
+};
+
+use super::*;
+
+const PREPRINTS: &str = "/api/datasources/import/europe-pmc-ppr";
+
+fn date(text: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+}
+
+impl Harness {
+    /// Opens the Data Source page of the first row, from its add box, or
+    /// once it has boxes, its plus button.
+    fn open_data_source_page(&mut self) {
+        let tab = self.tab(TREE_TITLE).center();
+        self.click(tab, MouseButton::Left);
+        let add = match self.drawn("tree-level-0-add".into()) {
+            true => "tree-level-0-add",
+            false => "tree-level-0-add-button",
+        };
+        let add = self.bounds(add.into()).center();
+        self.click(add, MouseButton::Left);
+    }
+
+    /// Picks the "Add Data Source" menu's entry `ix`, from its hover.
+    fn pick_add_entry(&mut self, ix: usize) {
+        let button = self.bounds("add-data-source-button".into()).center();
+        self.move_to(button, None);
+        let entry = self.bounds(format!("add-data-source-menu-{ix}")).center();
+        self.click(entry, MouseButton::Left);
+    }
+
+    /// Picks `from` and `to` in the open date range form.
+    fn pick_dates(&mut self, from: Option<&str>, to: Option<&str>) {
+        let sources = self.data_sources();
+        self.cx.update(|window, cx| {
+            let form = sources.read(cx).form().expect("the form");
+            let (from_picker, to_picker) = (form.from.clone(), form.to.clone());
+            for (picker, day) in [(from_picker, from), (to_picker, to)] {
+                picker.update(cx, |picker, cx| {
+                    let day = gpui_kit::component::calendar::Date::Single(day.map(date));
+                    picker.set_date(day, window, cx)
+                });
+            }
+        });
+        self.draw();
+    }
+
+    fn click_selector(&mut self, selector: &str) {
+        let center = self.bounds(selector.into()).center();
+        self.click(center, MouseButton::Left);
+    }
+
+    fn form_open(&mut self) -> bool {
+        let sources = self.data_sources();
+        self.cx.read(|cx| sources.read(cx).form().is_some())
+    }
+
+    fn preprints_range(&mut self) -> Option<DateRange> {
+        let (sources, row) = (self.data_sources(), self.sources_row());
+        self.cx
+            .read(|cx| sources.read(cx).date_range(row, PREPRINTS))
+    }
+
+    fn sources_dates(&mut self) -> Option<Vec<SourceDates>> {
+        self.layout().rows()[0].date_ranges.clone()
+    }
+}
+
+#[gpui_kit::test]
+fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let pane = h.active_pane();
+    h.open_data_source_page();
+    let sources = h.data_sources();
+
+    // Its entry opens the form above the list, the source still off, the
+    // menu closed. As it opens, the range is the source's own, up to
+    // today.
+    h.pick_add_entry(1);
+    assert!(h.drawn("data-source-form".into()));
+    assert!(!h.drawn("add-data-source-menu".into()));
+    assert!(h.sources_on().is_empty());
+    let form = h.bounds("data-source-form".into());
+    assert!(form.bottom() < h.bounds("data-source-0".into()).top());
+    let (ongoing, editing) = h.cx.read(|cx| {
+        let form = sources.read(cx).form().unwrap();
+        (form.ongoing, form.editing)
+    });
+    assert!(ongoing && !editing);
+    assert_eq!(ONGOING_LABEL, "Up to today (ongoing)");
+
+    // "Cancel" leaves everything as it was.
+    h.click_selector("data-source-form-cancel");
+    assert!(!h.drawn("data-source-form".into()));
+    assert!(h.sources_on().is_empty());
+
+    // Unchecked "Up to today", "Date To" is asked for, and a range that
+    // ends before it starts is refused, as the web app refuses it.
+    h.pick_add_entry(1);
+    h.click_selector("data-source-form-ongoing");
+    h.click_selector("data-source-form-confirm");
+    assert!(h.drawn("data-source-form-error".into()));
+    assert_eq!(
+        h.cx.read(|cx| sources.read(cx).form().unwrap().error),
+        Some(NO_END_ERROR)
+    );
+    h.pick_dates(Some("2025-03-01"), Some("2025-01-01"));
+    h.click_selector("data-source-form-confirm");
+    assert_eq!(
+        h.cx.read(|cx| sources.read(cx).form().unwrap().error),
+        Some(END_BEFORE_START_ERROR)
+    );
+    assert!(h.sources_on().is_empty());
+
+    // "Add Data Source" switches it on with the range, which its row
+    // shows, and the TOML holds.
+    h.pick_dates(Some("2020-01-01"), Some("2024-12-31"));
+    h.click_selector("data-source-form-confirm");
+    assert!(!h.form_open());
+    assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
+    let range = DateRange {
+        from: date("2020-01-01"),
+        to: Some(date("2024-12-31")),
+    };
+    assert_eq!(h.preprints_range(), Some(range));
+    let row = h.sources_row();
+    let subtitle = h.cx.read(|cx| {
+        let sources = sources.read(cx);
+        sources.subtitle(row, &sources.sources()[0])
+    });
+    assert_eq!(
+        subtitle,
+        Some(Subtitle::DateRange("2020-01-01 to 2024-12-31".into()))
+    );
+    assert_eq!(
+        h.sources_dates(),
+        Some(vec![SourceDates::of(PREPRINTS, range)])
+    );
+
+    // Only an added source's row has "Edit Dates", which opens its form
+    // to save its range, without switching it.
+    assert!(h.drawn("data-source-0-edit-dates".into()));
+    assert!(!h.drawn("data-source-1-edit-dates".into()));
+    h.click_selector("data-source-0-edit-dates");
+    assert!(h.form_open());
+    assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
+    let (ongoing, editing) = h.cx.read(|cx| {
+        let form = sources.read(cx).form().unwrap();
+        (form.ongoing, form.editing)
+    });
+    assert!(!ongoing && editing);
+    h.click_selector("data-source-form-ongoing");
+    h.click_selector("data-source-form-confirm");
+    let open = DateRange {
+        from: date("2020-01-01"),
+        to: None,
+    };
+    assert_eq!(h.preprints_range(), Some(open));
+    assert_eq!(open.label(), "2020-01-01 to today");
+
+    // Its box on the 🔬 tab shows the range under its name.
+    h.keys("cmd-w");
+    h.draw();
+    assert_eq!(h.active_label(&pane).as_deref(), Some(TREE_TITLE));
+    assert!(h.drawn("tree-level-0-node-0".into()));
+    assert!(h.drawn("tree-level-0-node-0-line".into()));
+
+    // Switched off, it leaves the TOML's ranges, but keeps its own for
+    // when it is switched on again.
+    h.open_data_source_page();
+    h.click_selector("data-source-0");
+    assert!(h.sources_on().is_empty());
+    assert_eq!(h.sources_dates(), None);
+    h.click_selector("data-source-0");
+    assert_eq!(h.preprints_range(), Some(open));
+    assert_eq!(
+        h.sources_dates(),
+        Some(vec![SourceDates::of(PREPRINTS, open)])
+    );
+
+    // Its entry, checked while it is on, switches it off as before.
+    h.pick_add_entry(1);
+    assert!(h.sources_on().is_empty());
+    assert!(!h.form_open());
+}
+
+#[gpui_kit::test]
+fn date_ranges_typed_in_the_toml_apply(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.switch_on(&[0]);
+    h.toml_beside_tree();
+    let mut layout = h.layout();
+    let range = DateRange {
+        from: date("2019-06-01"),
+        to: Some(date("2021-06-30")),
+    };
+    edit_rows(&mut layout, |rows| {
+        rows[0].date_ranges = Some(vec![SourceDates::of(PREPRINTS, range)])
+    });
+    h.replace_toml(&layout.to_toml());
+    assert_eq!(h.preprints_range(), Some(range));
+
+    // Left out again, the source covers its own range.
+    edit_rows(&mut layout, |rows| rows[0].date_ranges = None);
+    h.replace_toml(&layout.to_toml());
+    assert_eq!(h.preprints_range(), Some(DateRange::databases()));
+}

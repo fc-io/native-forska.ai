@@ -251,6 +251,9 @@ pub(crate) struct Chosen {
     pub(crate) analysis: Option<Analysis>,
     /// On a human classification row, the box's kind.
     pub(crate) human: Option<HumanKind>,
+    /// On a data sources row, the records the source imports for the row,
+    /// such as "2026-01-01–today", which its box shows under its name.
+    pub(crate) range: Option<SharedString>,
 }
 
 /// Each of `levels` as records flow down through it (see
@@ -401,17 +404,22 @@ pub fn box_count(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) ->
 /// analysis it runs, by name.
 pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App) -> Vec<Chosen> {
     match kind {
-        LevelKind::DataSources => setup
-            .data_sources
-            .read(cx)
-            .enabled_sources(row)
-            .map(|source| Chosen {
-                key: source.route.clone(),
-                name: source.display_name(),
-                analysis: None,
-                human: None,
-            })
-            .collect(),
+        LevelKind::DataSources => {
+            let sources = setup.data_sources.read(cx);
+            sources
+                .enabled_sources(row)
+                .map(|source| Chosen {
+                    key: source.route.clone(),
+                    name: source.display_name(),
+                    analysis: None,
+                    human: None,
+                    range: source
+                        .date_range
+                        .and(sources.date_range(row, &source.route))
+                        .map(|range| range.compact_label()),
+                })
+                .collect()
+        }
         LevelKind::AiClassifiers => setup
             .ai_classifiers
             .read(cx)
@@ -421,6 +429,7 @@ pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App
                 name: prompt.title(),
                 analysis: None,
                 human: None,
+                range: None,
             })
             .collect(),
         LevelKind::HumanClassifiers => setup
@@ -432,6 +441,7 @@ pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App
                 name: kind.name().into(),
                 analysis: None,
                 human: Some(kind),
+                range: None,
             })
             .into_iter()
             .collect(),
@@ -444,6 +454,7 @@ pub(crate) fn chosen(kind: LevelKind, row: usize, setup: &ProjectSetup, cx: &App
                 name: analysis.name().into(),
                 analysis: Some(analysis),
                 human: None,
+                range: None,
             })
             .into_iter()
             .collect(),
