@@ -1,5 +1,5 @@
 //! A data source's date range, the project's only one: the form a Europe
-//! PMC source's entry in the "Add Data Source" menu opens, "Edit Dates",
+//! PMC source's entry in the "Add Data Source" menu opens, its row's click,
 //! and the range on the page, the 🔬 tab and in the TOML.
 
 use chrono::NaiveDate;
@@ -159,9 +159,9 @@ fn a_europe_pmc_source_is_added_with_the_date_range_its_form_sets(cx: &mut TestA
         Some(vec![SourceDates::of(PREPRINTS, range)])
     );
 
-    // Its row's "Edit Dates" opens its form to save its range, keeping it
+    // A click on its row opens its form to save its range, keeping it
     // added.
-    h.click_selector("data-source-0-edit-dates");
+    h.click_selector("data-source-0");
     assert!(h.form_open());
     assert_eq!(h.sources_on(), ["Europe PMC preprints"]);
     let (ongoing, editing) = h.cx.read(|cx| {
@@ -241,11 +241,17 @@ fn openalex_is_added_from_the_menu_beside_the_europe_pmc_sources(cx: &mut TestAp
 
     // Removing a source while its form is open closes the form, which
     // would add it back.
-    h.click_selector("data-source-2-edit-dates");
+    h.click_selector("data-source-2");
     assert!(h.form_open());
     h.click_selector("data-source-2-remove");
     assert!(!h.form_open());
     assert_eq!(h.sources_on(), ["Europe PMC PubMed Mirror"]);
+
+    // Its ×, over the row, removes it without the row's click opening its
+    // form.
+    h.click_selector("data-source-1-remove");
+    assert!(!h.form_open());
+    assert!(h.sources_on().is_empty());
 }
 
 #[gpui_kit::test]

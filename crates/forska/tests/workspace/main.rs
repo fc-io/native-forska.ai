@@ -45,8 +45,8 @@ use project::{
     },
     data_sources::{
         ADD_MENU_CLOSE_DELAY, ADD_MENU_LOCK_SIZE, DATABASE_DATE_RANGE, DataSource, DataSources,
-        DataSourcesPageEvent, ImportGroup, LockedSource, NO_SOURCES_TEXT, NewDataSource,
-        REMOVE_SOURCE_LABEL, Subtitle,
+        DataSourcesPageEvent, EDIT_DATES_LABEL, ImportGroup, LockedSource, NO_SOURCES_TEXT,
+        NewDataSource, REMOVE_SOURCE_LABEL, Subtitle,
     },
     layout::{Kept, Layout, LayoutRow, TomlView, TreeLayout},
     level::{Level, LevelKind},

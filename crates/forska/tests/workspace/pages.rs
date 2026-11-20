@@ -677,18 +677,19 @@ fn the_data_source_page_lists_the_sources_added(cx: &mut TestAppContext) {
     }
 
     // Added sources are listed in their group, in the list's order, without
-    // switches, each with "Edit Dates" and "Remove"; the empty line goes.
+    // switches, each with a remove ×, a dated one a button editing its
+    // dates; the empty line goes.
     h.switch_on(&[2, 0]);
     assert!(!h.drawn("data-sources-empty".into()));
     assert!(h.drawn("data-source-0".into()) && h.drawn("data-source-2".into()));
     assert!(!h.drawn("data-source-1".into()));
     assert!(h.bounds("data-source-0".into()).top() < h.bounds("data-source-2".into()).top());
     assert!(!h.drawn("data-source-0-thumb".into()));
-    assert!(h.drawn("data-source-2-edit-dates".into()));
     assert!(h.drawn("data-source-2-remove".into()));
     assert_eq!(REMOVE_SOURCE_LABEL, "Remove");
+    assert_eq!(EDIT_DATES_LABEL, "Edit dates of");
 
-    // "Remove" takes a source off the row and the list.
+    // The × takes a source off the row and the list.
     h.click_selector("data-source-0-remove");
     assert_eq!(h.sources_on(), ["OpenAlex"]);
     assert!(!h.drawn("data-source-0".into()));
