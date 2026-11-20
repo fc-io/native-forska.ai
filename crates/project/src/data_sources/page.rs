@@ -1,5 +1,6 @@
 //! The Data Source page: the sources added to the row in their groups, each
-//! with "Edit Dates" and "Remove", or a line saying there are none yet,
+//! a row whose click edits its dates and with a remove ×, or a line saying
+//! there are none yet,
 //! under a header with the "Add Data Source" button and its menu, and the
 //! date range form above them while it is open.
 
@@ -24,10 +25,16 @@ pub const ADD_MENU_LOCK_SIZE: Rems = rems(1.);
 pub const ADD_MENU_LOCK_GAP: Rems = rems(1.);
 /// Between the "Add Data Source" button and its menu.
 const ADD_MENU_OFFSET: Rems = rems(0.25);
-/// The button on an added source's row that opens its date range form.
-pub const EDIT_DATES_LABEL: &str = "Edit Dates";
-/// The button on an added source's row that removes it.
+/// What screen readers call an added source's row, a button opening its
+/// date range form, before the source's name.
+pub const EDIT_DATES_LABEL: &str = "Edit dates of";
+/// What they call the × on an added source's row, which removes it, before
+/// the source's name.
 pub const REMOVE_SOURCE_LABEL: &str = "Remove";
+/// The × on an added source's row, as the 🔬 tree's boxes have.
+const REMOVE_BUTTON_SIZE: Rems = rems(1.25);
+const REMOVE_BUTTON_BORDER: Rems = rems(0.09375);
+const REMOVE_ICON_SIZE: Rems = rems(0.875);
 /// What the page says while no source is added to the row.
 pub const NO_SOURCES_TEXT: &str = "No data sources yet. Add one with Add Data Source.";
 
@@ -359,9 +366,10 @@ fn render_group(
 }
 
 /// An added source's row: its name, the line under it (see
-/// [`DataSources::subtitle`]), "Edit Dates" for a source with a date range,
-/// which opens its date range form, and "Remove", which takes it off the
-/// row, giving the focus back to the page, `focus`, as its button goes.
+/// [`DataSources::subtitle`]), and a remove × at its right, shown on hover
+/// as the 🔬 tree's boxes show theirs, which takes it off the row, giving
+/// the focus back to the page, `focus`, as its button goes. A source with
+/// a date range is a button too, opening its date range form.
 #[allow(clippy::too_many_arguments)]
 fn render_row(
     sources: &Entity<DataSources>,
@@ -402,6 +410,7 @@ fn render_row(
                 .ok();
         }
     };
+    let group = SharedString::from(format!("data-source-row-{ix}"));
     list_page::list_row(
         ElementId::NamedInteger("data-source".into(), ix as u64),
         name.clone(),
@@ -409,7 +418,18 @@ fn render_row(
         colors,
     )
     .debug_selector(move || format!("data-source-{ix}"))
+    .group(group.clone())
     .items_center()
+    .when(dated, |row| {
+        row.role(Role::Button)
+            .aria_label(SharedString::from(format!("{EDIT_DATES_LABEL} {name}")))
+            .focusable()
+            .cursor_pointer()
+            .hover(|style| style.bg(colors.ghost_element_hover))
+            .active(|style| style.bg(colors.element_active))
+            .focus_visible(|style| style.bg(colors.ghost_element_hover))
+            .on_click(edit)
+    })
     .child(
         div()
             .flex_1()
@@ -435,27 +455,39 @@ fn render_row(
                 })
             }),
     )
-    .when(dated, |this| {
-        this.child(
-            list_page::text_button(
-                ElementId::NamedInteger("data-source-edit-dates".into(), ix as u64),
-                EDIT_DATES_LABEL,
-                colors,
-            )
-            .debug_selector(move || format!("data-source-{ix}-edit-dates"))
-            .on_click(edit),
-        )
-    })
     .child(
-        list_page::text_button(
-            ElementId::NamedInteger("data-source-remove".into(), ix as u64),
-            REMOVE_SOURCE_LABEL,
-            colors,
-        )
-        // Named after the source, as the 🔬 tree's remove buttons are: a
-        // list of buttons all called "Remove" is ambiguous out of context.
-        .aria_label(SharedString::from(format!("Remove {name}")))
-        .debug_selector(move || format!("data-source-{ix}-remove"))
-        .on_click(remove),
+        div()
+            .id(ElementId::NamedInteger(
+                "data-source-remove".into(),
+                ix as u64,
+            ))
+            .debug_selector(move || format!("data-source-{ix}-remove"))
+            .role(Role::Button)
+            // Named after the source, as the 🔬 tree's remove buttons are: a
+            // list of buttons all called "Remove" is ambiguous out of context.
+            .aria_label(SharedString::from(format!("{REMOVE_SOURCE_LABEL} {name}")))
+            .focusable()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(REMOVE_BUTTON_SIZE)
+            .rounded_full()
+            .border(REMOVE_BUTTON_BORDER)
+            .border_color(colors.node_hover_border)
+            .bg(colors.node_remove_background)
+            .text_color(colors.text_muted)
+            .cursor_pointer()
+            .opacity(0.)
+            .group_hover(group, |style| style.opacity(1.))
+            .hover(|style| style.opacity(1.).text_color(colors.text))
+            .focus_visible(|style| style.opacity(1.).border_color(colors.border_focused))
+            .on_click(move |event, window, cx| {
+                // The row under it would take the click too, and open its
+                // form.
+                cx.stop_propagation();
+                remove(event, window, cx)
+            })
+            .child(Icon::default().data(icons::CLOSE).size(REMOVE_ICON_SIZE)),
     )
 }
