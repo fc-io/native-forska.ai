@@ -23,13 +23,13 @@ Keep files under 1,000 lines (about 40 KB). An edit costs about the size of its 
 
 ## Landing changes
 
-Every change goes through a pull request; `main` is protected and rejects direct pushes.
+No pull requests: changes land straight on `main`, with linear history.
 
-- Work on a branch, rebase it onto `origin/main`, open a PR with `gh pr create`, and enable `gh pr merge --rebase --auto`.
-- The PR merges once the Linux CI job is green on a branch that is up to date with `main`. History stays linear: rebase merges only, no squash or merge commits.
-- GitHub deletes the branch after the merge; delete the local branch and worktree too.
-- Don't wait for CI to show a change: once the PR is open and the local tests pass, run `script/run-preview` (from your worktree or the main checkout). It builds `main` with every open PR merged in, in a worktree of its own, and quits and reopens the app, so Fredrik can try all open changes together straight away. Say so in your report, and name any PR it left out for conflicts. Run it again after pushing a fix.
-- CI and auto-merge carry on in the background. If CI fails, fix it on the same branch and push; the PR still merges itself once it is green.
+- Work on a branch in a worktree of your own. Once the local tests pass, rebase it onto `origin/main`, fast-forward `main` to it, and push `main`. Never force-push `main`, and make no merge commits.
+- If the push is rejected because `main` moved on, fetch, rebase again, rerun the tests, and push again.
+- Delete the branch and the worktree once it is pushed.
+- Then run `script/run-latest` from the main checkout, so Fredrik can try the change in the running app straight away, and say so in your report.
+- CI runs on every push to `main`. If it fails, fix it with a new commit on `main`.
 
 ## State and retries (target architecture)
 
