@@ -1,7 +1,7 @@
 //! Actions and the key bindings from Zed's default keymaps
 //! (`assets/keymaps/default-{macos,linux,windows}.json`), limited to quitting,
-//! zoom, files and project files, tabs, panes, the left dock, the agent
-//! panel, the title bar's menus and text editing.
+//! zoom, minimizing the window, files and project files, tabs, panes, the
+//! left dock, the agent panel, the title bar's menus and text editing.
 //! Namespaces follow Zed (`pane::…`, `workspace::…`, `agent::…`) so the names
 //! match its keymap.
 //!
@@ -45,6 +45,14 @@ pub mod app {
             /// Puts every zoom back, the pages' and the agent panel's.
             /// Zed's `zed::ResetAllZoom`, `persist: false`.
             ResetAllZoom,
+            /// Minimizes the window. Zed's `zed::Minimize`; a workspace
+            /// handles it, for its window.
+            Minimize,
+            /// Zooms the window, the platform's way: macOS's zoom; on Linux
+            /// it maximizes the window or puts it back, on Windows it
+            /// maximizes it. Zed's `zed::Zoom`; a workspace handles it, for
+            /// its window.
+            Zoom,
         ]
     );
 }
@@ -373,6 +381,7 @@ fn macos_bindings() -> Vec<KeyBinding> {
     let ws = Some("Workspace");
     let mut bindings = vec![
         KeyBinding::new("cmd-q", app::Quit, None),
+        KeyBinding::new("cmd-m", app::Minimize, None),
         KeyBinding::new("cmd-,", app::OpenSettings, None),
         // Zed binds = as well as +, which is shift-= on a US layout, = first.
         // The macOS menu bar shows an action's first binding, so + goes

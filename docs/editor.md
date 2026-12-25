@@ -43,6 +43,7 @@ The keys are Zed's defaults for each platform (`default-macos.json`,
 | macOS | Linux and Windows | Action |
 | --- | --- | --- |
 | `⌘Q` | `Ctrl+Q` | Quit |
+| `⌘M` | | Minimize the window (Window > Minimize) |
 | `⌘=` or `⌘+` / `⌘-` / `⌘0` | `Ctrl+=` or `Ctrl++` (Windows `Ctrl+Shift+=`) / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
 | `⌘B` | `Ctrl+B` | Toggle the left dock |
 | `⌘N` in the agent panel | `Ctrl+N` in the agent panel | New thread |
@@ -104,6 +105,24 @@ starts as Zed's does with Zoom In (`⌘+`), Zoom Out (`⌘-`), Reset Zoom
 menus show the last, so `⌘+` is bound before `⌘=`; Zed binds `⌘=` first,
 and its Zoom In reads `⌘=`. `forska::app_menus()` builds it.
 
+Edit, between File and View, holds what of Zed's Edit applies here: Undo
+(`⌘Z`) and Redo (`⇧⌘Z`), Cut (`⌘X`), Copy (`⌘C`) and Paste (`⌘V`), then
+Select All (`⌘A`), from Zed's Selection menu, and Find (`⌘F`), and not
+Copy and Trim, Find in Project or Toggle Line Comment. Each is
+gpui-component's text input action, so it applies to the text field with
+the focus, whichever it is: an editor tab, the TOML view, the agent
+panel's composer, a prompt's fields or the name dialog. Where none has
+the focus they are greyed out, but for Copy, which gpui-component's root
+takes for text selected on a page; Cut, Paste, Undo and Redo also need a
+field that can be edited. Find opens an editor's find bar; a single-line
+field takes it too and does nothing with it. As in Zed, Undo, Redo, Cut,
+Copy, Paste and Select All are the system's edit items as well, so the
+save panel's own fields take them.
+
+Window, last, has Zed's Minimize (`⌘M`) and Zoom, which zooms the window
+the platform's way, then the open windows macOS lists. A window's
+workspace handles them, so they are greyed out with no window open.
+
 Linux and Windows have no menu bar, so the title bar draws the same menus,
 as Zed's does (`crates/workspace/src/application_menu.rs`): a button left
 of the title opens forska.ai and puts the menus' names in its place until
@@ -111,7 +130,9 @@ the menu closes. While one is open, pointing at another name opens it, and
 `←` and `→` step through them; `F10` opens the first, and `F10` or `Esc`
 closes it. A menu lists the Settings submenu's items in its place, as
 Zed's does, each with its key where the focus was, and greys out what
-doesn't apply there, as the macOS menu bar does.
+doesn't apply there, as the macOS menu bar does. Its items apply where
+the focus was, so Edit's act on the text field that had it, which has the
+focus back as the menu closes, and Window's on the window.
 
 The Settings page (`crates/settings/`) starts with a Projects section: a
 switch for "Continue playing on open", on by default, with which a project
@@ -129,7 +150,7 @@ each "Using model:" and a select of the models, in the order of the web app's pr
 pages, and the buttons don't act yet.
 
 In the editor, Zed's editing keys apply per platform where gpui-component's
-editor has the action: undo and redo (`⌘Z`, `⇧⌘Z`; `Ctrl+Z`, `Ctrl+Y` and
+editor has the action, the Edit menu's included: undo and redo (`⌘Z`, `⇧⌘Z`; `Ctrl+Z`, `Ctrl+Y` and
 `Ctrl+Shift+Z`), cut, copy, paste and select all, moving and selecting by
 word, line and document, deleting by word and line, indenting (`⌘]`,
 `⌘[`), and find (`⌘F`; `Ctrl+F`, and `Ctrl+H` to replace). macOS also has
