@@ -25,7 +25,10 @@ use ui::{
 
 use crate::{
     actions::{
-        app::{DecreaseBufferFontSize, IncreaseBufferFontSize, ResetAllZoom, ResetBufferFontSize},
+        app::{
+            DecreaseBufferFontSize, IncreaseBufferFontSize, Minimize, ResetAllZoom,
+            ResetBufferFontSize, Zoom as ZoomWindow,
+        },
         app_menu::OpenApplicationMenu,
         pane::*,
         workspace::*,

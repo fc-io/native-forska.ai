@@ -2,9 +2,14 @@
 
 use std::sync::{Arc, Mutex};
 
+use gpui_kit::component::input as text;
+use gpui_kit::{Action, KeyContext, OwnedMenu, base::test_support};
 use project::app_folders::{AppFolders, FileManager};
-use workspace::app_actions::OpenSettingsFolder;
+use project::file::NAME_FIELD_LABEL;
+use workspace::app_actions::{Minimize, OpenSettingsFolder, Zoom};
+use workspace::workspace_actions::NewProject;
 
+use super::projects::{answer, choose, dialog_open, temp_dir};
 use super::*;
 
 #[gpui_kit::test]
@@ -15,12 +20,12 @@ fn the_view_menu_toggles_the_left_dock(cx: &mut TestAppContext) {
         cx.get_menus().expect("the test platform keeps its menus")
     });
     let names: Vec<_> = menus.iter().map(|menu| menu.name.to_string()).collect();
-    assert_eq!(names, ["forska.ai", "File", "View"]);
+    assert_eq!(names, ["forska.ai", "File", "Edit", "View", "Window"]);
     assert_eq!(APP_NAME, "forska.ai");
 
     // Zed's zoom items first, then a separator and Zed's label, and nothing
     // else in View for now.
-    let action = match menus[2].items.as_slice() {
+    let action = match menus[3].items.as_slice() {
         [
             zoom @ ..,
             OwnedMenuItem::Separator,
@@ -468,4 +473,277 @@ fn the_settings_pages_hold_the_providers_and_the_project_models(cx: &mut TestApp
     h.draw();
     assert_eq!(h.active_label(&pane).as_deref(), Some("Project Settings"));
     assert_eq!(picked(&mut h), expected);
+}
+
+/// The app's menu named `name`, as the platform keeps it.
+fn menu(h: &mut Harness, name: &str) -> OwnedMenu {
+    h.cx.update(|_, cx| {
+        cx.set_menus(app_menus());
+        cx.get_menus().expect("the test platform keeps its menus")
+    })
+    .into_iter()
+    .find(|menu| menu.name.as_ref() == name)
+    .unwrap_or_else(|| panic!("a {name} menu"))
+}
+
+/// Each row of `menu`: its name and action, and `None` for a separator.
+fn rows(menu: &OwnedMenu) -> Vec<Option<(String, Box<dyn Action>)>> {
+    menu.items
+        .iter()
+        .map(|item| match item {
+            OwnedMenuItem::Action { name, action, .. } => {
+                Some((name.to_string(), action.boxed_clone()))
+            }
+            OwnedMenuItem::Separator => None,
+            _ => panic!("{} holds actions and separators", menu.name),
+        })
+        .collect()
+}
+
+/// Edit's actions, top to bottom: gpui-component's text input's.
+fn edit_actions() -> [Box<dyn Action>; 7] {
+    [
+        Box::new(text::Undo),
+        Box::new(text::Redo),
+        Box::new(text::Cut),
+        Box::new(text::Copy),
+        Box::new(text::Paste),
+        Box::new(text::SelectAll),
+        Box::new(text::Search),
+    ]
+}
+
+/// Which of Edit's items are on in the window, top to bottom, as GPUI
+/// tells the macOS menu bar: an element on the focused path handles it.
+fn edit_on(h: &mut Harness) -> [bool; 7] {
+    h.cx.update(|window, cx| edit_actions().map(|action| window.is_action_available(&*action, cx)))
+}
+
+/// Whether Window's Minimize and Zoom are on in the window.
+fn window_on(h: &mut Harness) -> [bool; 2] {
+    h.cx.update(|window, cx| {
+        [
+            window.is_action_available(&Minimize, cx),
+            window.is_action_available(&Zoom, cx),
+        ]
+    })
+}
+
+#[gpui_kit::test]
+fn the_edit_and_window_menus_hold_zeds_items_with_its_keys(cx: &mut TestAppContext) {
+    let mut h = Harness::new(cx, &["A"]);
+
+    // Zed's Edit, less what has no counterpart here, with Select All from
+    // its Selection menu.
+    let edit = rows(&menu(&mut h, "Edit"));
+    let names: Vec<_> = edit
+        .iter()
+        .map(|row| row.as_ref().map(|(name, _)| name.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            Some("Undo"),
+            Some("Redo"),
+            None,
+            Some("Cut"),
+            Some("Copy"),
+            Some("Paste"),
+            None,
+            Some("Select All"),
+            Some("Find"),
+        ]
+    );
+    let actions: Vec<_> = edit.iter().flatten().map(|(_, action)| action).collect();
+    for (action, expected) in actions.iter().zip(edit_actions()) {
+        assert!(action.partial_eq(&*expected), "{}", action.name());
+    }
+
+    // Zed's Window: Minimize and Zoom, then a separator for the windows
+    // macOS lists.
+    let window = rows(&menu(&mut h, "Window"));
+    match window.as_slice() {
+        [Some((minimize, a)), Some((zoom, b)), None] => {
+            assert_eq!((minimize.as_str(), zoom.as_str()), ("Minimize", "Zoom"));
+            assert!(a.partial_eq(&Minimize) && b.partial_eq(&Zoom));
+        }
+        rows => panic!("Window holds {} rows", rows.len()),
+    }
+
+    // The keys the macOS menu bar shows, with gpui-component's bindings,
+    // bound first, in the keymap: the first an action has that applies
+    // with no context or in a workspace's editor, else its first.
+    // gpui-component binds its own platform's keys, so only on macOS.
+    if cfg!(target_os = "macos") {
+        let mut editor = KeyContext::new_with_defaults();
+        for name in ["Workspace", "Pane", "Editor"] {
+            editor.add(name);
+        }
+        let contexts = [editor];
+        let shown: Vec<_> = edit
+            .iter()
+            .chain(&window)
+            .flatten()
+            .map(|(name, action)| {
+                let key = h.cx.update(|_, cx| {
+                    let keymap = cx.key_bindings();
+                    let keymap = keymap.borrow();
+                    let bindings: Vec<_> = keymap.bindings_for_action(&**action).collect();
+                    bindings
+                        .iter()
+                        .find(|binding| {
+                            binding
+                                .predicate()
+                                .is_none_or(|predicate| predicate.eval(&contexts))
+                        })
+                        .or(bindings.first())
+                        .map(|binding| workspace::binding_label(binding))
+                });
+                (name.as_str(), key)
+            })
+            .collect();
+        let key = |key: &str| Some(key.to_string());
+        assert_eq!(
+            shown,
+            [
+                ("Undo", key("⌘Z")),
+                ("Redo", key("⇧⌘Z")),
+                ("Cut", key("⌘X")),
+                ("Copy", key("⌘C")),
+                ("Paste", key("⌘V")),
+                ("Select All", key("⌘A")),
+                ("Find", key("⌘F")),
+                ("Minimize", key("⌘M")),
+                ("Zoom", None),
+            ]
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_edit_menu_edits_the_focused_editor(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+
+    // A placeholder tab, focused, has no text field: Edit is greyed out
+    // but for Copy, which gpui-component's root takes for text selected on
+    // a page, and Window isn't.
+    let copy_only = [false, false, false, true, false, false, false];
+    assert_eq!(edit_on(&mut h), copy_only);
+    assert_eq!(window_on(&mut h), [true; 2]);
+
+    // The 🔬 page's TOML view, a code editor, focused, takes them all.
+    let tab = h.tab(TREE_TITLE).center();
+    h.click(tab, MouseButton::Left);
+    h.toggle_toml();
+    let view = h.toml_views()[0].clone();
+    let state = h.cx.read(|cx| view.read(cx).state().clone());
+    assert!(h.cx.update(|window, cx| view.focus_handle(cx).is_focused(window)));
+    assert_eq!(edit_on(&mut h), [true; 7]);
+    assert_eq!(window_on(&mut h), [true; 2]);
+    let toml = h.toml_text(&view);
+
+    // Undo takes back what was typed, and Redo types it again.
+    h.cx.simulate_input("# ");
+    h.draw();
+    let typed = format!("# {toml}");
+    assert_eq!(h.toml_text(&view), typed);
+    choose(&mut h, &text::Undo);
+    assert_eq!(h.toml_text(&view), toml);
+    choose(&mut h, &text::Redo);
+    assert_eq!(h.toml_text(&view), typed);
+
+    // Select All selects the text, Copy puts it on the clipboard, Cut
+    // takes it out too, and Paste puts it back.
+    choose(&mut h, &text::SelectAll);
+    let selected = h.cx.read(|cx| state.read(cx).selected_text().to_string());
+    assert_eq!(selected, typed);
+    let clipboard = |h: &mut Harness| {
+        h.cx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default()
+    };
+    h.cx.write_to_clipboard(ClipboardItem::new_string("before".into()));
+    choose(&mut h, &text::Copy);
+    assert_eq!(clipboard(&mut h), typed);
+    assert_eq!(h.toml_text(&view), typed);
+    h.cx.write_to_clipboard(ClipboardItem::new_string("before".into()));
+    choose(&mut h, &text::Cut);
+    assert_eq!(clipboard(&mut h), typed);
+    assert_eq!(h.toml_text(&view), "");
+    choose(&mut h, &text::Paste);
+    assert_eq!(h.toml_text(&view), typed);
+    choose(&mut h, &text::Undo);
+    assert_eq!(h.toml_text(&view), "");
+
+    // With nothing focused, nothing handles Edit's items.
+    h.cx.update(|window, cx| window.blur(cx));
+    h.draw();
+    assert_eq!(edit_on(&mut h), [false; 7]);
+}
+
+#[gpui_kit::test]
+fn the_edit_menu_edits_a_text_field(cx: &mut TestAppContext) {
+    let mut h = Harness::with_tree(cx, &["A"]);
+    let (_dir, dir) = temp_dir();
+    h.cx.update(|_, cx| AppFolders::new(dir.join("forska.ai")).set_global(cx));
+
+    // Create New Project…'s name dialog, a single-line field holding the
+    // name offered, selected, focused.
+    choose(&mut h, &NewProject);
+    assert!(dialog_open(&mut h));
+    let field = |h: &mut Harness| {
+        h.cx.update(|window, _| {
+            test_support::snapshots(window)
+                .into_iter()
+                .find(|item| item.label() == Some(NAME_FIELD_LABEL))
+                .and_then(|item| item.value().map(str::to_string))
+                .expect("the name field's value")
+        })
+    };
+    let offered = field(&mut h);
+    assert!(!offered.is_empty());
+    // Find has no find bar to open here, but the field takes the rest.
+    assert_eq!(edit_on(&mut h)[..6], [true; 6]);
+
+    // Copy, then typing over it, then Undo and Redo.
+    choose(&mut h, &text::Copy);
+    let clipboard = |h: &mut Harness| h.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(clipboard(&mut h), Some(offered.clone()));
+    // gpui-component's input undoes the key that replaced the selection
+    // apart from the typing after it.
+    h.cx.simulate_input("Trial");
+    h.draw();
+    assert_eq!(field(&mut h), "Trial");
+    choose(&mut h, &text::Undo);
+    assert_eq!(field(&mut h), "T");
+    choose(&mut h, &text::Undo);
+    assert_eq!(field(&mut h), offered);
+    choose(&mut h, &text::Redo);
+    choose(&mut h, &text::Redo);
+    assert_eq!(field(&mut h), "Trial");
+
+    // Select All and Cut empty it; Paste puts back what was cut.
+    choose(&mut h, &text::SelectAll);
+    choose(&mut h, &text::Cut);
+    assert_eq!(field(&mut h), "");
+    assert_eq!(clipboard(&mut h).as_deref(), Some("Trial"));
+    choose(&mut h, &text::Paste);
+    choose(&mut h, &text::Paste);
+    assert_eq!(field(&mut h), "TrialTrial");
+    answer(&mut h, "", "escape");
+    assert!(!dialog_open(&mut h));
+}
+
+#[gpui_kit::test]
+fn the_edit_and_window_menus_are_off_with_no_window_open(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        forska::init_with_keymap(cx, Keymap::MacOs);
+        // As the menu bar asks: no window, so nothing handles them.
+        for action in edit_actions() {
+            assert!(!cx.is_action_available(&*action), "{}", action.name());
+        }
+        assert!(!cx.is_action_available(&Minimize));
+        assert!(!cx.is_action_available(&Zoom));
+    });
 }

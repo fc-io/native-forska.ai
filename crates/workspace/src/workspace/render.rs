@@ -186,6 +186,9 @@ impl Render for Workspace {
                     window.remove_window();
                 }
             }))
+            // The Window menu's, as Zed's workspace handles them.
+            .on_action(|_: &Minimize, window, _| window.minimize_window())
+            .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(
                 cx.listener(|ws, _: &ReopenClosedItem, window, cx| {
                     ws.reopen_closed_item(window, cx)
