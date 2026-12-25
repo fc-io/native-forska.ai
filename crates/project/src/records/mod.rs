@@ -3,12 +3,16 @@
 //! sends its own record of each, real ones (see [`sample`]), so that an
 //! article two sources hold comes down twice, until Deduplicate keeps one
 //! of its records, the way its row picks (see [`MatchBy`]). A Filter row
-//! passes on those whose articles give the answers it keeps. The pages
+//! passes on those whose articles give the answers it keeps (see
+//! [`KeptAnswers`]): of each AI Classifier, the answers picked of a list,
+//! the numbers of a range, or the texts it keeps, the articles' answers the
+//! ones every page reads (see [`crate::answers`]). The pages
 //! that work on what a row receives, an analysis's, Compare's and a human
 //! classification box's, take it from the row's setup (see
 //! [`received_records`](crate::setup::received_records)), Compare and a
 //! human classification box each article once.
 
+mod kept;
 mod sample;
 
 use std::collections::HashSet;
@@ -22,6 +26,7 @@ use crate::{
     reviews::{AnswerFilter, Article, Reviews},
 };
 
+pub use kept::{Keeps, KeptAnswers};
 pub use sample::{SAMPLE_RECORDS, SourceRecord};
 
 /// The routes of the sources the sample articles are spread over.
@@ -131,27 +136,8 @@ pub struct RecordRow {
     /// On a row running Deduplicate, how it finds duplicates.
     pub match_by: MatchBy,
     /// On a row running the Filter, what it keeps of the answers of the AI
-    /// Classifiers above it that have any picked.
+    /// Classifiers above it of which it keeps less than every answer.
     pub kept: Vec<KeptAnswers>,
-}
-
-/// What a Filter row keeps of an AI Classifier's answers: the answer filter
-/// of its prompt, which gives each article's answer (see
-/// [`Article::answer`]), and the answers picked, one at least.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeptAnswers {
-    pub filter: AnswerFilter,
-    pub answers: Vec<SharedString>,
-}
-
-impl KeptAnswers {
-    /// Whether `article` gives one of the answers picked, as the Filter
-    /// analysis page's select with them picked keeps it.
-    pub fn keeps(&self, article: &Article) -> bool {
-        article
-            .answer(&self.filter)
-            .is_some_and(|answer| self.answers.contains(answer))
-    }
 }
 
 /// The records a row received from the row above and forwarded to the row
@@ -189,7 +175,8 @@ pub struct RowRecords {
 /// all it receives, but Deduplicate the first record of each study it
 /// finds, the way its row says (see [`deduplicated`]), and
 /// the Filter those whose articles give an answer it keeps of each AI
-/// Classifier that has any (see [`KeptAnswers`]). A row takes
+/// Classifier it keeps less than every answer of (see [`KeptAnswers`]). A
+/// row takes
 /// in what the row above forwards when it has boxes for the arrows to run
 /// to; one with none receives and forwards nothing.
 pub fn record_flow(rows: &[RecordRow]) -> Vec<RowRecords> {
@@ -257,6 +244,7 @@ pub fn record_counts(rows: &[RecordRow]) -> Vec<RecordCounts> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::answers::Allowed;
 
     const PREPRINTS: &str = EUROPE_PMC_PREPRINTS_ROUTE;
     const PUBMED: &str = EUROPE_PMC_PUBMED_ROUTE;
@@ -519,11 +507,13 @@ mod tests {
             key: "2/p".into(),
             prompt: "p".into(),
             label: "Study design".into(),
-            answers: vec!["yes".into(), "no".into(), "maybe".into()],
+            heading: None,
+            model: None,
+            allowed: Allowed::List(vec!["yes".into(), "no".into(), "maybe".into()]),
         };
         let kept = |answers: &[&str]| KeptAnswers {
             filter: filter.clone(),
-            answers: answers.iter().map(|answer| (*answer).into()).collect(),
+            keeps: Keeps::Answers(answers.iter().map(|answer| (*answer).into()).collect()),
         };
         let rows = |kept: Vec<KeptAnswers>| {
             vec![
@@ -543,6 +533,7 @@ mod tests {
                 .filter(|record| {
                     articles[record.article]
                         .answer(&filter)
+                        .and_then(|answer| answer.listed().cloned())
                         .is_some_and(|answer| answers.contains(&answer.as_ref()))
                 })
                 .count()

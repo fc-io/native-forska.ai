@@ -180,6 +180,9 @@ The shell is tested in three tiers:
    open, its chips' crosses and the cross that clears it, the selects
    following the prompts, and "Save Configuration" making the answers
    picked those the Filter keeps, which a page opened anew starts on),
+   what the Filter keeps of a range or any text narrowing the list as it
+   does the records forwarded, and saying so beside the selects, and the
+   sample's answers kept as the article page shows them,
    selecting rows, the
    table scrolling sideways, a split keeping the filters, and a title
    opening its article's page, or showing it where it is open, with its
@@ -312,7 +315,10 @@ The shell is tested in three tiers:
    picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
    Custom text picked; and the Filter settings page, as it opens, in a
    branch, with answers picked to keep, a range slider and an LLM
-   judging any text, and with a regex that isn't one; Count records' box
+   judging any text, and with a regex that isn't one; the Filter
+   analysis page saying what the Filter keeps of a range and of any text,
+   and the 🔬 page with Count records under it counting what it forwards;
+   Count records' box
    with the count; Deduplicate's with the duplicates and the rest; an
    article's page; Compare's box, its page comparing with three
    projects, and its settings page with a project imported; and the

@@ -6,6 +6,7 @@ use super::{
     HUMAN_SCREENING, ImportedProject, Judge, Judgments, OPUS_PROJECT, PairStats, ProjectKind,
     current_id, pair_stats, row_answer, seeded_projects,
 };
+use crate::answers::Allowed;
 use crate::human_classifiers::sample_pending;
 use crate::reviews::{AnswerFilter, ArticleDetails, Reviews};
 
@@ -116,10 +117,14 @@ fn filter(prompt: &str, answers: &[&str]) -> AnswerFilter {
         key: format!("2/{prompt}").into(),
         prompt: prompt.to_string().into(),
         label: prompt.to_string().into(),
-        answers: answers
-            .iter()
-            .map(|answer| answer.to_string().into())
-            .collect(),
+        heading: None,
+        model: None,
+        allowed: Allowed::List(
+            answers
+                .iter()
+                .map(|answer| answer.to_string().into())
+                .collect(),
+        ),
     }
 }
 

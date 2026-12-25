@@ -3,15 +3,15 @@
 //! shows them.
 
 use project::{
-    ai_classifiers::Classifications,
     analyses::compare::{CompareSettings, Judgments, ROW_JUDGE, current_id, stats_values},
+    answers::Allowed,
     layout::LayoutRow,
     level::LevelKind,
     records::Record,
     reviews::AnswerFilter,
 };
 
-use super::{AppSnapshot, prompt_title};
+use super::{AppSnapshot, PromptSnapshot, prompt_title};
 
 /// The lines of the Compare row `row`, under `above`, the rows over it
 /// from the top, receiving `received`: the projects it compares with, those
@@ -64,8 +64,9 @@ pub(super) fn render_compare(
     let articles: Vec<usize> = received.iter().map(|record| record.article).collect();
     let judgments = Judgments::new(&articles, &answer_filters(above, snapshot), projects);
     out.push_str(&format!(
-        "   - Project stats over the {} articles the row receives (made up by the prototype; \
-         yes and maybe count as Include, no as Exclude; the second of a pair is the reference):\n",
+        "   - Project stats over the {} articles the row receives (the sample's, made up \
+         where it has none; yes and maybe count as Include, no as Exclude; the second of a \
+         pair is the reference):\n",
         judgments.articles.len()
     ));
     for comparison in judgments.comparisons() {
@@ -98,19 +99,28 @@ fn answer_filters(above: &[LayoutRow], snapshot: &AppSnapshot) -> Vec<AnswerFilt
     above
         .iter()
         .filter(|row| row.kind == Some(LevelKind::AiClassifiers))
-        .flat_map(|row| row.prompts.iter().flatten().map(move |id| (row.id, id)))
+        .flat_map(|row| row.prompts.iter().flatten().map(move |id| (row, id)))
         .filter_map(|(row, id)| {
             let prompt = snapshot
                 .ai_classifier_prompts
                 .iter()
                 .find(|prompt| prompt.id == *id)?;
-            let answers = Classifications::parse(prompt.answer_type.as_deref())?.answers()?;
-            Some(AnswerFilter {
-                key: format!("{row}/{id}").into(),
-                prompt: id.clone().into(),
-                label: prompt_title(prompt).into(),
-                answers,
-            })
+            let filter = prompt_filter(row, prompt);
+            (!filter.answers().is_empty()).then_some(filter)
         })
         .collect()
+}
+
+/// The answer filter of `prompt` in the AI Classifier row `row`, whatever
+/// it allows: its answers are those every page gives (see
+/// [`project::answers`]), by the row's model.
+pub(super) fn prompt_filter(row: &LayoutRow, prompt: &PromptSnapshot) -> AnswerFilter {
+    AnswerFilter {
+        key: format!("{}/{}", row.id, prompt.id).into(),
+        prompt: prompt.id.clone().into(),
+        label: prompt_title(prompt).into(),
+        heading: prompt.heading.clone().map(Into::into),
+        model: row.model.clone().map(Into::into),
+        allowed: Allowed::of(prompt.answer_type.as_deref()),
+    }
 }

@@ -86,6 +86,10 @@ pub struct Classifier {
     pub prompt: SharedString,
     /// Its prompt's heading, or the start of its text, as its box shows it.
     pub title: SharedString,
+    /// Its prompt's heading.
+    pub heading: Option<SharedString>,
+    /// The model its row judges with, as its TOML names it.
+    pub model: Option<SharedString>,
     /// Its prompt's answer type, such as `'yes' | 'no' | 'maybe'`.
     pub answer_type: Option<SharedString>,
     /// What the Filter offers to keep of its answers.
@@ -146,12 +150,15 @@ pub fn classifiers_above(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<Clas
         .into_iter()
         .filter(|level| level.kind == Some(LevelKind::AiClassifiers))
         .flat_map(|level| {
+            let model = prompts.model(level.id).cloned();
             prompts
                 .included_prompts(level.id)
                 .map(move |prompt| Classifier {
                     row: level.id,
                     prompt: prompt.id.clone(),
                     title: prompt.title(),
+                    heading: prompt.heading.clone(),
+                    model: model.clone(),
                     answer_type: prompt.answer_type.clone(),
                     options: KeepOptions::of(prompt.answer_type.as_deref()),
                 })

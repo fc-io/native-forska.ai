@@ -59,6 +59,7 @@ use ui::icons;
 
 use crate::{
     analyses::compare::{Answer, draw, made_up_answer},
+    answers::decision,
     layout::LayoutRow,
     level::{Level, LevelKind},
     reviews::{Article, ArticleDetails, Reviews},
@@ -95,10 +96,8 @@ pub const DEFAULT_REVIEWERS: u32 = 2;
 /// The most reviewers the settings offer.
 pub const MAX_REVIEWERS: u32 = 4;
 /// What a made-up reviewer agrees with the record's made-up decision in, in
-/// thousandths, and an AI Classifier with a model the sample doesn't have
-/// with the sample's model.
+/// thousandths.
 const REVIEWER_AGREEMENT: u32 = 880;
-const MODEL_AGREEMENT: u32 = 850;
 /// How many of the sample articles the sample's reviewer left undecided,
 /// in thousandths (see [`sample_pending`]).
 const SAMPLE_PENDING: u32 = 333;
@@ -536,9 +535,10 @@ impl JudgeRow {
 
     /// What it says of `article`, given the judges above it, `above`, of
     /// which a conflict resolution settles some. An AI Classifier row says
-    /// the sample's answer for its model, which is the sample project's
-    /// while it names none, once it includes a prompt, or for a model the
-    /// sample doesn't have, one made up. A human screening says
+    /// its decision by its model, as Compare's row does (see
+    /// [`decision`]): the sample's for GPT-6-Astra, which a row naming no
+    /// model stands for, or Claude Opus 5.5, once it includes a prompt, and
+    /// for a model the sample doesn't have, one made up. A human screening says
     /// its reviewers' decision, the sample's, or a file's while they agree,
     /// with yours beside theirs once you have decided the record, a split
     /// where you disagree (see [`combine`]). A conflict resolution says
@@ -554,21 +554,10 @@ impl JudgeRow {
             let decided = !sample_pending(article);
             decided.then(|| compared(id)).flatten()
         };
-        let sample_model = || Answer::of(details?.llm_summary_answer.as_deref()?);
         match &self.judging {
             Judging::Ai { model, prompts } => match model.as_deref() {
                 None | Some(SAMPLE_MODEL | SAMPLE_OPUS_MODEL) if *prompts == 0 => None,
-                None | Some(SAMPLE_MODEL) => sample_model(),
-                Some(SAMPLE_OPUS_MODEL) => compared(SAMPLE_OPUS),
-                Some(other) => {
-                    let reference = sample_model().unwrap_or_else(|| made_up_answer(article));
-                    let agrees = draw(article, other, "agrees") < MODEL_AGREEMENT;
-                    Some(if agrees {
-                        reference
-                    } else {
-                        yes_or_no(!reference.includes())
-                    })
-                }
+                model => decision(article, model),
             }
             .map(Verdict::Decided),
             Judging::Human(human, decided) => match (human.kind, &human.file) {

@@ -410,6 +410,7 @@ fn given(
             .filter(|record| {
                 Reviews::sample().articles[record.article]
                     .answer(filter)
+                    .and_then(|answer| answer.listed().cloned())
                     .is_some_and(|answer| answers.contains(&answer.as_ref()))
             })
             .count()
@@ -437,7 +438,7 @@ fn the_filter_analysis_page_filters_by_the_ai_classifiers_answers(cx: &mut TestA
     assert_eq!(filters.len(), 1);
     assert_eq!(filters[0].key.as_ref(), key);
     assert_eq!(filters[0].label, first.title());
-    assert_eq!(filters[0].answers, ["yes", "no", "maybe"]);
+    assert_eq!(filters[0].answers(), ["yes", "no", "maybe"]);
     assert!(h.drawn("reviews-answers".into()));
     assert!(!h.drawn("reviews-answers-1".into()));
     assert!(!h.drawn("reviews-answers-0-option-0".into()));

@@ -9,7 +9,8 @@
 //! The list is a copy for now: [`SAMPLE_REVIEWS`] holds 100 articles in the
 //! shape of the server's `/api/articles/reviews` rows, and [`details`] what
 //! their pages show, and each article's answer to an AI Classifier's prompt
-//! is made up from the two (see [`Article::answer`]). The list shows the records of them that its
+//! is the sample's where it has one, else made up (see [`crate::answers`]).
+//! The list shows the records of them that its
 //! analysis's row receives, each with the source that sent it (see
 //! [`ListedRecord`], [`crate::records`]), an article as many times as its
 //! records come down. [`ReviewQuery`] narrows them as the server's review
@@ -37,6 +38,8 @@ use gpui_kit::*;
 use serde::Deserialize;
 use ui::multi_select::{self, MultiSelectEvent, MultiSelectState};
 use ui::{icons, theme};
+
+use crate::answers::{self, Allowed, PromptAnswer};
 
 pub use article_page::{
     ARTICLE_PAGE_TITLE, ArticlePage, JUDGMENTS_LABEL, SUMMARY_LABEL, open_article_page,
@@ -92,8 +95,9 @@ struct SampleReviews {
     data: Vec<Article>,
 }
 
-/// The answers an AI Classifier gives the articles, which a select on the
-/// page filters them by: one whose prompt allows a list of answers.
+/// An AI Classifier's prompt, whose answers the articles give (see
+/// [`crate::answers::answer`]): one whose prompt allows a list of answers
+/// a select on the page filters them by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnswerFilter {
     /// What tells it from the others: the query keeps the answers picked
@@ -101,10 +105,23 @@ pub struct AnswerFilter {
     pub key: SharedString,
     /// Its prompt's id, which an article's answer follows.
     pub prompt: SharedString,
-    /// Its prompt's heading, over its select.
+    /// Its prompt's heading, or the start of its text, over its select.
     pub label: SharedString,
-    /// The answers its prompt allows, its select's options, in their order.
-    pub answers: Vec<SharedString>,
+    /// Its prompt's heading, by which the sample's answers are found.
+    pub heading: Option<SharedString>,
+    /// The model of its AI Classifier row, as its TOML names it: none for
+    /// the one Project Settings picks, which the sample's stands for.
+    pub model: Option<SharedString>,
+    /// The answers its prompt allows.
+    pub allowed: Allowed,
+}
+
+impl AnswerFilter {
+    /// The answers its prompt's list allows, its select's options, in their
+    /// order: none if they are no list.
+    pub fn answers(&self) -> &[SharedString] {
+        self.allowed.answers()
+    }
 }
 
 /// The articles an analysis judged.
@@ -199,19 +216,11 @@ impl Article {
         self.uploaded
     }
 
-    /// Its answer to `filter`'s prompt, one of those the prompt allows. It is
-    /// made up, as the articles are: the same for the article and the
-    /// prompt each time, until the prompt allows other answers.
-    pub fn answer<'a>(&self, filter: &'a AnswerFilter) -> Option<&'a SharedString> {
-        // FNV-1a, which unlike std's hasher never changes between builds.
-        let hash = [self.id.as_bytes(), &[0xff], filter.prompt.as_bytes()]
-            .concat()
-            .into_iter()
-            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-            });
-        let len = filter.answers.len() as u64;
-        (len > 0).then(|| &filter.answers[(hash % len) as usize])
+    /// Its answer to `filter`'s prompt, of the prompt's type: the sample's
+    /// where it has one, else made up, the same each time (see
+    /// [`crate::answers::answer`]).
+    pub fn answer(&self, filter: &AnswerFilter) -> Option<PromptAnswer> {
+        answers::answer(self, filter)
     }
 }
 
@@ -259,7 +268,7 @@ impl ReviewQuery {
             .all(|filter| match self.answers.get(&filter.key) {
                 Some(picked) => article
                     .answer(filter)
-                    .is_some_and(|answer| picked.contains(answer)),
+                    .is_some_and(|answer| answer.listed().is_some_and(|a| picked.contains(a))),
                 None => true,
             })
     }
@@ -277,7 +286,7 @@ impl ReviewQuery {
     /// is kept.
     pub fn pick_answers(&mut self, filter: &AnswerFilter, picked: &[SharedString]) {
         let picked: Vec<SharedString> = filter
-            .answers
+            .answers()
             .iter()
             .filter(|answer| picked.contains(answer))
             .cloned()
@@ -337,7 +346,9 @@ mod tests {
 
     use chrono::NaiveDate;
 
-    use super::{AnswerFilter, ReviewQuery, Reviews, thousands};
+    use gpui_kit::SharedString;
+
+    use super::{Allowed, AnswerFilter, Article, ReviewQuery, Reviews, thousands};
 
     fn sample() -> &'static Reviews {
         Reviews::sample()
@@ -348,11 +359,20 @@ mod tests {
             key: key.to_string().into(),
             prompt: prompt.to_string().into(),
             label: prompt.to_string().into(),
-            answers: answers
-                .iter()
-                .map(|answer| answer.to_string().into())
-                .collect(),
+            heading: None,
+            model: None,
+            allowed: Allowed::List(
+                answers
+                    .iter()
+                    .map(|answer| answer.to_string().into())
+                    .collect(),
+            ),
         }
+    }
+
+    /// `article`'s answer to `filter`'s list.
+    fn listed(article: &Article, filter: &AnswerFilter) -> Option<SharedString> {
+        article.answer(filter)?.listed().cloned()
     }
 
     #[test]
@@ -364,14 +384,14 @@ mod tests {
         // Each article answers each prompt with an answer it allows, the
         // same each time, and the answers are spread over them.
         for article in articles {
-            let answer = article.answer(&design).expect("an answer");
-            assert!(design.answers.contains(answer));
-            assert_eq!(article.answer(&design), Some(answer));
+            let answer = listed(article, &design).expect("an answer");
+            assert!(design.answers().contains(&answer));
+            assert_eq!(listed(article, &design), Some(answer));
         }
         let given = |answer: &str| {
             articles
                 .iter()
-                .filter(|article| article.answer(&design).map(|a| a.as_ref()) == Some(answer))
+                .filter(|article| listed(article, &design).as_deref() == Some(answer))
                 .count()
         };
         assert!(
@@ -402,8 +422,8 @@ mod tests {
         let both = query.apply(articles, &filters);
         assert!(!both.is_empty() && both.len() < given("yes"));
         assert!(both.iter().all(|&ix| {
-            articles[ix].answer(&design).map(|a| a.as_ref()) == Some("yes")
-                && articles[ix].answer(&adults).map(|a| a.as_ref()) == Some("no")
+            listed(&articles[ix], &design).as_deref() == Some("yes")
+                && listed(&articles[ix], &adults).as_deref() == Some("no")
         }));
         query.pick_answers(&adults, &[]);
         assert!(!query.answers.contains_key(&adults.key));

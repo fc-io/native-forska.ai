@@ -183,7 +183,7 @@ use workspace::Workspace;
 use crate::{
     ai_classifiers::Prompts,
     analyses::{
-        Analyses, Analysis, MatchBy,
+        Analyses, Analysis, Keep, MatchBy,
         compare::{ImportedProject, LEGACY_IDS},
     },
     branches::{
@@ -570,6 +570,14 @@ pub struct Kept {
     /// For answers that are whole numbers in a range, the highest kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<i64>,
+}
+
+impl Kept {
+    /// What it says to keep: its answers, its text way and its range, a
+    /// missing end of which is open.
+    pub fn keep(&self) -> Keep {
+        tree_layout::keep_of(self)
+    }
 }
 
 impl LayoutRow {
