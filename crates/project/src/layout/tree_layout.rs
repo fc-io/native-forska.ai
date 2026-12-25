@@ -503,7 +503,7 @@ fn compare_settings_of(row: &LayoutRow) -> CompareSettings {
 
 /// What a `keep` entry says to keep: its answers, its text way and its
 /// range, a missing end of which is open.
-fn keep_of(kept: &Kept) -> Keep {
+pub(super) fn keep_of(kept: &Kept) -> Keep {
     let range = (kept.from.is_some() || kept.to.is_some())
         .then(|| (kept.from.unwrap_or(i64::MIN), kept.to.unwrap_or(i64::MAX)));
     let way = [

@@ -12,6 +12,7 @@ mod branch_rows;
 mod branches;
 mod compare;
 mod deduplicate;
+mod filter_keeps;
 mod human;
 mod menus;
 mod pages;

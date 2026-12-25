@@ -9,7 +9,8 @@
 //! the tabbed branches of rows, [`rows`] a row's name and settings, and
 //! [`data_sources`], [`ai_classifiers`], [`human_classifiers`], [`analyses`]
 //! and [`reviews`] what a row draws on, screens with, has people decide,
-//! runs and judged. [`app_folders`] is where
+//! runs and judged, and [`answers`] what the articles answer the AI
+//! Classifiers, which every page reads. [`app_folders`] is where
 //! the project files and the AI Classifier prompts are kept, and [`slug`]
 //! how both are named.
 //!
@@ -18,6 +19,7 @@
 
 pub mod ai_classifiers;
 pub mod analyses;
+pub mod answers;
 pub mod app_folders;
 pub mod branches;
 pub mod data_sources;

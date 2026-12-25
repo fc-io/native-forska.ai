@@ -3,6 +3,7 @@
 mod table;
 
 use super::*;
+use crate::records::KeptAnswers;
 use ui::list_page::checkbox;
 use ui::select;
 
@@ -58,6 +59,10 @@ pub struct ReviewsView {
     /// The answers the analysis keeps of each, shaped as the query's, as
     /// the page sets them: once the query's are the same, they are saved.
     saved_answers: BTreeMap<SharedString, Vec<SharedString>>,
+    /// What the analysis keeps of the AI Classifiers whose prompts allow no
+    /// list, a range's numbers or the texts it keeps, as the page sets it:
+    /// it narrows the list as the query does, and shows beside the selects.
+    kept: Vec<KeptAnswers>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -130,7 +135,7 @@ impl ReviewsView {
             })
             .collect();
         Self {
-            results: matching(reviews, &records, &query, &[]),
+            results: matching(reviews, &records, &query, &[], &[]),
             reviews,
             records,
             query,
@@ -143,6 +148,7 @@ impl ReviewsView {
             filters: Vec::new(),
             answer_selects: HashMap::new(),
             saved_answers: BTreeMap::new(),
+            kept: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -163,7 +169,7 @@ impl ReviewsView {
         self.answer_selects.retain(|key, select| {
             filters
                 .get(select.ix)
-                .is_some_and(|filter| &filter.key == key && filter.answers == select.answers)
+                .is_some_and(|filter| &filter.key == key && filter.answers() == select.answers)
         });
         let mut query = self.query.clone();
         query.retain_answers(&filters);
@@ -173,7 +179,7 @@ impl ReviewsView {
             }
             let picked = query.answers.get(&filter.key).cloned().unwrap_or_default();
             let selector = format!("reviews-answers-{ix}");
-            let state = multi_select::state(&filter.answers, &picked, &selector, window, cx);
+            let state = multi_select::state(filter.answers(), &picked, &selector, window, cx);
             let key = filter.key.clone();
             let subscription =
                 cx.subscribe(&state, move |this, _, event: &MultiSelectEvent, cx| {
@@ -192,14 +198,20 @@ impl ReviewsView {
                 });
             let select = AnswerSelect {
                 ix,
-                answers: filter.answers.clone(),
+                answers: filter.answers().to_vec(),
                 state,
                 _subscription: subscription,
             };
             self.answer_selects.insert(filter.key.clone(), select);
         }
         self.filters = filters;
-        self.results = matching(self.reviews, &self.records, &query, &self.filters);
+        self.results = matching(
+            self.reviews,
+            &self.records,
+            &query,
+            &self.filters,
+            &self.kept,
+        );
         if query != self.query {
             self.query = query;
             self.pages = 1;
@@ -230,6 +242,33 @@ impl ReviewsView {
             self.saved_answers = saved;
             cx.notify();
         }
+    }
+
+    /// Sets what the analysis keeps of the AI Classifiers whose prompts
+    /// allow no list, which narrows the list as the query does: other
+    /// keeps list anew, from the first page, none selected.
+    pub fn set_kept(&mut self, kept: Vec<KeptAnswers>, cx: &mut Context<Self>) {
+        if kept == self.kept {
+            return;
+        }
+        self.kept = kept;
+        self.results = matching(
+            self.reviews,
+            &self.records,
+            &self.query,
+            &self.filters,
+            &self.kept,
+        );
+        self.pages = 1;
+        self.selected.clear();
+        self.all_matching = false;
+        cx.notify();
+    }
+
+    /// What the analysis keeps of the AI Classifiers whose prompts allow no
+    /// list.
+    pub fn kept(&self) -> &[KeptAnswers] {
+        &self.kept
     }
 
     /// Whether the answers picked are those the analysis keeps.
@@ -276,7 +315,13 @@ impl ReviewsView {
         if records == self.records {
             return;
         }
-        self.results = matching(self.reviews, &records, &self.query, &self.filters);
+        self.results = matching(
+            self.reviews,
+            &records,
+            &self.query,
+            &self.filters,
+            &self.kept,
+        );
         self.records = records;
         self.pages = 1;
         self.selected.clear();
@@ -334,7 +379,13 @@ impl ReviewsView {
         if query == self.query {
             return;
         }
-        self.results = matching(self.reviews, &self.records, &query, &self.filters);
+        self.results = matching(
+            self.reviews,
+            &self.records,
+            &query,
+            &self.filters,
+            &self.kept,
+        );
         self.query = query;
         self.pages = 1;
         self.selected.clear();
@@ -506,13 +557,16 @@ impl ReviewsView {
     }
 
     /// The answer filters' selects, at the top, side by side as far as they
-    /// fit, each under its prompt's heading, then "Save Configuration",
-    /// which makes the answers picked those the analysis keeps, and once
-    /// they are reads "Configuration Saved"; a line under them parts them
-    /// from the search, the count and the table. None while no AI
-    /// Classifier's prompt allows a list of answers.
+    /// fit, each under its prompt's heading, then what the analysis keeps of
+    /// the AI Classifiers whose prompts allow no list, each under its
+    /// heading in a box as tall as a select, which the settings page sets,
+    /// then while there are selects "Save Configuration", which makes the
+    /// answers picked those the analysis keeps, and once they are reads
+    /// "Configuration Saved"; a line under them parts them from the search,
+    /// the count and the table. None while the analysis keeps nothing of an
+    /// AI Classifier without a list and no prompt allows one.
     fn render_answers(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        if self.answer_selects.is_empty() {
+        if self.answer_selects.is_empty() && self.kept.is_empty() {
             return None;
         }
         let colors = theme::colors(cx);
@@ -539,12 +593,45 @@ impl ReviewsView {
                 Some(element.into_any_element())
             })
             .collect();
-        let save = if self.answers_saved() {
-            disabled_button("reviews-save-answers", ANSWERS_SAVED_LABEL, colors)
-        } else {
-            button("reviews-save-answers", SAVE_ANSWERS_LABEL, colors)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_answers(cx)))
-        };
+        let kept = self.kept.iter().enumerate().map(|(ix, kept)| {
+            let heading = kept.filter.label.clone();
+            let description = kept.description();
+            div()
+                .id(SharedString::from(format!("reviews-kept-{ix}")))
+                .debug_selector(move || format!("reviews-kept-{ix}"))
+                .role(Role::Group)
+                .aria_label(SharedString::from(format!("{heading}: {description}")))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .max_w(rems(24.))
+                .min_w_0()
+                .child(label(heading, colors).truncate())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .h(CONTROL_HEIGHT)
+                        .px_3()
+                        .rounded(rems(0.375))
+                        .border_1()
+                        .border_color(colors.border_variant)
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted)
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .child(div().truncate().child(description)),
+                )
+        });
+        let save = (!self.answer_selects.is_empty()).then(|| {
+            let save = if self.answers_saved() {
+                disabled_button("reviews-save-answers", ANSWERS_SAVED_LABEL, colors)
+            } else {
+                button("reviews-save-answers", SAVE_ANSWERS_LABEL, colors)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_answers(cx)))
+            };
+            save.debug_selector(|| "reviews-save-answers".into())
+        });
         Some(
             div()
                 .id("reviews-answers")
@@ -559,7 +646,8 @@ impl ReviewsView {
                 .border_b_1()
                 .border_color(colors.border_variant)
                 .children(selects)
-                .child(save.debug_selector(|| "reviews-save-answers".into())),
+                .children(kept)
+                .children(save),
         )
     }
 
@@ -704,17 +792,22 @@ impl Render for ReviewsView {
 }
 
 /// The indices of the records of `records` whose articles `query` keeps,
-/// in their order, their answers given by `filters`.
+/// their answers given by `filters`, and each of `kept` too, in their
+/// order.
 fn matching(
     reviews: &Reviews,
     records: &[ListedRecord],
     query: &ReviewQuery,
     filters: &[AnswerFilter],
+    kept: &[KeptAnswers],
 ) -> Vec<usize> {
     records
         .iter()
         .enumerate()
-        .filter(|(_, record)| query.matches(&reviews.articles[record.article], filters))
+        .filter(|(_, record)| {
+            let article = &reviews.articles[record.article];
+            query.matches(article, filters) && kept.iter().all(|kept| kept.keeps(article))
+        })
         .map(|(ix, _)| ix)
         .collect()
 }

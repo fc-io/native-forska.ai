@@ -34,37 +34,32 @@ pub fn open_analysis_page(
 
 /// The answer filters of the AI Classifiers that feed the row `row`, those
 /// its Filter settings page lists, in its order: one for each whose
-/// prompt allows a list of answers (see [`Classifications::answers`]),
+/// prompt allows a list of answers (see
+/// [`Classifications::answers`](crate::ai_classifiers::Classifications::answers)),
 /// which its select offers.
 pub fn answer_filters(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<AnswerFilter> {
     classifier_filters(setup, row, cx)
         .into_iter()
         .map(|(_, filter)| filter)
+        .filter(|filter| !filter.answers().is_empty())
         .collect()
 }
 
 /// What the Filter of the row `row` keeps of the answers of the AI
-/// Classifiers that feed it, as its page's selects pick them as it opens:
-/// of each that allows a list of answers and has any picked, those, in the
-/// order its prompt allows them.
+/// Classifiers that feed it, in its settings page's order, of each it keeps
+/// less than every answer of (see [`KeptAnswers::of`]): the answers picked
+/// of a list, as its page's selects pick them as it opens, the numbers of a
+/// range, or the texts it keeps of any text.
 pub fn kept_answers(setup: &ProjectSetup, row: usize, cx: &App) -> Vec<KeptAnswers> {
     let analyses = setup.analyses.read(cx);
     classifier_filters(setup, row, cx)
         .into_iter()
-        .filter_map(|(id, filter)| {
-            let kept = &analyses.keep(row, &id)?.answers;
-            let answers: Vec<SharedString> = filter
-                .answers
-                .iter()
-                .filter(|answer| kept.contains(*answer))
-                .cloned()
-                .collect();
-            (!answers.is_empty()).then_some(KeptAnswers { filter, answers })
-        })
+        .filter_map(|(id, filter)| KeptAnswers::of(filter, analyses.keep(row, &id)?))
         .collect()
 }
 
-/// [`answer_filters`], each beside its AI Classifier.
+/// A filter of the answers of each AI Classifier that feeds the row `row`,
+/// beside it, whatever its prompt allows.
 fn classifier_filters(
     setup: &ProjectSetup,
     row: usize,
@@ -72,20 +67,17 @@ fn classifier_filters(
 ) -> Vec<(ClassifierId, AnswerFilter)> {
     classifiers_above(setup, row, cx)
         .into_iter()
-        .filter_map(|classifier| {
+        .map(|classifier| {
             let id = classifier.id();
-            match classifier.options {
-                KeepOptions::Answers(answers) => Some((
-                    id,
-                    AnswerFilter {
-                        key: format!("{}/{}", classifier.row, classifier.prompt).into(),
-                        prompt: classifier.prompt,
-                        label: classifier.title,
-                        answers,
-                    },
-                )),
-                _ => None,
-            }
+            let filter = AnswerFilter {
+                key: format!("{}/{}", classifier.row, classifier.prompt).into(),
+                prompt: classifier.prompt,
+                label: classifier.title,
+                heading: classifier.heading,
+                model: classifier.model,
+                allowed: Allowed::of(classifier.answer_type.as_deref()),
+            };
+            (id, filter)
         })
         .collect()
 }
@@ -97,10 +89,15 @@ fn classifier_filters(
 /// records the row receives from the sources that are on, through the rows
 /// above it (see [`received_records`]), and the
 /// filters, with a select of the answers of each AI Classifier that feeds
-/// the row (see [`answer_filters`]), then the table, whose titles open
-/// their articles' pages (see [`open_article_page`]). The selects open on the answers
-/// the row's Filter keeps, and "Save Configuration" makes those picked
-/// the ones it keeps, as its settings page then shows. The pages of
+/// the row whose prompt allows a list (see [`answer_filters`]), and beside
+/// them what the row's Filter keeps of the others, such as "Keep answers
+/// from 4 to 8" for a range or "Includes “adults”" for any text, which
+/// narrows the list as it does the records the row forwards (see
+/// [`kept_answers`]) and is set on the settings page, then the table, whose
+/// titles open their articles' pages (see [`open_article_page`]). The
+/// selects open on the answers the row's Filter keeps, and "Save
+/// Configuration" makes those picked the ones it keeps, as its settings
+/// page then shows. The pages of
 /// Deduplicate and Count records have no selects, as they keep no answers:
 /// the table. Until a data source
 /// feeds the row, through an AI Classifier for the Filter, it says what
@@ -195,27 +192,32 @@ impl AnalysisPage {
         received_records(&self.setup, self.row, cx)
     }
 
-    /// Gives the list the answer filters of the AI Classifiers added, and
-    /// the answers the row's Filter keeps of each; none on another
+    /// Gives the list the answer filters of the AI Classifiers added whose
+    /// prompts allow a list of answers, and the answers the row's Filter
+    /// keeps of each, and what it keeps of the others, a range's numbers or
+    /// the texts it keeps, which narrow the list too; none on another
     /// analysis's page, as it keeps no answers.
     fn sync_answer_filters(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let pairs = if self.analysis.keeps_answers() {
-            classifier_filters(&self.setup, self.row, cx)
+        let (filters, kept) = if self.analysis.keeps_answers() {
+            let filters = answer_filters(&self.setup, self.row, cx);
+            (filters, kept_answers(&self.setup, self.row, cx))
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
-        let saved: BTreeMap<SharedString, Vec<SharedString>> = if pairs.is_empty() {
-            BTreeMap::new()
-        } else {
-            kept_answers(&self.setup, self.row, cx)
-                .into_iter()
-                .map(|kept| (kept.filter.key, kept.answers))
-                .collect()
-        };
-        let filters = pairs.into_iter().map(|(_, filter)| filter).collect();
+        let mut saved = BTreeMap::new();
+        let mut others = Vec::new();
+        for kept in kept {
+            match kept.keeps {
+                Keeps::Answers(answers) => {
+                    saved.insert(kept.filter.key, answers);
+                }
+                _ => others.push(kept),
+            }
+        }
         self.reviews.update(cx, |reviews, cx| {
             reviews.set_answer_filters(filters, window, cx);
             reviews.set_saved_answers(saved, cx);
+            reviews.set_kept(others, cx);
         });
     }
 
@@ -225,6 +227,7 @@ impl AnalysisPage {
         let picked = self.reviews.read(cx).query().answers.clone();
         let answers = classifier_filters(&self.setup, self.row, cx)
             .into_iter()
+            .filter(|(_, filter)| !filter.answers().is_empty())
             .map(|(id, filter)| {
                 let kept = picked.get(&filter.key).into_iter().flatten().cloned();
                 (id, kept.collect())

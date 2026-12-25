@@ -187,7 +187,14 @@ says. Numbers with no lower or upper bound, or a type the select doesn't
 offer, say every answer is kept. What is set is the row's, kept while the
 AI Classifier or the analysis is gone, copied with the row, and in the
 TOML as the row's `[[rows.keep]]` tables (`answers`; one of `includes`,
-`regex` and `judge`; or `from` and `to`). Once the row no longer runs the analysis, its
+`regex` and `judge`; or `from` and `to`). Each narrows what the row
+forwards, and so the 🔬 page's counts under it, and its analysis page's
+list alike: a record is kept when each AI Classifier gives it an answer
+kept, one picked, a number from and to, or a text that includes the text
+or that the regex matches. A regex that isn't one keeps every answer, as
+TOML that doesn't parse changes nothing. The LLM as a judge is faked: its
+verdict is made up per article, prompt and criteria, the same each time,
+and with no criteria it keeps every answer. Once the row no longer runs the analysis, its
 analysis and settings pages say it was removed.
 Human classification rows (`crates/project/src/human_classifiers/`) hold
 decisions made by people rather than a model, where AI Classifiers sit:
@@ -266,10 +273,13 @@ a CSV, RIS or XML table, else an AI project), its decisions the file's.
 Without app folders, as in tests, the list is the seeded projects', and
 an import is kept in the row's TOML, as builds before kept it, its card
 with radio buttons for its kind and a Remove button. The row and the
-seeded projects answer as on the local server: the row stands for the
-project "cov 8 | ai revision 26-10-21" that judged the sample articles
-with GPT-6-Astra, and its answer to an article is that project's
-decision; "cov 8 | opus 5.5 load test 26-10-23" judged them with Claude
+seeded projects answer as on the local server: the row's answer to an
+article is the decision of the AI Classifier row above it, by its model,
+as a human classification's judges have it (`crates/project/src/answers/`):
+for GPT-6-Astra or no model, that of the project "cov 8 | ai revision
+26-10-21" that judged the sample articles with GPT-6-Astra, for Claude
+Opus 5.5 that of "cov 8 | opus 5.5 load test 26-10-23", and for another
+model one made up, mostly the same; "cov 8 | opus 5.5 load test 26-10-23" judged them with Claude
 Opus 5.5 on the same six prompts, and "Human screening" and "Conflict
 resolutions" hold the human screening and the conflict resolutions that
 settled where the AI and the humans disagreed, yes or no, each with an
@@ -316,7 +326,14 @@ server has none for them. It lists the records of
 them its row receives, as the 🔬 page counts them (below): those of the
 sources that are on, an article once for each source that holds it until a
 Deduplicate row above keeps one, newest first, an article's copies
-together. Under the page's header,
+together. Under the page's header, a select for each AI Classifier whose
+prompt allows a list of answers, under its heading, and beside them, under
+the heading of each of the others, what the Filter keeps of it, in a box
+as tall as a select: "Keep answers from 4 to 8", "Includes “adults”",
+"Matches regex “^adults”" or "LLM as a judge: “Adults only”", the
+criteria cut short. That narrows the list as it does what the row
+forwards; the settings page sets it. "Save Configuration" follows while
+there are selects. Then
 the filters, unboxed: the title search (enter or Search; every word in the
 title) and a calendar button. The calendar button opens a calendar under it: a day picks the
 first upload day and the next the last, which applies them and closes it;
@@ -408,10 +425,18 @@ the first record of each study it finds: of the 141, the identifiers find
 30, those that share a DOI; the title and abstract 5, those sent word for
 word; and the LLM 40, all but a conference abstract it judged a report of
 its own. With PubMed Mirror and OpenAlex on, 27, 4 and 34 of 135. The Filter forwards the records
-whose articles give, to each AI Classifier with answers picked on its
-settings or analysis page, one of them (an article's answer to a prompt is
-made up, the same each time, as its analysis page shows it), so a Count
-records row under it counts what it keeps. Where a line
+whose articles give, to each AI Classifier it keeps less than every
+answer of, set on its settings or analysis page, an answer it keeps, so a
+Count records row under it counts what it keeps. An article's answer to a
+prompt is the same on every page (`crates/project/src/answers/`): for an
+AI Classifier row with GPT-6-Astra or no model, the sample's to its
+prompt of the same id or heading (Population, Intervention, Comparison,
+Outcome, Study Design or Other Criteria), as the article page
+shows it, where the prompt's list has the same decision ("unsure" for
+"maybe"); otherwise made up, the same each time, of the prompt's type:
+one of its list, a whole number from its range's From to its To (ten
+from the bound of a range with one), or a short text for any text, and
+none for a type the select doesn't offer. Where a line
 would run under the boxes, its label goes first, then its value is cut short
 with an ellipsis. Once there is something to run, a play button in the page's
 top left corner runs the tree (its state only, for now), and a pause button

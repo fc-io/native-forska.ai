@@ -24,13 +24,16 @@
 //! still reads and shows.
 //!
 //! Nothing here talks to the API: the answers are a copy of the local
-//! server's. The row stands for the project "cov 8 | ai revision 26-10-21"
-//! that judged the sample articles with GPT-6-Astra, and its answer to an
-//! article is that project's decision (see [`row_answer`]). A project
+//! server's. The row's answer to an article is the decision of the AI
+//! Classifier row above it, by its model, from the answers every page
+//! reads (see [`row_answer`], [`crate::answers`]): for GPT-6-Astra or no
+//! model that of the project "cov 8 | ai revision 26-10-21" that judged the
+//! sample articles with GPT-6-Astra, for Claude Opus 5.5 its. A project
 //! file's answers are its last judge's (see [`JudgeRow::verdict`]): the
 //! sample's where the sample has them, as for the seeded "cov 8 | opus 5.5
 //! load test 26-10-23" on the same prompts with Claude Opus 5.5, the human
-//! screening and the conflict resolutions (see [`ArticleDetails::compared`]),
+//! screening and the conflict resolutions (see
+//! [`ArticleDetails::compared`](crate::reviews::ArticleDetails::compared)),
 //! and otherwise made up. A project imported before answers made up, the
 //! same each time, agreeing with the row's at the project's rate and
 //! missing for some articles (see [`CompareProject::answer`]). The page
@@ -51,8 +54,9 @@ use gpui_kit::{Context, SharedString};
 use serde::{Deserialize, Serialize};
 
 use super::Analyses;
+use crate::answers::{decision, fnv};
 use crate::human_classifiers::JudgeRow;
-use crate::reviews::{AnswerFilter, Article, ArticleDetails, Reviews};
+use crate::reviews::{AnswerFilter, Article, Reviews};
 
 pub use page::{
     ARTICLES_LABEL, ComparePage, DIFFERENCE_LABEL, Difference, NO_PROJECTS_HEADING,
@@ -218,19 +222,13 @@ impl CompareProject {
 /// the same each time: FNV-1a, which unlike std's hasher never changes
 /// between builds.
 pub(crate) fn draw(article: &Article, project: &str, salt: &str) -> u32 {
-    let bytes = [
+    let hash = fnv(&[
         article.id.as_bytes(),
         &[0xff],
         project.as_bytes(),
         &[0xfe],
         salt.as_bytes(),
-    ];
-    let hash = bytes
-        .concat()
-        .into_iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
+    ]);
     // The high bits, which FNV mixes best.
     ((hash >> 32) % 1000) as u32
 }
@@ -281,16 +279,15 @@ impl Answer {
 }
 
 /// The row's answer to `article`, given by the AI Classifiers of `filters`
-/// above it: the decision of the project they stand for, "cov 8 | ai
-/// revision 26-10-21", which judged the sample with GPT-6-Astra on six
-/// prompts (see [`ArticleDetails::llm_summary_answer`]); none without an
-/// AI Classifier.
+/// above it: the decision of the last's row, the nearest, by its model, as
+/// human classification has it (see [`decision`]); for GPT-6-Astra or no
+/// model that of the project the sample comes from, "cov 8 | ai revision
+/// 26-10-21", which judged it on six prompts (see [`ArticleDetails`]'s
+/// `llm_summary_answer`). None without an AI Classifier.
+///
+/// [`ArticleDetails`]: crate::reviews::ArticleDetails
 pub fn row_answer(article: &Article, filters: &[AnswerFilter]) -> Option<Answer> {
-    if filters.is_empty() {
-        return None;
-    }
-    let details = ArticleDetails::sample(&article.id)?;
-    Answer::of(details.llm_summary_answer.as_deref()?)
+    decision(article, filters.last()?.model.as_deref())
 }
 
 /// What a pair of judges agree on, over the articles both judged: those

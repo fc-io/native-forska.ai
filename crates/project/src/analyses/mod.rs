@@ -16,8 +16,13 @@
 //! button with a menu of the analysis's actions; the boxes of Count records
 //! and Deduplicate show counts of the records the row receives instead (see
 //! [`Analysis::box_counts`]), and clicked, show their settings pages.
-//! Nothing runs yet, and
-//! nothing here talks to the API: the page lists mock articles.
+//! What the Filter keeps of each AI Classifier, the answers picked of a
+//! list, the numbers of a range, or of any text those that include a text,
+//! that a regex matches or that an LLM judges to meet criteria (see
+//! [`Keep`]), narrows the records it forwards and its page's list alike
+//! (see [`KeptAnswers`]). Nothing runs yet, and
+//! nothing here talks to the API: the page lists mock articles, whose
+//! answers are the sample's or made up (see [`crate::answers`]).
 
 mod analysis_page;
 pub mod compare;
@@ -36,9 +41,9 @@ use ui::{icons, list_page, theme};
 use workspace::{Item, Workspace};
 
 use crate::{
-    ai_classifiers::Classifications,
+    answers::Allowed,
     level::LevelKind,
-    records::{KeptAnswers, RecordCounts},
+    records::{Keeps, KeptAnswers, RecordCounts},
     reviews::{AnswerFilter, ListedRecord, ReviewsEvent, ReviewsView, open_article_page},
     setup::{ProjectSetup, received_records, row_missing},
 };
@@ -233,7 +238,8 @@ pub struct ClassifierId {
 /// they are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeepOptions {
-    /// Answers to pick, one by one (see [`Classifications::answers`]).
+    /// Answers to pick, one by one (see
+    /// [`Classifications::answers`](crate::ai_classifiers::Classifications::answers)).
     Answers(Vec<SharedString>),
     /// Any text: every answer, or those an LLM judges to meet criteria.
     AnyText,
@@ -249,16 +255,18 @@ impl KeepOptions {
     /// What the Filter offers for a prompt whose answers are
     /// `answer_type`.
     pub fn of(answer_type: Option<&str>) -> Self {
-        let classifications = Classifications::parse(answer_type);
-        if let Some(answers) = classifications.as_ref().and_then(Classifications::answers) {
-            return Self::Answers(answers);
-        }
-        match classifications {
-            Some(Classifications::AnyText) => Self::AnyText,
-            Some(Classifications::Range {
+        Self::allowing(&Allowed::of(answer_type))
+    }
+
+    /// What the Filter offers for a prompt that allows `allowed`.
+    pub fn allowing(allowed: &Allowed) -> Self {
+        match *allowed {
+            Allowed::List(ref answers) => Self::Answers(answers.clone()),
+            Allowed::AnyText => Self::AnyText,
+            Allowed::Range {
                 from: Some(from),
                 to: Some(to),
-            }) if from != to => Self::Range {
+            } if from != to => Self::Range {
                 low: from.min(to),
                 high: from.max(to),
             },
@@ -332,12 +340,66 @@ impl Keep {
     /// one that includes the text, or one the regex matches; none for a
     /// regex that isn't one, or for the LLM to judge.
     pub fn keeps_text(&self, answer: &str) -> Option<bool> {
+        self.text_kept()?.keeps(answer)
+    }
+
+    /// Which answers that are any text it keeps, its regex made: none for a
+    /// regex that isn't one.
+    pub fn text_kept(&self) -> Option<TextKept> {
         let text = self.text(self.text);
-        match self.text {
-            TextKeep::Every => Some(true),
-            TextKeep::Includes => Some(answer.contains(text.as_ref())),
-            TextKeep::Regex => Regex::new(&text).ok().map(|regex| regex.is_match(answer)),
-            TextKeep::Judge => None,
+        Some(match self.text {
+            TextKeep::Every => TextKept::Every,
+            TextKeep::Includes => TextKept::Includes(text),
+            TextKeep::Regex => TextKept::Regex(Regex::new(&text).ok()?),
+            TextKeep::Judge => TextKept::Judge(text),
+        })
+    }
+}
+
+/// Which answers that are any text a Filter keeps, ready to apply (see
+/// [`Keep::text_kept`]).
+#[derive(Clone, Debug)]
+pub enum TextKept {
+    Every,
+    /// Those that include it.
+    Includes(SharedString),
+    /// Those it matches.
+    Regex(Regex),
+    /// Those an LLM judges to meet the criteria.
+    Judge(SharedString),
+}
+
+impl PartialEq for TextKept {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Every, Self::Every) => true,
+            (Self::Includes(a), Self::Includes(b)) | (Self::Judge(a), Self::Judge(b)) => a == b,
+            (Self::Regex(a), Self::Regex(b)) => a.as_str() == b.as_str(),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for TextKept {}
+
+impl TextKept {
+    /// Whether it keeps `answer`: none for the LLM to judge.
+    pub fn keeps(&self, answer: &str) -> Option<bool> {
+        match self {
+            Self::Every => Some(true),
+            Self::Includes(text) => Some(answer.contains(text.as_ref())),
+            Self::Regex(regex) => Some(regex.is_match(answer)),
+            Self::Judge(_) => None,
+        }
+    }
+
+    /// Whether it keeps every answer: every way, or a text that is empty.
+    pub fn keeps_all(&self) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Includes(text) => text.is_empty(),
+            Self::Regex(regex) => regex.as_str().is_empty(),
+            Self::Judge(criteria) => criteria.trim().is_empty(),
         }
     }
 }

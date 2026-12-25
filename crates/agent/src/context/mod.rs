@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use editor::Editor;
 use gpui_kit::*;
 use project::{
-    ai_classifiers::{Classifications, PromptGroup, Prompts},
+    ai_classifiers::{PromptGroup, Prompts},
     analyses::{
         Analysis,
         compare::{CompareProject, listed_for},
@@ -28,7 +28,7 @@ use project::{
         EUROPE_PMC_PREPRINTS_ROUTE, EUROPE_PMC_PUBMED_ROUTE, KeptAnswers, OPENALEX_ROUTE,
         RecordRow, format_count, record_counts, record_flow, source_records,
     },
-    reviews::{AnswerFilter, Reviews},
+    reviews::Reviews,
     setup::once_each,
     tree::TreeItem,
 };
@@ -423,8 +423,9 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
     // has every branch.
     let rows = layout.first_tabs();
     // What a Filter row keeps of the answers of the AI Classifiers above
-    // it, as the 🔬 page counts them: of those whose prompts allow a list
-    // of answers, the answers picked.
+    // it, as the 🔬 page counts them: of each it keeps less than every
+    // answer of, the answers picked of a list, the numbers of a range, or
+    // the texts it keeps of any text.
     let kept = |ix: usize, row: &project::layout::LayoutRow| -> Vec<KeptAnswers> {
         if row.analysis != Some(Analysis::AiFilter) {
             return Vec::new();
@@ -432,33 +433,17 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
         row.keep
             .iter()
             .flatten()
-            .filter(|kept| !kept.answers.is_empty())
-            .filter(|kept| {
-                rows[..ix].iter().any(|above| {
+            .filter_map(|kept| {
+                let above = rows[..ix].iter().find(|above| {
                     above.id == kept.row
                         && above.kind == Some(LevelKind::AiClassifiers)
                         && above.prompts.iter().flatten().any(|id| *id == kept.prompt)
-                })
-            })
-            .filter_map(|kept| {
+                })?;
                 let prompt = snapshot
                     .ai_classifier_prompts
                     .iter()
                     .find(|prompt| prompt.id == kept.prompt)?;
-                let answers = Classifications::parse(prompt.answer_type.as_deref())?.answers()?;
-                Some(KeptAnswers {
-                    filter: AnswerFilter {
-                        key: format!("{}/{}", kept.row, kept.prompt).into(),
-                        prompt: kept.prompt.clone().into(),
-                        label: prompt_title(prompt).into(),
-                        answers,
-                    },
-                    answers: kept
-                        .answers
-                        .iter()
-                        .map(|answer| answer.clone().into())
-                        .collect(),
-                })
+                KeptAnswers::of(compare::prompt_filter(above, prompt), &kept.keep())
             })
             .collect()
     };
@@ -497,11 +482,22 @@ fn render_tree(snapshot: &AppSnapshot, out: &mut String) {
          and forwards those (PubMed Mirror's abstracts carry markup, OpenAlex's are \
          rebuilt from their words, a preprint has a DOI of its own; the LLM's verdicts \
          are Claude's on the sample, copied), and one running \
-         the Filter forwards those whose articles give, to each AI Classifier prompt with \
-         answers picked, one of them (each article's answer to a prompt is made up, the \
-         same each time). One running Compare forwards all it receives, and compares the \
-         answers the AI Classifiers above it give, the decisions the project \"cov 8 | ai \
-         revision 26-10-21\" (GPT-6-Astra) made on the articles, with the judgments of \
+         the Filter forwards those whose articles give, to each AI Classifier prompt it \
+         keeps less than every answer of, an answer it keeps: one picked of a list, a \
+         whole number in the range kept, or a text that includes the text, that the \
+         regex matches or that an LLM judges to meet the criteria (a regex that isn't \
+         one keeps every answer; the LLM's verdicts are made up, the same each time). \
+         Every page gives an article the same answer to a prompt: for an AI Classifier \
+         row with GPT-6-Astra or no model, the real answer of the project \"cov 8 | ai \
+         revision 26-10-21\" to its prompt of the same heading (Population, \
+         Intervention, Comparison, Outcome, Study Design or Other Criteria), as the \
+         article page shows it; otherwise made up, the same each time, of the prompt's \
+         type: one of its list, a whole number from its range's From to its To, or a \
+         short text. One running Compare forwards all it receives, and compares the \
+         decisions of the AI Classifier row above it, by its model (for GPT-6-Astra or \
+         no model those \"cov 8 | ai revision 26-10-21\" made on the articles, for \
+         Claude Opus 5.5 those of \"cov 8 | opus 5.5 load test 26-10-23\", for another \
+         model made up), with the judgments of \
          other forska.ai projects: the project \"cov 8 | opus 5.5 load test 26-10-23\" \
          (Claude Opus 5.5) on the same six prompts, the human screening, and the \
          resolutions of the conflicts between the AI and the humans, all copied from \
