@@ -2,6 +2,7 @@
 
 mod compare;
 mod deduplicate;
+mod filter_keeps;
 mod human;
 mod source_dates;
 mod trials;
@@ -38,6 +39,7 @@ pub fn trials() -> Vec<Trial> {
     let mut trials = trials::trials();
     trials.extend(compare::trials());
     trials.extend(deduplicate::trials());
+    trials.extend(filter_keeps::trials());
     trials.extend(human::trials());
     trials.extend(source_dates::trials());
     trials
