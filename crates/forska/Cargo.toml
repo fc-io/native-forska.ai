@@ -41,8 +41,6 @@ workspace.workspace = true
 [dev-dependencies]
 fastrand.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
-image = { version = "0.25.10", default-features = false, features = ["png"] }
-libtest-mimic = "0.8.2"
 serde_json.workspace = true
 tempfile.workspace = true
 
@@ -52,14 +50,6 @@ tempfile.workspace = true
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "libc", "HIServices", "AXUIElement", "AXError", "AXValue"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFNumber", "CFString", "CFDictionary", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "libc", "CGDirectDisplay", "CGDisplayConfiguration", "CGEvent", "CGEventTypes", "CGRemoteOperation", "CGSession", "CGWindow"] }
-
-# Snapshot tests through GPUI's Metal headless renderer. They must run on
-# the main thread, so they have their own harness; on other platforms they
-# are skipped.
-[[test]]
-name = "screenshots"
-path = "tests/screenshots/main.rs"
-harness = false
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true

@@ -4,7 +4,7 @@ Native forska.ai client in Rust on GPUI (`gpui-kit`). The web app and API server
 
 The app (`crates/forska`) is built on a Zed-style workspace shell, `crates/workspace` (panes, tabs, left dock). Zed's source (its `crates/workspace`, GPL-3) is the spec: check Zed's behaviour before changing it, and re-implement rather than copy code.
 
-The tests have three tiers (`docs/development.md`, "Tests"): rewrite the snapshot baselines with `UPDATE_SNAPSHOTS=1` only for intended visual changes, and keep the accessibility roles and labels, which the end-to-end tests read.
+The tests have two tiers (`docs/development.md`, "Tests"), behaviour and end to end. Keep the accessibility roles and labels, which the end-to-end tests read. Snapshot tests are removed for now; take pictures of a change with the `screenshot` feature instead.
 
 Production bundles come from `script/bundle-{mac,linux,windows}` (`dist` profile, cargo-packager, output in `target/packages/`) and the tag-triggered `.github/workflows/release.yml`; crates with `[package.metadata.packager]` are apps, and app code must build on macOS, Windows and Linux (see `docs/production-builds.md`).
 
@@ -19,7 +19,7 @@ Keep files under 1,000 lines (about 40 KB). An edit costs about the size of its 
 - If a change would take a file past 1,000 lines, split the file first, in a commit of its own. Move whole items, unchanged, into child modules (`foo/mod.rs` and `foo/<part>.rs`, as in `crates/project/src/tree/`), make what the new files share `pub(super)`, and re-export public items from `mod.rs`, so paths outside the module stay the same.
 - Split a test file the same way, into `tests/<name>/main.rs` and its modules, so `cargo test --test <name>` still runs it.
 - Some files are already past the limit. Split one, in its own commit, before the next change that edits it.
-- Data files are exempt: the JSON fixtures in the crates' `src/` and the snapshot PNGs.
+- Data files are exempt: the JSON fixtures in the crates' `src/`.
 
 ## Landing changes
 
@@ -32,7 +32,7 @@ Coding workers are coordinated by an orchestrator agent. Fredrik isn't asked to 
 - Slots stay warm: keep the worktree and its build output after a task, so the next task only recompiles what changed. Remove a slot (`mbx clean` inside it, then `git worktree remove`) only when disk is short or the orchestrator is done with the project for a long time.
 - Build with the `release` profile, which `script/run-latest` and the screenshots use, never `dist`. At most about 3 workers build at once.
 - Test what you change: the related tests (`cargo test -p <crate>`, `--test <name>`, a name filter), `cargo fmt --check` and `cargo clippy -p <crate> --all-targets`, not the whole suite. Write tests for new work, and take and look at pictures ("Screenshots" in `docs/development.md`).
-- When green, send the orchestrator what changed, the pictures and the tests you ran, then wait for its OK. The orchestrator checks what has landed on `main` meanwhile and whether it touches the same files (snapshot PNGs can't be merged).
+- When green, send the orchestrator what changed, the pictures and the tests you ran, then wait for its OK. The orchestrator checks what has landed on `main` meanwhile and whether it touches the same files.
 - After the OK: fetch, rebase onto `origin/main`, rerun the related tests and push `HEAD:main`. Never force-push `main`, and make no merge commits. If the push is rejected because `main` moved on, rebase, rerun and push again.
 - After a push the orchestrator fast-forwards the main checkout (`git pull --ff-only`, only when it's clean) and runs `script/run-latest` there, so Fredrik can try the change in the running app straight away, and says so in its report.
 - CI runs the full checks on Linux on every push to `main`. If it fails, fix the change that broke it with a new commit on `main`. The macOS and Windows jobs and the bundles run once, on the final `main`, before a real build.

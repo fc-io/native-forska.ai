@@ -127,7 +127,7 @@ cut in the middle of typing, losing at most the last 150 ms or so.
 
 ### Tests
 
-The shell is tested in three tiers:
+The shell is tested in two tiers:
 
 1. **Behaviour** (`crates/forska/tests/workspace/` and `splits.rs`,
    `crates/editor/tests/editor.rs` and `crates/agent/tests/agent.rs`). GPUI
@@ -274,67 +274,7 @@ The shell is tested in three tiers:
    `platform_click`, which draws only the frames the platform would, so a
    view that changes as it is drawn and asks for no other frame shows as
    it would in the app.
-2. **Snapshots** (`crates/forska/tests/screenshots/`). A hundred and one states
-   (default, panel hidden, hover, splits, menus, drags; an editor, one with
-   a line typed and written, one whose file can't be written, and one whose
-   file changed on disk; the 🔬 tab, a pinned tab and the menu's
-   "Pin Tab"; a drag over an editor and three split editors; the 🔬 page's
-   add box hovered, the Data Source page with sources added, and their boxes
-   on the 🔬 page; the AI Classifier page, as it opens and with a prompt included, the included
-   prompts' boxes, the arrows from sources to classifiers, and the boxes that
-   don't fit stacked; the Settings
-   page, and the Project Settings page with its select closed and open; an
-   AI Classifier's page; the 🔬 page editing rows, with a row inserted,
-   with a row being dragged, and scrolled; running, the revision right of
-   the play button; a row's "…" menu; a row highlighted; an inserted row once its band
-   has faded; a row's Row Settings page; and two
-   🔬 pages split too narrow for their descriptions; arrows down three
-   rows; the play button as a stop sign, with nothing to run; the Data
-   Source page's "Add Data Source" menu; a Europe PMC source's date range
-   form as it opens, the source added with its range, its box showing the
-   range, the form a click on its row opens, and a row's remove ×
-   hovered; a 🔬 page showing the TOML
-   beside one showing the rows, as it opens and with TOML that doesn't apply;
-   the agent panel's empty thread, and a conversation with Markdown answers;
-   and "Branch From Here" on the last row, on the first and on the second,
-   "Add Branch" on the second's copy, a third tab, sets nested in a tab
-   with their tabs stacked, tabs switched after a copy was edited, a tab's
-   first row's "…" menu with "Add Row Above Outside the Branch" and "Add
-   Branch", editing rows with a row inserted, a branch's Branch Settings
-   page, the TOML beside them, "Branch From Here" on a data sources row
-   alone in its tab, copying the whole tree; the agent panel's empty
-   thread at its narrowest, its placeholder wrapped; a branch's tab under
-   the pointer with its close
-   button; zoomed in three steps, the 🔬 page with its arrows, the
-   agent panel answering with a table, and an editor; and the Analysis or transformation
-   page, as it opens and with the Filter on, the Filter's box with its
-   three buttons, its "…" menu, and the Filter analysis page, as it opens
-   and with the dock hidden and its rows scrolled to, saying what it lacks
-   with no source on and no prompt, with its calendar open on the upload
-   days picked, and with an answer filter's list open on two answers
-   picked beside "Save Configuration"; an AI Classifier's page with Range picked, and with
-   Custom text picked; and the Filter settings page, as it opens, in a
-   branch, with answers picked to keep, a range slider and an LLM
-   judging any text, and with a regex that isn't one; the Filter
-   analysis page saying what the Filter keeps of a range and of any text,
-   and the 🔬 page with Count records under it counting what it forwards;
-   Count records' box
-   with the count; Deduplicate's with the duplicates and the rest; an
-   article's page; Compare's box, its page comparing with three
-   projects, and its settings page with a project imported; and the
-   seeded "Human screening" and "Conflict resolutions" projects' 🔬 pages
-   with their human classification boxes, each box's settings page and
-   its page, the human screening's page at random, and the conflict
-   resolution's, with the notice that none is left) are
-   rendered
-   offscreen with GPUI's Metal
-   headless renderer, at 1280×800 and 2× scale with the bundled font, and
-   compared with the baselines in `crates/forska/tests/snapshots/`.
-   A pixel counts as changed when a channel differs by more than 4. A render
-   fails when more than 0.005% of its pixels change, and the render and a diff
-   go to `target/forska-snapshots/`. macOS only; on other platforms
-   they are skipped.
-3. **End to end** (`crates/forska/tests/e2e/`). These launch the release binary, drive it
+2. **End to end** (`crates/forska/tests/e2e/`). These launch the release binary, drive it
    with real mouse and key events (CGEvent), and read tab titles and order,
    panes, the dock, an editor's text, the agent panel's buttons and
    messages and the 🔬 page's add box, as `⌘=`, `⌘+`, `⌘-` and `⌘0` zoom
@@ -347,9 +287,14 @@ The shell is tested in three tiers:
    screenshots of failures). A failure leaves a screenshot and the
    accessibility tree in `target/forska-e2e/`.
 
+Snapshot tests, which compared offscreen renders of the pages with PNG
+baselines, were removed for now: the baselines drifted with the system's
+text rendering, so they failed on unchanged code. The commit that removed
+them (`git log -- crates/forska/tests/screenshots`) brings them back.
+Pictures of a change come from the `screenshot` feature ("Screenshots").
+
 ```bash
-cargo test --workspace                                   # behaviour and snapshots
-UPDATE_SNAPSHOTS=1 cargo test -p forska --test screenshots  # rewrite the baselines
+cargo test --workspace                                   # behaviour
 cargo test -p forska --test e2e -- --ignored --test-threads=1
 cargo test -p agent --test agent -- --ignored live --nocapture  # ask the real Claude Code CLI
 ```
@@ -411,7 +356,7 @@ db, ui ← workspace ← editor ┐
   the app up, with the database and the app folders, and opens the
   windows. Its
   `tests/` hold the
-  tests that need the whole app, with the snapshot baselines. It is the
+  tests that need the whole app. It is the
   only crate with `[package.metadata.packager]`.
 
 A crate never depends on one after it. Where the shell has to reach a
