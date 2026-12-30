@@ -333,7 +333,7 @@ pub fn pair_stats(
         }
     }
     stats.true_conflicts = only_judge + only_reference;
-    let share = |part: usize, whole: usize| (whole > 0).then(|| part as f64 / whole as f64);
+    let share = |part: usize, whole: usize| (whole > 0).then_some(part as f64 / whole as f64);
     stats.sensitivity = share(both_include, both_include + only_reference);
     stats.specificity = share(both_exclude, both_exclude + only_judge);
     if stats.overlap > 0 {
@@ -343,7 +343,7 @@ pub fn pair_stats(
         let reference_includes = (both_include + only_reference) as f64 / n;
         let chance =
             judge_includes * reference_includes + (1. - judge_includes) * (1. - reference_includes);
-        stats.kappa = (chance < 1.).then(|| (observed - chance) / (1. - chance));
+        stats.kappa = (chance < 1.).then_some((observed - chance) / (1. - chance));
     }
     stats
 }
