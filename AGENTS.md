@@ -25,11 +25,18 @@ Keep files under 1,000 lines (about 40 KB). An edit costs about the size of its 
 
 No pull requests: changes land straight on `main`, with linear history.
 
-- Work on a branch in a worktree of your own. Once the local tests pass, rebase it onto `origin/main`, fast-forward `main` to it, and push `main`. Never force-push `main`, and make no merge commits.
-- If the push is rejected because `main` moved on, fetch, rebase again, rerun the tests, and push again.
-- Delete the branch and the worktree once it is pushed.
-- Then run `script/run-latest` from the main checkout, so Fredrik can try the change in the running app straight away, and say so in your report.
-- CI runs on every push to `main`. If it fails, fix it with a new commit on `main`.
+Coding workers are coordinated by an orchestrator agent. Fredrik isn't asked to test or approve before a push; the orchestrator approves, and reports come with pictures.
+
+- Each orchestrator owns worktree slots tagged with its own name (`../native-forska.ai-<tag>-w1`, `-w2`, ...). Never touch a worktree without your tag, even if it looks abandoned, and never work in the main checkout.
+- Start every task from the latest main: `git fetch origin && git checkout --detach origin/main` in the slot (a task branch on top is fine).
+- Slots stay warm: keep the worktree and its build output after a task, so the next task only recompiles what changed. Remove a slot (`mbx clean` inside it, then `git worktree remove`) only when disk is short or the orchestrator is done with the project for a long time.
+- Build with the `release` profile, which `script/run-latest` and the screenshots use, never `dist`. At most about 3 workers build at once.
+- Test what you change: the related tests (`cargo test -p <crate>`, `--test <name>`, a name filter), `cargo fmt --check` and `cargo clippy -p <crate> --all-targets`, not the whole suite. Write tests for new work, and take and look at pictures ("Screenshots" in `docs/development.md`).
+- When green, send the orchestrator what changed, the pictures and the tests you ran, then wait for its OK. The orchestrator checks what has landed on `main` meanwhile and whether it touches the same files (snapshot PNGs can't be merged).
+- After the OK: fetch, rebase onto `origin/main`, rerun the related tests and push `HEAD:main`. Never force-push `main`, and make no merge commits. If the push is rejected because `main` moved on, rebase, rerun and push again.
+- After a push the orchestrator fast-forwards the main checkout (`git pull --ff-only`, only when it's clean) and runs `script/run-latest` there, so Fredrik can try the change in the running app straight away, and says so in its report.
+- CI runs the full checks on Linux on every push to `main`. If it fails, fix the change that broke it with a new commit on `main`. The macOS and Windows jobs and the bundles run once, on the final `main`, before a real build.
+- No `git stash` (the stash list is shared between worktrees), and no `mbx gc` while others are building.
 
 ## State and retries (target architecture)
 
