@@ -28,7 +28,8 @@ built and released in [docs/production-builds.md](docs/production-builds.md).
 
 ## Install
 
-Build and run it from source. You need [Rust](https://rustup.rs) and, for
+Build and run it from source. You need [rustup](https://rustup.rs), which
+installs the Rust that `rust-toolchain.toml` pins on the first build, and, for
 the agent panel, the [Claude Code](https://claude.com/claude-code) CLI
 (`claude`), signed in.
 

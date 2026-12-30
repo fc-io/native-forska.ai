@@ -42,7 +42,8 @@ jobs:
       HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      # The version and components rust-toolchain.toml pins.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-packager
         run: |
@@ -87,7 +88,8 @@ jobs:
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      # The version and components rust-toolchain.toml pins.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-packager
         run: |
@@ -150,7 +152,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash script/install-linux-deps
-      - uses: dtolnay/rust-toolchain@stable
+      # The version and components rust-toolchain.toml pins.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-packager
         run: |

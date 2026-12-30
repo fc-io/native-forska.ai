@@ -34,7 +34,7 @@ if [ "${FORSKA_LINUX_CONTAINER:-}" = 1 ]; then
   if ! command -v cargo >/dev/null; then
     curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
   fi
-  rustup update stable --no-self-update
+  rustup toolchain install  # the one rust-toolchain.toml pins
   if ! cargo packager --version >/dev/null 2>&1; then
     cargo install cargo-packager --version 0.11.8 --locked
   fi
